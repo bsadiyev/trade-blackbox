@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-11-30 — Claude Code setup and Windows runbook
+- Added `.claude/settings.json`: Read and Edit denied for `.env`, `.env.local`, `.env.*.local`
+  (`.env.example` stays accessible); `"defaultMode": "default"`, so every action asks for approval.
+- `.gitignore`: ignores `.env.*` except `.env.example`, and `.claude/settings.local.json`.
+- `CLAUDE.md`: Claude Code on the owner's PC may run the program against the sandbox;
+  raw logs and CSV are still never committed, fixtures stay anonymized.
+- Runbook: virtual environment created with `py -m venv`; `Set-ExecutionPolicy` as a separate command;
+  new Claude Code section.
+- Roadmap: stage 0 (Setup) done; stage 1 (Record) is next.
+- CI: Python 3.14 added to the test matrix (`docs/testing.md` updated).
+
 ### 2026-11-24 — Repository presentation
 - README: CI status badge.
 - README: settings screenshots of both Quantower modules (`docs/images/`). The BehaviorAlerter screenshot

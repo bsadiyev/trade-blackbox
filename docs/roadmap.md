@@ -14,8 +14,8 @@ real risk after adds and time without a stop.
 
 | Stage | What | Who | Status |
 |---|---|---|---|
-| 0. Setup | Python 3.12+, Git, clone, virtual env, `.env` with the sandbox key, `python -m blackbox check` passes | owner | next |
-| 1. Record | Connect to the account stream and market data, write every frame as received into `events_<day>.jsonl`. Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | planned |
+| 0. Setup | Python 3.12+, Git, clone, virtual env, `.env` with the sandbox key, `python -m blackbox check` passes | owner | done (2026-11-30) |
+| 1. Record | Connect to the account stream and market data, write every frame as received into `events_<day>.jsonl`. Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | next |
 | 2. Recorder | Rebuild `fills_<day>.csv` and `trades_<day>.csv` from the raw log. Tests on the recorded, anonymized scenario. `rebuild` command | Claude | planned |
 | 3. Resilience | 45 s watchdog, resume with `last_seq`/`since`, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | planned |
 | 4. Release | README quick start, sample output on synthetic data, tag `v0.1.0`, update to the Builders Program | Claude + owner | planned |

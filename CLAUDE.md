@@ -75,6 +75,9 @@ Trade Blackbox: a read-only trade recorder and behavior alert tool for discretio
 
 - Claude's cloud workspace **cannot reach** MyFundedPerps hosts. The program runs on the owner's Windows PC.
   Claude writes code and tests against recorded fixtures; the owner runs it live and sends sandbox logs.
+- Claude Code running on the owner's PC **may run the program against the sandbox** (`FP_ENV=sandbox`).
+  The rules do not change: raw logs and CSV output are never committed, and only anonymized data
+  goes into test fixtures. Live runs stay with the owner.
 - Windows needs the `tzdata` package for `zoneinfo` (already a dependency).
 - CI runs on Ubuntu and Windows.
 
