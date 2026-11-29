@@ -5,7 +5,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 
 | File | Written by | Status |
 |---|---|---|
-| `events_<day>.jsonl` | ingest | defined, implemented in stage 1 |
+| `events_<day>.jsonl` | ingest (`record`) | implemented (stage 1) |
 | `fills_<day>.csv` | recorder | **draft**, finalized in stage 2 against recorded frames |
 | `trades_<day>.csv` | recorder | **draft**, finalized in stage 2 against recorded frames |
 
@@ -25,8 +25,26 @@ One JSON object per line, append-only, flushed after every line.
 | `src` | `account` (account stream), `market` (market data), `rest` (REST response), `meta` (recorder's own markers) |
 | `frame` | The frame as received, untouched. REST: `{"method", "path", "status", "body"}` |
 
-`meta` frames mark what the program did: `start`, `stop`, `connect`, `disconnect` (with reason),
-`resume`, `subscribe`, `unsubscribe`, `backfill`. They make gaps visible when reading the log.
+Socket frames are embedded as their **original text** (not parsed and re-serialized), so numbers keep their
+exact spelling; only line breaks are replaced by spaces. A frame that is not valid JSON is stored as a JSON
+string; a binary frame that is not UTF-8 as `{"binary_base64": "..."}`.
+
+REST frames: `path` is the request path with query (`/v1/fills?account_id=…&limit=100`), `body` is the
+response body's original text (a JSON string if it is not JSON). On a network error there is no response:
+`status` is `null` and `error` holds the error instead of `body`. Request headers are never logged.
+
+`meta` frames mark what the program did. They make gaps visible when reading the log.
+
+| `type` | Fields | Written when |
+|---|---|---|
+| `start` | `version`, `env`, `markets` (`provider:SYMBOL` list), `channel` | The recorder starts |
+| `stop` | `reason` (`interrupted` for Ctrl+C, `key refused (...)`, `error: ...`) | The recorder stops normally. A killed process leaves no `stop` |
+| `connect` | `stream` (`account` / `market`), `resume` (bool) | A socket is open |
+| `disconnect` | `stream`, `code` (close code or null), `http_status` (account only, upgrade refused), `reason`, `next` (`resume` / `new` / `stop`), `delay_s` | A socket is lost |
+| `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known) | Right before a resume connect; the same values go into the URL |
+| `subscribe` | `stream`, `message` (the `sub` message sent) | After each subscribe on the market socket |
+| `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one |
+| `unsubscribe`, `backfill` | — | Reserved for later stages |
 
 ## Fills: `fills_<day>.csv` — draft
 

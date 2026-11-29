@@ -13,7 +13,7 @@ Sources: <https://docs.myfundedperpetuals.com> (index: `/llms.txt`, spec: `/open
 
 | What | Live | Sandbox |
 |---|---|---|
-| REST | `https://developers.myfundedperpetuals.com/v1` | `https://sandbox.myfundedperpetuals.com` (path prefix `/v1` assumed — verify in stage 1) |
+| REST | `https://developers.myfundedperpetuals.com/v1` | `https://sandbox.myfundedperpetuals.com/v1` (`/v1` confirmed, sandbox 2026-11-30) |
 | Account stream | `wss://account-stream.myfundedperpetuals.com/v1/stream` | `wss://account-stream.myfundedperpetuals.com/v1/sandbox/stream` |
 | Market data | `wss://api-stream.myfundedperpetuals.com/v1/market-data` | same feed as live |
 
@@ -91,11 +91,43 @@ Sources: <https://docs.myfundedperpetuals.com> (index: `/llms.txt`, spec: `/open
 - Built-in journal: R = net P&L / initial risk from the stop attached at entry; moving the stop does not change it.
   No MAE/MFE. Calendar groups trades by New York trading day.
 
-## Open questions (verify in stage 1)
+## Seen in sandbox — 2026-11-30
 
-1. Sandbox REST path: is it `https://sandbox.myfundedperpetuals.com/v1/...`?
+Short runs (`record --market binance:BTCUSDT`, ~20 s) on two sandbox accounts with no orders,
+positions or fills yet. Field names and types only; values are not kept here.
+No fixture yet: the first one comes from the stage 1 scenario log.
+Where these differ from the doc sections above, these win.
+
+- **Account stream**
+  - `hello`: `type`, `stream_id`, `environment`, `resumed`, `heartbeat_interval_ms` (int), `server_time` (int).
+  - `snapshot`: `type`, `seq`, `account_id`, `account`, `orders`, `positions`, `latest_fill` (null when no fills).
+    On a fresh connect there is **no `reason`** and **no `time`**.
+    `account`: `id`, `name`, `display_name`, `account_number`, `stage`, `status`, `locked_out`,
+    `balance`, `starting_balance`, `created_at`. Numbers are JSON numbers, not strings.
+    `created_at` is a float in epoch **milliseconds**.
+  - `snapshot_end`: `type`, `seq`, `time`, `accounts` (count). No `replay` on a fresh connect.
+  - `heartbeat`: `type`, `time`, `upstream_connected` (bool). No `seq`.
+  - Not seen yet: order, fill, position events; non-empty `orders`, `positions`, `latest_fill`.
+- **REST**
+  - `GET /v1/accounts` → `{"data": [...]}` (not `items`). Items: `id`, `name`, `display_name`, `account_number`,
+    `stage`, `status`, `balance`, `starting_balance`, `created_at`, `costs` (`paid`/`refunded`/`net` ×
+    `cash`/`store_credit`/`total`), `payouts_received` (`cash`, `store_credit`, `total`, `count`).
+    **No `risk` object in the list**: the documented risk snapshot is expected only on `GET /v1/accounts/{id}`.
+  - `GET /v1/fills?account_id=…&limit=100` → `{"data": [...], "has_more": bool}`; with no fills `data` is empty
+    and there is no `next_cursor`.
+- **Market data**
+  - Subscribe ack: `{"op": "sub_ok", "id", "sub", "snapshotBoundary"}`, then `{"op": "snapshot_end", "id"}`.
+  - Ticks come wrapped: `{"op": "events", "sub", "events": [...]}`; each event has `type` (`tick`), `provider`,
+    `symbol`, `kind`, `price` (string), `time` (int ms), `receivedAt` (**ISO 8601 string**, not epoch ms).
+  - Binance BTCUSDT: only `kind = mark` in ~20 s. No `mid` seen (see question 8).
+
+## Open questions
+
+1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
 2. Stream fill `id` vs REST `GET /v1/fills` items (Order objects): which id matches for backfill
    (`id`, `partial_of_order_id`, `partial_fill_root_order_id`)?
+   2026-11-30: still open, the sandbox accounts had no fills yet. The scenario plus a recorder restart
+   (start-up `GET /v1/fills`) answers it.
 3. Does the stream fill `fee` include swap charges, or do swaps appear only on positions / account balance?
 4. Position `funding` vs "venue funding does not change balance": what does `funding` contain — the swap fee?
 5. Units of `opened_at` / `closed_at` on positions (ms like the rest?).
@@ -103,3 +135,5 @@ Sources: <https://docs.myfundedperpetuals.com> (index: `/llms.txt`, spec: `/open
    (before or after the entry fill)?
 7. Partial close by the user: which `close_reason` and `order_type` appear on the reducing fill?
 8. Which `ticks.kind` values are actually emitted for each provider (is `mid` always present)?
+   2026-11-30: Binance gave only `mark` in a ~20 s run. If `mid` never comes on `ticks`, excursions on mid (D5)
+   need the `books` channel or another source. To be checked on the scenario log.

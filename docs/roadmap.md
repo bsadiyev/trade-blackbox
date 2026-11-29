@@ -15,9 +15,9 @@ real risk after adds and time without a stop.
 | Stage | What | Who | Status |
 |---|---|---|---|
 | 0. Setup | Python 3.12+, Git, clone, virtual env, `.env` with the sandbox key, `python -m blackbox check` passes | owner | done (2026-11-30) |
-| 1. Record | Connect to the account stream and market data, write every frame as received into `events_<day>.jsonl`. Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | next |
+| 1. Record | `record --market provider:SYMBOL`: account stream and market data `ticks`, every frame as received into `events_<day>.jsonl`; start-up `GET /v1/accounts` and first `GET /v1/fills` page; resume with `last_seq`/`since` and close-code handling (moved from stage 3, D18). Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | in progress: code done (2026-11-30), scenario run pending |
 | 2. Recorder | Rebuild `fills_<day>.csv` and `trades_<day>.csv` from the raw log. Tests on the recorded, anonymized scenario. `rebuild` command | Claude | planned |
-| 3. Resilience | 45 s watchdog, resume with `last_seq`/`since`, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | planned |
+| 3. Resilience | 45 s watchdog, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | planned |
 | 4. Release | README quick start, sample output on synthetic data, tag `v0.1.0`, update to the Builders Program | Claude + owner | planned |
 
 Stage 1 is deliberately "record only": the docs do not describe every payload in full,

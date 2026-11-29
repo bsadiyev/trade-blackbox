@@ -1,0 +1,139 @@
+"""Local fake servers for the recorder tests. No network beyond 127.0.0.1, no extra dependencies:
+WebSocket servers come from `websockets` (already a dependency), REST from `http.server`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from collections.abc import Awaitable, Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from websockets.asyncio.server import ServerConnection, serve
+
+Script = Callable[[ServerConnection, int], Awaitable[None]]
+
+# Built from parts so no key-shaped literal appears in the source (see test_no_secrets.py).
+FAKE_KEY = "fp_test_" + "FAKEkey" + "0nly" + "4tests" + "Zq9x"
+
+
+class FakeWs:
+    """WebSocket server; ``script(ws, n)`` handles the n-th connection (0-based)."""
+
+    def __init__(self, script: Script, process_request: Callable | None = None) -> None:
+        self.script = script
+        self.process_request = process_request
+        self.requests: list[dict[str, Any]] = []
+        self.received: list[str] = []
+        self._server = None
+
+    @property
+    def url(self) -> str:
+        assert self._server is not None
+        port = self._server.sockets[0].getsockname()[1]
+        return f"ws://127.0.0.1:{port}/stream"
+
+    async def __aenter__(self) -> FakeWs:
+        self._server = await serve(
+            self._handler, "127.0.0.1", 0, process_request=self._process_request
+        )
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        assert self._server is not None
+        self._server.close()
+        await self._server.wait_closed()
+
+    def _process_request(self, connection, request):
+        self.requests.append(
+            {
+                "path": request.path,
+                "headers": {k.lower(): v for k, v in request.headers.raw_items()},
+            }
+        )
+        if self.process_request is not None:
+            return self.process_request(connection, request)
+        return None
+
+    async def _handler(self, ws: ServerConnection) -> None:
+        index = len(self.requests) - 1
+        await self.script(ws, index)
+
+    async def recv(self, ws: ServerConnection) -> str:
+        msg = await ws.recv()
+        self.received.append(msg if isinstance(msg, str) else msg.decode())
+        return self.received[-1]
+
+
+class FakeRest:
+    """HTTP server in a thread. ``routes`` maps path-with-query to ``(status, body_bytes)``."""
+
+    def __init__(self, routes: dict[str, tuple[int, bytes]]) -> None:
+        self.routes = routes
+        self.requests: list[dict[str, Any]] = []
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _any(self) -> None:
+                fake.requests.append(
+                    {
+                        "method": self.command,
+                        "path": self.path,
+                        "headers": {k.lower(): v for k, v in self.headers.items()},
+                    }
+                )
+                status, body = fake.routes.get(self.path, (404, b'{"error":"not_found"}'))
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _any
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self._httpd.server_address[1]}/v1"
+
+    def __enter__(self) -> FakeRest:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+
+def read_log(data_dir: Path) -> list[dict]:
+    lines: list[dict] = []
+    for path in sorted(data_dir.glob("events_*.jsonl")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            lines.append(json.loads(line))
+    return lines
+
+
+def metas(lines: list[dict], kind: str | None = None) -> list[dict]:
+    out = [ln["frame"] for ln in lines if ln["src"] == "meta"]
+    return [f for f in out if kind is None or f["type"] == kind]
+
+
+async def wait_for(predicate: Callable[[], bool], timeout: float = 5.0) -> None:
+    async with asyncio.timeout(timeout):
+        while not predicate():
+            await asyncio.sleep(0.01)
+
+
+async def no_sleep(_delay: float) -> None:
+    await asyncio.sleep(0)
+
+
+def frame(obj: dict) -> str:
+    return json.dumps(obj)

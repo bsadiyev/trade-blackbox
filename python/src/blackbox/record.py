@@ -1,0 +1,110 @@
+"""`record` command: account stream + market data + start-up REST reads into the raw log.
+
+Runs until Ctrl+C. One asyncio thread, one log writer.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import __version__
+from .account_stream import AccountStream, FatalStreamError
+from .market_stream import Market, MarketStream
+from .rawlog import RawLog
+from .reconnect import Sleep
+from .rest import RestReader
+
+EXIT_OK = 0
+EXIT_KEY_REFUSED = 3
+
+
+@dataclass(frozen=True)
+class Endpoints:
+    account_stream: str
+    market_data: str
+    rest: str
+
+
+async def record(
+    *,
+    env: str,
+    api_key: str,
+    data_dir: Path,
+    markets: list[Market],
+    endpoints: Endpoints,
+    status: Callable[[str], None] = print,
+    sleep: Sleep = asyncio.sleep,
+) -> int:
+    """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code."""
+    log = RawLog(data_dir)
+    rest = RestReader(endpoints.rest, api_key, log, status=status)
+    tasks: list[asyncio.Task] = []
+    fills_started = False
+    stop_reason = "interrupted"
+    exit_code = EXIT_OK
+
+    log.meta(
+        "start",
+        version=__version__,
+        env=env,
+        markets=[str(m) for m in markets],
+        channel="ticks",
+    )
+    status(f"recording to {log.path}")
+
+    accounts_task = asyncio.create_task(rest.startup_accounts(), name="rest-accounts")
+    tasks.append(accounts_task)
+
+    async def fills_after_accounts(account_ids: list[str]) -> None:
+        with contextlib.suppress(Exception):
+            await accounts_task
+        await rest.first_fills_page(account_ids)
+
+    def on_snapshot_end(account_ids: list[str]) -> None:
+        nonlocal fills_started
+        if fills_started:
+            return
+        fills_started = True
+        tasks.append(asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills"))
+
+    account = AccountStream(
+        endpoints.account_stream,
+        api_key,
+        log,
+        on_snapshot_end=on_snapshot_end,
+        status=status,
+        sleep=sleep,
+    )
+    account_task = asyncio.create_task(account.run(), name="account-stream")
+    tasks.append(account_task)
+    if markets:
+        market = MarketStream(endpoints.market_data, markets, log, status=status, sleep=sleep)
+        tasks.append(asyncio.create_task(market.run(), name="market-data"))
+
+    try:
+        await account_task
+    except FatalStreamError as exc:
+        stop_reason = f"key refused ({exc})"
+        exit_code = EXIT_KEY_REFUSED
+    except asyncio.CancelledError:
+        stop_reason = "interrupted"
+        raise
+    except Exception as exc:  # unexpected bug: record it, then stop
+        stop_reason = f"error: {type(exc).__name__}: {exc}"
+        raise
+    finally:
+        pending = list(tasks)
+        for task in pending:
+            task.cancel()
+        for task in pending:
+            with contextlib.suppress(BaseException):
+                await task
+        await rest.aclose()
+        log.meta("stop", reason=stop_reason)
+        log.close()
+        status(f"stopped: {stop_reason}")
+    return exit_code

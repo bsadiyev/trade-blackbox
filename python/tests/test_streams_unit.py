@@ -1,0 +1,68 @@
+import asyncio
+import random
+
+import pytest
+
+from blackbox.account_stream import StreamState
+from blackbox.market_stream import Market, parse_market, subscribe_messages
+from blackbox.rawlog import RawLog
+from blackbox.reconnect import Backoff
+from blackbox.rest import RestReader
+
+
+def test_backoff_grows_to_cap_with_jitter_and_resets():
+    b = Backoff(rng=random.Random(1))
+    delays = [b.next_delay() for _ in range(8)]
+    for n, d in enumerate(delays):
+        nominal = min(30.0, 2.0**n)
+        assert nominal * 0.5 <= d <= nominal
+    b.reset()
+    assert 0.5 <= b.next_delay() <= 1.0
+
+
+def test_resume_query_needs_stream_and_seq():
+    assert StreamState().resume_query() is None
+    assert StreamState(stream_id="s").resume_query() is None
+    assert StreamState("s", 7).resume_query() == {"resume": "s", "last_seq": 7}
+    assert StreamState("s", 7, 99).resume_query() == {"resume": "s", "last_seq": 7, "since": 99}
+
+
+def test_parse_market():
+    assert parse_market("binance:BTCUSDT") == Market("binance", "BTCUSDT")
+    for bad in ("BTCUSDT", "binance:", ":BTC", "a:b:c", "bin ance:BTC"):
+        with pytest.raises(ValueError):
+            parse_market(bad)
+
+
+def test_subscribe_one_message_per_provider():
+    msgs = subscribe_messages(
+        [Market("binance", "BTCUSDT"), Market("binance", "ETHUSDT"), Market("bybit", "BTCUSDT")]
+    )
+    assert msgs == [
+        {
+            "op": "sub",
+            "id": 1,
+            "channel": "ticks",
+            "payload": {"symbols": ["BTCUSDT", "ETHUSDT"], "providers": ["binance"]},
+        },
+        {
+            "op": "sub",
+            "id": 2,
+            "channel": "ticks",
+            "payload": {"symbols": ["BTCUSDT"], "providers": ["bybit"]},
+        },
+    ]
+
+
+def test_rest_refuses_paths_outside_allowlist(tmp_path):
+    async def main():
+        rest = RestReader("http://127.0.0.1:9/v1", "k", RawLog(tmp_path))
+        try:
+            for path in ("/orders", "/orders/cancel-all", "/positions/close-all", "/accounts/x"):
+                with pytest.raises(ValueError):
+                    await rest.get(path)
+        finally:
+            await rest.aclose()
+
+    asyncio.run(main())
+    assert list(tmp_path.iterdir()) == []

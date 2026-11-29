@@ -26,6 +26,24 @@ def test_check_reports_config_error(monkeypatch, tmp_path, capsys):
     assert "FP_API_KEY is not set" in capsys.readouterr().err
 
 
+def test_record_rejects_bad_market(capsys):
+    import pytest
+
+    with pytest.raises(SystemExit) as exc:
+        main(["record", "--market", "BTCUSDT"])
+    assert exc.value.code == 2
+    assert "provider:SYMBOL" in capsys.readouterr().err
+
+
+def test_record_reports_config_error(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("FP_API_KEY", raising=False)
+    monkeypatch.setenv("FP_ENV", "sandbox")
+
+    assert main(["record", "--market", "binance:BTCUSDT"]) == 2
+    assert "FP_API_KEY is not set" in capsys.readouterr().err
+
+
 def test_check_reads_dotenv_from_current_folder(monkeypatch, tmp_path, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("FP_API_KEY", raising=False)

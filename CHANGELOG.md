@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-11-30 — Stage 1: record
+- New command `python -m blackbox record --market provider:SYMBOL`, runs until Ctrl+C.
+  Writes every account stream and market data frame, as received, to `events_<trading-day>.jsonl`
+  (original text, flushed per line). The file rotates at New York midnight with a `rotate` meta line.
+- Start-up REST reads (GET only, allowlisted paths): `/v1/accounts` and the first `/v1/fills` page
+  per account from the snapshots; responses go into the log.
+- Meta frames: `start`, `stop`, `connect`, `disconnect` (code, reason, next step), `resume`, `subscribe`, `rotate`.
+- Account stream reconnects with `resume`/`last_seq`/`since`. Close codes: `1012` reconnect at once,
+  `1011`/`4013` back off, `4008` new stream, `4001` and HTTP `401`/`403` stop (exit code 3).
+  The `websockets` keepalive ping stays on with its defaults to detect dead links.
+- Market data: `ticks` only, one subscription per provider, re-subscribed after reconnect; no key is ever sent.
+- Tests on local fake servers (no new dependencies), including checks that the key reaches neither the log,
+  the console nor the market data socket, and a source guard against write calls.
+- Docs: api-notes (sandbox findings of 2026-11-30, open question 1 closed), data-schema (meta frames, REST frame),
+  decisions D16–D20, roadmap (resume moved to stage 1), architecture, runbook (`record`),
+  testing (D1 outage ~60 s and why; account name, display name and number anonymized in fixtures,
+  `costs` and `payouts_received` zeroed).
+
 ### 2026-11-30 — Claude Code setup and Windows runbook
 - Added `.claude/settings.json`: Read and Edit denied for `.env`, `.env.local`, `.env.*.local`
   (`.env.example` stays accessible); `"defaultMode": "default"`, so every action asks for approval.
