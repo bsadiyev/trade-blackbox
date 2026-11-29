@@ -18,7 +18,12 @@ state_*.txt
 # --- Secrets (API keys for the Python service)
 .env
 *.env
+.env.*
+!.env.example
 *.key
+
+# --- Claude Code: personal settings stay local
+.claude/settings.local.json
 
 # --- Python
 __pycache__/

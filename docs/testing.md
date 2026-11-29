@@ -8,7 +8,7 @@ pytest
 ruff check .
 ```
 
-CI runs both on Ubuntu and Windows (Python 3.12 and 3.13) for every push and pull request,
+CI runs both on Ubuntu and Windows (Python 3.12, 3.13 and 3.14) for every push and pull request,
 plus a secret scan of the whole history.
 
 Tests never touch the network. Anything that needs API data runs against fixtures in `python/tests/fixtures/`.

@@ -11,14 +11,17 @@
    git clone https://github.com/bsadiyev/trade-blackbox.git
    cd trade-blackbox
    ```
-4. Create a virtual environment and install:
+4. Create a virtual environment and install. `py` is the Python launcher installed with Python for Windows:
    ```powershell
-   python -m venv .venv
+   py -m venv .venv
    .\.venv\Scripts\Activate.ps1
    pip install -e .\python
    ```
-   If PowerShell refuses to run `Activate.ps1`, run once:
-   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then activate again.
+   If PowerShell refuses to run `Activate.ps1`, allow local scripts once for your user:
+   ```powershell
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+   Then run `.\.venv\Scripts\Activate.ps1` again.
 5. Create the key file: copy `.env.example` to `.env` in the repository root and put your key in it.
    ```powershell
    Copy-Item .env.example .env
@@ -41,6 +44,27 @@ git pull
 pip install -e .\python    # only needed when dependencies changed
 ```
 Run commands are added here as stages ship.
+
+## Claude Code
+
+Start `claude` from the repository root, so the project settings and `CLAUDE.md` are picked up:
+```powershell
+cd $HOME\Documents\trade-blackbox
+claude
+```
+
+The project settings live in `.claude/settings.json` (committed):
+- **Key files are off limits.** Claude Code's Read and Edit tools are denied access to `.env`, `.env.local`
+  and `.env.*.local`. `.env.example` stays readable and editable, so it can document new settings.
+- **Every action asks first** (`"defaultMode": "default"`): file edits and shell commands need your approval.
+  The deny list covers the built-in file tools only. A shell command such as `type .env` is not blocked by it,
+  so read each command before approving it.
+
+Personal overrides (extra allowed commands, another mode) go into `.claude/settings.local.json`.
+It is ignored by git. Do not use it to lift the `.env` deny rules.
+
+Claude Code on this PC may run the program against the **sandbox** (`FP_ENV=sandbox`). The repository rules
+still apply: raw logs and CSV output are never committed, test fixtures contain only anonymized data.
 
 ## Troubleshooting
 
