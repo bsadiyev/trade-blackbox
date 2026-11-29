@@ -1,0 +1,429 @@
+"""Recorder against local fake servers: frame order, resume, close codes, REST, key safety.
+
+Frames use the field names confirmed in sandbox on 2026-11-30 (docs/api-notes.md);
+all values are synthetic.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from http import HTTPStatus
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from fakes import FAKE_KEY, FakeRest, FakeWs, frame, metas, no_sleep, read_log, wait_for
+
+from blackbox.market_stream import Market
+from blackbox.record import EXIT_KEY_REFUSED, Endpoints, record
+
+T0 = 1796000000000
+
+
+def hello(stream_id: str = "str_1", resumed: bool = False) -> str:
+    return frame(
+        {
+            "type": "hello",
+            "stream_id": stream_id,
+            "environment": "sandbox",
+            "resumed": resumed,
+            "heartbeat_interval_ms": 15000,
+            "server_time": T0,
+        }
+    )
+
+
+def snapshot(seq: int, account_id: str) -> str:
+    return frame(
+        {
+            "type": "snapshot",
+            "seq": seq,
+            "account_id": account_id,
+            "account": {"id": account_id, "balance": 100000.0, "locked_out": False},
+            "orders": [],
+            "positions": [],
+            "latest_fill": None,
+        }
+    )
+
+
+def snapshot_end(seq: int, accounts: int, time_ms: int) -> str:
+    return frame({"type": "snapshot_end", "seq": seq, "accounts": accounts, "time": time_ms})
+
+
+def event(seq: int, time_ms: int) -> str:
+    return frame({"type": "heartbeat_like_event", "seq": seq, "time": time_ms})
+
+
+async def handshake(ws, accounts=("acc_1",), stream_id="str_1") -> int:
+    """Send hello, snapshots, snapshot_end; return the last seq used."""
+    await ws.send(hello(stream_id))
+    seq = 0
+    for acc in accounts:
+        seq += 1
+        await ws.send(snapshot(seq, acc))
+    seq += 1
+    await ws.send(snapshot_end(seq, len(accounts), T0 + seq))
+    return seq
+
+
+def rest_ok(accounts=("acc_1",)) -> dict[str, tuple[int, bytes]]:
+    routes = {"/v1/accounts": (200, b'{"items": [], "balance": 1.10}')}
+    for acc in accounts:
+        routes[f"/v1/fills?account_id={acc}&limit=100"] = (200, b'{"items":[],"has_more":false}')
+    return routes
+
+
+async def idle(ws) -> None:
+    await ws.wait_closed()
+
+
+def run_record(tmp_path: Path, account_url: str, market_url: str, rest_url: str, **kw):
+    statuses: list[str] = kw.pop("statuses", [])
+    return record(
+        env="sandbox",
+        api_key=FAKE_KEY,
+        data_dir=tmp_path,
+        markets=kw.pop("markets", []),
+        endpoints=Endpoints(account_stream=account_url, market_data=market_url, rest=rest_url),
+        status=statuses.append,
+        sleep=kw.pop("sleep", no_sleep),
+    )
+
+
+async def stop(task: asyncio.Task) -> None:
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
+    async def account_script(ws, n):
+        await handshake(ws, accounts=("acc_1", "acc_2"))
+        await ws.send(event(4, T0 + 4))
+        await idle(ws)
+
+    async def market_script(ws, n):
+        await market.recv(ws)
+        await ws.send('{"channel":"ticks","data":{"price":"95000.10"}}')
+        await idle(ws)
+
+    market = None
+
+    async def main():
+        nonlocal market
+        statuses: list[str] = []
+        with FakeRest(rest_ok(("acc_1", "acc_2"))) as rest:
+            async with FakeWs(account_script) as account, FakeWs(market_script) as market_:
+                market = market_
+                task = asyncio.create_task(
+                    run_record(
+                        tmp_path,
+                        account.url,
+                        market.url,
+                        rest.url,
+                        markets=[Market("binance", "BTCUSDT")],
+                        statuses=statuses,
+                    )
+                )
+                await wait_for(
+                    lambda: (
+                        len(rest.requests) == 3
+                        and any(ln["src"] == "market" for ln in read_log(tmp_path))
+                        and any(
+                            ln["src"] == "account" and ln["frame"].get("seq") == 4
+                            for ln in read_log(tmp_path)
+                        )
+                    )
+                )
+                await wait_for(
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 3
+                )
+                await stop(task)
+        return account, market, rest, statuses
+
+    account, market, rest, statuses = asyncio.run(main())
+    lines = read_log(tmp_path)
+
+    # Account frames in the order received, untouched.
+    acc_types = [ln["frame"]["type"] for ln in lines if ln["src"] == "account"]
+    assert acc_types == ["hello", "snapshot", "snapshot", "snapshot_end", "heartbeat_like_event"]
+    assert metas(lines)[0]["type"] == "start"
+    assert metas(lines)[-1] == {"type": "stop", "reason": "interrupted"}
+
+    # REST: GET only, accounts first, then the first fills page per snapshot account.
+    assert [r["method"] for r in rest.requests] == ["GET", "GET", "GET"]
+    assert rest.requests[0]["path"] == "/v1/accounts"
+    assert sorted(r["path"] for r in rest.requests[1:]) == [
+        "/v1/fills?account_id=acc_1&limit=100",
+        "/v1/fills?account_id=acc_2&limit=100",
+    ]
+    assert all(r["headers"]["authorization"] == f"Bearer {FAKE_KEY}" for r in rest.requests)
+    rest_frames = [ln["frame"] for ln in lines if ln["src"] == "rest"]
+    assert rest_frames[0]["status"] == 200 and rest_frames[0]["path"] == "/v1/accounts"
+
+    # Account socket carries the key, market socket does not.
+    assert account.requests[0]["headers"]["authorization"] == f"Bearer {FAKE_KEY}"
+    market_req = market.requests[0]
+    assert "authorization" not in market_req["headers"]
+    assert FAKE_KEY not in repr(market_req)
+    assert all(FAKE_KEY not in msg for msg in market.received)
+    assert FAKE_KEY[len("fp_test_") :] not in repr(market_req) + "".join(market.received)
+
+    # The key never reaches the log or the console.
+    for path in tmp_path.glob("events_*.jsonl"):
+        assert FAKE_KEY.encode() not in path.read_bytes()
+        assert FAKE_KEY[len("fp_test_") :].encode() not in path.read_bytes()
+    assert all(FAKE_KEY not in s for s in statuses)
+
+
+def test_rest_body_keeps_original_number_text(tmp_path):
+    async def account_script(ws, n):
+        await handshake(ws)
+        await idle(ws)
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url)
+                )
+                await wait_for(
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 2
+                )
+                await stop(task)
+
+    asyncio.run(main())
+    raw = next(tmp_path.glob("events_*.jsonl")).read_text(encoding="utf-8")
+    assert '"body":{"items": [], "balance": 1.10}' in raw
+
+
+def test_resume_after_restart_close_code(tmp_path):
+    async def account_script(ws, n):
+        if n == 0:
+            seq = await handshake(ws)
+            await ws.send(event(seq + 1, T0 + 500))
+            await ws.close(1012, "restart")
+        else:
+            await ws.send(hello("str_1", resumed=True))
+            await idle(ws)
+
+    delays: list[float] = []
+
+    async def rec_sleep(d: float) -> None:
+        delays.append(d)
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url, sleep=rec_sleep)
+                )
+                await wait_for(
+                    lambda: (
+                        len(account.requests) == 2
+                        and len(metas(read_log(tmp_path), "connect")) == 2
+                    )
+                )
+                await stop(task)
+                return account
+
+    account = asyncio.run(main())
+    query = parse_qs(urlsplit(account.requests[1]["path"]).query)
+    assert query == {"resume": ["str_1"], "last_seq": ["3"], "since": [str(T0 + 500)]}
+    lines = read_log(tmp_path)
+    disc = metas(lines, "disconnect")[0]
+    assert disc["code"] == 1012 and disc["next"] == "resume" and disc["delay_s"] == 0
+    assert metas(lines, "resume")[0] == {
+        "type": "resume",
+        "stream": "account",
+        "resume": "str_1",
+        "last_seq": 3,
+        "since": T0 + 500,
+    }
+    assert [m["resume"] for m in metas(lines, "connect")] == [False, True]
+    assert delays == []  # 1012 after hello: reconnect at once
+
+
+def test_key_revoked_close_stops_without_retry(tmp_path):
+    async def account_script(ws, n):
+        await ws.send(hello())
+        await ws.close(4001, "key revoked")
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account:
+                code = await asyncio.wait_for(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url), 5
+                )
+                return code, account
+
+    code, account = asyncio.run(main())
+    assert code == EXIT_KEY_REFUSED
+    assert len(account.requests) == 1
+    lines = read_log(tmp_path)
+    assert metas(lines, "disconnect")[0]["next"] == "stop"
+    assert metas(lines)[-1]["type"] == "stop"
+    assert "key refused" in metas(lines)[-1]["reason"]
+
+
+def test_http_401_on_upgrade_stops(tmp_path):
+    def refuse(connection, request):
+        return connection.respond(HTTPStatus.UNAUTHORIZED, "unauthorized\n")
+
+    async def account_script(ws, n):
+        await idle(ws)
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script, process_request=refuse) as account:
+                return await asyncio.wait_for(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url), 5
+                )
+
+    assert asyncio.run(main()) == EXIT_KEY_REFUSED
+    disc = metas(read_log(tmp_path), "disconnect")[0]
+    assert disc["http_status"] == 401 and disc["next"] == "stop"
+
+
+def test_too_slow_close_starts_new_stream(tmp_path):
+    async def account_script(ws, n):
+        if n == 0:
+            await handshake(ws)
+            await ws.close(4008, "too slow")
+        else:
+            await handshake(ws, stream_id="str_2")
+            await idle(ws)
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url)
+                )
+                await wait_for(lambda: len(account.requests) == 2)
+                await stop(task)
+                return account
+
+    account = asyncio.run(main())
+    assert urlsplit(account.requests[1]["path"]).query == ""
+    disc = metas(read_log(tmp_path), "disconnect")[0]
+    assert disc["code"] == 4008 and disc["next"] == "new"
+
+
+@pytest.mark.parametrize("code", [1011, 4013])
+def test_backoff_then_resume(tmp_path, code):
+    async def account_script(ws, n):
+        if n == 0:
+            await handshake(ws)
+            await ws.close(code, "later")
+        else:
+            await ws.send(hello("str_1", resumed=True))
+            await idle(ws)
+
+    delays: list[float] = []
+
+    async def rec_sleep(d: float) -> None:
+        delays.append(d)
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url, sleep=rec_sleep)
+                )
+                await wait_for(lambda: len(account.requests) == 2)
+                await stop(task)
+                return account
+
+    account = asyncio.run(main())
+    assert len(delays) >= 1 and 0.5 <= delays[0] <= 1.0
+    assert "resume=str_1" in account.requests[1]["path"]
+
+
+def test_market_resubscribes_after_reconnect(tmp_path):
+    async def account_script(ws, n):
+        await handshake(ws)
+        await idle(ws)
+
+    async def market_script(ws, n):
+        await market.recv(ws)
+        await market.recv(ws)
+        if n == 0:
+            await ws.close(1012, "restart")
+        else:
+            await idle(ws)
+
+    market = None
+
+    async def main():
+        nonlocal market
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account, FakeWs(market_script) as market_:
+                market = market_
+                task = asyncio.create_task(
+                    run_record(
+                        tmp_path,
+                        account.url,
+                        market.url,
+                        rest.url,
+                        markets=[Market("binance", "BTCUSDT"), Market("bybit", "ETHUSDT")],
+                    )
+                )
+                await wait_for(lambda: len(market.received) == 4)
+                await stop(task)
+
+    asyncio.run(main())
+    assert market.received[0] == (
+        '{"op":"sub","id":1,"channel":"ticks",'
+        '"payload":{"symbols":["BTCUSDT"],"providers":["binance"]}}'
+    )
+    assert market.received[2:] == market.received[:2]
+    assert all("authorization" not in r["headers"] for r in market.requests)
+    assert len(metas(read_log(tmp_path), "subscribe")) == 4
+
+
+def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):
+    routes = {
+        "/accounts": (200, b'{"items":[]}'),
+        "/fills?account_id=acc_1&limit=100": (500, b"oops"),
+    }
+
+    async def account_script(ws, n):
+        seq = await handshake(ws)
+        await asyncio.sleep(0.3)
+        await ws.send(event(seq + 1, T0 + 9))
+        await idle(ws)
+
+    async def main():
+        with FakeRest(routes) as rest:
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url)
+                )
+                await wait_for(
+                    lambda: (
+                        any(
+                            ln["frame"].get("seq") == 3
+                            for ln in read_log(tmp_path)
+                            if ln["src"] == "account"
+                        )
+                        and len(rest.requests) == 3
+                    )
+                )
+                await wait_for(
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 3
+                )
+                await stop(task)
+                return rest
+
+    rest = asyncio.run(main())
+    assert [r["path"] for r in rest.requests] == [
+        "/v1/accounts",
+        "/accounts",
+        "/fills?account_id=acc_1&limit=100",
+    ]
+    assert {r["method"] for r in rest.requests} == {"GET"}
+    frames = [ln["frame"] for ln in read_log(tmp_path) if ln["src"] == "rest"]
+    assert [f["status"] for f in frames] == [404, 200, 500]
+    assert frames[2]["body"] == "oops"

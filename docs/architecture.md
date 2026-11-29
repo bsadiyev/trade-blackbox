@@ -24,10 +24,13 @@ One Python process on the trader's machine. Read-only.
 ### ingest (v0.1, stage 1 and 3)
 - Opens the account stream with the API key (`Authorization: Bearer`).
   Server speaks first: `hello` → one `snapshot` per account → `snapshot_end` → events.
-- Tracks `seq` and the time of the last frame. Heartbeats arrive every 15 s;
-  45 s of silence = dead connection → reconnect with `resume`, `last_seq`, `since`.
-- Opens the market data socket (no key) and subscribes to price ticks only for symbols
-  with an open position. Unsubscribes when the position is flat.
+- Tracks `seq` and the `time` of the last sequenced frame. On disconnect it reconnects with
+  `resume`, `last_seq`, `since`; close codes decide between reconnecting at once, backing off,
+  a new stream or stopping (stage 1, `account_stream.py`). A dead link is detected by the
+  `websockets` keepalive ping; the 45 s heartbeat watchdog follows in stage 3.
+- At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.
+- Opens the market data socket (no key) and subscribes to `ticks`. Stage 1: the markets given with
+  `record --market` (D19). Later: only symbols with an open position, unsubscribing when flat.
 - After a gap the replay window may be incomplete: compare `latest_fill.id` from the snapshot
   with the last processed fill and backfill through `GET /v1/fills`.
 - Writes every frame, as received, to the raw log with a local receive timestamp and its source.

@@ -43,7 +43,23 @@ cd $HOME\Documents\trade-blackbox
 git pull
 pip install -e .\python    # only needed when dependencies changed
 ```
-Run commands are added here as stages ship.
+
+### Record
+
+```powershell
+python -m blackbox record --market binance:BTCUSDT
+```
+- Runs until you press **Ctrl+C**; the last log line is then `{"type": "stop", "reason": "interrupted"}`.
+  Closing the window instead leaves no `stop` line; the log stays valid.
+- `--market provider:SYMBOL` adds price ticks for that market; repeat it for more markets.
+  Without `--market` only the account stream and REST are recorded.
+- Writes `events_<trading-day>.jsonl` into the data folder (`Documents\TradeBlackbox`, or `FP_DATA_DIR`).
+  The file switches at midnight New York time (04:00 UTC in summer, 05:00 UTC in winter);
+  a `rotate` line closes the old file and opens the new one. Restarting on the same day appends to the same file.
+- The console shows one line per connect, disconnect and REST call. It never shows frame contents or the key.
+- On a lost connection it reconnects by itself and resumes the account stream. It stops by itself only
+  when the key is refused (close `4001`, HTTP `401`/`403`), with exit code 3.
+- The files contain your account ids and names. Do not commit or share them as they are.
 
 ## Claude Code
 
@@ -74,5 +90,6 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | `key prefix does not match FP_ENV` | `fp_test_` key with `FP_ENV=live` or the reverse | Fix `FP_ENV` or use the right key |
 | HTTP `401` | Invalid or revoked key, or wrong environment | Check the key in Settings → API Keys |
 | HTTP `403 sandbox_access_expired` / close `4001` | Sandbox access lapsed | Needs a challenge purchase in the last 90 days or renewed access |
+| `record` prints `disconnected ... reconnect in N s` again and again | No internet, or the server is restarting | Nothing to do: it keeps retrying (up to 30 s apart). Check the connection if it lasts |
 | HTTP `429` | Too many connections | Wait for `Retry-After`; make sure only one copy is running |
 | `ZoneInfoNotFoundError` | `tzdata` missing | `pip install -e .\python` again |

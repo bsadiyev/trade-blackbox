@@ -17,7 +17,11 @@ Tests never touch the network. Anything that needs API data runs against fixture
 
 - Fixtures are recorded raw logs (`events_*.jsonl`) from the **sandbox** scenario below.
 - Before a fixture enters the repo it is anonymized: account ids, order ids, fill ids, position ids and
-  stream ids are replaced with stable fakes (`acc_1`, `ord_1`, …). Prices, sizes and times stay real.
+  stream ids are replaced with stable fakes (`acc_1`, `ord_1`, …). The account's `name`, `display_name`
+  and `account_number` (in snapshots and in `GET /v1/accounts`) are replaced with fakes too
+  (`Account 1`, `0000001`). The `costs` and `payouts_received` objects from `GET /v1/accounts` (what was paid
+  for the account and what was paid out) keep their structure, with every number replaced by `0`.
+  Prices, sizes and times stay real.
 - Live-account logs never become fixtures.
 - Each fixture has a short note in `python/tests/fixtures/README.md`: date, scenario steps, anything unusual.
 
@@ -41,7 +45,15 @@ Disconnect tests (position open during each):
 
 | # | Action | What it checks |
 |---|---|---|
-| D1 | Turn Wi-Fi off for ~30 s, back on | Resume of the same stream (`resumed: true`) |
+| D1 | Turn Wi-Fi off for ~60 s, back on | Resume of the same stream (`resumed: true`) |
 | D2 | Turn Wi-Fi off for ~3 min, close the position on the phone meanwhile, back on | New stream, replay window, REST backfill, `incomplete=gap` |
 
-After the session: send the day's `events_*.jsonl` file. It is anonymized before it becomes a fixture.
+Why ~60 s for D1: a short outage may go unnoticed. TCP keeps the connection open, and the recorder
+detects a dead link through the `websockets` keepalive ping (sent every 20 s, 20 s to answer), so it
+notices the loss 20-40 s after it starts. A 30 s outage can end before that and test nothing.
+With ~60 s the loss is always detected, and the reconnect still falls inside the server's resume
+window (it notices client silence after 60 s and holds the stream ~60 s more), so `resumed: true` is expected.
+The 45 s watchdog on missing heartbeats comes in stage 3.
+
+After the session: stop the recorder (Ctrl+C) and start it once more for a few seconds, so the start-up
+`GET /v1/fills` captures the scenario's fills (open question 2). Then send the day's `events_*.jsonl` file. It is anonymized before it becomes a fixture.
