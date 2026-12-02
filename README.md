@@ -16,8 +16,14 @@ re-entering right after a loss, adding size without moving the stop, sitting in 
 trading on after the plan for the day was done. A broker journal shows none of that while it happens,
 and little of it afterwards.
 
-So the two Quantower modules below were written for daily use, not as a demo. Since August 2026 the author
-trades only with them running, which keeps the journal complete: every entry is in it, not a hand-picked sample.
+So the two Quantower modules below were written for daily use, not as a demo: C# strategies running inside
+the Quantower terminal. Since August 2026 the author trades only with them running, which keeps the journal
+complete: every entry is in it, not a hand-picked sample.
+
+The Python version in `python/` is the next step: the same ideas adapted to the MyFundedPerps API and developed
+into a service any trader can use, not only the author. It is being built together with Claude (Anthropic's AI
+assistant, through Claude Code): the author sets the rules and the plan, reviews every change and runs it
+on the sandbox; working rules for that collaboration are in [CLAUDE.md](CLAUDE.md).
 
 ## Why MyFundedPerps
 

@@ -7,7 +7,8 @@ Every entry carries the date the change was made.
 ## [Unreleased]
 
 ### 2026-12-03 — README: why the project exists
-- README: new sections "Why this exists" (origin as a personal Quantower tool), "Why MyFundedPerps"
+- README: new sections "Why this exists" (origin as a personal C# tool in Quantower; the Python port
+  to MyFundedPerps, built with Claude, as a service for any trader), "Why MyFundedPerps"
   (read-only keys, live account stream, account rules in the API, sandbox) and "Who it's for".
 - README: status row and quick start updated (`py -m venv`, `record`, `rebuild`); roadmap items 1–2
   aligned with what was built (ticks from `--market`, MAE/MFE in USD and R).
