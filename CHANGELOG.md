@@ -6,6 +6,23 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-03 — Stage 2: rebuild fills and trades
+- New command `python -m blackbox rebuild [--day YYYY-MM-DD | --file PATH] [--out DIR]`. It reads a raw log
+  (`.jsonl` or `.jsonl.gz`) and writes `fills_<day>.csv` and `trades_<day>.csv`. Offline: no key, no network.
+- Trades are flat → flat. Fill kinds (`ENTRY` / `ADD` / `REDUCE` / `EXIT` / `REVERSE`) come from each fill's
+  position after. Replayed fills count once.
+- Stops and risk are evaluated per batch of frames that share one server `time`. The output columns are:
+  stop at entry, initial risk, risk after adds and stop moves, uncovered size, time without a stop.
+- MAE/MFE come from `mark` ticks plus fill prices, measured from the average entry. Exit reason comes from the
+  firm's `close_reason`, with `MANUAL_NO_STOP`. The `incomplete` flags are `restart`, `no_ticks` and `open`;
+  the `sanity` flags are `firm_pnl_mismatch` and `mae_lt_loss`.
+- New command `python -m blackbox anonymize <log> <fixture.jsonl.gz>` (fixture policy in code; refuses live logs).
+  It reproduces the 2026-12-02 fixture byte for byte.
+- Tests: hand-checked values for the 9 scenario trades, synthetic reversal, unknown entry, replay, restart
+  and multi-stop cases, the CLI, and the anonymizer.
+- Docs: data-schema (fills and trades final, with definitions), decisions D23 (mark, supersedes D5) and D24
+  (time base, batches, stops, net R), architecture, runbook (`rebuild`, `anonymize`), testing, roadmap.
+
 ### 2026-12-03 — Stage 1 scenario fixture
 - First fixture: `python/tests/fixtures/scenario_2026-12-02.jsonl.gz`. It is the sandbox scenario log
   (steps 1–6 and 8 on `composite:XYZ100`), anonymized and gzip-compressed. New tests check the anonymization,

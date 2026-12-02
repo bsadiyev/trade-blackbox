@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 import time
 
@@ -69,6 +70,56 @@ def _record(markets: list[Market]) -> int:
         return 0
 
 
+def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
+    """Rebuild fills and trades CSV from a raw log. Reads only local files; no key, no network."""
+    from datetime import date
+    from pathlib import Path
+
+    from dotenv import find_dotenv, load_dotenv
+
+    from .config import default_data_dir
+    from .rebuild import rebuild_file
+
+    load_dotenv(find_dotenv(usecwd=True), override=False)  # for FP_DATA_DIR; the key is not used
+    data_dir = Path(os.environ.get("FP_DATA_DIR", "").strip() or default_data_dir())
+    if file:
+        log_path = Path(file)
+        name = log_path.name.split(".")[0]
+        day_text = name.removeprefix("events_") if name.startswith("events_") else name
+    else:
+        day_text = day or trading_day(int(time.time() * 1000)).isoformat()
+        try:
+            date.fromisoformat(day_text)
+        except ValueError:
+            print(f"--day must be YYYY-MM-DD, got {day_text!r}", file=sys.stderr)
+            return 2
+        log_path = data_dir / f"events_{day_text}.jsonl"
+    if not log_path.is_file():
+        print(f"log not found: {log_path}", file=sys.stderr)
+        return 2
+    out_dir = Path(out) if out else data_dir
+    fills_path, trades_path, result = rebuild_file(log_path, out_dir, day_text)
+    open_trades = sum(1 for t in result.trades if t.exit_time is None)
+    print(f"read {log_path}")
+    print(f"fills : {len(result.fills)} -> {fills_path}")
+    print(f"trades: {len(result.trades)} ({open_trades} still open) -> {trades_path}")
+    return 0
+
+
+def _anonymize(src: str, dst: str) -> int:
+    from pathlib import Path
+
+    from .anonymize import AnonymizeError, anonymize_file
+
+    try:
+        counts = anonymize_file(Path(src), Path(dst))
+    except (AnonymizeError, OSError, ValueError) as exc:
+        print(f"anonymize failed: {exc}", file=sys.stderr)
+        return 2
+    print(f"wrote {dst}: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="blackbox",
@@ -89,11 +140,29 @@ def main(argv: list[str] | None = None) -> int:
         help="market for price ticks, e.g. binance:BTCUSDT (repeat for more)",
     )
 
+    reb = sub.add_parser(
+        "rebuild", help="rebuild fills_<day>.csv and trades_<day>.csv from the raw log (offline)"
+    )
+    src = reb.add_mutually_exclusive_group()
+    src.add_argument("--day", metavar="YYYY-MM-DD", help="trading day to rebuild (default: today)")
+    src.add_argument("--file", metavar="PATH", help="raw log file (.jsonl or .jsonl.gz)")
+    reb.add_argument("--out", metavar="DIR", help="output folder (default: the data folder)")
+
+    anon = sub.add_parser(
+        "anonymize", help="turn a sandbox raw log into an anonymized .jsonl.gz test fixture"
+    )
+    anon.add_argument("source", help="raw log (.jsonl or .jsonl.gz)")
+    anon.add_argument("target", help="output file (.jsonl.gz)")
+
     args = parser.parse_args(argv)
+    if args.command == "anonymize":
+        return _anonymize(args.source, args.target)
     if args.command == "check":
         return _check()
     if args.command == "record":
         return _record(args.market)
+    if args.command == "rebuild":
+        return _rebuild(args.day, args.file, args.out)
     parser.error(f"unknown command {args.command!r}")
     return 2
 

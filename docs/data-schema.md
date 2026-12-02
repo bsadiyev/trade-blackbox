@@ -6,8 +6,11 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | File | Written by | Status |
 |---|---|---|
 | `events_<day>.jsonl` | ingest (`record`) | implemented (stage 1) |
-| `fills_<day>.csv` | recorder | **draft**, finalized in stage 2 against recorded frames |
-| `trades_<day>.csv` | recorder | **draft**, finalized in stage 2 against recorded frames |
+| `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
+| `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
+
+CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
+server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
 
 All files contain your account ids. Do not commit or share them as they are.
 
@@ -46,32 +49,34 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one |
 | `unsubscribe`, `backfill` | — | Reserved for later stages |
 
-## Fills: `fills_<day>.csv` — draft
+## Fills: `fills_<day>.csv`
 
-One row per fill.
+One row per fill from the account stream, in log order. A fill seen twice (replay after a new stream)
+is written once.
 
 | Column | Meaning |
 |---|---|
-| `trading_day` | New York trading day |
-| `time_utc` | Fill time, ISO 8601 UTC |
+| `trading_day` | New York trading day of the fill time |
+| `time_utc` | Fill time (`fill.time`, server clock) |
 | `account_id` | Account |
 | `market_id`, `provider`, `symbol` | Market |
-| `order_id`, `fill_id` | Ids from the stream |
-| `kind` | `ENTRY`, `ADD`, `REDUCE`, `EXIT`, `REVERSE` (by position before/after; `ADD` only for a new order) |
+| `order_id`, `fill_id` | Ids from the stream (equal so far: every order filled in one piece, api-notes) |
+| `trade_no` | Row number of the trade in `trades_<day>.csv`; a `REVERSE` fill carries the trade it closes |
+| `kind` | `ENTRY`, `ADD`, `REDUCE`, `EXIT`, `REVERSE`, from the position before and after the fill. The position before is derived from the fill: after − signed fill size |
 | `order_fill_no` | 1, 2, 3… — fill number within its order |
 | `side` | `buy` / `sell` |
 | `size`, `price`, `notional` | Fill quantity, price, notional |
-| `fee`, `realized_pnl` | As reported on the fill |
+| `fee`, `realized_pnl` | As reported on the fill (`fee` is commission only; `realized_pnl` is before fees) |
 | `position_side_after`, `position_size_after` | As reported on the fill |
-| `bracket_role` | `stop_loss` / `take_profit` if the fill came from a bracket order |
+| `bracket_role` | `stop_loss` / `take_profit` from the filled order, if it was a bracket |
 
-## Trades: `trades_<day>.csv` — draft
+## Trades: `trades_<day>.csv`
 
 One row per round trip: flat → flat. A reduction keeps the trade open; a reversal closes one trade and opens the next.
 
 | Group | Columns |
 |---|---|
-| Identity | `trading_day`, `account_id`, `market_id`, `provider`, `symbol`, `side`, `entry_order_id`, `exit_order_id` |
+| Identity | `trade_no`, `trading_day` (of the entry), `account_id`, `market_id`, `provider`, `symbol`, `side`, `entry_order_id`, `exit_order_id` |
 | Time | `entry_time_utc`, `exit_time_utc`, `duration_sec` |
 | Size | `entry_size` (whole first order), `max_size`, `adds` (by order), `partial_exits` (by order), `entry_fills`, `exit_fills` |
 | Price | `first_entry_price`, `avg_entry`, `avg_exit`, `entry_notional_usd` |
@@ -79,13 +84,35 @@ One row per round trip: flat → flat. A reduction keeps the trade open; a rever
 | Excursions | `mae_usd`, `mae_bps`, `mae_time_utc`, `size_at_mae`, `mfe_usd`, `mfe_bps`, `mfe_time_utc`, `price_source` |
 | Risk | `stop_at_entry`, `initial_risk_usd`, `result_r`, `mae_r`, `mfe_r`, `risk_usd_max`, `size_at_max_risk`, `max_uncovered_size`, `no_stop_sec` |
 | Exit | `exit_reason` (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, `LIQUIDATION`, `REVERSAL`, `SYSTEM`), `close_reason` (as sent by the firm) |
-| Quality | `incomplete` (`gap`, `no_ticks`, `restart`; empty = trust the numbers), `sanity` (`ok` or flags such as `mae_lt_loss`) |
+| Quality | `incomplete` (empty = trust the numbers; else a comma list), `sanity` (`ok` or a comma list of flags) |
 
 Definitions:
-- MAE/MFE are measured from the **average** entry price at the moment of the extreme, on order book mid
-  (see `docs/architecture.md`), with fill prices included. MAE is never smaller than the loss.
-- `initial_risk_usd` = entry size × distance from average entry to the stop present right after entry.
-  Empty if there was no stop. `result_r`, `mae_r`, `mfe_r` divide by it.
-- `risk_usd_max` = maximum over the trade's life of size × quantity-weighted stop distance.
+- `entry_size` = the whole first order; `adds` and `partial_exits` count orders, not fills.
+- `entry_notional_usd` = Σ size × price over entry and add fills. `avg_exit` = size-weighted exit price.
+- `result_usd_gross` = Σ fill `realized_pnl` (before fees). `fees_usd` = Σ fill `fee` (a reversal fill's fee is
+  split by size between the two trades). `swap_usd` is empty until swaps are seen (api-notes, question 3).
+  `result_usd_net` = gross − fees. `firm_realized_pnl` = `realized_pnl` of the firm's `position/closed`.
+  `result_bps` = (avg exit − avg entry) / avg entry × 10 000, signed by direction.
+- MAE/MFE: worst and best unrealized P&L of the open size, measured from the **average** entry at that moment,
+  on `mark` ticks (D23) and fill prices (an exit fill counts with the size before it). Both are reported as
+  non-negative amounts; `mae_bps` / `mfe_bps` likewise. MAE is never smaller than the loss of a single exit.
+- Stops: working `reduce_only` stop orders on the closing side, bracket or plain. Several stops are applied
+  farthest first, up to the position size (conservative). Evaluated at the end of each batch of frames that
+  share one server `time` (D24).
+- `stop_at_entry` = size-weighted trigger of the stops present at the end of the entry batch;
+  `initial_risk_usd` = covered size × distance from average entry to it. Empty if there was no stop then.
+  `result_r`, `mae_r`, `mfe_r` divide by it; `result_r` uses the **net** result, like the firm's journal.
+- `risk_usd_max` = maximum over the trade's life of the risk to the stops, `size_at_max_risk` its size.
+  A stop moved past the entry gives negative risk.
 - `max_uncovered_size` = maximum size not covered by any stop.
-- `no_stop_sec` = total seconds the position was open with no stop at all.
+- `no_stop_sec` = total seconds the position was open with no stop at all. A bracket stop counts from its
+  `requested_at` (the entry time), a stop edit from the frame time.
+- `exit_reason`: from the firm's `close_reason` (`stop_loss` → `STOP`, `take_profit` → `TAKE`, `liquidation`,
+  `reversal`, `system`); `user` → `MANUAL`, or `MANUAL_NO_STOP` if no stop was working at the exit.
+  Without a `position/closed` frame: from the exit order type.
+- `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in this
+  log), `no_ticks` (no tick for the market during the trade), `open` (still open at the end of the log).
+  `gap` comes with stage 3.
+- `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
+  without partial exits).
+- Known limit: a trade open across New York midnight is split between two files; each part is flagged.

@@ -1,0 +1,81 @@
+"""Anonymizer: ids, names, numbers and money objects replaced; everything else byte-for-byte."""
+
+from __future__ import annotations
+
+import gzip
+
+import pytest
+
+from blackbox.__main__ import main
+from blackbox.anonymize import AnonymizeError, anonymize_lines
+
+# Synthetic ids built from parts: 32 lowercase alphanumerics, like the real ones.
+ACC = "jh7" + "a" * 29
+ORD = "jn7" + "b" * 29
+POS = "js7" + "c" * 29
+STREAM = "0123456789abcdef" * 2
+
+LINES = [
+    '{"recv_ms":1,"src":"meta","frame":{"type": "start", "env": "sandbox"}}',
+    '{"recv_ms":2,"src":"account","frame":{"type": "hello", "stream_id": "' + STREAM + '"}}',
+    '{"recv_ms":3,"src":"account","frame":{"seq":1,"account":{"account_number":"FP-12345678",'
+    '"balance":100000.10,"display_name":"Name One","id":"' + ACC + '","name":"Name One"},'
+    '"account_id":"' + ACC + '","latest_fill":null,"orders":[],"positions":[],"type":"snapshot"}}',
+    '{"recv_ms":4,"src":"account","frame":{"seq":2,"account_id":"'
+    + ACC
+    + '","fill":{"account_id":"'
+    + ACC
+    + '","id":"'
+    + ORD
+    + '","order_id":"'
+    + ORD
+    + '","price":27484.90317639},"time":5,'
+    '"type":"fill"}}',
+    '{"recv_ms":5,"src":"account","frame":{"seq":3,"account_id":"' + ACC + '","event":"opened",'
+    '"position":{"id":"' + POS + '","entry_price":1.50},"time":5,"type":"position"}}',
+    '{"recv_ms":6,"src":"rest","frame":{"method": "GET", "path": "/v1/fills?account_id='
+    + ACC
+    + '&limit=100", "status": 200,"body":{"data":[{"id":"'
+    + ORD
+    + '","fee":0.10}]}}}',
+    '{"recv_ms":7,"src":"rest","frame":{"method": "GET", "path": "/v1/accounts", "status": 200,'
+    '"body":{"data":[{"account_number":"FP-12345678","costs":{"paid":{"cash":149.5,"total":149.5}},'
+    '"display_name":"Name One","id":"' + ACC + '","name":"Name One",'
+    '"payouts_received":{"cash":10,"count":1}}]}}}',
+]
+
+
+def test_replaces_ids_names_and_money():
+    out, counts = anonymize_lines(LINES)
+    text = "\n".join(out)
+    assert counts == {"acc": 1, "ord": 1, "pos": 1, "str": 1}
+    for original in (ACC, ORD, POS, STREAM, "FP-12345678", "Name One", "149.5"):
+        assert original not in text
+    assert '"fill":{"account_id":"acc_1","id":"ord_1","order_id":"ord_1"' in text
+    assert "/v1/fills?account_id=acc_1&limit=100" in text
+    assert '"costs":{"paid":{"cash":0,"total":0}}' in text
+    assert '"payouts_received":{"cash":0,"count":0}' in text
+    assert '"account_number":"0000001"' in text and '"name":"Account 1"' in text
+    # Number spelling and everything else stay as recorded.
+    assert "100000.10" in text and "27484.90317639" in text and '"entry_price":1.50' in text
+    assert out[0] == LINES[0]
+
+
+def test_refuses_live_logs():
+    with pytest.raises(AnonymizeError, match="live"):
+        anonymize_lines(['{"recv_ms":1,"src":"meta","frame":{"type": "start", "env": "live"}}'])
+
+
+def test_refuses_when_an_unknown_id_remains():
+    stray = '{"recv_ms":9,"src":"account","frame":{"type":"notice","ref":"' + "z" * 32 + '"}}'
+    with pytest.raises(AnonymizeError):
+        anonymize_lines([*LINES, stray])
+
+
+def test_cli_writes_gzip(tmp_path, capsys):
+    src = tmp_path / "events_2026-12-02.jsonl"
+    src.write_text("\n".join(LINES) + "\n", encoding="utf-8")
+    dst = tmp_path / "out.jsonl.gz"
+    assert main(["anonymize", str(src), str(dst)]) == 0
+    assert "acc 1" in capsys.readouterr().out
+    assert ACC not in gzip.open(dst, "rt", encoding="utf-8").read()
