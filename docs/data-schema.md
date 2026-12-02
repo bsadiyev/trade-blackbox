@@ -40,7 +40,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `start` | `version`, `env`, `markets` (`provider:SYMBOL` list), `channel` | The recorder starts |
 | `stop` | `reason` (`interrupted` for Ctrl+C, `key refused (...)`, `error: ...`) | The recorder stops normally. A killed process leaves no `stop` |
 | `connect` | `stream` (`account` / `market`), `resume` (bool) | A socket is open |
-| `disconnect` | `stream`, `code` (close code or null), `http_status` (account only, upgrade refused), `reason`, `next` (`resume` / `new` / `stop`), `delay_s` | A socket is lost |
+| `disconnect` | `stream`, `code` (close code or null), `http_status` (upgrade refused, else null; on `market` since 2026-12-03), `reason` (for a refused market upgrade: `HTTP <status> <error.code>`), `next` (`resume` / `new` / `stop`; `stop` on `market` means no more ticks in this run), `delay_s` | A socket is lost |
 | `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known) | Right before a resume connect; the same values go into the URL |
 | `subscribe` | `stream`, `message` (the `sub` message sent) | After each subscribe on the market socket |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one |

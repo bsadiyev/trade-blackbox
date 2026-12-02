@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-03 — Market data requires the API key
+- MyFundedPerps requires an API key on the market data socket since 2026-12-01; without it the upgrade
+  returns HTTP `401 api_key_required` (probe 2026-12-02 UTC). `record` got no ticks.
+- `record` now sends the same read-only key to market data, in the `Authorization` header only.
+  A refused key there (HTTP `400`/`401`/`403`, close `4001`/`4002`) stops the market stream without retry;
+  the account stream keeps recording. The `disconnect` meta now carries `http_status` for market too,
+  and the API's `error.code` in `reason`.
+- Tests: the market socket gets the key only in the header (not in the URL or messages); a refusal stops
+  market data only. The source guard now allows the key in `market_stream.py` only in the auth header.
+- Sandbox run (25 s, `binance:BTCUSDT`): key accepted (`x-developer-feed-auth: authenticated`), ticks recorded,
+  key absent from the log.
+- `CLAUDE.md` safety rule on the market data key updated. Docs: api-notes (market data authentication,
+  question 9), decision D22, architecture, data-schema, runbook.
+
 ### 2026-12-02 — Private Claude Code context
 - `.gitignore`: ignores `CLAUDE.local.md`, the owner's personal instructions for Claude Code.
 - Runbook: how `CLAUDE.local.md` works, that `CLAUDE.md` rules still apply, and the worktree caveat

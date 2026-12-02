@@ -9,7 +9,7 @@ One Python process on the trader's machine. Read-only.
  ─────────────                                   ───────────────────────────────────────────
  account stream (wss, key) ──┐
                              ├──► ingest ──► raw log  events_<day>.jsonl   (source of truth)
- market data (wss, no key) ──┤                   │
+ market data (wss, key)    ──┤                   │
                              │                   ▼
  REST /v1 (key) ─────────────┘              recorder  (pure function)
    backfill fills,                               │
@@ -29,7 +29,8 @@ One Python process on the trader's machine. Read-only.
   a new stream or stopping (stage 1, `account_stream.py`). A dead link is detected by the
   `websockets` keepalive ping; the 45 s heartbeat watchdog follows in stage 3.
 - At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.
-- Opens the market data socket (no key) and subscribes to `ticks`. Stage 1: the markets given with
+- Opens the market data socket with the same key (`Authorization: Bearer`, required since 2026-12-01, D22)
+  and subscribes to `ticks`. A refused key stops only this socket; recording goes on. Stage 1: the markets given with
   `record --market` (D19). Later: only symbols with an open position, unsubscribing when flat.
 - After a gap the replay window may be incomplete: compare `latest_fill.id` from the snapshot
   with the last processed fill and backfill through `GET /v1/fills`.

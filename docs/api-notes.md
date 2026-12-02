@@ -55,7 +55,8 @@ Sources: <https://docs.myfundedperpetuals.com> (index: `/llms.txt`, spec: `/open
 
 ## Market data — doc, 2026-11-24
 
-- No authentication. **Never send the trading key to this socket.**
+- ~~No authentication.~~ **Superseded 2026-12-03:** the socket now requires an API key,
+  see "Market data authentication" below.
 - Subscribe: `{"op":"sub","id":1,"channel":"ticks","payload":{"symbols":["BTCUSDT"],"providers":["binance"]}}`,
   unsubscribe `{"op":"unsub","id":1}`.
 - Channels: `ticks` (`provider`, `symbol`, `kind` = `mark`/`mid`/`last`, `price`, `time`, `receivedAt`),
@@ -64,6 +65,35 @@ Sources: <https://docs.myfundedperpetuals.com> (index: `/llms.txt`, spec: `/open
 - Limits: 256 subscriptions/connection, 32 symbols and 6 providers per subscription,
   30 connection admissions per minute per source. Enable `permessage-deflate`.
   Server pings every 30 s; closes after 75 s without inbound frames or pongs.
+
+## Market data authentication — doc and sandbox, 2026-12-03
+
+Source: `/market-streaming.md` and `/authentication.md`, read 2026-12-03.
+
+- **doc:** every connection must send an API key as `Authorization: Bearer <key>` on the upgrade request.
+  The key is a regular trading API key (`fp_live_` or `fp_test_`), read-only or read-and-trade; a dedicated
+  read-only key is recommended. Affiliate keys and CLI/MCP sessions are refused. No separate market data token.
+- **doc:** URL unchanged (`wss://api-stream.myfundedperpetuals.com/v1/market-data`), one feed for live and sandbox.
+- **doc:** the requirement took effect on **2026-12-01 17:00 UTC** (announced by a developer notice email).
+  Before that, connections without a key or without compression still worked. Upgrade response headers
+  `X-Developer-Feed-Auth` (`authenticated` / `unverified` / error code) and `X-Developer-Feed-Enforce-At`
+  reported readiness during the transition.
+- **doc:** a refused upgrade returns `{"error": {"code", "message"}}`. HTTP `401` codes: `api_key_required`,
+  `invalid_api_key` (missing, revoked or unknown key; a sandbox key also needs current sandbox access).
+  An open connection that loses compliance is closed with `4001` (`invalid_api_key`) or `4002` (`api_key_required`).
+  Do not reconnect in a loop on `400` or `401`.
+- **sandbox (probe 2026-12-02 19:40 UTC, no key sent):** `401 Unauthorized`, `Content-Type: application/json`,
+  `www-authenticate: Bearer realm="MyFundedPerps API"`, `cache-control: no-store`, served via CloudFront.
+  Body: `{"error":{"code":"api_key_required","message":"Send an API key as a Bearer token in the Authorization
+  header. Create one in API Key Settings; a read-only key is enough."}}`. No `X-Developer-Feed-*` headers on the refusal.
+- **sandbox (run 2026-12-02 19:46 UTC, `fp_test_` read-only key in `Authorization`):** upgrade accepted (`101`).
+  Response headers: `x-developer-feed-auth: authenticated`, `x-developer-feed-enforce-at: 2026-12-01T17:00:00Z`,
+  `sec-websocket-extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover`.
+  A 25 s `record --market binance:BTCUSDT` run got `sub_ok`, `snapshot_end` and 24 `events` frames
+  (all `tick` / `kind = mark`); frame shapes unchanged from 2026-11-30. The key was not in the log.
+- **Discrepancy:** the 2026-11-24 doc reading and the 2026-11-30 sandbox runs (connected without a key) are
+  outdated. The recorder's "never send the key to the market data socket" rule (`CLAUDE.md`) no longer matches
+  the API. Rule changed 2026-12-03: the recorder sends the same read-only key (D22).
 
 ## REST — doc, 2026-11-24
 
@@ -137,3 +167,5 @@ Where these differ from the doc sections above, these win.
 8. Which `ticks.kind` values are actually emitted for each provider (is `mid` always present)?
    2026-11-30: Binance gave only `mark` in a ~20 s run. If `mid` never comes on `ticks`, excursions on mid (D5)
    need the `books` channel or another source. To be checked on the scenario log.
+9. ~~Market data key~~ — closed 2026-12-03: the same read-only key (D22); the sandbox `fp_test_` key is accepted
+   and the upgrade answers `x-developer-feed-auth: authenticated` (sandbox run 2026-12-02 UTC).
