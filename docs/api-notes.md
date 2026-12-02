@@ -95,6 +95,39 @@ Source: `/market-streaming.md` and `/authentication.md`, read 2026-12-03.
   outdated. The recorder's "never send the key to the market data socket" rule (`CLAUDE.md`) no longer matches
   the API. Rule changed 2026-12-03: the recorder sends the same read-only key (D22).
 
+## Markets, Composite and NAS100 — doc and sandbox, 2026-12-03
+
+Sources: `/market-streaming.md`, `/guides/trading-guide.md`, `/guides/challenges-and-rules.md`,
+`/guides/tradable-assets.md`, `/guides/commissions-and-fees.md`, `/api-reference/markets/list-tradable-markets.md`.
+
+- **doc:** providers: `hyperliquid`, `binance`, `bybit`, `composite`, `veranta`, `ostium`, `lighter`, `fpx`, `synthetic`;
+  `lighter` and `fpx` no longer publish (the OpenAPI `Market.provider` enum still lists them).
+  Subscribe with the market's `coin`, not the display name. "NAS100 uses `composite` (`XYZ100`) by default."
+- **sandbox:** `GET /v1/markets` → `{"data": [...]}`, 110 markets, providers `binance`, `composite`, `hyperliquid`,
+  `veranta`. With `?venues=all`: 225 markets, plus `bybit` and `ostium`. Market fields: `market_id`
+  (`<provider>|<coin>`), `provider`, `symbol`, `coin`, `default_venue`, `max_leverage`, `min_notional`, `min_size`,
+  `size_decimals`, `size_step`, `tick_size`, `contract_size`.
+- **sandbox:** the web terminal's **NAS100-USD / Composite** is `market_id = composite|XYZ100`, `provider = composite`,
+  `coin = symbol = XYZ100`, `default_venue = true`. The alternative venue is `hyperliquid|xyz:XYZ100`
+  (`coin = xyz:XYZ100`, `symbol = XYZ100`). Neither the API nor the frames use the name `NAS100`.
+  → `record --market composite:XYZ100`.
+- **sandbox (run 2026-12-02 19:55 UTC, 40 s, `composite:XYZ100`):** `sub_ok` with
+  `sub = ticks {"symbols":["XYZ100"],"providers":["composite"]}`, `snapshot_end`, then 535 `events` frames
+  (1–2 events each), 545 ticks. Every tick: `type = tick`, `provider = composite`, `symbol = XYZ100`,
+  `kind = mark`, `price` (string), `time` (int ms), `receivedAt` (ISO string). No `mid` or `last`.
+  Median 71 ms between ticks (max 301 ms): about 13 ticks/s, roughly 47 000 log lines per hour.
+- **doc, valuation:** loss rules and profit target value positions at the order book midpoint
+  "On Binance, Bybit, and Hyperliquid markets"; **Composite is not named** there. For triggers the trading guide
+  says Veranta, Ostium and Composite markets follow "the market's mid (mark) price", which suggests that on
+  Composite `mark` is the mid. Not stated for loss rules (question 10).
+- **doc, Composite:** a consolidated 24/7 order book for NAS100, built from Hyperliquid, Binance and Bybit.
+  Market orders walk the order book. NAS100 can be switched to Hyperliquid in the terminal's Venue picker.
+- **doc, hours:** NAS100 is priced from Composite "all around the clock". The weekend auto-close does not apply to
+  24/7 markets, NAS100 included. Session tables exist only for FX, US30 and SP500 on Ostium. No NAS100 holiday,
+  maintenance or closed hours are stated. Index chart days run 18:00–17:00 New York (chart grouping only).
+- **doc, fees:** indices commission 0.0025% per fill; swap 0.015% per day, charged hourly at 1/24.
+  `max_leverage = 12` for `composite|XYZ100` (sandbox `GET /v1/markets`).
+
 ## REST — doc, 2026-11-24
 
 - `GET /v1/accounts`, `GET /v1/accounts/{id}`: account fields and `risk` snapshot marked from book mids:
@@ -169,3 +202,7 @@ Where these differ from the doc sections above, these win.
    need the `books` channel or another source. To be checked on the scenario log.
 9. ~~Market data key~~ — closed 2026-12-03: the same read-only key (D22); the sandbox `fp_test_` key is accepted
    and the upgrade answers `x-developer-feed-auth: authenticated` (sandbox run 2026-12-02 UTC).
+10. At what price are Composite positions (`composite|XYZ100`) valued for the loss rules: the Composite book mid,
+    or the `mark` that `ticks` sends? The docs name only Binance, Bybit and Hyperliquid for "order book midpoint".
+    2026-12-03: Composite `ticks` sent only `kind = mark` in a 40 s run. Check on the scenario log:
+    compare `risk.equity` from `GET /v1/accounts/{id}` with the position valued at the recorded `mark`; or ask support.

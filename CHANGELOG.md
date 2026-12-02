@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-03 — NAS100 on Composite
+- api-notes: markets list (`GET /v1/markets`), providers, and NAS100-USD / Composite = `composite|XYZ100`.
+  A 40 s sandbox run of `record --market composite:XYZ100` got `mark` ticks only, about 13 per second.
+  Also from the docs: Composite valuation for the loss rules is not stated (new question 10),
+  NAS100 trades 24/7, and indices fees.
+- Runbook: `--market` takes the market's `coin`; the NAS100 example.
+
 ### 2026-12-03 — Market data requires the API key
 - MyFundedPerps requires an API key on the market data socket since 2026-12-01; without it the upgrade
   returns HTTP `401 api_key_required` (probe 2026-12-02 UTC). `record` got no ticks.
