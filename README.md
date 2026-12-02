@@ -8,13 +8,52 @@ Broker journals tell you *what* you traded. They rarely tell you how much heat a
 
 It never places, modifies or cancels orders. It reads, records and alerts.
 
+## Why this exists
+
+Trade Blackbox started as a personal tool. Its author trades futures on prop-firm accounts in Quantower
+and found that the bad days rarely came from bad entries. They came from execution habits:
+re-entering right after a loss, adding size without moving the stop, sitting in a position with no stop,
+trading on after the plan for the day was done. A broker journal shows none of that while it happens,
+and little of it afterwards.
+
+So the two Quantower modules below were written for daily use, not as a demo. Since August 2026 the author
+trades only with them running, which keeps the journal complete: every entry is in it, not a hand-picked sample.
+
+## Why MyFundedPerps
+
+In Quantower the tool is tied to one platform and one trader's setup. The MyFundedPerps API makes it possible
+to turn it into something other traders can use:
+
+- **Read-only keys.** The tool connects with a key that cannot trade, so it cannot place or cancel an order,
+  not even by mistake. That makes it easier to trust with a funded account.
+- **A live account stream.** Orders, fills and positions arrive as they happen, independent of the trading
+  terminal. No platform plugin: it runs next to whatever you trade in.
+- **Account rules in the API.** The remaining daily loss room and drawdown room are available per account,
+  so alert thresholds can follow the account's own rules instead of numbers typed in by hand.
+- **A sandbox with the same rules.** Every feature is tested on recorded sandbox sessions before it is used
+  on a live account.
+
+The goal is a service that helps traders keep their own rules: a record of what the platform's journal
+leaves out, and a prompt at the moment a habit starts to repeat. It does not suggest trades and does not
+promise better results. The decisions stay with the trader.
+
+## Who it's for
+
+Discretionary traders on prop-firm accounts whose entries are fine, but who give back days or accounts
+through how they execute.
+
+- **See what the journal doesn't show.** How far each trade went against you and for you (MAE / MFE)
+  in USD and in R, the real risk after adds and stop moves, how long a position had no stop.
+- **Get a warning while it is happening** (v0.2, planned). Re-entry right after a loss, a losing streak,
+  a position without a stop, size added after the entry. Sound on Windows and Telegram.
+
 ## Status
 
 | Part | Platform | State |
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | In progress: v0.1 recorder, see [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | In progress, v0.1: `record` and `rebuild` run on the sandbox; resilience and release next. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The next step is a platform-independent Python version built on an exchange or prop-firm API.
 
@@ -86,14 +125,18 @@ Setup on Windows, step by step: [docs/runbook.md](docs/runbook.md). In short:
 ```powershell
 git clone https://github.com/bsadiyev/trade-blackbox.git
 cd trade-blackbox
-python -m venv .venv
+py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e .\python
 Copy-Item .env.example .env   # put your read-only API key into .env
 python -m blackbox check
+python -m blackbox record --market binance:BTCUSDT   # stop with Ctrl+C
+python -m blackbox rebuild                           # fills and trades CSV for today
 ```
 
 Requires Python 3.12+. The key stays in `.env` on your machine; `.env` is ignored by git.
+`--market` takes the provider and the market's API symbol, not the terminal's display name
+(see the runbook). Today this is a command-line tool; a simpler way to run it is part of the release plan.
 
 ## Building the Quantower modules
 
@@ -113,8 +156,8 @@ The logs contain your account name or id: the Quantower `account` column and pla
 
 Python service for [MyFundedPerps](https://myfundedperpetuals.com) using the public REST API and WebSocket streams. Detailed stages and status: [docs/roadmap.md](docs/roadmap.md).
 
-1. **Ingest.** Account stream (fills, orders, positions) plus market data for markets with an open position, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk and rules come from REST.
-2. **Recorder.** Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE measured on book mid, in USD and R.
+1. **Ingest.** Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk and rules come from REST.
+2. **Recorder.** Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
 3. **Behavior guard.** The same rules as BehaviorAlerter, with thresholds derived from the account's own risk rules instead of hard-coded numbers. Alerts to Telegram.
 4. **Hosted bot.** Connect with a read-only API key, no local install.
 
