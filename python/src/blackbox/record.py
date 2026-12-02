@@ -82,7 +82,9 @@ async def record(
     account_task = asyncio.create_task(account.run(), name="account-stream")
     tasks.append(account_task)
     if markets:
-        market = MarketStream(endpoints.market_data, markets, log, status=status, sleep=sleep)
+        market = MarketStream(
+            endpoints.market_data, api_key, markets, log, status=status, sleep=sleep
+        )
         tasks.append(asyncio.create_task(market.run(), name="market-data"))
 
     try:

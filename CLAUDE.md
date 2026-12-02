@@ -55,7 +55,8 @@ Trade Blackbox: a read-only trade recorder and behavior alert tool for discretio
   `Config.__repr__` masks it; keep it that way.
 - Raw logs and CSV output never enter the repository. Test fixtures are anonymized:
   account ids, order ids and fill ids replaced with stable fakes.
-- The market data socket needs no key. Never send the trading key to it.
+- The market data socket requires the API key since 2026-12-01 (D22). The same read-only key is sent there,
+  only in the `Authorization` header of the upgrade request: never in a URL, a message or the log.
 
 ## Data principles
 

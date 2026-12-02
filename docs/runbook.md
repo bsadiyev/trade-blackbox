@@ -59,6 +59,8 @@ python -m blackbox record --market binance:BTCUSDT
 - The console shows one line per connect, disconnect and REST call. It never shows frame contents or the key.
 - On a lost connection it reconnects by itself and resumes the account stream. It stops by itself only
   when the key is refused (close `4001`, HTTP `401`/`403`), with exit code 3.
+- Market data uses the same key (required by the API since 2026-12-01). If market data refuses it,
+  the console shows `market data: refused (...)`, ticks stop for this run, and the account stream keeps recording.
 - The files contain your account ids and names. Do not commit or share them as they are.
 
 ## Claude Code

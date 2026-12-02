@@ -162,13 +162,13 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
     rest_frames = [ln["frame"] for ln in lines if ln["src"] == "rest"]
     assert rest_frames[0]["status"] == 200 and rest_frames[0]["path"] == "/v1/accounts"
 
-    # Account socket carries the key, market socket does not.
+    # Both sockets carry the key in the Authorization header only (market data: since 2026-12-01).
     assert account.requests[0]["headers"]["authorization"] == f"Bearer {FAKE_KEY}"
     market_req = market.requests[0]
-    assert "authorization" not in market_req["headers"]
-    assert FAKE_KEY not in repr(market_req)
+    assert market_req["headers"]["authorization"] == f"Bearer {FAKE_KEY}"
+    assert FAKE_KEY not in market_req["path"]
     assert all(FAKE_KEY not in msg for msg in market.received)
-    assert FAKE_KEY[len("fp_test_") :] not in repr(market_req) + "".join(market.received)
+    assert FAKE_KEY[len("fp_test_") :] not in market_req["path"] + "".join(market.received)
 
     # The key never reaches the log or the console.
     for path in tmp_path.glob("events_*.jsonl"):
@@ -379,8 +379,72 @@ def test_market_resubscribes_after_reconnect(tmp_path):
         '"payload":{"symbols":["BTCUSDT"],"providers":["binance"]}}'
     )
     assert market.received[2:] == market.received[:2]
-    assert all("authorization" not in r["headers"] for r in market.requests)
+    assert all(r["headers"]["authorization"] == f"Bearer {FAKE_KEY}" for r in market.requests)
     assert len(metas(read_log(tmp_path), "subscribe")) == 4
+
+
+MARKET_401_BODY = (
+    b'{"error":{"code":"api_key_required","message":"Send an API key as a Bearer token."}}'
+)
+
+
+@pytest.mark.parametrize("refusal", ["http_401", "close_4002"])
+def test_market_key_refusal_stops_market_only(tmp_path, refusal):
+    def refuse(connection, request):
+        return connection.respond(HTTPStatus.UNAUTHORIZED, MARKET_401_BODY.decode())
+
+    async def account_script(ws, n):
+        seq = await handshake(ws)
+        await asyncio.sleep(0.3)
+        await ws.send(event(seq + 1, T0 + 9))
+        await idle(ws)
+
+    async def market_script(ws, n):
+        await ws.close(4002, "api_key_required")
+
+    market = None
+
+    async def main():
+        nonlocal market
+        statuses: list[str] = []
+        process = refuse if refusal == "http_401" else None
+        with FakeRest(rest_ok()) as rest:
+            async with (
+                FakeWs(account_script) as account,
+                FakeWs(market_script, process_request=process) as market_,
+            ):
+                market = market_
+                task = asyncio.create_task(
+                    run_record(
+                        tmp_path,
+                        account.url,
+                        market.url,
+                        rest.url,
+                        markets=[Market("binance", "BTCUSDT")],
+                        statuses=statuses,
+                    )
+                )
+                await wait_for(
+                    lambda: any(
+                        ln["src"] == "account" and ln["frame"].get("seq") == 3
+                        for ln in read_log(tmp_path)
+                    )
+                )
+                await asyncio.sleep(0.1)
+                assert not task.done()  # account recording goes on
+                await stop(task)
+        return statuses
+
+    statuses = asyncio.run(main())
+    assert len(market.requests) == 1  # no retry
+    disc = [m for m in metas(read_log(tmp_path), "disconnect") if m["stream"] == "market"]
+    assert len(disc) == 1 and disc[0]["next"] == "stop"
+    if refusal == "http_401":
+        assert disc[0]["http_status"] == 401
+        assert disc[0]["reason"] == "HTTP 401 api_key_required"
+    else:
+        assert disc[0]["code"] == 4002
+    assert any("market data: refused" in s for s in statuses)
 
 
 def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):

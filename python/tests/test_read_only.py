@@ -23,8 +23,14 @@ def test_no_write_calls_in_source():
     assert offenders == []
 
 
-def test_market_stream_never_receives_the_key():
+def test_market_stream_uses_the_key_only_in_the_auth_header():
+    # Since 2026-12-01 the market data socket needs the key (D22). It may appear only as the
+    # constructor parameter and in the Authorization header, never in a URL, message or log call.
     text = (SRC / "market_stream.py").read_text(encoding="utf-8")
-    assert "api_key" not in text
-    assert "Authorization" not in text
-    assert "additional_headers" not in text
+    uses = [
+        ln.strip() for ln in text.splitlines() if "api_key" in ln and not ln.strip().startswith("#")
+    ]
+    assert uses == [
+        "api_key: str,",
+        'self._headers = {"Authorization": f"Bearer {api_key}"}',
+    ]
