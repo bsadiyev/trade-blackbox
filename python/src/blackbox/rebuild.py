@@ -1,0 +1,699 @@
+"""Rebuild `fills_<day>.csv` and `trades_<day>.csv` from a raw log. A pure function of the log.
+
+Only frame fields confirmed in sandbox are read (docs/api-notes.md, scenario 2026-12-02):
+account frames `type`, `time`, `event`, `fill{...}`, `order{...}`, `position{...}`;
+market `events[]` ticks `provider`, `symbol`, `price`, `time`. Meta `start` = recorder restart.
+
+Times are the server's (`fill.time`, order times, tick `time`), never `recv_ms`:
+the PC clock may be off.
+Excursions use `mark` ticks plus fill prices (D23). Formats: docs/data-schema.md.
+"""
+
+from __future__ import annotations
+
+import bisect
+import csv
+import gzip
+import json
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from .days import trading_day
+
+EPS = 1e-9
+PRICE_SOURCE = "mark"
+CLOSED_STATUSES = {"filled", "canceled", "cancelled", "rejected", "expired"}
+CLOSE_REASON_EXIT = {
+    "stop_loss": "STOP",
+    "take_profit": "TAKE",
+    "liquidation": "LIQUIDATION",
+    "reversal": "REVERSAL",
+    "system": "SYSTEM",
+}
+
+FILL_COLUMNS = [
+    "trading_day", "time_utc", "account_id", "market_id", "provider", "symbol",
+    "order_id", "fill_id", "trade_no", "kind", "order_fill_no", "side", "size", "price",
+    "notional", "fee", "realized_pnl", "position_side_after", "position_size_after", "bracket_role",
+]  # fmt: skip
+
+TRADE_COLUMNS = [
+    "trade_no", "trading_day", "account_id", "market_id", "provider", "symbol", "side",
+    "entry_order_id", "exit_order_id", "entry_time_utc", "exit_time_utc", "duration_sec",
+    "entry_size", "max_size", "adds", "partial_exits", "entry_fills", "exit_fills",
+    "first_entry_price", "avg_entry", "avg_exit", "entry_notional_usd",
+    "result_usd_gross", "fees_usd", "swap_usd", "result_usd_net", "firm_realized_pnl", "result_bps",
+    "mae_usd", "mae_bps", "mae_time_utc", "size_at_mae",
+    "mfe_usd", "mfe_bps", "mfe_time_utc", "price_source",
+    "stop_at_entry", "initial_risk_usd", "result_r", "mae_r", "mfe_r",
+    "risk_usd_max", "size_at_max_risk", "max_uncovered_size", "no_stop_sec",
+    "exit_reason", "close_reason", "incomplete", "sanity",
+]  # fmt: skip
+
+
+# --------------------------------------------------------------------------- reading
+
+
+def read_log(path: Path) -> Iterator[dict]:
+    """Yield `{"recv_ms", "src", "frame"}` records; `.gz` is read transparently.
+
+    A line that does not parse (e.g. cut off when the process was killed) is skipped.
+    """
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict) and isinstance(rec.get("frame"), (dict, list, str)):
+                yield rec
+
+
+# --------------------------------------------------------------------------- model
+
+
+def _num(x: Any) -> float | None:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+
+def _signed(side: str | None, size: float) -> float:
+    if side == "long":
+        return size
+    if side == "short":
+        return -size
+    return 0.0
+
+
+@dataclass
+class FillRow:
+    time_ms: float
+    account_id: str
+    market_id: str
+    provider: str
+    symbol: str
+    order_id: str
+    fill_id: str
+    side: str
+    size: float
+    price: float
+    notional: float | None
+    fee: float
+    realized_pnl: float
+    side_after: str
+    size_after: float
+    kind: str = ""
+    order_fill_no: int = 1
+    trade_no: int | None = None
+    bracket_role: str | None = None
+
+
+@dataclass
+class Trade:
+    no: int
+    account_id: str
+    market_id: str
+    provider: str
+    symbol: str
+    direction: int  # +1 long, -1 short
+    entry_order_id: str
+    entry_time: float
+    first_entry_price: float | None
+    incomplete: set[str] = field(default_factory=set)
+    # position state
+    size: float = 0.0
+    avg_entry: float = 0.0
+    max_size: float = 0.0
+    entry_size: float = 0.0
+    entry_notional: float = 0.0
+    add_orders: set[str] = field(default_factory=set)
+    reduce_orders: set[str] = field(default_factory=set)
+    entry_fills: int = 0
+    exit_fills: int = 0
+    exit_qty: float = 0.0
+    exit_value: float = 0.0
+    gross: float = 0.0
+    fees: float = 0.0
+    # (time, price, size_before, avg_before, size_after, avg_after) per fill, for excursions
+    path: list[tuple[float, float, float, float, float, float]] = field(default_factory=list)
+    # exit
+    exit_order_id: str | None = None
+    exit_time: float | None = None
+    exit_order_type: str | None = None
+    close_reason: str | None = None
+    firm_realized_pnl: float | None = None
+    # stops and risk
+    initial_pending: bool = True
+    stop_at_entry: float | None = None
+    initial_risk: float | None = None
+    risk_max: float | None = None
+    size_at_max_risk: float | None = None
+    max_uncovered: float = 0.0
+    no_stop_ms: float = 0.0
+    last_t: float | None = None
+    last_has_stop: bool = False
+    stop_at_exit: bool = False
+    # excursions
+    mae: tuple[float, float, float, float] | None = None  # (usd, bps, time, size)
+    mfe: tuple[float, float, float, float] | None = None
+
+    @property
+    def open(self) -> bool:
+        return self.exit_time is None
+
+    def advance(self, t: float) -> None:
+        """Account the time since the last observation with the stop state seen then."""
+        if self.last_t is not None and t > self.last_t:
+            if not self.last_has_stop:
+                self.no_stop_ms += t - self.last_t
+            self.last_t = t
+
+    def observe(self, t: float, stops: list[tuple[float, float]]) -> None:
+        """Record risk for the current size, average entry and active stops `(trigger, size)`."""
+        risk, covered, weighted = _risk(self.direction, self.size, self.avg_entry, stops)
+        if self.initial_pending:
+            self.initial_pending = False
+            if risk is not None:
+                self.initial_risk = risk
+                self.stop_at_entry = weighted
+        if risk is not None and (self.risk_max is None or risk > self.risk_max + EPS):
+            self.risk_max = risk
+            self.size_at_max_risk = self.size
+        self.max_uncovered = max(self.max_uncovered, self.size - covered)
+        self.last_has_stop = bool(stops)
+        self.last_t = t if self.last_t is None else max(self.last_t, t)
+
+
+def _risk(
+    direction: int, size: float, avg: float, stops: list[tuple[float, float]]
+) -> tuple[float | None, float, float | None]:
+    """Size x distance from average entry to the stops, farthest stop first (conservative).
+
+    Returns (risk_usd, covered_size, quantity-weighted stop price); risk is None without stops.
+    """
+    if not stops or size <= EPS:
+        return None, 0.0, None
+    remaining, risk, covered, value = size, 0.0, 0.0, 0.0
+    for trigger, qty in sorted(stops, key=lambda s: -(avg - s[0]) * direction):
+        take = min(qty, remaining)
+        if take <= EPS:
+            break
+        risk += take * (avg - trigger) * direction
+        covered += take
+        value += take * trigger
+        remaining -= take
+    return risk, covered, value / covered if covered > EPS else None
+
+
+# --------------------------------------------------------------------------- rebuild
+
+
+@dataclass
+class Result:
+    fills: list[FillRow]
+    trades: list[Trade]
+    skipped_replays: int = 0
+
+
+class _Builder:
+    def __init__(self) -> None:
+        self.fills: list[FillRow] = []
+        self.trades: list[Trade] = []
+        self.open: dict[tuple[str, str], Trade] = {}
+        self.pending_close: dict[tuple[str, str], Trade] = {}
+        self.orders: dict[tuple[str, str], dict[str, dict]] = {}
+        self.order_index: dict[str, dict] = {}
+        self.fill_ids: set[str] = set()
+        self.order_fill_count: dict[str, int] = {}
+        self.ticks: dict[tuple[str, str], list[tuple[int, float]]] = {}
+        self.batch: list[dict] = []
+        self.batch_time: Any = None
+        self.skipped_replays = 0
+
+    # ---- input
+
+    def feed(self, rec: dict) -> None:
+        src, frame = rec.get("src"), rec.get("frame")
+        if not isinstance(frame, dict):
+            return
+        if src == "account":
+            t = frame.get("time")
+            if self.batch and t != self.batch_time:
+                self.flush()
+            self.batch.append(frame)
+            self.batch_time = t
+        elif src == "market":
+            self._ticks(frame)
+        elif src == "meta" and frame.get("type") == "start":
+            self.flush()
+            for trade in self.open.values():
+                trade.incomplete.add("restart")
+
+    def finish(self) -> Result:
+        self.flush()
+        for trade in self.open.values():
+            trade.incomplete.add("open")
+        for trade in self.trades:
+            _excursions(trade, self.ticks.get((trade.provider, trade.symbol), []))
+        return Result(self.fills, self.trades, self.skipped_replays)
+
+    def _ticks(self, frame: dict) -> None:
+        if frame.get("op") != "events":
+            return
+        for ev in frame.get("events") or []:
+            if not isinstance(ev, dict) or ev.get("type") != "tick":
+                continue
+            price, t = _num_str(ev.get("price")), ev.get("time")
+            if price is None or not isinstance(t, int):
+                continue
+            self.ticks.setdefault((ev.get("provider"), ev.get("symbol")), []).append((t, price))
+
+    # ---- batches: frames with the same server `time` belong to one action
+
+    def flush(self) -> None:
+        touched: dict[tuple[str, str], float] = {}
+        for frame in self.batch:
+            kind = frame.get("type")
+            if kind == "fill":
+                self._fill(frame, touched)
+            elif kind == "order":
+                self._order(frame, touched)
+            elif kind == "position":
+                self._position(frame)
+            elif kind == "snapshot":
+                self._snapshot(frame)
+        for key, t in touched.items():
+            trade = self.open.get(key)
+            if trade is not None:
+                trade.advance(t)
+                trade.observe(t, self._active_stops(key, trade.direction))
+        self.batch = []
+        self.batch_time = None
+
+    def _fill(self, frame: dict, touched: dict) -> None:
+        f = frame.get("fill")
+        if not isinstance(f, dict):
+            return
+        fill_id = f.get("id")
+        if fill_id in self.fill_ids:
+            self.skipped_replays += 1
+            return
+        self.fill_ids.add(fill_id)
+        size, price, t = _num(f.get("size")), _num(f.get("price")), _num(f.get("time"))
+        if size is None or price is None or t is None:
+            return
+        row = FillRow(
+            time_ms=t,
+            account_id=f.get("account_id") or frame.get("account_id"),
+            market_id=f.get("market_id"),
+            provider=f.get("provider"),
+            symbol=f.get("symbol"),
+            order_id=f.get("order_id"),
+            fill_id=fill_id,
+            side=f.get("side"),
+            size=size,
+            price=price,
+            notional=_num(f.get("notional")),
+            fee=_num(f.get("fee")) or 0.0,
+            realized_pnl=_num(f.get("realized_pnl")) or 0.0,
+            side_after=f.get("position_side_after"),
+            size_after=_num(f.get("position_size_after")) or 0.0,
+        )
+        self.order_fill_count[row.order_id] = self.order_fill_count.get(row.order_id, 0) + 1
+        row.order_fill_no = self.order_fill_count[row.order_id]
+        order = self.order_index.get(row.order_id)
+        row.bracket_role = order.get("bracket_role") if order else None
+        key = (row.account_id, row.market_id)
+        after = _signed(row.side_after, row.size_after)
+        before = after - (size if row.side == "buy" else -size)
+        if abs(before) <= EPS:
+            before = 0.0
+        if abs(after) <= EPS:
+            after = 0.0
+        self._apply(key, row, before, after, f.get("order_type"))
+        touched[key] = min(touched.get(key, t), t)
+        self.fills.append(row)
+
+    def _apply(self, key, row: FillRow, before: float, after: float, order_type) -> None:
+        trade = self.open.get(key)
+        if trade is not None:
+            trade.advance(row.time_ms)
+        if before == 0.0:
+            row.kind = "ENTRY"
+            self._open_trade(key, row, after, known_entry=True)
+            return
+        if trade is None:  # position opened before this log: entry unknown
+            trade = self._open_trade(key, row, before, known_entry=False)
+        same_side = before * after > 0
+        if same_side and abs(after) > abs(before) + EPS:
+            row.kind = "ADD"
+            self._add(trade, row, abs(after) - abs(before), abs(before))
+        elif same_side:
+            row.kind = "REDUCE"
+            self._reduce(
+                trade, row, abs(before) - abs(after), abs(before), row.fee, row.realized_pnl
+            )
+            trade.reduce_orders.add(row.order_id)
+        elif after == 0.0:
+            row.kind = "EXIT"
+            self._reduce(trade, row, abs(before), abs(before), row.fee, row.realized_pnl)
+            self._close(key, trade, row, order_type)
+        else:
+            row.kind = "REVERSE"
+            closing, opening = abs(before), abs(after)
+            fee_close = row.fee * closing / row.size
+            self._reduce(trade, row, closing, closing, fee_close, row.realized_pnl)
+            self._close(key, trade, row, order_type)
+            self._open_trade(key, row, after, known_entry=True, qty=opening)  # opening fee share
+        row.trade_no = trade.no
+
+    def _open_trade(self, key, row, signed_size, *, known_entry, qty=None) -> Trade:
+        qty = abs(signed_size) if qty is None else qty
+        trade = Trade(
+            no=len(self.trades) + 1,
+            account_id=row.account_id,
+            market_id=row.market_id,
+            provider=row.provider,
+            symbol=row.symbol,
+            direction=1 if signed_size > 0 else -1,
+            entry_order_id=row.order_id if known_entry else None,
+            entry_time=row.time_ms,
+            first_entry_price=row.price if known_entry else None,
+        )
+        trade.last_t = row.time_ms
+        if known_entry:
+            trade.size = qty
+            trade.avg_entry = row.price
+            trade.entry_size = qty
+            trade.entry_notional = qty * row.price
+            trade.entry_fills = 1
+            trade.fees = row.fee * qty / row.size
+            trade.path.append((row.time_ms, row.price, 0.0, 0.0, qty, row.price))
+            row.trade_no = trade.no
+        else:
+            trade.incomplete.add("restart")
+            trade.size = qty
+            trade.avg_entry = row.price  # unknown; replaced by nothing better
+            trade.initial_pending = False
+        trade.max_size = trade.size
+        self.trades.append(trade)
+        self.open[key] = trade
+        return trade
+
+    def _add(self, trade: Trade, row: FillRow, qty: float, size_before: float) -> None:
+        avg_before = trade.avg_entry
+        trade.avg_entry = (trade.avg_entry * size_before + row.price * qty) / (size_before + qty)
+        trade.size = size_before + qty
+        trade.max_size = max(trade.max_size, trade.size)
+        trade.entry_notional += qty * row.price
+        trade.entry_fills += 1
+        trade.fees += row.fee
+        if row.order_id == trade.entry_order_id:
+            trade.entry_size += qty
+        else:
+            trade.add_orders.add(row.order_id)
+        trade.path.append(
+            (row.time_ms, row.price, size_before, avg_before, trade.size, trade.avg_entry)
+        )
+
+    def _reduce(self, trade, row, qty, size_before, fee, pnl) -> None:
+        trade.path.append(
+            (
+                row.time_ms,
+                row.price,
+                size_before,
+                trade.avg_entry,
+                size_before - qty,
+                trade.avg_entry,
+            )
+        )
+        trade.size = size_before - qty
+        trade.exit_fills += 1
+        trade.exit_qty += qty
+        trade.exit_value += qty * row.price
+        trade.fees += fee
+        trade.gross += pnl
+
+    def _close(self, key, trade: Trade, row: FillRow, order_type) -> None:
+        trade.exit_order_id = row.order_id
+        trade.exit_time = row.time_ms
+        trade.exit_order_type = order_type
+        trade.stop_at_exit = trade.last_has_stop
+        trade.size = 0.0
+        self.open.pop(key, None)
+        self.pending_close[key] = trade
+
+    def _order(self, frame: dict, touched: dict) -> None:
+        o = frame.get("order")
+        if not isinstance(o, dict) or not o.get("id"):
+            return
+        key = (o.get("account_id") or frame.get("account_id"), o.get("market_id"))
+        self.orders.setdefault(key, {})[o["id"]] = o
+        self.order_index[o["id"]] = o
+        event = frame.get("event")
+        if event == "created":
+            t = _num(o.get("requested_at"))
+        elif event == "canceled":
+            t = _num(o.get("canceled_at"))
+        elif event == "filled":
+            t = _num(o.get("settled_at"))
+        else:
+            t = None
+        if t is None:
+            t = _num(frame.get("time"))
+        if t is not None and _is_stop(o):
+            touched[key] = min(touched.get(key, t), t)
+
+    def _snapshot(self, frame: dict) -> None:
+        """A snapshot replaces the account's working orders (new stream after a gap or restart)."""
+        account_id = frame.get("account_id")
+        for key in [k for k in self.orders if k[0] == account_id]:
+            del self.orders[key]
+        for o in frame.get("orders") or []:
+            if isinstance(o, dict) and o.get("id"):
+                self.orders.setdefault((account_id, o.get("market_id")), {})[o["id"]] = o
+                self.order_index[o["id"]] = o
+
+    def _position(self, frame: dict) -> None:
+        p = frame.get("position")
+        if not isinstance(p, dict) or frame.get("event") != "closed":
+            return
+        key = (p.get("account_id") or frame.get("account_id"), p.get("market_id"))
+        trade = self.pending_close.pop(key, None)
+        if trade is not None:
+            trade.close_reason = p.get("close_reason")
+            trade.firm_realized_pnl = _num(p.get("realized_pnl"))
+
+    def _active_stops(self, key, direction: int) -> list[tuple[float, float]]:
+        closing_side = "sell" if direction > 0 else "buy"
+        stops = []
+        for o in self.orders.get(key, {}).values():
+            trigger, size = _num(o.get("trigger_price")), _num(o.get("size"))
+            if (
+                _is_stop(o)
+                and o.get("status") not in CLOSED_STATUSES
+                and o.get("side") == closing_side
+                and trigger is not None
+                and size
+            ):
+                stops.append((trigger, size))
+        return stops
+
+
+def _is_stop(order: dict) -> bool:
+    return bool(order.get("reduce_only")) and "stop" in str(order.get("type", ""))
+
+
+def _num_str(x: Any) -> float | None:
+    if isinstance(x, str):
+        try:
+            return float(x)
+        except ValueError:
+            return None
+    return _num(x)
+
+
+def _excursions(trade: Trade, ticks: list[tuple[int, float]]) -> None:
+    """Worst and best unrealized P&L over the trade, on mark ticks and fill prices."""
+    if not trade.path or trade.entry_order_id is None:
+        return
+    times = [t for t, _ in ticks]
+    end = trade.exit_time if trade.exit_time is not None else float("inf")
+    points: list[tuple[float, float, float, float]] = []  # (time, price, size, avg)
+    n_ticks = 0
+    for i, (t, price, size_before, avg_before, size_after, avg_after) in enumerate(trade.path):
+        if size_before > EPS:
+            points.append((t, price, size_before, avg_before))
+        seg_end = trade.path[i + 1][0] if i + 1 < len(trade.path) else end
+        if size_after <= EPS:
+            continue
+        lo, hi = bisect.bisect_left(times, t), bisect.bisect_left(times, seg_end)
+        for j in range(lo, hi):
+            points.append((ticks[j][0], ticks[j][1], size_after, avg_after))
+        n_ticks += hi - lo
+    if n_ticks == 0:
+        trade.incomplete.add("no_ticks")
+    for t, price, size, avg in points:
+        usd = (price - avg) * trade.direction * size
+        bps = (price - avg) / avg * 1e4 * trade.direction
+        if trade.mae is None or usd < trade.mae[0] - EPS:
+            trade.mae = (usd, bps, t, size)
+        if trade.mfe is None or usd > trade.mfe[0] + EPS:
+            trade.mfe = (usd, bps, t, size)
+
+
+def rebuild(records: Iterable[dict]) -> Result:
+    builder = _Builder()
+    for rec in records:
+        builder.feed(rec)
+    return builder.finish()
+
+
+# --------------------------------------------------------------------------- output
+
+
+def _fmt(x: Any) -> str:
+    if x is None:
+        return ""
+    if isinstance(x, bool):
+        return "true" if x else "false"
+    if isinstance(x, int):
+        return str(x)
+    if isinstance(x, float):
+        text = f"{round(x, 8):.8f}".rstrip("0").rstrip(".")
+        return "0" if text in ("-0", "") else text
+    return str(x)
+
+
+def _iso(ms: float | None) -> str:
+    if ms is None:
+        return ""
+    stamp = datetime.fromtimestamp(ms / 1000, UTC).isoformat(timespec="milliseconds")
+    return stamp.replace("+00:00", "Z")
+
+
+def fill_row(f: FillRow) -> dict[str, str]:
+    values = {
+        "trading_day": trading_day(int(f.time_ms)).isoformat(),
+        "time_utc": _iso(f.time_ms),
+        "account_id": f.account_id,
+        "market_id": f.market_id,
+        "provider": f.provider,
+        "symbol": f.symbol,
+        "order_id": f.order_id,
+        "fill_id": f.fill_id,
+        "trade_no": f.trade_no,
+        "kind": f.kind,
+        "order_fill_no": f.order_fill_no,
+        "side": f.side,
+        "size": f.size,
+        "price": f.price,
+        "notional": f.notional,
+        "fee": f.fee,
+        "realized_pnl": f.realized_pnl,
+        "position_side_after": f.side_after,
+        "position_size_after": f.size_after,
+        "bracket_role": f.bracket_role,
+    }
+    return {k: _fmt(v) for k, v in values.items()}
+
+
+def exit_reason(trade: Trade) -> str | None:
+    if trade.exit_time is None:
+        return None
+    if trade.close_reason in CLOSE_REASON_EXIT:
+        return CLOSE_REASON_EXIT[trade.close_reason]
+    if trade.close_reason is None and trade.exit_order_type:
+        if "stop" in trade.exit_order_type:
+            return "STOP"
+        if "take_profit" in trade.exit_order_type:
+            return "TAKE"
+    return "MANUAL" if trade.stop_at_exit else "MANUAL_NO_STOP"
+
+
+def trade_row(t: Trade) -> dict[str, str]:
+    net = t.gross - t.fees
+    avg_exit = t.exit_value / t.exit_qty if t.exit_qty > EPS else None
+    result_bps = None
+    if avg_exit is not None and t.avg_entry:
+        result_bps = (avg_exit - t.avg_entry) / t.avg_entry * 1e4 * t.direction
+    risk = t.initial_risk if t.initial_risk and t.initial_risk > EPS else None
+    mae_usd = -t.mae[0] if t.mae and t.mae[0] < 0 else 0.0 if t.mae else None
+    mfe_usd = t.mfe[0] if t.mfe and t.mfe[0] > 0 else 0.0 if t.mfe else None
+    sanity = []
+    if t.firm_realized_pnl is not None and abs(t.firm_realized_pnl - t.gross) > 1e-6:
+        sanity.append("firm_pnl_mismatch")
+    if mae_usd is not None and t.gross < 0 and mae_usd + 1e-6 < -t.gross and not t.reduce_orders:
+        sanity.append("mae_lt_loss")
+    values = {
+        "trade_no": t.no,
+        "trading_day": trading_day(int(t.entry_time)).isoformat(),
+        "account_id": t.account_id,
+        "market_id": t.market_id,
+        "provider": t.provider,
+        "symbol": t.symbol,
+        "side": "long" if t.direction > 0 else "short",
+        "entry_order_id": t.entry_order_id,
+        "exit_order_id": t.exit_order_id,
+        "entry_time_utc": _iso(t.entry_time),
+        "exit_time_utc": _iso(t.exit_time),
+        "duration_sec": (t.exit_time - t.entry_time) / 1000 if t.exit_time else None,
+        "entry_size": t.entry_size or None,
+        "max_size": t.max_size,
+        "adds": len(t.add_orders),
+        "partial_exits": len(t.reduce_orders),
+        "entry_fills": t.entry_fills,
+        "exit_fills": t.exit_fills,
+        "first_entry_price": t.first_entry_price,
+        "avg_entry": t.avg_entry if t.entry_order_id else None,
+        "avg_exit": avg_exit,
+        "entry_notional_usd": t.entry_notional or None,
+        "result_usd_gross": t.gross,
+        "fees_usd": t.fees,
+        "swap_usd": None,
+        "result_usd_net": net,
+        "firm_realized_pnl": t.firm_realized_pnl,
+        "result_bps": result_bps,
+        "mae_usd": mae_usd,
+        "mae_bps": abs(t.mae[1]) if t.mae and t.mae[0] < 0 else 0.0 if t.mae else None,
+        "mae_time_utc": _iso(t.mae[2]) if t.mae else "",
+        "size_at_mae": t.mae[3] if t.mae else None,
+        "mfe_usd": mfe_usd,
+        "mfe_bps": t.mfe[1] if t.mfe and t.mfe[0] > 0 else 0.0 if t.mfe else None,
+        "mfe_time_utc": _iso(t.mfe[2]) if t.mfe else "",
+        "price_source": PRICE_SOURCE,
+        "stop_at_entry": t.stop_at_entry,
+        "initial_risk_usd": t.initial_risk,
+        "result_r": net / risk if risk else None,
+        "mae_r": mae_usd / risk if risk and mae_usd is not None else None,
+        "mfe_r": mfe_usd / risk if risk and mfe_usd is not None else None,
+        "risk_usd_max": t.risk_max,
+        "size_at_max_risk": t.size_at_max_risk,
+        "max_uncovered_size": t.max_uncovered,
+        "no_stop_sec": t.no_stop_ms / 1000,
+        "exit_reason": exit_reason(t),
+        "close_reason": t.close_reason,
+        "incomplete": ",".join(sorted(t.incomplete)),
+        "sanity": ",".join(sanity) or "ok",
+    }
+    return {k: _fmt(v) for k, v in values.items()}
+
+
+def write_csv(path: Path, columns: list[str], rows: Iterable[dict[str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def rebuild_file(log_path: Path, out_dir: Path, day: str) -> tuple[Path, Path, Result]:
+    result = rebuild(read_log(log_path))
+    fills_path = out_dir / f"fills_{day}.csv"
+    trades_path = out_dir / f"trades_{day}.csv"
+    write_csv(fills_path, FILL_COLUMNS, (fill_row(f) for f in result.fills))
+    write_csv(trades_path, TRADE_COLUMNS, (trade_row(t) for t in result.trades))
+    return fills_path, trades_path, result

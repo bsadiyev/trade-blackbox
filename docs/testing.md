@@ -17,7 +17,8 @@ Tests never touch the network. Anything that needs API data runs against fixture
 
 - Fixtures are recorded raw logs (`events_*.jsonl`) from the **sandbox** scenario below, stored gzip-compressed
   (`.jsonl.gz`: a tick-heavy log shrinks ~20x; `*.jsonl` stays git-ignored, so a raw log cannot slip in).
-- Anonymization replaces text inside each line and keeps every other byte as recorded. One id gets one fake
+- Anonymization is done by `python -m blackbox anonymize <log> <fixture.jsonl.gz>` (`anonymize.py`).
+  It replaces text inside each line and keeps every other byte as recorded. One id gets one fake
   everywhere it appears: a fill's `id` equals its `order_id` (api-notes), so both become the same `ord_N`.
 - Before a fixture enters the repo it is anonymized: account ids, order ids, fill ids, position ids and
   stream ids are replaced with stable fakes (`acc_1`, `ord_1`, …). The account's `name`, `display_name`

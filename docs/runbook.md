@@ -65,6 +65,25 @@ python -m blackbox record --market binance:BTCUSDT
   the console shows `market data: refused (...)`, ticks stop for this run, and the account stream keeps recording.
 - The files contain your account ids and names. Do not commit or share them as they are.
 
+### Rebuild fills and trades
+
+```powershell
+python -m blackbox rebuild --day 2026-12-02
+```
+- Reads `events_<day>.jsonl` from the data folder and writes `fills_<day>.csv` and `trades_<day>.csv` next to it.
+  Without `--day` it takes today's New York trading day. Offline: no key, no network; safe to run any time,
+  also while `record` is running (it reads what is written so far). Rerunning overwrites the two CSV files.
+- `--file PATH` rebuilds any log, also a `.jsonl.gz` fixture; `--out DIR` writes elsewhere.
+- Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
+
+### Make a test fixture (sandbox logs only)
+
+```powershell
+python -m blackbox anonymize "$HOME\Documents\TradeBlackbox\events_2026-12-02.jsonl" python\tests\fixtures\scenario_2026-12-02.jsonl.gz
+```
+- Replaces ids, account names and numbers, zeroes `costs` and `payouts_received`, writes gzip, and refuses
+  if anything original is left or the log is from a live run. Policy: `docs/testing.md`.
+
 ## Claude Code
 
 Start `claude` from the repository root, so the project settings and `CLAUDE.md` are picked up:

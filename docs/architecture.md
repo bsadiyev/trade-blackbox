@@ -41,21 +41,27 @@ One Python process on the trader's machine. Read-only.
 - Trading day = midnight `America/New_York` (the firm's daily loss reset).
 - Never edited, never committed. Format: `docs/data-schema.md`.
 
-### recorder (v0.1, stage 2)
-- Pure function: raw log in → fills and trades tables out. Same input, same output.
-- Rebuilds positions flat-to-flat from fills (`position_size_after`, `position_side_after`).
-- Extremes for MAE/MFE come from price ticks while the position is open **and** from fill prices.
-- Brackets from order events (`bracket_role`, `parent_order_id`) give the stop at entry, risk after adds,
-  uncovered size and time without a stop.
+### recorder (v0.1, stage 2, `rebuild.py`)
+- Pure function: raw log in → fills and trades tables out. Same input, same output. No key, no network.
+- Rebuilds positions flat-to-flat from fills: the position before each fill is derived from the fill itself
+  (`position_side_after`, `position_size_after`, `side`, `size`), so no state is needed to classify it.
+- Frames with the same server `time` are one action (a batch: fill, order, brackets, position, balance).
+  Stops and risk are evaluated at the end of each batch, so a stop resized after an add is never seen
+  half-way. All times are the server's (D24).
+- Stops: working `reduce_only` stop orders on the closing side, bracket or not; several stops are counted
+  farthest first (conservative). They give the stop at entry, risk after adds and stop moves, uncovered size
+  and time without a stop.
+- Extremes for MAE/MFE come from `mark` ticks while the position is open **and** from fill prices (D23).
 - Flags rows it cannot fully trust (`incomplete`) and runs self-checks (`sanity`).
+- `anonymize.py` turns a sandbox log into a test fixture under the same policy (`docs/testing.md`).
 
 ### behavior guard (v0.2)
 - Consumes the same event flow live. Alerts only; never blocks, closes or cancels.
 
 ## Pricing policy for excursions
 
-- Binance, Bybit, Hyperliquid positions: order book **midpoint**, the same price the firm uses for loss rules.
-- Other venues: to be decided from recorded data (mark vs mid); the column `price_source` states which was used.
+- All venues: the `mark` price from the `ticks` channel (D23, supersedes D5). The channel sends no `mid`
+  (api-notes, question 8). The column `price_source` states the source (`mark`).
 - Fill prices always feed the extremes, so `MAE >= |loss|` holds by construction (MAE from average entry).
 
 ## Runtime
