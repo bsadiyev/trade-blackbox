@@ -52,6 +52,8 @@ python -m blackbox record --market binance:BTCUSDT
 - Runs until you press **Ctrl+C**; the last log line is then `{"type": "stop", "reason": "interrupted"}`.
   Closing the window instead leaves no `stop` line; the log stays valid.
 - `--market provider:SYMBOL` adds price ticks for that market; repeat it for more markets.
+  `SYMBOL` is the market's `coin` from `GET /v1/markets`, not the terminal's display name:
+  NAS100-USD on the Composite venue is `--market composite:XYZ100` (about 13 ticks a second).
   Without `--market` only the account stream and REST are recorded.
 - Writes `events_<trading-day>.jsonl` into the data folder (`Documents\TradeBlackbox`, or `FP_DATA_DIR`).
   The file switches at midnight New York time (04:00 UTC in summer, 05:00 UTC in winter);
