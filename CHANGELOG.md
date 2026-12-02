@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-02 — Private Claude Code context
+- `.gitignore`: ignores `CLAUDE.local.md`, the owner's personal instructions for Claude Code.
+- Runbook: how `CLAUDE.local.md` works, that `CLAUDE.md` rules still apply, and the worktree caveat
+  (import from `~/.claude/`). The file's content is not documented.
+- Decision D21.
+
 ### 2026-11-30 — Stage 1: record
 - New command `python -m blackbox record --market provider:SYMBOL`, runs until Ctrl+C.
   Writes every account stream and market data frame, as received, to `events_<trading-day>.jsonl`

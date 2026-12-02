@@ -79,6 +79,14 @@ The project settings live in `.claude/settings.json` (committed):
 Personal overrides (extra allowed commands, another mode) go into `.claude/settings.local.json`.
 It is ignored by git. Do not use it to lift the `.env` deny rules.
 
+Personal instructions for Claude go into `CLAUDE.local.md` in the repository root. Claude Code loads it
+automatically next to `CLAUDE.md`; git ignores it, so it never reaches the repository. Its content is the
+owner's own and is not documented here. It adds context only: the rules in `CLAUDE.md` (read-only tool,
+key handling, no raw data in git) still apply and are not overridden by it.
+The file exists only in the folder where it was created. A Claude Code session running in a separate
+git worktree does not see it; if that is needed, keep the text in a file under `~/.claude/` and import it
+from `CLAUDE.local.md` with a line `@~/.claude/<file>.md` (Claude Code asks once to approve such an import).
+
 Claude Code on this PC may run the program against the **sandbox** (`FP_ENV=sandbox`). The repository rules
 still apply: raw logs and CSV output are never committed, test fixtures contain only anonymized data.
 
