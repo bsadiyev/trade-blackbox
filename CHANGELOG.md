@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-03 — Stage 1 scenario fixture
+- First fixture: `python/tests/fixtures/scenario_2026-12-02.jsonl.gz`. It is the sandbox scenario log
+  (steps 1–6 and 8 on `composite:XYZ100`), anonymized and gzip-compressed. New tests check the anonymization,
+  the clean `stop` line, the fill/REST id relation and the tick kinds.
+- api-notes: what the scenario showed, in a new section. Payloads are nested, times are floats,
+  and brackets and stop moves appear as order events. Position P&L is gross, and balance arithmetic is checked.
+  The log has an undocumented `reconnect` frame before `1012`, and the PC clock was ~13.9 s behind the server.
+- Questions 2, 5, 6, 7 and 8 are closed (8: only `mark` ticks, never `mid`). 3 and 4 are narrowed.
+  10 stays open. New questions: 11 (reversal) and 12 (D1/D2).
+- testing.md: fixtures are stored as `.jsonl.gz`; one id gets one fake everywhere. Roadmap: stage 1 status.
+
 ### 2026-12-03 — NAS100 on Composite
 - api-notes: markets list (`GET /v1/markets`), providers, and NAS100-USD / Composite = `composite|XYZ100`.
   A 40 s sandbox run of `record --market composite:XYZ100` got `mark` ticks only, about 13 per second.
