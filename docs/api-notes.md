@@ -184,25 +184,78 @@ Where these differ from the doc sections above, these win.
     `symbol`, `kind`, `price` (string), `time` (int ms), `receivedAt` (**ISO 8601 string**, not epoch ms).
   - Binance BTCUSDT: only `kind = mark` in ~20 s. No `mid` seen (see question 8).
 
+## Seen in sandbox — scenario, 2026-12-02
+
+Fixture: `python/tests/fixtures/scenario_2026-12-02.jsonl.gz` (anonymized). One account, `composite:XYZ100`,
+scenario steps 1–6 and 8 of `docs/testing.md` between 20:05 and 20:18 UTC, then a restart for start-up REST.
+Where these differ from the doc sections above, these win.
+
+- **Frame envelope.** Event payloads are **nested**, not flat: `fill` frames carry `fill: {...}`, `order` frames
+  `order: {...}`, `position` frames `position: {...}`, `account` frames `account: {...}` plus `changes`
+  (only `["balance"]` seen). Every event frame has `seq`, `time` (int ms), `account_id`, and `event` (not on `fill`).
+- **Batches.** One user action produces several frames with the same `time`, in this order:
+  `fill` → `order/filled` → `order/created` (brackets) → `position/opened|changed|closed` → `account/updated`.
+  Exits add `order/canceled` for the remaining brackets before the position frame.
+- **Times.** Frame `time` is an int; payload times are **floats** in epoch ms (`fill.time`, `opened_at`,
+  `closed_at`, `requested_at`, `settled_at`, `canceled_at`, `triggered_at`, `latest_fill.settled_at`).
+- **Fill** fields: `account_id`, `coin`, `fee`, `id`, `market_id`, `notional`, `order_id`, `order_type`
+  (`market` / `stop_market` / `take_profit`), `position_side_after`, `position_size_after`, `price`, `provider`,
+  `realized_pnl`, `reduce_only`, `side`, `size`, `symbol`, `time`. No `client_order_id`, no `bracket_role`
+  (the role is on the order). `fill.id == fill.order_id` for all 20 fills (every order filled in one piece).
+- **Order** events seen: `created`, `edited`, `filled`, `canceled`. Not seen: `triggered`, `partially_filled`,
+  `rejected`, `expired`; a stop or take profit that hits goes straight to `fill` + `order/filled`.
+  `filled_size` is `0` on filled orders (stream and REST): do not use it, use `size` / the fill.
+- **Stop at entry** (Q6): the entry `order/filled` carries `attached_stop_loss_price`, `attached_take_profit_price`,
+  `stop_loss_order_id`, `take_profit_order_id`; in the same batch come `order/created` with `bracket_role`
+  (`stop_loss`: `type = stop_market`; `take_profit`: `type = take_profit`), `parent_order_id`, `trigger_price`,
+  `reduce_only: true`, `status: resting`. A stop added later is a plain `stop_market`, `reduce_only: true`,
+  **without** `bracket_role` or `parent_order_id`. Moving a stop or target: `order/edited` with the new
+  `trigger_price`. After an add, the stop is `edited` to the new position size (`size` changes, `initial_size` stays).
+  On exit, remaining brackets are `canceled` with `cancel_reason = reduce_only`; canceled by hand: `user`.
+- **Position**: `entry_price` is the average after adds; `fees` cumulative over all fills of the position;
+  `realized_pnl` is **gross** (before fees), cumulative over partial exits; `funding` `0.0` throughout.
+  `close_reason` only on `closed`: `user`, `stop_loss`, `take_profit` seen. Partial close (Q7): reducing fill with
+  `reduce_only: true`, `order_type = market`; `position/changed` without `close_reason`.
+- **Account**: `balance` after each fill = previous balance − `fee` + `realized_pnl` (20 of 20 fills).
+  No equity on the stream.
+- **Ids** (Q2): stream `fill.id` = `fill.order_id` = REST `GET /v1/fills` item `id` (20 of 20).
+  `snapshot.latest_fill.id` = the newest REST item `id`. REST items are Order objects as documented; whole numbers
+  are spelled as ints (`0`, `12`) where the stream sends floats (`0.0`, `12.0`). Bracket fills add `bracket_role`,
+  `parent_order_id`, `trigger_price`, `triggered_at`; entries with brackets add the `attached_*` / `*_order_id` fields.
+- **Server restart.** Twice a `{"type": "reconnect", "reason": "service_restart"}` frame (no `seq`, undocumented)
+  came before close `1012`. The resume that followed was answered with `resumed: false` and a new `stream_id`:
+  fresh snapshots, `snapshot_end.replay = {complete, incomplete_accounts, window_exceeded}`. No `resumed: true` seen.
+- `hello.environment` is `"test"` on sandbox. Snapshots never carried `reason` or `time`, also after the restarts.
+- **Clock.** The PC clock was ~13.9 s behind the server (frame `time` − `recv_ms`, stable within 0.1 s; ticks the same).
+  Rebuild logic must order and match by server `time`, not `recv_ms`.
+- Ticks: 15 107, all `composite` / `XYZ100` / `kind = mark` (Q8). One market socket drop
+  (`ConnectionClosedError`, 20:08:14 UTC) cost a 2 s tick gap; the account stream was not affected.
+- Not covered by this log: step 7 as one order (the reversal was done as two orders, so `close_reason = reversal`
+  is unseen), disconnect tests D1 and D2 (no client-side outage: the longest account gap is one 15 s heartbeat).
+  The file also holds an earlier run of the old build (market data `401` loop, no `stop` line: window closed).
+
 ## Open questions
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
-2. Stream fill `id` vs REST `GET /v1/fills` items (Order objects): which id matches for backfill
-   (`id`, `partial_of_order_id`, `partial_fill_root_order_id`)?
-   2026-11-30: still open, the sandbox accounts had no fills yet. The scenario plus a recorder restart
-   (start-up `GET /v1/fills`) answers it.
-3. Does the stream fill `fee` include swap charges, or do swaps appear only on positions / account balance?
-4. Position `funding` vs "venue funding does not change balance": what does `funding` contain — the swap fee?
-5. Units of `opened_at` / `closed_at` on positions (ms like the rest?).
-6. How a stop attached at entry appears: separate `order` events with `bracket_role = stop_loss`, and when
-   (before or after the entry fill)?
-7. Partial close by the user: which `close_reason` and `order_type` appear on the reducing fill?
-8. Which `ticks.kind` values are actually emitted for each provider (is `mid` always present)?
-   2026-11-30: Binance gave only `mark` in a ~20 s run. If `mid` never comes on `ticks`, excursions on mid (D5)
-   need the `books` channel or another source. To be checked on the scenario log.
+2. ~~Stream fill id vs REST item id~~ — closed 2026-12-03: stream `fill.id` = `fill.order_id` = REST item `id`
+   (scenario fixture). Not seen: an order filled in several pieces, where `fill.id` may differ from `order_id`.
+3. Swap charges: the fill `fee` is commission only (= 0.0025% of `notional`, all 20 fills). Where swaps appear
+   (position `fees`, `funding`, balance) is still open: no position was held across an hourly boundary.
+4. Position `funding`: `0.0` on every position; open for the same reason as question 3.
+5. ~~Units of `opened_at` / `closed_at`~~ — closed 2026-12-03: epoch ms, as floats.
+6. ~~How a stop attached at entry appears~~ — closed 2026-12-03: see "Stop at entry" above.
+7. ~~Partial close~~ — closed 2026-12-03: reducing fill `order_type = market`, `reduce_only: true`;
+   no `close_reason` until the position closes (`user`).
+8. ~~Which `ticks.kind` values~~ — closed 2026-12-03 for Binance BTCUSDT and Composite XYZ100: only `mark`,
+   never `mid` (15 107 Composite ticks). Excursions on the book midpoint (D5) need the `books` channel,
+   or D5 changes to `mark` (stage 2 decision).
 9. ~~Market data key~~ — closed 2026-12-03: the same read-only key (D22); the sandbox `fp_test_` key is accepted
    and the upgrade answers `x-developer-feed-auth: authenticated` (sandbox run 2026-12-02 UTC).
 10. At what price are Composite positions (`composite|XYZ100`) valued for the loss rules: the Composite book mid,
     or the `mark` that `ticks` sends? The docs name only Binance, Bybit and Hyperliquid for "order book midpoint".
     2026-12-03: Composite `ticks` sent only `kind = mark` in a 40 s run. Check on the scenario log:
     compare `risk.equity` from `GET /v1/accounts/{id}` with the position valued at the recorded `mark`; or ask support.
+    2026-12-03: still open. The scenario log has no `GET /v1/accounts/{id}` (the recorder does not call it).
+11. Reversal in one order (scenario step 7): `close_reason = reversal`, and is it one fill or two? Not yet recorded.
+12. Client-side outage (D1, D2): does a resume after ~60 s answer `resumed: true`, and what does the replay window
+    deliver after ~3 min? Not yet recorded. After server restarts (`1012`) the resume got `resumed: false`.
