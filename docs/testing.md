@@ -61,3 +61,21 @@ The 45 s watchdog on missing heartbeats comes in stage 3.
 
 After the session: stop the recorder (Ctrl+C) and start it once more for a few seconds, so the start-up
 `GET /v1/fills` captures the scenario's fills (open question 2). Then send the day's `events_*.jsonl` file. It is anonymized before it becomes a fixture.
+
+## Sandbox scenario 2
+
+Covers what the 2026-12-02 run did not (`api-notes.md`, "Seen in sandbox — scenario"). Run it with a build
+that writes account risk snapshots (roadmap, stage 3), so the same log also answers open question 10.
+Same market as scenario 1: `record --market composite:XYZ100`, small size.
+
+| # | Action | What it checks |
+|---|---|---|
+| 7 | Long, then **one** sell order of twice the size (not close + new entry) | `close_reason = reversal`, one fill or two (open question 11), `REVERSE` in the rebuild |
+| H | Hold a position across a full hour in UTC (e.g. open at :55, close at :05) | Where the hourly swap shows up: position `fees` or `funding`, balance (open questions 3, 4) |
+| D1 | Position open: Wi-Fi off for ~60 s, back on | `resumed: true` expected (open question 12) |
+| D2 | Position open: Wi-Fi off for ~3 min, close the position on the phone meanwhile, back on | New stream, replay window, fills missed during the outage |
+
+- Leave ~30 s between steps; for D1 and D2 note the local times when Wi-Fi went off and on.
+- H can run alongside D1 or D2 to save time: one position, held over the hour, with the outages inside it.
+- D2: close on the phone through mobile data, not Wi-Fi, so the PC stays offline.
+- Finish as in scenario 1: stop, restart for a few seconds for the start-up REST calls, send the log.

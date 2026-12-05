@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-06 — Docs: next steps and scenario 2
+- roadmap: stage 2 done for scenario 1 (PR #9); stage 3 starts with account risk snapshots
+  (`GET /v1/accounts/{id}`) in the raw log, before sandbox scenario 2.
+- api-notes: new doc section on the `AccountRisk` fields (`observed_at`, `margin_used`, `available_balance`,
+  `gross_exposure` are new), positions endpoints, the execution quote and the request budgets
+  (per-key `GET` limit 30/min sandbox, 60/min live). Question 10: two read-only ways to check it.
+- testing: sandbox scenario 2 checklist (reversal in one order, a position held across the hour, D1, D2).
+- runbook: troubleshooting for the per-key `GET` limit, GitHub unreachable without a VPN, and the PC clock offset.
+
 ### 2026-12-03 — README: why the project exists
 - README: new sections "Why this exists" (origin as a personal C# tool in Quantower; the Python port
   to MyFundedPerps, built with Claude, as a service for any trader), "Why MyFundedPerps"

@@ -16,12 +16,17 @@ real risk after adds and time without a stop.
 |---|---|---|---|
 | 0. Setup | Python 3.12+, Git, clone, virtual env, `.env` with the sandbox key, `python -m blackbox check` passes | owner | done (2026-11-30) |
 | 1. Record | `record --market provider:SYMBOL`: account stream and market data `ticks`, every frame as received into `events_<day>.jsonl`; start-up `GET /v1/accounts` and first `GET /v1/fills` page; resume with `last_seq`/`since` and close-code handling (moved from stage 3, D18). Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | in progress: code done (2026-11-30); scenario run 2026-12-02 on `composite:XYZ100` (steps 1–6, 8), fixture made 2026-12-03; pending: step 7 as one order, D1, D2 |
-| 2. Recorder | Rebuild `fills_<day>.csv` and `trades_<day>.csv` from the raw log. Tests on the recorded, anonymized scenario. `rebuild` command | Claude | in progress: code and tests on the scenario fixture (2026-12-03); reversal in one order and D1/D2 wait for a second fixture |
-| 3. Resilience | 45 s watchdog, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | planned |
+| 2. Recorder | Rebuild `fills_<day>.csv` and `trades_<day>.csv` from the raw log. Tests on the recorded, anonymized scenario. `rebuild` command | Claude | done for scenario 1 (2026-12-03, PR #9); reversal in one order and D1/D2 wait for the scenario 2 fixture |
+| 3. Resilience | Account risk snapshots (`GET /v1/accounts/{id}`) into the raw log; 45 s watchdog, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | next: risk snapshots first |
 | 4. Release | README quick start, sample output on synthetic data, tag `v0.1.0`, update to the Builders Program | Claude + owner | planned |
 
 Stage 1 is deliberately "record only": the docs do not describe every payload in full,
 so the recorder logic is written against real frames, not guesses.
+
+**Next step (2026-12-06).** The recorder learns to write account risk snapshots from
+`GET /v1/accounts/{id}` into the raw log (read-only, within the per-key `GET` limit, see `api-notes.md`).
+Then the owner runs sandbox scenario 2 (`docs/testing.md`). One run then covers the open items of stages 1–2
+(reversal in one order, D1, D2) and gives the data for open questions 3, 4 and 10.
 
 ## v0.2 — Behavior alerts
 
