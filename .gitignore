@@ -10,6 +10,9 @@ obj/
 # --- Trading data: contains account names, never commit
 *.csv
 *.jsonl
+# synthetic sample output (examples/make_sample.py), no real data
+!examples/sample/*.csv
+!examples/sample/*.jsonl
 *.bak
 state_*.txt
 *.wav

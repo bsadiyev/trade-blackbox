@@ -1,0 +1,2 @@
+# Sample output is compared byte for byte with what the code writes: keep it as written.
+examples/sample/* -text

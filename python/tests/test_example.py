@@ -1,0 +1,52 @@
+"""The synthetic sample in `examples/sample/` must match the code that produces it.
+
+If `rebuild` changes, regenerate it (commands in `examples/README.md`) and review the diff.
+"""
+
+from __future__ import annotations
+
+import csv
+import importlib.util
+from pathlib import Path
+
+from blackbox.rebuild import rebuild_file
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+SAMPLE = EXAMPLES / "sample"
+DAY = "2026-11-16"
+
+
+def _generator():
+    spec = importlib.util.spec_from_file_location("make_sample", EXAMPLES / "make_sample.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _rows(path: Path) -> list[dict[str, str]]:
+    with open(path, encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_sample_log_is_what_the_generator_writes(tmp_path):
+    fresh = tmp_path / f"events_{DAY}.jsonl"
+    _generator().write(fresh)
+    committed = (SAMPLE / f"events_{DAY}.jsonl").read_text(encoding="utf-8")
+    assert fresh.read_text(encoding="utf-8").splitlines() == committed.splitlines()
+
+
+def test_sample_csv_is_what_rebuild_writes(tmp_path):
+    rebuild_file(SAMPLE / f"events_{DAY}.jsonl", tmp_path, DAY)
+    for name in (f"fills_{DAY}.csv", f"trades_{DAY}.csv"):
+        assert _rows(tmp_path / name) == _rows(SAMPLE / name), name
+
+
+def test_sample_covers_the_v01_columns():
+    trades = _rows(SAMPLE / f"trades_{DAY}.csv")
+    assert [t["exit_reason"] for t in trades] == ["TAKE", "STOP", "MANUAL_NO_STOP", "MANUAL"]
+    assert all(t["incomplete"] == "" and t["sanity"] == "ok" for t in trades)
+    assert {t["account_id"] for t in trades} == {"acc_demo"}
+    assert trades[0]["result_r"] and trades[0]["mae_r"]  # stop at entry: R columns filled
+    assert trades[1]["adds"] == "1" and trades[1]["no_stop_sec"] == "80"
+    assert float(trades[2]["no_stop_sec"]) > 0 and trades[2]["stop_at_entry"]
+    assert trades[3]["partial_exits"] == "1"

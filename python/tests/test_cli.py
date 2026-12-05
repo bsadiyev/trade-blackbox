@@ -53,3 +53,19 @@ def test_check_reads_dotenv_from_current_folder(monkeypatch, tmp_path, capsys):
 
     assert main(["check"]) == 0
     assert "fp_test_...9f3c" in capsys.readouterr().out
+
+
+def test_version_matches_the_package_metadata(capsys):
+    import tomllib
+    from pathlib import Path
+
+    import pytest
+
+    import blackbox
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    version = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    assert blackbox.__version__ == version
+    with pytest.raises(SystemExit):
+        main(["--version"])
+    assert capsys.readouterr().out.strip() == f"blackbox {version}"

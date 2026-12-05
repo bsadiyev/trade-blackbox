@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-06
+
+First release of the Python recorder for MyFundedPerps: `record`, `rebuild` and the day summary,
+tested on sandbox sessions. Behavior alerts follow in v0.2.
+
+### 2026-12-06 — Release v0.1.0
+- Package version `0.1.0` (was `0.1.0.dev0`); a test keeps `blackbox --version` equal to `pyproject.toml`.
+- README: quick start for the Python version (install, `check`, `record`, Ctrl+C, day summary), what a trade row
+  holds, status and roadmap updated.
+- `examples/`: synthetic sample session (raw log, fills and trades CSV) and the script that generates it.
+  Four invented trades on an invented account; a test fails when the sample no longer matches the code.
+  `.gitignore` allows `*.csv` / `*.jsonl` only in `examples/sample/`.
+- Docs: roadmap (v0.1 done), testing (synthetic sample).
+
 ### 2026-12-06 — Day summary when recording stops
 - `record` now rebuilds `fills_<day>.csv` and `trades_<day>.csv` when it stops and prints a short day summary:
   trades closed and still open, net result (and R where a stop was set at entry), worst MAE, time without a stop,
@@ -180,3 +194,6 @@ Every entry carries the date the change was made.
 - `quantower/BehaviorAlerter.cs` build 15 (2026-11-24): local time now follows the Windows time zone
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
+
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.1.0

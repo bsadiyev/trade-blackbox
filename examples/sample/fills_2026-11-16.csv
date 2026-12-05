@@ -1,0 +1,11 @@
+trading_day,time_utc,account_id,market_id,provider,symbol,order_id,fill_id,trade_no,kind,order_fill_no,side,size,price,notional,fee,realized_pnl,position_side_after,position_size_after,bracket_role,source
+2026-11-16,2026-11-16T14:30:40.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_1,ord_1,1,ENTRY,1,buy,2,26803.84,53607.68,1.340192,0,long,2,,stream
+2026-11-16,2026-11-16T14:36:10.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_3,ord_3,1,EXIT,1,sell,2,26858,53716,1.3429,108.32,flat,0,take_profit,stream
+2026-11-16,2026-11-16T14:37:30.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_4,ord_4,2,ENTRY,1,buy,2,26858.65,53717.3,1.342933,0,long,2,,stream
+2026-11-16,2026-11-16T14:38:20.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_5,ord_5,2,ADD,1,buy,1,26856.1,26856.1,0.671403,0,long,3,,stream
+2026-11-16,2026-11-16T14:39:50.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_6,ord_6,2,EXIT,1,sell,3,26833.4,80500.2,2.012505,-73.2,flat,0,,stream
+2026-11-16,2026-11-16T14:41:40.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_7,ord_7,3,ENTRY,1,sell,2,26810.41,53620.82,1.340521,0,short,2,,stream
+2026-11-16,2026-11-16T14:43:45.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_10,ord_10,3,EXIT,1,buy,2,26827.68,53655.36,1.341384,-34.54,flat,0,,stream
+2026-11-16,2026-11-16T14:44:05.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_11,ord_11,4,ENTRY,1,sell,2,26830.39,53660.78,1.341519,0,short,2,,stream
+2026-11-16,2026-11-16T14:45:20.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_13,ord_13,4,REDUCE,1,buy,1,26813.09,26813.09,0.670327,17.3,short,1,,stream
+2026-11-16,2026-11-16T14:46:25.000Z,acc_demo,composite|XYZ100,composite,XYZ100,ord_14,ord_14,4,EXIT,1,buy,1,26800.67,26800.67,0.670017,29.72,flat,0,,stream
