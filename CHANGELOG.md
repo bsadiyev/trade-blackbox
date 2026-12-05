@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-06 — Stage 3: outages
+- `rebuild` closes a trade the stream lost during an outage with `incomplete=gap` (D26): its position is missing
+  from a later snapshot, or a new entry arrives while it is still open. A snapshot position of another size flags
+  `gap` too. A `GET /v1/fills` item the stream never delivered, settled inside the gap, supplies the exit;
+  excursions stop at the last stream frame before the gap. Before this, such a trade was dropped without a flag
+  and its MAE/MFE ran to the end of the log (seen in scenario 2).
+- fills CSV: new column `source` (`stream` / `rest`).
+- `record` reads the first fills page per account after every new stream, not only at start-up
+  (a read requested while one is running is queued).
+- Account stream: 45 s watchdog (no frame at all → close and resume). Both sockets: network errors retry within
+  5 s, server refusals keep the 30 s cap.
+- Tests: the scenario 2 `xfail` is now a regular test with the REST exit; synthetic gap cases; fills read after a
+  new stream; watchdog; retry caps.
+- Docs: decisions D26, data-schema (`source`, `gap`), architecture, runbook, testing, roadmap.
+
 ### 2026-12-06 — Scenario 2 fixture
 - Second fixture: `python/tests/fixtures/scenario_2026-12-05.jsonl.gz`, the sandbox scenario 2 log
   (step 7 as one order, D1, D2, a position held across the hour, risk snapshots), anonymized.

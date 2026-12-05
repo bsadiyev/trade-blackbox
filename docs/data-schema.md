@@ -70,6 +70,7 @@ is written once.
 | `fee`, `realized_pnl` | As reported on the fill (`fee` is commission only; `realized_pnl` is before fees) |
 | `position_side_after`, `position_size_after` | As reported on the fill |
 | `bracket_role` | `stop_loss` / `take_profit` from the filled order, if it was a bracket |
+| `source` | `stream`, or `rest` for a fill the stream never delivered, taken from `GET /v1/fills` to close a `gap` trade (D26). REST fill time = `settled_at` |
 
 ## Trades: `trades_<day>.csv`
 
@@ -112,8 +113,10 @@ Definitions:
   `reversal`, `system`); `user` → `MANUAL`, or `MANUAL_NO_STOP` if no stop was working at the exit.
   Without a `position/closed` frame: from the exit order type.
 - `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in this
-  log), `no_ticks` (no tick for the market during the trade), `open` (still open at the end of the log).
-  `gap` comes with stage 3.
+  log), `no_ticks` (no tick for the market during the trade), `open` (still open at the end of the log),
+  `gap` (the stream missed part of the trade during an outage, D26: the position vanished from a later snapshot,
+  changed size there, or a new entry arrived while it was open). A `gap` trade has its exit from a REST fill when
+  one exists, otherwise empty exit columns; its excursions stop at the last stream frame before the gap.
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - Known limit: a trade open across New York midnight is split between two files; each part is flagged.

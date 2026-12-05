@@ -27,7 +27,8 @@ One Python process on the trader's machine. Read-only.
 - Tracks `seq` and the `time` of the last sequenced frame. On disconnect it reconnects with
   `resume`, `last_seq`, `since`; close codes decide between reconnecting at once, backing off,
   a new stream or stopping (stage 1, `account_stream.py`). A dead link is detected by the
-  `websockets` keepalive ping; the 45 s heartbeat watchdog follows in stage 3.
+  `websockets` keepalive ping and a 45 s watchdog (no frame at all: close and resume, stage 3).
+  Network errors retry within 5 s, so a short outage can still resume; server refusals back off up to 30 s.
 - At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.
 - Reads account risk snapshots, `GET /v1/accounts/{id}`, into the log (stage 3, `risk_poll.py`, D25):
   after each `snapshot_end`, ~1 s after a `position` event, every 15 s while a position is open;
@@ -36,8 +37,9 @@ One Python process on the trader's machine. Read-only.
 - Opens the market data socket with the same key (`Authorization: Bearer`, required since 2026-12-01, D22)
   and subscribes to `ticks`. A refused key stops only this socket; recording goes on. Stage 1: the markets given with
   `record --market` (D19). Later: only symbols with an open position, unsubscribing when flat.
-- After a gap the replay window may be incomplete: compare `latest_fill.id` from the snapshot
-  with the last processed fill and backfill through `GET /v1/fills`.
+- After every new stream (start-up, or a gap the server could not replay) reads the first page of
+  `GET /v1/fills` per account again, so fills missed during an outage reach the log (stage 3, D26).
+  `rebuild` uses them to close trades flagged `gap`.
 - Writes every frame, as received, to the raw log with a local receive timestamp and its source.
 
 ### raw log

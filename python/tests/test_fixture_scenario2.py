@@ -172,7 +172,22 @@ def test_rebuild_reversal_trade():
     assert rows[1]["side"] == "long" and rows[1]["first_entry_price"] == "26803.5"
 
 
-@pytest.mark.xfail(strict=True, reason="stage 3b: a trade closed during an outage is flagged gap")
-def test_trade_closed_during_the_outage_is_flagged():
-    rows = [trade_row(t) for t in rebuild(read_log(FIXTURE)).trades]
-    assert "gap" in rows[1]["incomplete"].split(",")
+def test_trade_closed_during_the_outage_is_flagged_gap_with_the_rest_exit():
+    # D26: the long left open by the reversal was closed on the phone during D2. The new snapshot
+    # has no position, so the trade closes as `gap`; the REST fill from the restart gives the exit.
+    result = rebuild(read_log(FIXTURE))
+    rows = [trade_row(t) for t in result.trades]
+    assert len(rows) == 3
+    gap = rows[1]
+    assert gap["incomplete"] == "gap"
+    assert (gap["avg_exit"], gap["result_usd_gross"]) == ("26788.4", "-7.82633")
+    assert gap["exit_time_utc"] == "2026-12-05T21:43:58.694Z"
+    assert gap["exit_reason"] == "MANUAL_NO_STOP" and gap["close_reason"] == ""
+    # Excursions stop where the stream stopped (the D2 disconnect), not at the end of the log.
+    d2 = "2026-12-05T21:40:44"
+    assert gap["mfe_time_utc"] < d2 and gap["mae_time_utc"] < d2
+    assert [r["incomplete"] for r in (rows[0], rows[2])] == ["", ""]
+    fills = result.fills
+    assert [f.source for f in fills] == ["stream", "stream", "rest", "stream", "stream"]
+    assert [f.kind for f in fills] == ["ENTRY", "REVERSE", "EXIT", "ENTRY", "EXIT"]
+    assert fills[2].trade_no == 2

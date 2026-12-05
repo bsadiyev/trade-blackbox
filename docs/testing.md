@@ -57,7 +57,9 @@ detects a dead link through the `websockets` keepalive ping (sent every 20 s, 20
 notices the loss 20-40 s after it starts. A 30 s outage can end before that and test nothing.
 With ~60 s the loss is always detected, and the reconnect still falls inside the server's resume
 window (it notices client silence after 60 s and holds the stream ~60 s more), so `resumed: true` is expected.
-The 45 s watchdog on missing heartbeats comes in stage 3.
+Scenario 2 showed that on Windows turning Wi-Fi off closes the sockets at once, so the detection delay above
+did not apply there. Since stage 3 network errors retry within 5 s and a 45 s watchdog covers a silent link,
+so a ~30 s outage now has a chance to resume the same stream (`resumed: true`, not seen yet).
 
 After the session: stop the recorder (Ctrl+C) and start it once more for a few seconds, so the start-up
 `GET /v1/fills` captures the scenario's fills (open question 2). Then send the day's `events_*.jsonl` file. It is anonymized before it becomes a fixture.
