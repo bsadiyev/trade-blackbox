@@ -117,6 +117,8 @@ Definitions:
   `gap` (the stream missed part of the trade during an outage, D26: the position vanished from a later snapshot,
   changed size there, or a new entry arrived while it was open). A `gap` trade has its exit from a REST fill when
   one exists, otherwise empty exit columns; its excursions stop at the last stream frame before the gap.
+  `tick_gap` (D27: the market data socket was down while the trade was open, from the last tick before a market
+  `disconnect` or a restart to the first tick after it; MAE/MFE miss that stretch).
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - Known limit: a trade open across New York midnight is split between two files; each part is flagged.

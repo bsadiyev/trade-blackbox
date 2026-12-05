@@ -314,6 +314,19 @@ sections above, these win.
 - REST: risk reads during the outages failed with network errors (`status: null`) and were retried every 6 s;
   no `429` in the whole run (45 reads answered `200`).
 
+## Seen in sandbox — D1 repeat, 2026-12-05 22:32–22:36 UTC
+
+Not a fixture (the facts are covered by synthetic tests). Stage 3 build: network errors retry within 5 s.
+
+- Wi-Fi off at 22:34:15 with a short position open; the account stream reconnected at 22:34:56 (~41 s), retries
+  1–5 s apart. Answer: `resumed: false`, new `stream_id`, but `snapshot_end.replay = {complete: true,
+  incomplete_accounts: [], window_exceeded: false}`.
+- The snapshot carried the open position. The replay sent `fill` and `order/filled` of the last batch before the
+  outage (`replay: true`, same fill id) although they had been received: `since` appears to be inclusive.
+  `position/opened` and `account/updated` of that batch were not replayed. `rebuild` skipped the duplicate fill.
+- Ticks stopped from 22:34:15 to 22:34:53 while the position was open (now flagged `tick_gap`, D27).
+- After the new stream the first fills page was read again for both accounts (D26).
+
 ## Open questions
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
@@ -349,3 +362,6 @@ sections above, these win.
     deliver after ~3 min? Not yet recorded. After server restarts (`1012`) the resume got `resumed: false`.
     2026-12-06: after ~77 s and ~4 min: `resumed: false`, `window_exceeded: true`, nothing replayed; a fill made
     during the outage is lost to the stream. Still open: a resume well inside 60 s (needs shorter retry delays, 3b).
+    2026-12-06: after ~41 s also `resumed: false`, but with a complete replay (`window_exceeded: false`).
+    `resumed: true` was never seen; with Wi-Fi off the socket drops at once, so the server may not hold the
+    stream. Practical answer: outages up to ~1 min lose no account events; longer ones are covered by D26.

@@ -127,6 +127,7 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | HTTP `403 sandbox_access_expired` / close `4001` | Sandbox access lapsed | Needs a challenge purchase in the last 90 days or renewed access |
 | `record` prints `disconnected ... reconnect in N s` again and again | No internet, or the server is restarting | Nothing to do: it keeps retrying (network errors up to 5 s apart, server refusals up to 30 s). Check the connection if it lasts |
 | `account stream: disconnected (watchdog: no frames for 45 s ...)` | The link died without an error | Nothing to do: it resumes by itself |
+| `trades_<day>.csv` row with `incomplete = tick_gap` | Market data dropped while the trade was open | Expected after a disconnect. MAE/MFE may miss the extreme of that stretch |
 | `trades_<day>.csv` row with `incomplete = gap` | An outage hid part of the trade (e.g. closed on the phone while the PC was offline) | Expected. The exit comes from REST if the recorder ran after the outage; MAE/MFE cover only the time it was watching |
 | HTTP `429` | Too many connections or `GET` requests (per key: 30/min sandbox, 60/min live) | Wait for `Retry-After`; make sure only one copy is running with this key |
 | `git pull` / `git push` to GitHub hangs or times out | GitHub unreachable on this network | Connect through a VPN and retry |
