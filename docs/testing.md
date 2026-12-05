@@ -28,6 +28,8 @@ Tests never touch the network. Anything that needs API data runs against fixture
   Prices, sizes and times stay real.
 - Live-account logs never become fixtures.
 - Each fixture has a short note in `python/tests/fixtures/README.md`: date, scenario steps, anything unusual.
+- `examples/sample/` is not a fixture: it is synthetic (`examples/make_sample.py`), made for the README.
+  `test_example.py` checks that the generator and `rebuild` still produce exactly the committed files.
 
 ## Sandbox scenario (stage 1)
 

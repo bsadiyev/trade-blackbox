@@ -59,9 +59,60 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | In progress, v0.1: `record` and `rebuild` run on the sandbox; resilience and release next. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0, recorder**: `record` and `rebuild`, tested on sandbox sessions. Behavior alerts are v0.2. See [docs/roadmap.md](docs/roadmap.md) |
 
-The Quantower modules are where the ideas were tested. The next step is a platform-independent Python version built on an exchange or prop-firm API.
+The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API,
+starting with the recorder.
+
+## Quick start (Python, MyFundedPerps)
+
+Windows, Python 3.12+, a **read-only** MyFundedPerps API key. Step by step, with troubleshooting:
+[docs/runbook.md](docs/runbook.md).
+
+```powershell
+git clone https://github.com/bsadiyev/trade-blackbox.git
+cd trade-blackbox
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e .\python
+Copy-Item .env.example .env   # put your read-only API key into .env
+python -m blackbox check      # validates the configuration, no network calls
+```
+
+Then, before a session:
+
+```powershell
+python -m blackbox record --market composite:XYZ100
+```
+
+Trade as usual in the web terminal. `record` writes every account stream frame and price tick to
+`Documents\TradeBlackbox\events_<day>.jsonl` (one file per New York trading day) and reconnects by itself after
+an outage. Press **Ctrl+C** after the session: it rebuilds `fills_<day>.csv` and `trades_<day>.csv` next to the log
+and prints the day summary (here for the synthetic sample session):
+
+```text
+day 2026-11-16 (New York): 4 trades closed
+  net        +35.53 USD  (2 won, 2 lost; +2.87 R over 2 trades with a stop at entry)
+  worst MAE  73.20 USD, trade 2
+  no stop    3 trades, 2 min 48 s in total
+```
+
+`python -m blackbox rebuild --day YYYY-MM-DD` rebuilds any day again from its log, offline.
+`--market` takes the provider and the market's API symbol, not the terminal's display name (see the runbook).
+
+**What one trade row holds** (full list: [docs/data-schema.md](docs/data-schema.md)):
+
+- result gross, fees, net, and the firm's own realized P&L next to it;
+- MAE / MFE in USD, bps and R, with time and position size at the extreme;
+- stop at entry and initial risk, the highest risk after adds and stop moves, size without a stop,
+  seconds without a stop;
+- adds and partial exits by order, exit reason (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, ...);
+- `incomplete` when an outage or a restart hid part of the trade: flagged, never guessed.
+
+A complete example on synthetic data (raw log, fills, trades): [examples/](examples/README.md).
+
+The key stays in `.env` on your machine (ignored by git) and is never printed or logged. The output files contain
+your account ids: do not commit or share them as they are.
 
 ## Documentation
 
@@ -124,26 +175,6 @@ Output: `behavior_YYYYMMDD.jsonl` (one JSON event per line), `state_YYYYMMDD.txt
 
 *Settings window in Quantower, captured on build 14. Build 15 drops the local time offset parameter: local time now follows the Windows time zone.*
 
-## Running the Python version
-
-Setup on Windows, step by step: [docs/runbook.md](docs/runbook.md). In short:
-
-```powershell
-git clone https://github.com/bsadiyev/trade-blackbox.git
-cd trade-blackbox
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e .\python
-Copy-Item .env.example .env   # put your read-only API key into .env
-python -m blackbox check
-python -m blackbox record --market binance:BTCUSDT   # Ctrl+C stops it, writes the CSV, prints the day summary
-python -m blackbox rebuild                           # rebuild today's CSV again at any time
-```
-
-Requires Python 3.12+. The key stays in `.env` on your machine; `.env` is ignored by git.
-`--market` takes the provider and the market's API symbol, not the terminal's display name
-(see the runbook). Today this is a command-line tool; a simpler way to run it is part of the release plan.
-
 ## Building the Quantower modules
 
 1. Visual Studio 2022 or later, new **Class Library** project.
@@ -162,9 +193,9 @@ The logs contain your account name or id: the Quantower `account` column and pla
 
 Python service for [MyFundedPerps](https://myfundedperpetuals.com) using the public REST API and WebSocket streams. Detailed stages and status: [docs/roadmap.md](docs/roadmap.md).
 
-1. **Ingest.** Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk and rules come from REST.
-2. **Recorder.** Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
-3. **Behavior guard.** The same rules as BehaviorAlerter, with thresholds derived from the account's own risk rules instead of hard-coded numbers. Alerts to Telegram.
+1. **Ingest** (v0.1.0, done). Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk snapshots come from REST.
+2. **Recorder** (v0.1.0, done). Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
+3. **Behavior guard** (v0.2–v0.3). The same rules as BehaviorAlerter, with thresholds derived from the account's own risk rules instead of hard-coded numbers. Alerts to Telegram.
 4. **Hosted bot.** Connect with a read-only API key, no local install.
 
 Read-only keys only. The service never needs trading permissions.

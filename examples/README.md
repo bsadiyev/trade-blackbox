@@ -1,0 +1,41 @@
+# Sample output (synthetic)
+
+`sample/` shows what Trade Blackbox writes for one short session. **The data is synthetic**:
+`make_sample.py` invents the price path, the account (`acc_demo`) and four trades. The frame shapes are
+the ones recorded on the MyFundedPerps sandbox, so `rebuild` reads the file exactly as it reads a real log.
+No real account, order or price data is in this folder.
+
+| File | What it is |
+|---|---|
+| `sample/events_2026-11-16.jsonl` | Raw event log, as `record` writes it: account stream frames, price ticks, recorder markers |
+| `sample/fills_2026-11-16.csv` | One row per fill, classified (`ENTRY`, `ADD`, `REDUCE`, `EXIT`) |
+| `sample/trades_2026-11-16.csv` | One row per trade, flat to flat: result, MAE/MFE in USD and R, real risk, time without a stop |
+
+The four trades:
+
+| # | What happened | What the trades table shows |
+|---|---|---|
+| 1 | Long with a stop and a target at entry; the target fills | `TAKE`, risk at entry 27.68 USD, +3.82 R, MAE 0.53 R |
+| 2 | Long without a stop for 80 s, one add, then a stop that fills below its trigger | `STOP`, `no_stop_sec` 80, `max_uncovered_size` 3, no R (no stop at entry) |
+| 3 | Short with a bracket; the stop is canceled 40 s later; closed by hand at a loss | `MANUAL_NO_STOP`, −0.95 R, `no_stop_sec` 85 |
+| 4 | Short 20 s after that loss, stop right after entry, half closed, the rest by hand | `MANUAL`, `partial_exits` 1, `no_stop_sec` 3 |
+
+Day summary printed by `rebuild` (and by `record` when it stops):
+
+```text
+day 2026-11-16 (New York): 4 trades closed
+  net        +35.53 USD  (2 won, 2 lost; +2.87 R over 2 trades with a stop at entry)
+  worst MAE  73.20 USD, trade 2
+  no stop    3 trades, 2 min 48 s in total
+```
+
+Column definitions: [docs/data-schema.md](../docs/data-schema.md).
+
+## Regenerate
+
+```powershell
+python examples\make_sample.py
+python -m blackbox rebuild --file examples\sample\events_2026-11-16.jsonl --out examples\sample
+```
+
+A test (`python/tests/test_example.py`) fails when the files here no longer match the code.
