@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-06 — Scenario 2 fixture
+- Second fixture: `python/tests/fixtures/scenario_2026-12-05.jsonl.gz`, the sandbox scenario 2 log
+  (step 7 as one order, D1, D2, a position held across the hour, risk snapshots), anonymized.
+- New tests on it: one-fill reversal and its frame order, new streams after both outages, the fill missed during
+  D2 found only in REST, risk snapshots valued at the `mark` tick, no swap across the hour, the reversal trade in
+  `rebuild`. One strict `xfail`: the trade closed during the outage is not flagged `gap` yet (stage 3).
+- api-notes: new section "Seen in sandbox — scenario 2". Questions 10 (Composite valued at `mark`) and 11
+  (reversal is one fill) closed; 3, 4 and 12 narrowed.
+- roadmap: stage 1 done; stage 3 next part defined. testing, fixtures README.
+
 ### 2026-12-06 — Stage 3: account risk snapshots
 - `record` now reads `GET /v1/accounts/{id}` into the raw log (new `risk_poll.py`, D25):
   once per account after each `snapshot_end`, about 1 s after a `position` event, every 15 s while a

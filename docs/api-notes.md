@@ -282,6 +282,38 @@ Where these differ from the doc sections above, these win.
   is unseen), disconnect tests D1 and D2 (no client-side outage: the longest account gap is one 15 s heartbeat).
   The file also holds an earlier run of the old build (market data `401` loop, no `stop` line: window closed).
 
+## Seen in sandbox — scenario 2, 2026-12-05
+
+Fixture: `python/tests/fixtures/scenario_2026-12-05.jsonl.gz` (anonymized). Two accounts, trades on one,
+`composite:XYZ100`, 21:35–22:03 UTC, recorded with risk snapshots (D25). Where these differ from the doc
+sections above, these win.
+
+- **Reversal in one order** (Q11): one `fill` (`size` = old + new, `position_side_after` = the new side), then
+  `order/filled`, then `position/opened` for the **new** side **before** `position/closed` for the old one
+  (`close_reason = reversal`), then `account/updated`. The fill's `realized_pnl` is the closed position's.
+  The fill `fee` is split: the closed position's `fees` include the closing share, the new position starts
+  with the rest. The new size is the remainder after the size step (1.037 − 0.5187 → 0.5183).
+- **Outages.** Turning Wi-Fi off closed both sockets at once on Windows (`ConnectionClosedError`, then DNS errors
+  while offline); no keepalive wait. D1: offline ~65 s, back on the stream after ~77 s because the retry delay had
+  grown to ~30 s (a risk read got through at 21:38:51, the stream reconnected at 21:39:02). D2: ~4 min.
+  Both resumes were answered `resumed: false`, new `stream_id`, fresh snapshots, `snapshot_end.replay =
+  {complete: false, incomplete_accounts: [], window_exceeded: true}`, no replayed events.
+- **Missed fill.** The position closed on the phone during D2 never appeared on the stream: the new snapshot
+  simply had no position, and `account/updated` for that balance change was not sent either. The fill is in the
+  REST `GET /v1/fills` page of the restart; the balance change is visible in the next risk snapshot.
+- **Snapshot with an open position** (first time seen, after D1): `positions` items carry the same fields as the
+  `position` event payload (`id`, `side`, `size`, `entry_price`, `opened_at`, `fees`, `funding`, ...).
+  Snapshots still carry no `reason` and no `time`.
+- **Risk snapshot vs ticks** (Q10): for 34 snapshots with an open position and ticks in the second before,
+  the price implied by `risk.unrealized_pnl` equals the one implied by `risk.gross_exposure`, and in 32 equals
+  the last `mark` tick before `observed_at` exactly (the other two: a neighbouring tick within 40 ms).
+  `marks_complete` was true throughout. So on Composite the firm values positions at the `mark` that `ticks` sends.
+- **Hourly swap** (Q3): a position held 21:57:38–22:02:37 UTC showed no swap anywhere: position `fees` = the two
+  fill fees, `funding` 0, fill `realized_pnl` gross, balance unchanged in every risk snapshot until the close,
+  and the balance after the close = before − fee + `realized_pnl`.
+- REST: risk reads during the outages failed with network errors (`status: null`) and were retried every 6 s;
+  no `429` in the whole run (45 reads answered `200`).
+
 ## Open questions
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
@@ -289,7 +321,9 @@ Where these differ from the doc sections above, these win.
    (scenario fixture). Not seen: an order filled in several pieces, where `fill.id` may differ from `order_id`.
 3. Swap charges: the fill `fee` is commission only (= 0.0025% of `notional`, all 20 fills). Where swaps appear
    (position `fees`, `funding`, balance) is still open: no position was held across an hourly boundary.
-4. Position `funding`: `0.0` on every position; open for the same reason as question 3.
+   2026-12-05: a position held across 22:00 UTC was charged no swap at all (scenario 2). Either the sandbox
+   does not charge swaps on Composite, or it charges them at another time. Still open; ask support if it matters.
+4. Position `funding`: `0.0` on every position, also across an hourly boundary (scenario 2). Open with question 3.
 5. ~~Units of `opened_at` / `closed_at`~~ — closed 2026-12-03: epoch ms, as floats.
 6. ~~How a stop attached at entry appears~~ — closed 2026-12-03: see "Stop at entry" above.
 7. ~~Partial close~~ — closed 2026-12-03: reducing fill `order_type = market`, `reduce_only: true`;
@@ -299,7 +333,7 @@ Where these differ from the doc sections above, these win.
    or D5 changes to `mark` (stage 2 decision).
 9. ~~Market data key~~ — closed 2026-12-03: the same read-only key (D22); the sandbox `fp_test_` key is accepted
    and the upgrade answers `x-developer-feed-auth: authenticated` (sandbox run 2026-12-02 UTC).
-10. At what price are Composite positions (`composite|XYZ100`) valued for the loss rules: the Composite book mid,
+10. ~~At what price are Composite positions (`composite|XYZ100`) valued for the loss rules: the Composite book mid,
     or the `mark` that `ticks` sends? The docs name only Binance, Bybit and Hyperliquid for "order book midpoint".
     2026-12-03: Composite `ticks` sent only `kind = mark` in a 40 s run. Check on the scenario log:
     compare `risk.equity` from `GET /v1/accounts/{id}` with the position valued at the recorded `mark`; or ask support.
@@ -308,6 +342,10 @@ Where these differ from the doc sections above, these win.
     `GET /v1/accounts/{id}` against the position valued at the `mark` of the same moment, or `mid` from
     `GET /v1/markets/composite%7CXYZ100/quote` against that `mark`. Both need the recorder to call them.
     2026-12-06: the recorder now logs `GET /v1/accounts/{id}` (D25); the check runs on the scenario 2 log.
-11. Reversal in one order (scenario step 7): `close_reason = reversal`, and is it one fill or two? Not yet recorded.
+    ~~ — closed 2026-12-06 (sandbox): at the `mark` that `ticks` sends; see "Seen in sandbox — scenario 2".
+11. ~~Reversal in one order~~ — closed 2026-12-06: one fill; `position/opened` (new) before `position/closed`
+    (old, `close_reason = reversal`). See "Seen in sandbox — scenario 2".
 12. Client-side outage (D1, D2): does a resume after ~60 s answer `resumed: true`, and what does the replay window
     deliver after ~3 min? Not yet recorded. After server restarts (`1012`) the resume got `resumed: false`.
+    2026-12-06: after ~77 s and ~4 min: `resumed: false`, `window_exceeded: true`, nothing replayed; a fill made
+    during the outage is lost to the stream. Still open: a resume well inside 60 s (needs shorter retry delays, 3b).

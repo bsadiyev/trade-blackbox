@@ -15,18 +15,17 @@ real risk after adds and time without a stop.
 | Stage | What | Who | Status |
 |---|---|---|---|
 | 0. Setup | Python 3.12+, Git, clone, virtual env, `.env` with the sandbox key, `python -m blackbox check` passes | owner | done (2026-11-30) |
-| 1. Record | `record --market provider:SYMBOL`: account stream and market data `ticks`, every frame as received into `events_<day>.jsonl`; start-up `GET /v1/accounts` and first `GET /v1/fills` page; resume with `last_seq`/`since` and close-code handling (moved from stage 3, D18). Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | in progress: code done (2026-11-30); scenario run 2026-12-02 on `composite:XYZ100` (steps 1–6, 8), fixture made 2026-12-03; pending: step 7 as one order, D1, D2 |
-| 2. Recorder | Rebuild `fills_<day>.csv` and `trades_<day>.csv` from the raw log. Tests on the recorded, anonymized scenario. `rebuild` command | Claude | done for scenario 1 (2026-12-03, PR #9); reversal in one order and D1/D2 wait for the scenario 2 fixture |
-| 3. Resilience | Account risk snapshots (`GET /v1/accounts/{id}`) into the raw log; 45 s watchdog, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | in progress: risk snapshots built (2026-12-06, D25); watchdog, backfill and `gap` in a second PR after scenario 2 |
+| 1. Record | `record --market provider:SYMBOL`: account stream and market data `ticks`, every frame as received into `events_<day>.jsonl`; start-up `GET /v1/accounts` and first `GET /v1/fills` page; resume with `last_seq`/`since` and close-code handling (moved from stage 3, D18). Owner runs the sandbox scenario from `docs/testing.md`, including disconnect tests | Claude builds, owner runs | done: scenario 1 run 2026-12-02 (steps 1–6, 8), scenario 2 run 2026-12-05 (step 7, D1, D2, H); fixtures 2026-12-03 and 2026-12-06. A resume inside the 60 s window is still unseen (stage 3) |
+| 2. Recorder | Rebuild `fills_<day>.csv` and `trades_<day>.csv` from the raw log. Tests on the recorded, anonymized scenario. `rebuild` command | Claude | done (2026-12-03, PR #9); reversal in one order checked on the scenario 2 fixture (2026-12-06). Trades closed during an outage are not flagged yet: stage 3 |
+| 3. Resilience | Account risk snapshots (`GET /v1/accounts/{id}`) into the raw log; 45 s watchdog, REST backfill of fills, `incomplete=gap` | Claude builds, owner tests | in progress: risk snapshots built (2026-12-06, D25); next: watchdog, REST backfill, `incomplete=gap`, shorter retry delays on network errors |
 | 4. Release | README quick start, sample output on synthetic data, tag `v0.1.0`, update to the Builders Program | Claude + owner | planned |
 
 Stage 1 is deliberately "record only": the docs do not describe every payload in full,
 so the recorder logic is written against real frames, not guesses.
 
-**Next step (2026-12-06).** The recorder learns to write account risk snapshots from
-`GET /v1/accounts/{id}` into the raw log (read-only, within the per-key `GET` limit, see `api-notes.md`).
-Then the owner runs sandbox scenario 2 (`docs/testing.md`). One run then covers the open items of stages 1–2
-(reversal in one order, D1, D2) and gives the data for open questions 3, 4 and 10.
+**Next step (2026-12-06).** Stage 3, second part, built on the scenario 2 fixture: a trade whose position
+disappears during an outage is closed with `incomplete=gap`; missed fills are backfilled through REST after a
+reconnect; the 45 s watchdog; shorter retry delays on network errors so a short outage can still resume.
 
 ## v0.2 — Behavior alerts
 

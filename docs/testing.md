@@ -64,6 +64,7 @@ After the session: stop the recorder (Ctrl+C) and start it once more for a few s
 
 ## Sandbox scenario 2
 
+Run 2026-12-05, fixture `scenario_2026-12-05.jsonl.gz`; results in `api-notes.md` ("Seen in sandbox — scenario 2").
 Covers what the 2026-12-02 run did not (`api-notes.md`, "Seen in sandbox — scenario"). Run it with a build
 that writes account risk snapshots (roadmap, stage 3), so the same log also answers open question 10.
 Same market as scenario 1: `record --market composite:XYZ100`, small size.
