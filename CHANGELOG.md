@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-06 — Fix: flag trades with a tick gap
+- `rebuild` adds `incomplete=tick_gap` when the market data socket was down while the trade was open (D27).
+  Before, MAE/MFE silently skipped those seconds (seen in the D1 repeat: 38 s without ticks, no flag).
+  The scenario 2 trade lost in D2 is now `gap,tick_gap`; scenario 1 trades are unchanged.
+- api-notes: D1 repeat (~41 s outage: new stream with a complete replay; the replay repeats the last batch).
+  Question 12 narrowed. data-schema, decisions D27, runbook.
+
 ### 2026-12-06 — Stage 3: outages
 - `rebuild` closes a trade the stream lost during an outage with `incomplete=gap` (D26): its position is missing
   from a later snapshot, or a new entry arrives while it is still open. A snapshot position of another size flags

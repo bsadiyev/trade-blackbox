@@ -12,6 +12,9 @@ new entry arrives, is closed with `incomplete=gap`. A REST fill the stream never
 inside the gap, supplies the exit; without one the exit stays empty. Excursions stop where the
 stream stopped.
 
+Tick gaps: while the market data socket is down (a market `disconnect` meta, or a restart, until the
+next tick) MAE/MFE cannot see the price. A trade open during such a gap gets `incomplete=tick_gap`.
+
 Times are the server's (`fill.time`, order times, tick `time`), never `recv_ms`:
 the PC clock may be off.
 Excursions use `mark` ticks plus fill prices (D23). Formats: docs/data-schema.md.
@@ -249,6 +252,9 @@ class _Builder:
         self.gap_from: float | None = None  # last stream `time` before the current stream began
         self.stream_start: float | None = None  # `hello.server_time` of the current stream
         self.rest_fills: dict[str, dict] = {}  # REST fill items by id
+        self.last_tick: float | None = None  # newest tick server `time`, any market
+        self.market_down = False  # a market disconnect was logged and no tick came since
+        self.tick_gaps: list[tuple[float, float]] = []  # (last tick before, first tick after)
         self.gap_trades: list[tuple[tuple[str, str], Trade]] = []
 
     # ---- input
@@ -273,6 +279,10 @@ class _Builder:
             self.flush()
             for trade in self.open.values():
                 trade.incomplete.add("restart")
+            self.market_down = True  # no ticks while the recorder was not running
+        elif src == "meta" and frame.get("type") == "disconnect":
+            if frame.get("stream") == "market":
+                self.market_down = True
 
     def finish(self) -> Result:
         self.flush()
@@ -280,8 +290,12 @@ class _Builder:
             self._rest_exit(key, trade)
         for trade in self.open.values():
             trade.incomplete.add("open")
+        if self.market_down and self.last_tick is not None:
+            self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
         for trade in self.trades:
             _excursions(trade, self.ticks.get((trade.provider, trade.symbol), []))
+            if trade.entry_order_id is not None and _overlaps(trade, self.tick_gaps):
+                trade.incomplete.add("tick_gap")
         self.fills.sort(key=lambda f: f.time_ms)
         return Result(self.fills, self.trades, self.skipped_replays)
 
@@ -380,6 +394,11 @@ class _Builder:
             if price is None or not isinstance(t, int):
                 continue
             self.ticks.setdefault((ev.get("provider"), ev.get("symbol")), []).append((t, price))
+            if self.market_down:
+                if self.last_tick is not None:
+                    self.tick_gaps.append((self.last_tick, t))
+                self.market_down = False
+            self.last_tick = t if self.last_tick is None else max(self.last_tick, t)
 
     # ---- batches: frames with the same server `time` belong to one action
 
@@ -644,6 +663,13 @@ def _num_str(x: Any) -> float | None:
         except ValueError:
             return None
     return _num(x)
+
+
+def _overlaps(trade: Trade, gaps: list[tuple[float, float]]) -> bool:
+    """True if a tick gap falls inside the time the trade was open and watched."""
+    end = trade.exit_time if trade.exit_time is not None else trade.gap_from
+    end = float("inf") if end is None else end
+    return any(lo < end and hi > trade.entry_time for lo, hi in gaps)
 
 
 def _excursions(trade: Trade, ticks: list[tuple[int, float]]) -> None:

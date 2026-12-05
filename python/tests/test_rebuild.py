@@ -385,3 +385,66 @@ def test_same_position_in_snapshot_is_not_a_gap():
         ]
     )
     assert "gap" not in trade_row(res.trades[0])["incomplete"]
+
+
+# --------------------------------------------------------------------------- tick gaps
+
+
+def market_down():
+    return rec("meta", {"type": "disconnect", "stream": "market", "code": None, "next": "new"})
+
+
+def test_market_disconnect_during_a_trade_flags_tick_gap():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(1000, 101.0),
+            market_down(),
+            tick(40000, 99.0),  # first tick after the reconnect
+            fill(2, 50000, "o2", "sell", 1.0, 100.0, "flat", 0.0),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == "tick_gap"
+
+
+def test_market_disconnect_outside_the_trade_is_not_flagged():
+    res = rebuild(
+        [
+            tick(500, 100.0),
+            market_down(),
+            tick(3000, 100.0),
+            fill(1, 5000, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(6000, 101.0),
+            fill(2, 7000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+            tick(8000, 100.0),  # a tick after the exit: the later outage starts after the trade
+            market_down(),
+            tick(9000, 100.0),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == ""
+
+
+def test_market_down_until_the_end_flags_an_open_trade():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(1000, 101.0),
+            market_down(),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == "open,tick_gap"
+
+
+def test_gap_starting_at_a_tick_before_the_exit_is_flagged():
+    # The socket died some time after its last tick; if that tick came before the exit, the
+    # outage may have covered the end of the trade, so the flag is set (conservative).
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(6000, 101.0),
+            fill(2, 7000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+            market_down(),
+            tick(9000, 100.0),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == "tick_gap"

@@ -179,7 +179,7 @@ def test_trade_closed_during_the_outage_is_flagged_gap_with_the_rest_exit():
     rows = [trade_row(t) for t in result.trades]
     assert len(rows) == 3
     gap = rows[1]
-    assert gap["incomplete"] == "gap"
+    assert gap["incomplete"] == "gap,tick_gap"  # ticks also stopped during D1 and D2
     assert (gap["avg_exit"], gap["result_usd_gross"]) == ("26788.4", "-7.82633")
     assert gap["exit_time_utc"] == "2026-12-05T21:43:58.694Z"
     assert gap["exit_reason"] == "MANUAL_NO_STOP" and gap["close_reason"] == ""
