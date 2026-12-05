@@ -29,6 +29,10 @@ One Python process on the trader's machine. Read-only.
   a new stream or stopping (stage 1, `account_stream.py`). A dead link is detected by the
   `websockets` keepalive ping; the 45 s heartbeat watchdog follows in stage 3.
 - At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.
+- Reads account risk snapshots, `GET /v1/accounts/{id}`, into the log (stage 3, `risk_poll.py`, D25):
+  after each `snapshot_end`, ~1 s after a `position` event, every 15 s while a position is open;
+  ≥ 6 s apart per account, ≤ 20 per minute, paused on `429` for `Retry-After`. It watches account frames
+  through a read-only callback and never parses the responses.
 - Opens the market data socket with the same key (`Authorization: Bearer`, required since 2026-12-01, D22)
   and subscribes to `ticks`. A refused key stops only this socket; recording goes on. Stage 1: the markets given with
   `record --market` (D19). Later: only symbols with an open position, unsubscribing when flat.

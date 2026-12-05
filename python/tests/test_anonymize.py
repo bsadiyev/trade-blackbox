@@ -61,6 +61,29 @@ def test_replaces_ids_names_and_money():
     assert out[0] == LINES[0]
 
 
+def test_account_risk_read_alone_is_anonymized():
+    # GET /v1/accounts/{id} (D25): `data` is one object, shape as seen in sandbox 2026-12-06.
+    # Here it is the only place the account appears, so it alone must yield the fakes.
+    acc2 = "jh8" + "d" * 29
+    line = (
+        '{"recv_ms":8,"src":"rest","frame":{"method": "GET", "path": "/v1/accounts/' + acc2 + '",'
+        ' "status": 200,"body":{"data":{"account_number":"FP-87654321","balance":99850.25,'
+        '"costs":{"paid":{"cash":99,"total":99}},"display_name":"Name Two","id":"' + acc2 + '",'
+        '"name":"Name Two","payouts_received":{"cash":5,"count":1},'
+        '"risk":{"observed_at":1796505680584,"equity":99850.25,"daily_loss_room":4850.25}}}}}'
+    )
+    out, counts = anonymize_lines([LINES[0], line])
+    text = out[1]
+    assert counts["acc"] == 1
+    for original in (acc2, "FP-87654321", "Name Two", ":99,", ":5,"):
+        assert original not in text
+    assert '"path": "/v1/accounts/acc_1"' in text and '"id":"acc_1"' in text
+    assert '"name":"Account 1"' in text and '"account_number":"0000001"' in text
+    # Risk numbers stay as recorded (sandbox only).
+    risk = '"risk":{"observed_at":1796505680584,"equity":99850.25,"daily_loss_room":4850.25}'
+    assert risk in text
+
+
 def test_refuses_live_logs():
     with pytest.raises(AnonymizeError, match="live"):
         anonymize_lines(['{"recv_ms":1,"src":"meta","frame":{"type": "start", "env": "live"}}'])

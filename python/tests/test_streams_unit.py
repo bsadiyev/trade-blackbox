@@ -58,7 +58,18 @@ def test_rest_refuses_paths_outside_allowlist(tmp_path):
     async def main():
         rest = RestReader("http://127.0.0.1:9/v1", "k", RawLog(tmp_path))
         try:
-            for path in ("/orders", "/orders/cancel-all", "/positions/close-all", "/accounts/x"):
+            for path in (
+                "/orders",
+                "/orders/cancel-all",
+                "/positions/close-all",
+                "/accounts/x/cancel-all",
+                "/accounts/x/close-all",
+                "/accounts/../orders",
+                "/accounts/x?y=1",
+                "/accounts/",
+                "/accounts/x/",
+                "/accounts/..",
+            ):
                 with pytest.raises(ValueError):
                     await rest.get(path)
         finally:

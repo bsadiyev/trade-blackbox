@@ -32,7 +32,8 @@ Socket frames are embedded as their **original text** (not parsed and re-seriali
 exact spelling; only line breaks are replaced by spaces. A frame that is not valid JSON is stored as a JSON
 string; a binary frame that is not UTF-8 as `{"binary_base64": "..."}`.
 
-REST frames: `path` is the request path with query (`/v1/fills?account_id=…&limit=100`), `body` is the
+REST frames: `path` is the request path with query (`/v1/fills?account_id=…&limit=100`,
+`/v1/accounts/<account id>` for risk snapshots, D25), `body` is the
 response body's original text (a JSON string if it is not JSON). On a network error there is no response:
 `status` is `null` and `error` holds the error instead of `body`. Request headers are never logged.
 

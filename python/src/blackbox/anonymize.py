@@ -3,7 +3,8 @@
 Replaces text inside each line, so every other byte (number spelling, key order) stays as recorded:
 - account, order (= fill), position and stream ids -> `acc_N`, `ord_N`, `pos_N`, `str_N`,
   numbered by first appearance; one id gets one fake everywhere (also inside REST paths);
-- account `name` / `display_name` -> `Account N`, `account_number` -> `000000N`;
+- account `name` / `display_name` -> `Account N`, `account_number` -> `000000N`
+  (from snapshots, `GET /v1/accounts` items and `GET /v1/accounts/{id}`);
 - every number inside `costs` and `payouts_received` -> `0`.
 Then it checks that nothing original is left and writes gzip. Live logs never become fixtures.
 """
@@ -80,7 +81,12 @@ def _collect(records: list[dict]) -> _Ids:
             if isinstance(frame.get("account"), dict):
                 ids.account(frame["account"])
         elif src == "rest" and isinstance(frame.get("body"), dict):
-            for item in frame["body"].get("data") or []:
+            data = frame["body"].get("data")
+            if isinstance(data, dict):  # GET /v1/accounts/{id}: one account object (D25)
+                if isinstance(data.get("id"), str):
+                    ids.account(data)
+                continue
+            for item in data or []:
                 if not isinstance(item, dict):
                     continue
                 if "account_number" in item:  # GET /v1/accounts item

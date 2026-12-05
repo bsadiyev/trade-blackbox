@@ -174,6 +174,22 @@ Sources: `/errors-and-rate-limits.md`, `/api-reference/accounts/get-a-challenge-
 - Consequence for the recorder: any periodic `GET /v1/accounts/{id}` must stay well under 30/min per key
   on sandbox (start-up calls included) and back off on `429`.
 
+## Seen in sandbox — account risk read, 2026-12-06
+
+Short `record` run (no positions, two sandbox accounts) with the stage 3 build. Field names and types only.
+Not a fixture yet: risk snapshots with an open position come from scenario 2.
+
+- `GET /v1/accounts/{id}` → `200`, `{"data": {...}}` (one object, not a list). `data` = the `GET /v1/accounts` item
+  fields (`id`, `name`, `display_name`, `account_number`, `stage`, `status`, `balance`, `starting_balance`,
+  `created_at`, `costs`, `payouts_received`) **plus `risk`**. So the risk object exists only on this endpoint.
+- `risk` keys match the 2026-12-06 doc section exactly: `observed_at` (int ms), `marks_complete` (bool),
+  `missing_markets` (list, empty), `equity`, `unrealized_pnl`, `margin_used`, `available_balance`, `gross_exposure`,
+  `daily_loss_floor`, `max_drawdown_floor`, `daily_loss_room`, `max_drawdown_room`, `remaining_profit`,
+  `remaining_profit_equity` (JSON numbers; whole values spelled as ints), `requirements` (`consistency_pct`,
+  `daily_loss_pct`, `max_drawdown_pct`, `profit_target_pct` numbers; `minimum_trading_days` `null`).
+- With no position, `marks_complete` was true and every value non-null.
+- The response carries `costs` and `payouts_received` like the list: the anonymizer zeroes them here too.
+
 ## Rules and fees — doc, 2026-11-24
 
 - Daily loss: measured from start-of-day equity at **midnight America/New_York** (04:00 UTC in EDT, 05:00 UTC in EST).
@@ -291,6 +307,7 @@ Where these differ from the doc sections above, these win.
     2026-12-06: two read-only ways to check it on recorded data: `risk.unrealized_pnl` from
     `GET /v1/accounts/{id}` against the position valued at the `mark` of the same moment, or `mid` from
     `GET /v1/markets/composite%7CXYZ100/quote` against that `mark`. Both need the recorder to call them.
+    2026-12-06: the recorder now logs `GET /v1/accounts/{id}` (D25); the check runs on the scenario 2 log.
 11. Reversal in one order (scenario step 7): `close_reason = reversal`, and is it one fill or two? Not yet recorded.
 12. Client-side outage (D1, D2): does a resume after ~60 s answer `resumed: true`, and what does the replay window
     deliver after ~3 min? Not yet recorded. After server restarts (`1012`) the resume got `resumed: false`.

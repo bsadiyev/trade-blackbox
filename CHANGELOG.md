@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-06 — Stage 3: account risk snapshots
+- `record` now reads `GET /v1/accounts/{id}` into the raw log (new `risk_poll.py`, D25):
+  once per account after each `snapshot_end`, about 1 s after a `position` event, every 15 s while a
+  position is open. At most one read per account per 6 s and 20 per minute; after a `429` it waits `Retry-After`.
+- REST allowlist: `/accounts/{id}` added, the id restricted to one plain path segment. Still GET only.
+  The console never shows account ids; periodic reads print only on failure.
+- The account stream passes each frame to an observer after logging it (`on_frame`).
+- `anonymize` handles `GET /v1/accounts/{id}` responses (names, number, `costs`, `payouts_received`).
+- Checked on the sandbox: two accounts, `200`, `risk` fields as documented (api-notes).
+- Docs: decisions D25, api-notes (risk read seen in sandbox), architecture, data-schema, runbook, roadmap.
+
 ### 2026-12-06 — Docs: next steps and scenario 2
 - roadmap: stage 2 done for scenario 1 (PR #9); stage 3 starts with account risk snapshots
   (`GET /v1/accounts/{id}`) in the raw log, before sandbox scenario 2.
