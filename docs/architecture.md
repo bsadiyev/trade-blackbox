@@ -59,6 +59,8 @@ One Python process on the trader's machine. Read-only.
   and time without a stop.
 - Extremes for MAE/MFE come from `mark` ticks while the position is open **and** from fill prices (D23).
 - Flags rows it cannot fully trust (`incomplete`) and runs self-checks (`sanity`).
+- `summary.py` prints a short day summary from the trades rows: trades closed and open, net result and R,
+  worst MAE, time without a stop, flagged rows. Shown by `rebuild` and when `record` stops (D28).
 - `anonymize.py` turns a sandbox log into a test fixture under the same policy (`docs/testing.md`).
 
 ### behavior guard (v0.2)
