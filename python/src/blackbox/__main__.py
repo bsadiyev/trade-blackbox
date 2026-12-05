@@ -7,6 +7,8 @@ import asyncio
 import os
 import sys
 import time
+from datetime import date, timedelta
+from pathlib import Path
 
 from . import __version__
 from .config import ConfigError, load_config
@@ -42,7 +44,7 @@ def _market_arg(text: str) -> Market:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-def _record(markets: list[Market]) -> int:
+def _record(markets: list[Market], rebuild_after: bool = True) -> int:
     try:
         cfg = load_config()
     except ConfigError as exc:
@@ -64,21 +66,50 @@ def _record(markets: list[Market]) -> int:
         endpoints=endpoints,
         status=lambda msg: print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True),
     )
+    start_ms = int(time.time() * 1000)
     try:
-        return asyncio.run(coro)
+        code = asyncio.run(coro)
     except KeyboardInterrupt:
-        return 0
+        code = 0
+    if rebuild_after:
+        _rebuild_after_record(cfg.data_dir, start_ms, int(time.time() * 1000))
+    return code
+
+
+def _rebuild_after_record(data_dir: Path, start_ms: int, stop_ms: int) -> None:
+    """Rebuild every trading day the run touched. A failure here never touches the raw log."""
+    day = trading_day(start_ms)
+    last = trading_day(stop_ms)
+    while day <= last:
+        log_path = data_dir / f"events_{day.isoformat()}.jsonl"
+        if log_path.is_file():
+            print()
+            try:
+                _rebuild_and_report(log_path, data_dir, day.isoformat())
+            except Exception as exc:  # the raw log is intact; the owner can rerun rebuild
+                print(f"rebuild failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+                print(f"The raw log is intact: run `python -m blackbox rebuild --day {day}`.")
+        day += timedelta(days=1)
+
+
+def _rebuild_and_report(log_path: Path, out_dir: Path, day_text: str) -> None:
+    from .rebuild import rebuild_file, trade_row
+    from .summary import summary_lines
+
+    fills_path, trades_path, result = rebuild_file(log_path, out_dir, day_text)
+    open_trades = sum(1 for t in result.trades if t.exit_time is None)
+    print(f"read {log_path}")
+    print(f"fills : {len(result.fills)} -> {fills_path}")
+    print(f"trades: {len(result.trades)} ({open_trades} still open) -> {trades_path}")
+    for line in summary_lines(day_text, (trade_row(t) for t in result.trades)):
+        print(line)
 
 
 def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
     """Rebuild fills and trades CSV from a raw log. Reads only local files; no key, no network."""
-    from datetime import date
-    from pathlib import Path
-
     from dotenv import find_dotenv, load_dotenv
 
     from .config import default_data_dir
-    from .rebuild import rebuild_file
 
     load_dotenv(find_dotenv(usecwd=True), override=False)  # for FP_DATA_DIR; the key is not used
     data_dir = Path(os.environ.get("FP_DATA_DIR", "").strip() or default_data_dir())
@@ -98,11 +129,7 @@ def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
         print(f"log not found: {log_path}", file=sys.stderr)
         return 2
     out_dir = Path(out) if out else data_dir
-    fills_path, trades_path, result = rebuild_file(log_path, out_dir, day_text)
-    open_trades = sum(1 for t in result.trades if t.exit_time is None)
-    print(f"read {log_path}")
-    print(f"fills : {len(result.fills)} -> {fills_path}")
-    print(f"trades: {len(result.trades)} ({open_trades} still open) -> {trades_path}")
+    _rebuild_and_report(log_path, out_dir, day_text)
     return 0
 
 
@@ -139,9 +166,15 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PROVIDER:SYMBOL",
         help="market for price ticks, e.g. binance:BTCUSDT (repeat for more)",
     )
+    rec.add_argument(
+        "--no-rebuild",
+        action="store_true",
+        help="on stop, do not rebuild the CSV files and print the day summary",
+    )
 
     reb = sub.add_parser(
-        "rebuild", help="rebuild fills_<day>.csv and trades_<day>.csv from the raw log (offline)"
+        "rebuild",
+        help="rebuild fills_<day>.csv and trades_<day>.csv from the raw log, print the day summary",
     )
     src = reb.add_mutually_exclusive_group()
     src.add_argument("--day", metavar="YYYY-MM-DD", help="trading day to rebuild (default: today)")
@@ -160,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         return _check()
     if args.command == "record":
-        return _record(args.market)
+        return _record(args.market, not args.no_rebuild)
     if args.command == "rebuild":
         return _rebuild(args.day, args.file, args.out)
     parser.error(f"unknown command {args.command!r}")

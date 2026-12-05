@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-06 — Day summary when recording stops
+- `record` now rebuilds `fills_<day>.csv` and `trades_<day>.csv` when it stops and prints a short day summary:
+  trades closed and still open, net result (and R where a stop was set at entry), worst MAE, time without a stop,
+  rows flagged `incomplete` (D28). One command per session instead of two; `--no-rebuild` keeps the old behavior.
+- `rebuild` prints the same summary. It is computed from the CSV rows, per account; account ids are never shown.
+- A rebuild failure after recording is reported and leaves the raw log untouched.
+- Docs: decisions D28, runbook, architecture, roadmap, README quick start.
+
 ### 2026-12-06 — Fix: flag trades with a tick gap
 - `rebuild` adds `incomplete=tick_gap` when the market data socket was down while the trade was open (D27).
   Before, MAE/MFE silently skipped those seconds (seen in the D1 repeat: 38 s without ticks, no flag).

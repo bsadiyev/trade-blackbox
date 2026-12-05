@@ -51,6 +51,9 @@ python -m blackbox record --market binance:BTCUSDT
 ```
 - Runs until you press **Ctrl+C**; the last log line is then `{"type": "stop", "reason": "interrupted"}`.
   Closing the window instead leaves no `stop` line; the log stays valid.
+- After it stops, it rebuilds `fills_<day>.csv` and `trades_<day>.csv` for every trading day of the run and
+  prints the day summary (see below). `--no-rebuild` skips that. If the rebuild fails, the raw log is intact:
+  run `rebuild --day` by hand.
 - `--market provider:SYMBOL` adds price ticks for that market; repeat it for more markets.
   `SYMBOL` is the market's `coin` from `GET /v1/markets`, not the terminal's display name:
   NAS100-USD on the Composite venue is `--market composite:XYZ100` (about 13 ticks a second).
@@ -79,6 +82,16 @@ python -m blackbox rebuild --day 2026-12-02
   also while `record` is running (it reads what is written so far). Rerunning overwrites the two CSV files.
 - `--file PATH` rebuilds any log, also a `.jsonl.gz` fixture; `--out DIR` writes elsewhere.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
+- Then it prints the day summary, from the same rows as the CSV. Example:
+  ```text
+  day 2026-12-02 (New York): 9 trades closed
+    net        +41.14 USD  (4 won, 5 lost; +0.02 R over 5 trades with a stop at entry)
+    worst MAE  39.52 USD, trade 2
+    no stop    4 trades, 2 min 10 s in total
+  ```
+  `net` is after fees; R counts only trades that had a stop at entry. With several accounts each gets its own
+  block, numbered `account 1`, `account 2` in the order of their first trade (ids are never shown).
+  An `incomplete` line lists the flags of rows that cannot be fully trusted.
 
 ### Make a test fixture (sandbox logs only)
 

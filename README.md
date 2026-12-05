@@ -136,8 +136,8 @@ py -m venv .venv
 pip install -e .\python
 Copy-Item .env.example .env   # put your read-only API key into .env
 python -m blackbox check
-python -m blackbox record --market binance:BTCUSDT   # stop with Ctrl+C
-python -m blackbox rebuild                           # fills and trades CSV for today
+python -m blackbox record --market binance:BTCUSDT   # Ctrl+C stops it, writes the CSV, prints the day summary
+python -m blackbox rebuild                           # rebuild today's CSV again at any time
 ```
 
 Requires Python 3.12+. The key stays in `.env` on your machine; `.env` is ignored by git.
