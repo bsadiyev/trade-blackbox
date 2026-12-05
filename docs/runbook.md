@@ -122,5 +122,7 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | HTTP `401` | Invalid or revoked key, or wrong environment | Check the key in Settings → API Keys |
 | HTTP `403 sandbox_access_expired` / close `4001` | Sandbox access lapsed | Needs a challenge purchase in the last 90 days or renewed access |
 | `record` prints `disconnected ... reconnect in N s` again and again | No internet, or the server is restarting | Nothing to do: it keeps retrying (up to 30 s apart). Check the connection if it lasts |
-| HTTP `429` | Too many connections | Wait for `Retry-After`; make sure only one copy is running |
+| HTTP `429` | Too many connections or `GET` requests (per key: 30/min sandbox, 60/min live) | Wait for `Retry-After`; make sure only one copy is running with this key |
+| `git pull` / `git push` to GitHub hangs or times out | GitHub unreachable on this network | Connect through a VPN and retry |
+| Server `time` in the log is ~14 s ahead of the PC's receive time | Windows clock behind | Harmless: rebuild uses server time. To fix: Settings → Time & language → Date & time → Sync now |
 | `ZoneInfoNotFoundError` | `tzdata` missing | `pip install -e .\python` again |

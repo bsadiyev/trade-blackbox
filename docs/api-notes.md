@@ -142,6 +142,38 @@ Sources: `/market-streaming.md`, `/guides/trading-guide.md`, `/guides/challenges
   `fees`, `funding`, `close_reason` (`user`, `take_profit`, `stop_loss`, `liquidation`, `reversal`, `system`).
   Per-trade realized P&L, fees and funding are said to come from closed positions.
 
+## REST: risk snapshot, positions, quote, request budgets — doc, 2026-12-06
+
+Sources: `/errors-and-rate-limits.md`, `/api-reference/accounts/get-a-challenge-account.md`,
+`/api-reference/positions/list-open-positions.md`, `/api-reference/positions/get-a-position.md`,
+`/api-reference/markets/get-an-execution-quote.md`, read 2026-12-06. Nothing here is seen in frames yet.
+
+- **`GET /v1/accounts/{account_id}`**: identity, realized balance and "a fresh risk snapshot marked from
+  authoritative book mids". `risk` (`AccountRisk`), all fields required:
+  `observed_at` (server time, ms), `marks_complete` (true only when every open position had a fresh mark),
+  `missing_markets`, `equity` (balance + unrealized P&L), `unrealized_pnl`, `margin_used`, `available_balance`,
+  `gross_exposure` (mark-valued open notional), `daily_loss_floor`, `max_drawdown_floor`,
+  `daily_loss_room` (equity − daily floor), `max_drawdown_room` (equity − drawdown floor), `remaining_profit`
+  (realized only), `remaining_profit_equity` (with unrealized; the evaluation passes at zero), `requirements`
+  (`daily_loss_pct`, `max_drawdown_pct`, `profit_target_pct`, `consistency_pct`, `minimum_trading_days`).
+  Equity, unrealized P&L, exposure, floors and rooms are **null when marks are incomplete**.
+  New against the 2026-11-24 reading: `observed_at`, `margin_used`, `available_balance`, `gross_exposure`.
+- **`GET /v1/positions?account_id=…`**: open positions (complete bounded set, `{"data": [...]}`);
+  `status=closed` adds cursor pagination (`limit` ≤ 100, default 50, `has_more`, `next_cursor`).
+  **`GET /v1/positions/{position_id}`**: one open or closed position, `{"data": Position}`.
+- **`GET /v1/markets/{market_id}/quote`** (pipe URL-encoded): `bid`, `ask`, `mid` ("real book midpoint") and
+  `time` from "a fresh authoritative execution book". With `side` and `size` it also estimates the fill;
+  on Binance, Bybit, Hyperliquid and **Composite** it walks the book up to a slippage cap from the midpoint.
+  Sized quotes report `reference_kind` = `venue_mark` or `book_mid`. Read-only, but it costs one `GET`.
+- **Request budgets.** About 300 requests/min per source IP per host (live and sandbox count separately).
+  On top of that, a per-key `GET` limit on `/v1/*`: **60/min live (`fp_live_`), 30/min sandbox (`fp_test_`)**.
+  Order and close requests do not count against it (irrelevant here: the tool sends none).
+  Over the limit: `429` `rate_limited`, `Retry-After: 60`, `X-RateLimit-Scope: api_key`, `X-RateLimit-Limit`.
+  Responses do not show the remaining budget: pace below the limit and wait `Retry-After` after a `429`.
+  The docs ask not to poll account, position, order, fill and quote endpoints every second: use the account stream.
+- Consequence for the recorder: any periodic `GET /v1/accounts/{id}` must stay well under 30/min per key
+  on sandbox (start-up calls included) and back off on `429`.
+
 ## Rules and fees — doc, 2026-11-24
 
 - Daily loss: measured from start-of-day equity at **midnight America/New_York** (04:00 UTC in EDT, 05:00 UTC in EST).
@@ -256,6 +288,9 @@ Where these differ from the doc sections above, these win.
     2026-12-03: Composite `ticks` sent only `kind = mark` in a 40 s run. Check on the scenario log:
     compare `risk.equity` from `GET /v1/accounts/{id}` with the position valued at the recorded `mark`; or ask support.
     2026-12-03: still open. The scenario log has no `GET /v1/accounts/{id}` (the recorder does not call it).
+    2026-12-06: two read-only ways to check it on recorded data: `risk.unrealized_pnl` from
+    `GET /v1/accounts/{id}` against the position valued at the `mark` of the same moment, or `mid` from
+    `GET /v1/markets/composite%7CXYZ100/quote` against that `mark`. Both need the recorder to call them.
 11. Reversal in one order (scenario step 7): `close_reason = reversal`, and is it one fill or two? Not yet recorded.
 12. Client-side outage (D1, D2): does a resume after ~60 s answer `resumed: true`, and what does the replay window
     deliver after ~3 min? Not yet recorded. After server restarts (`1012`) the resume got `resumed: false`.
