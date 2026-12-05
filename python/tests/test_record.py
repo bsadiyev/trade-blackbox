@@ -14,7 +14,9 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fakes import FAKE_KEY, FakeRest, FakeWs, frame, metas, no_sleep, read_log, wait_for
 
+from blackbox.account_stream import AccountStream
 from blackbox.market_stream import Market
+from blackbox.rawlog import RawLog
 from blackbox.record import EXIT_KEY_REFUSED, Endpoints, record
 
 T0 = 1796000000000
@@ -508,3 +510,53 @@ def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):
     ]
     assert [f["status"] for f in frames] == [404, 200, 500]
     assert frames[2]["body"] == "oops"
+
+
+def test_fills_page_is_read_again_after_every_new_stream(tmp_path):
+    # Stage 3: fills missed during an outage reach the log through REST after the new stream.
+    async def account_script(ws, n):
+        await handshake(ws, stream_id=f"str_{n + 1}")
+        if n == 0:
+            await ws.close(4008, "too slow")  # the server starts a new stream
+        else:
+            await idle(ws)
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url)
+                )
+                await wait_for(lambda: sum("/fills" in r["path"] for r in rest.requests) == 2)
+                await stop(task)
+                return rest
+
+    rest = asyncio.run(main())
+    fills = [r["path"] for r in rest.requests if "/fills" in r["path"]]
+    assert fills == ["/v1/fills?account_id=acc_1&limit=100"] * 2
+
+
+def test_watchdog_resumes_a_silent_stream(tmp_path):
+    async def account_script(ws, n):
+        if n == 0:
+            await handshake(ws)
+            await asyncio.sleep(5)  # silent: no heartbeat
+        else:
+            await ws.send(hello("str_1", resumed=True))
+            await idle(ws)
+
+    async def main():
+        async with FakeWs(account_script) as account:
+            log = RawLog(tmp_path)
+            stream = AccountStream(account.url, FAKE_KEY, log, sleep=no_sleep, watchdog_s=0.3)
+            task = asyncio.create_task(stream.run())
+            await wait_for(lambda: len(account.requests) == 2)
+            await stop(task)
+            log.close()
+            return account
+
+    account = asyncio.run(main())
+    disc = metas(read_log(tmp_path), "disconnect")[0]
+    assert disc["reason"] == "watchdog: no frames for 0.3 s" and disc["next"] == "resume"
+    assert disc["delay_s"] <= 5.0
+    assert "resume=str_1" in account.requests[1]["path"]

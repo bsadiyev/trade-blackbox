@@ -280,3 +280,108 @@ def test_csv_never_contains_raw_json(tmp_path):
     main(["rebuild", "--file", str(FIXTURE), "--out", str(tmp_path)])
     text = (tmp_path / "trades_scenario_2026-12-02.csv").read_text(encoding="utf-8")
     assert "{" not in text and "}" not in text
+
+
+# --------------------------------------------------------------------------- gaps (D26)
+
+
+def hello_rec(server_time):
+    return rec("account", {"type": "hello", "resumed": False, "server_time": T0 + server_time})
+
+
+def snap(positions=()):
+    frame = {"type": "snapshot", "seq": 1, "account_id": "acc_1", "orders": [], "positions": []}
+    frame["positions"] = [
+        {"market_id": "p|X", "side": side, "size": size} for side, size in positions
+    ]
+    return rec("account", frame)
+
+
+def heartbeat(t):
+    return rec("account", {"type": "heartbeat", "time": T0 + t})
+
+
+def rest_fills(*items):
+    path = "/v1/fills?account_id=acc_1&limit=100"
+    body = {"data": list(items), "has_more": False}
+    return rec("rest", {"method": "GET", "path": path, "status": 200, "body": body})
+
+
+def rest_item(fid, t, side, size, price, side_after, size_after, pnl=0.0):
+    return {
+        "id": fid, "account_id": "acc_1", "market_id": "p|X", "provider": "p", "symbol": "X",
+        "side": side, "size": size, "filled_size": 0, "fill_price": price, "fee": 0.1,
+        "realized_pnl": pnl, "position_side_after": side_after, "position_size_after": size_after,
+        "settled_at": float(T0 + t), "type": "market", "status": "filled",
+    }  # fmt: skip
+
+
+def test_position_gone_from_new_snapshot_closes_the_trade_as_gap():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(1000, 101.0),
+            heartbeat(2000),
+            hello_rec(9000),  # new stream after an outage
+            snap(),  # no position: it was closed unseen
+            tick(9500, 120.0),  # after the gap: must not count
+        ]
+    )
+    (row,) = [trade_row(t) for t in res.trades]
+    assert row["incomplete"] == "gap"
+    assert row["exit_time_utc"] == "" and row["avg_exit"] == "" and row["exit_reason"] == ""
+    assert row["mfe_usd"] == "1"  # the 120.0 tick after the gap is ignored
+
+
+def test_rest_fill_inside_the_gap_supplies_the_exit():
+    res = rebuild(
+        [
+            rest_fills(rest_item("old", -50000, "sell", 1.0, 90.0, "flat", 0.0)),  # before the log
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            heartbeat(2000),
+            hello_rec(9000),
+            snap(),
+            rest_fills(rest_item("o9", 5000, "sell", 1.0, 103.0, "flat", 0.0, pnl=3.0)),
+        ]
+    )
+    (row,) = [trade_row(t) for t in res.trades]
+    assert row["incomplete"] == "gap,no_ticks"
+    assert (row["avg_exit"], row["result_usd_gross"]) == ("103", "3")
+    assert [(f.kind, f.source) for f in res.fills] == [("ENTRY", "stream"), ("EXIT", "rest")]
+
+
+def test_entry_while_a_trade_is_still_open_closes_it_as_gap():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            fill(2, 5000, "o2", "sell", 2.0, 99.0, "short", 2.0),  # firm says it was flat before
+        ]
+    )
+    first, second = (trade_row(t) for t in res.trades)
+    assert first["incomplete"] == "gap,no_ticks" and first["exit_time_utc"] == ""
+    assert second["side"] == "short" and "gap" not in second["incomplete"]
+
+
+def test_snapshot_with_another_size_flags_gap_and_keeps_the_trade_open():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 2.0, 100.0, "long", 2.0),
+            hello_rec(9000),
+            snap([("long", 1.0)]),
+            fill(2, 10000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        ]
+    )
+    (row,) = [trade_row(t) for t in res.trades]
+    assert "gap" in row["incomplete"] and row["exit_time_utc"] != ""
+
+
+def test_same_position_in_snapshot_is_not_a_gap():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            hello_rec(9000),
+            snap([("long", 1.0)]),
+            fill(2, 10000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        ]
+    )
+    assert "gap" not in trade_row(res.trades[0])["incomplete"]

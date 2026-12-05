@@ -3,7 +3,8 @@
 Only these fields are read from the frames (confirmed in sandbox, see docs/api-notes.md):
 `type`, `seq`, `time`, `stream_id` (hello), `account_id` (snapshot).
 On disconnect the stream is resumed with `resume`, `last_seq`, `since`; close codes decide
-whether to reconnect at once, back off, start a new stream or stop.
+whether to reconnect at once, back off, start a new stream or stop. 45 s without any frame
+(the server's heartbeat is 15 s) closes the connection and resumes (watchdog).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 from .rawlog import RawLog
-from .reconnect import Backoff, Sleep
+from .reconnect import NETWORK_CAP_S, Backoff, Sleep
 
 CLOSE_SNAPSHOT_FAILED = 1011
 CLOSE_RESTART = 1012
@@ -29,6 +30,12 @@ FATAL_HTTP = (401, 403)
 
 # Snapshots carry every working order and open position; allow more than the 1 MiB default.
 MAX_FRAME_BYTES = 16 * 1024 * 1024
+# The server sends `heartbeat` every 15 s; 45 s without any frame = a dead link (api-notes).
+WATCHDOG_S = 45.0
+
+
+class _Watchdog(Exception):
+    pass
 
 
 class FatalStreamError(Exception):
@@ -66,8 +73,10 @@ class AccountStream:
         status: Callable[[str], None] | None = None,
         sleep: Sleep = asyncio.sleep,
         backoff: Backoff | None = None,
+        watchdog_s: float = WATCHDOG_S,
     ) -> None:
         self.url = url
+        self.watchdog_s = watchdog_s
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self.log = log
         self.on_snapshot_end = on_snapshot_end
@@ -98,13 +107,18 @@ class AccountStream:
                     self.log.meta("connect", stream="account", resume=bool(query))
                     self.status("account stream: connected" + (" (resume)" if query else ""))
                     while True:
-                        raw = await ws.recv()
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), self.watchdog_s)
+                        except TimeoutError:
+                            raise _Watchdog from None
                         self._handle(self.log.write_frame("account", raw))
             except ConnectionClosed as exc:
                 if exc.rcvd is not None:
                     code, reason = exc.rcvd.code, exc.rcvd.reason
                 else:
                     reason = f"{type(exc).__name__}: {exc}"
+            except _Watchdog:
+                reason = f"watchdog: no frames for {self.watchdog_s:g} s"
             except InvalidStatus as exc:
                 http = exc.response.status_code
                 reason = f"HTTP {http}"
@@ -143,7 +157,10 @@ class AccountStream:
             # otherwise back off so a server repeating the code is not hammered.
             delay = 0.0 if self._got_hello else self.backoff.next_delay()
             return ("new" if code == CLOSE_TOO_SLOW else "resume"), delay
-        # 1011 snapshot failed, 4013 at capacity, network errors, ping timeout: back off.
+        if code is None and http is None:
+            # Network error, ping timeout or watchdog: retry soon, while a resume may still work.
+            return "resume", self.backoff.next_delay(NETWORK_CAP_S)
+        # 1011 snapshot failed, 4013 at capacity, other HTTP refusals: back off up to the full cap.
         return "resume", self.backoff.next_delay()
 
     def _handle(self, frame: Any) -> None:

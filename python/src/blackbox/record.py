@@ -45,7 +45,8 @@ async def record(
     log = RawLog(data_dir)
     rest = RestReader(endpoints.rest, api_key, log, status=status)
     tasks: list[asyncio.Task] = []
-    fills_started = False
+    fills_task: asyncio.Task | None = None
+    fills_again: list[str] | None = None  # a new stream arrived while a fills read was running
     stop_reason = "interrupted"
     exit_code = EXIT_OK
 
@@ -62,16 +63,24 @@ async def record(
     tasks.append(accounts_task)
 
     async def fills_after_accounts(account_ids: list[str]) -> None:
+        nonlocal fills_again
         with contextlib.suppress(Exception):
             await accounts_task
-        await rest.first_fills_page(account_ids)
+        while True:
+            await rest.first_fills_page(account_ids)
+            if fills_again is None:
+                return
+            account_ids, fills_again = fills_again, None
 
     def on_snapshot_end(account_ids: list[str]) -> None:
-        nonlocal fills_started
-        if fills_started:
+        # Every new stream (start-up, or after a gap the server could not replay) reads the first
+        # fills page per account, so fills missed during an outage reach the log (stage 3).
+        nonlocal fills_task, fills_again
+        if fills_task is not None and not fills_task.done():
+            fills_again = account_ids  # read once more when the running read finishes
             return
-        fills_started = True
-        tasks.append(asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills"))
+        fills_task = asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills")
+        tasks.append(fills_task)
 
     risk = RiskPoller(rest, status=status)
     account = AccountStream(

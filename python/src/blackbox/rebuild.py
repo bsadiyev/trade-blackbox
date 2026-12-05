@@ -1,8 +1,16 @@
 """Rebuild `fills_<day>.csv` and `trades_<day>.csv` from a raw log. A pure function of the log.
 
-Only frame fields confirmed in sandbox are read (docs/api-notes.md, scenario 2026-12-02):
-account frames `type`, `time`, `event`, `fill{...}`, `order{...}`, `position{...}`;
-market `events[]` ticks `provider`, `symbol`, `price`, `time`. Meta `start` = recorder restart.
+Only frame fields confirmed in sandbox are read (docs/api-notes.md, scenarios of 2026-12-02 and
+2026-12-05): account frames `type`, `time`, `event`, `fill{...}`, `order{...}`, `position{...}`,
+snapshot `positions[]` (`market_id`, `side`, `size`), hello `server_time`; market `events[]` ticks
+`provider`, `symbol`, `price`, `time`; REST `GET /v1/fills` items (`id`, `account_id`, `market_id`,
+`side`, `size`, `fill_price`, `fee`, `realized_pnl`, `position_side_after`, `position_size_after`,
+`settled_at`, `type`). Meta `start` = recorder restart.
+
+Gaps (D26): a trade whose position is missing from a later snapshot, or that is still open when a
+new entry arrives, is closed with `incomplete=gap`. A REST fill the stream never delivered, settled
+inside the gap, supplies the exit; without one the exit stays empty. Excursions stop where the
+stream stopped.
 
 Times are the server's (`fill.time`, order times, tick `time`), never `recv_ms`:
 the PC clock may be off.
@@ -38,6 +46,7 @@ FILL_COLUMNS = [
     "trading_day", "time_utc", "account_id", "market_id", "provider", "symbol",
     "order_id", "fill_id", "trade_no", "kind", "order_fill_no", "side", "size", "price",
     "notional", "fee", "realized_pnl", "position_side_after", "position_size_after", "bracket_role",
+    "source",
 ]  # fmt: skip
 
 TRADE_COLUMNS = [
@@ -109,6 +118,7 @@ class FillRow:
     order_fill_no: int = 1
     trade_no: int | None = None
     bracket_role: str | None = None
+    source: str = "stream"  # "rest": a fill the stream never delivered (D26)
 
 
 @dataclass
@@ -159,6 +169,9 @@ class Trade:
     # excursions
     mae: tuple[float, float, float, float] | None = None  # (usd, bps, time, size)
     mfe: tuple[float, float, float, float] | None = None
+    # gap (D26): last time the stream was known to be live, and when the gap was noticed
+    gap_from: float | None = None
+    gap_to: float | None = None
 
     @property
     def open(self) -> bool:
@@ -232,6 +245,11 @@ class _Builder:
         self.batch: list[dict] = []
         self.batch_time: Any = None
         self.skipped_replays = 0
+        self.last_stream_time: float | None = None  # newest server `time` on the account stream
+        self.gap_from: float | None = None  # last stream `time` before the current stream began
+        self.stream_start: float | None = None  # `hello.server_time` of the current stream
+        self.rest_fills: dict[str, dict] = {}  # REST fill items by id
+        self.gap_trades: list[tuple[tuple[str, str], Trade]] = []
 
     # ---- input
 
@@ -245,8 +263,12 @@ class _Builder:
                 self.flush()
             self.batch.append(frame)
             self.batch_time = t
+            if isinstance(t, int) and frame.get("type") != "hello":
+                self.last_stream_time = t
         elif src == "market":
             self._ticks(frame)
+        elif src == "rest":
+            self._rest(frame)
         elif src == "meta" and frame.get("type") == "start":
             self.flush()
             for trade in self.open.values():
@@ -254,11 +276,99 @@ class _Builder:
 
     def finish(self) -> Result:
         self.flush()
+        for key, trade in self.gap_trades:
+            self._rest_exit(key, trade)
         for trade in self.open.values():
             trade.incomplete.add("open")
         for trade in self.trades:
             _excursions(trade, self.ticks.get((trade.provider, trade.symbol), []))
+        self.fills.sort(key=lambda f: f.time_ms)
         return Result(self.fills, self.trades, self.skipped_replays)
+
+    # ---- gaps (D26)
+
+    def _rest(self, frame: dict) -> None:
+        path, body = frame.get("path"), frame.get("body")
+        if not str(path).startswith("/v1/fills") or not isinstance(body, dict):
+            return
+        for item in body.get("data") or []:
+            if isinstance(item, dict) and isinstance(item.get("id"), str):
+                self.rest_fills[item["id"]] = item
+
+    def _gap_close(self, key, trade: Trade, gap_from: float | None, gap_to: float | None) -> None:
+        """Close a trade whose position vanished while the stream was not watching."""
+        trade.incomplete.add("gap")
+        trade.gap_from = gap_from if gap_from is not None else trade.last_t
+        trade.gap_to = gap_to
+        trade.size = 0.0
+        self.open.pop(key, None)
+        self.gap_trades.append((key, trade))
+
+    def _rest_exit(self, key, trade: Trade) -> None:
+        """Apply REST fills the stream never delivered, settled inside the trade's gap."""
+        lo = trade.gap_from if trade.gap_from is not None else trade.entry_time
+        hi = trade.gap_to if trade.gap_to is not None else float("inf")
+        rows = []
+        for item in self.rest_fills.values():
+            t = _num(item.get("settled_at"))
+            if (
+                item["id"] in self.fill_ids
+                or (item.get("account_id"), item.get("market_id")) != key
+                or t is None
+                or not lo < t <= hi
+            ):
+                continue
+            rows.append((t, item))
+        if not rows:
+            return
+        saved = self.open.get(key)
+        self.open[key] = trade
+        trade.size = abs(trade.path[-1][4]) if trade.path else trade.size
+        for t, item in sorted(rows, key=lambda r: r[0]):
+            row = self._rest_row(item, t)
+            if row is None:
+                break
+            after = _signed(row.side_after, row.size_after)
+            before = after - (row.size if row.side == "buy" else -row.size)
+            before = 0.0 if abs(before) <= EPS else before
+            after = 0.0 if abs(after) <= EPS else after
+            if before == 0.0 or before * after < 0:
+                break  # a new entry or a reversal inside the gap: leave it to the flags
+            self.fill_ids.add(row.fill_id)
+            self._apply(key, row, before, after, item.get("type"))
+            self.fills.append(row)
+            if self.open.get(key) is not trade:
+                break
+        self.pending_close.pop(key, None)
+        if saved is not None:
+            self.open[key] = saved
+        elif self.open.get(key) is trade:
+            del self.open[key]
+        trade.size = 0.0
+
+    def _rest_row(self, item: dict, t: float) -> FillRow | None:
+        size, price = _num(item.get("size")), _num(item.get("fill_price"))
+        if size is None or price is None:
+            return None
+        return FillRow(
+            time_ms=t,
+            account_id=item.get("account_id"),
+            market_id=item.get("market_id"),
+            provider=item.get("provider"),
+            symbol=item.get("symbol"),
+            order_id=item["id"],
+            fill_id=item["id"],
+            side=item.get("side"),
+            size=size,
+            price=price,
+            notional=_num(item.get("notional")),
+            fee=_num(item.get("fee")) or 0.0,
+            realized_pnl=_num(item.get("realized_pnl")) or 0.0,
+            side_after=item.get("position_side_after"),
+            size_after=_num(item.get("position_size_after")) or 0.0,
+            bracket_role=item.get("bracket_role"),
+            source="rest",
+        )
 
     def _ticks(self, frame: dict) -> None:
         if frame.get("op") != "events":
@@ -283,6 +393,9 @@ class _Builder:
                 self._order(frame, touched)
             elif kind == "position":
                 self._position(frame)
+            elif kind == "hello":
+                self.stream_start = _num(frame.get("server_time"))
+                self.gap_from = self.last_stream_time
             elif kind == "snapshot":
                 self._snapshot(frame)
         for key, t in touched.items():
@@ -342,6 +455,8 @@ class _Builder:
         if trade is not None:
             trade.advance(row.time_ms)
         if before == 0.0:
+            if trade is not None:  # still open here, yet the firm says flat: its exit was missed
+                self._gap_close(key, trade, trade.last_t, row.time_ms)
             row.kind = "ENTRY"
             self._open_trade(key, row, after, known_entry=True)
             return
@@ -468,8 +583,23 @@ class _Builder:
             touched[key] = min(touched.get(key, t), t)
 
     def _snapshot(self, frame: dict) -> None:
-        """A snapshot replaces the account's working orders (new stream after a gap or restart)."""
+        """A snapshot replaces the account's working orders (new stream after a gap or restart).
+
+        An open trade whose market has no position in the snapshot was closed unseen (D26).
+        A position of another size or side is flagged `gap` and stays open.
+        """
         account_id = frame.get("account_id")
+        held: dict[str, float] = {}
+        for p in frame.get("positions") or []:
+            if isinstance(p, dict) and p.get("market_id"):
+                held[p["market_id"]] = _signed(p.get("side"), _num(p.get("size")) or 0.0)
+        for key, trade in list(self.open.items()):
+            if key[0] != account_id:
+                continue
+            if key[1] not in held:
+                self._gap_close(key, trade, self.gap_from, self.stream_start)
+            elif abs(held[key[1]] - trade.direction * trade.size) > EPS:
+                trade.incomplete.add("gap")
         for key in [k for k in self.orders if k[0] == account_id]:
             del self.orders[key]
         for o in frame.get("orders") or []:
@@ -521,7 +651,12 @@ def _excursions(trade: Trade, ticks: list[tuple[int, float]]) -> None:
     if not trade.path or trade.entry_order_id is None:
         return
     times = [t for t, _ in ticks]
-    end = trade.exit_time if trade.exit_time is not None else float("inf")
+    if trade.exit_time is not None:
+        end = trade.exit_time
+    elif trade.gap_from is not None:
+        end = trade.gap_from  # the stream stopped watching here (D26)
+    else:
+        end = float("inf")
     points: list[tuple[float, float, float, float]] = []  # (time, price, size, avg)
     n_ticks = 0
     for i, (t, price, size_before, avg_before, size_after, avg_after) in enumerate(trade.path):
@@ -597,6 +732,7 @@ def fill_row(f: FillRow) -> dict[str, str]:
         "position_side_after": f.side_after,
         "position_size_after": f.size_after,
         "bracket_role": f.bracket_role,
+        "source": f.source,
     }
     return {k: _fmt(v) for k, v in values.items()}
 

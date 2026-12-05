@@ -18,7 +18,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 from .rawlog import RawLog
-from .reconnect import Backoff, Sleep
+from .reconnect import NETWORK_CAP_S, Backoff, Sleep
 
 CHANNEL = "ticks"
 CLOSE_INVALID_KEY = 4001
@@ -127,7 +127,8 @@ class MarketStream:
                 )
                 self.status(f"market data: refused ({label}), stopped; account stream continues")
                 return
-            delay = self.backoff.next_delay()
+            network = code is None and http is None
+            delay = self.backoff.next_delay(NETWORK_CAP_S if network else None)
             self.log.meta(
                 "disconnect",
                 stream="market",

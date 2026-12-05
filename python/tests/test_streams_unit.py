@@ -3,10 +3,10 @@ import random
 
 import pytest
 
-from blackbox.account_stream import StreamState
+from blackbox.account_stream import AccountStream, StreamState
 from blackbox.market_stream import Market, parse_market, subscribe_messages
 from blackbox.rawlog import RawLog
-from blackbox.reconnect import Backoff
+from blackbox.reconnect import NETWORK_CAP_S, Backoff
 from blackbox.rest import RestReader
 
 
@@ -77,3 +77,19 @@ def test_rest_refuses_paths_outside_allowlist(tmp_path):
 
     asyncio.run(main())
     assert list(tmp_path.iterdir()) == []
+
+
+def test_backoff_cap_for_network_errors():
+    b = Backoff(rng=random.Random(1))
+    delays = [b.next_delay(NETWORK_CAP_S) for _ in range(10)]
+    assert max(delays) <= NETWORK_CAP_S
+    assert max(b.next_delay() for _ in range(5)) > NETWORK_CAP_S  # server-side refusals: up to 30 s
+
+
+def test_account_stream_network_errors_use_the_short_cap(tmp_path):
+    s = AccountStream("ws://x", "k", RawLog(tmp_path), backoff=Backoff(rng=random.Random(2)))
+    for _ in range(8):
+        action, delay = s._decide(None, None)
+        assert action == "resume" and delay <= NETWORK_CAP_S
+    action, delay = s._decide(4013, None)
+    assert delay > NETWORK_CAP_S  # attempt 8: the full 30 s cap applies
