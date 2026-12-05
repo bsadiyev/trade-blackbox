@@ -58,7 +58,11 @@ python -m blackbox record --market binance:BTCUSDT
 - Writes `events_<trading-day>.jsonl` into the data folder (`Documents\TradeBlackbox`, or `FP_DATA_DIR`).
   The file switches at midnight New York time (04:00 UTC in summer, 05:00 UTC in winter);
   a `rotate` line closes the old file and opens the new one. Restarting on the same day appends to the same file.
-- The console shows one line per connect, disconnect and REST call. It never shows frame contents or the key.
+- The console shows one line per connect, disconnect and start-up REST call. It never shows frame contents,
+  account ids or the key.
+- Account risk snapshots (`GET /v1/accounts/{id}`) are read after start-up, after each position change and
+  every 15 s while a position is open. They print nothing while they succeed; a failure prints
+  `REST GET /accounts/{id}: HTTP …`, and `risk snapshot: rate limited, pause N s` after a `429`.
 - On a lost connection it reconnects by itself and resumes the account stream. It stops by itself only
   when the key is refused (close `4001`, HTTP `401`/`403`), with exit code 3.
 - Market data uses the same key (required by the API since 2026-12-01). If market data refuses it,

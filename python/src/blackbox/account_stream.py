@@ -62,6 +62,7 @@ class AccountStream:
         log: RawLog,
         *,
         on_snapshot_end: Callable[[list[str]], None] | None = None,
+        on_frame: Callable[[dict], None] | None = None,
         status: Callable[[str], None] | None = None,
         sleep: Sleep = asyncio.sleep,
         backoff: Backoff | None = None,
@@ -70,6 +71,7 @@ class AccountStream:
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self.log = log
         self.on_snapshot_end = on_snapshot_end
+        self.on_frame = on_frame
         self.status = status or (lambda _msg: None)
         self.sleep = sleep
         self.backoff = backoff or Backoff()
@@ -167,3 +169,6 @@ class AccountStream:
                 self._snapshot_accounts.append(account_id)
         elif kind == "snapshot_end" and self.on_snapshot_end is not None:
             self.on_snapshot_end(list(self._snapshot_accounts))
+        if self.on_frame is not None:
+            # After the frame is logged and the stream state updated; the observer only reads.
+            self.on_frame(frame)

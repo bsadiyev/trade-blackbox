@@ -71,6 +71,7 @@ def rest_ok(accounts=("acc_1",)) -> dict[str, tuple[int, bytes]]:
     routes = {"/v1/accounts": (200, b'{"items": [], "balance": 1.10}')}
     for acc in accounts:
         routes[f"/v1/fills?account_id={acc}&limit=100"] = (200, b'{"items":[],"has_more":false}')
+        routes[f"/v1/accounts/{acc}"] = (200, b'{"id":"' + acc.encode() + b'","risk":{}}')
     return routes
 
 
@@ -128,7 +129,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
                 )
                 await wait_for(
                     lambda: (
-                        len(rest.requests) == 3
+                        len(rest.requests) == 5
                         and any(ln["src"] == "market" for ln in read_log(tmp_path))
                         and any(
                             ln["src"] == "account" and ln["frame"].get("seq") == 4
@@ -137,7 +138,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
                     )
                 )
                 await wait_for(
-                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 3
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 5
                 )
                 await stop(task)
         return account, market, rest, statuses
@@ -151,16 +152,22 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
     assert metas(lines)[0]["type"] == "start"
     assert metas(lines)[-1] == {"type": "stop", "reason": "interrupted"}
 
-    # REST: GET only, accounts first, then the first fills page per snapshot account.
-    assert [r["method"] for r in rest.requests] == ["GET", "GET", "GET"]
-    assert rest.requests[0]["path"] == "/v1/accounts"
-    assert sorted(r["path"] for r in rest.requests[1:]) == [
+    # REST: GET only, accounts first; per snapshot account the first fills page and one risk read.
+    assert [r["method"] for r in rest.requests] == ["GET"] * 5
+    paths = [r["path"] for r in rest.requests]
+    assert paths.index("/v1/accounts") < min(i for i, p in enumerate(paths) if "fills" in p)
+    assert sorted(paths) == [
+        "/v1/accounts",
+        "/v1/accounts/acc_1",
+        "/v1/accounts/acc_2",
         "/v1/fills?account_id=acc_1&limit=100",
         "/v1/fills?account_id=acc_2&limit=100",
     ]
+    # The console never shows account ids.
+    assert not any("acc_1" in s or "acc_2" in s for s in statuses)
     assert all(r["headers"]["authorization"] == f"Bearer {FAKE_KEY}" for r in rest.requests)
     rest_frames = [ln["frame"] for ln in lines if ln["src"] == "rest"]
-    assert rest_frames[0]["status"] == 200 and rest_frames[0]["path"] == "/v1/accounts"
+    assert all(f["status"] == 200 for f in rest_frames)
 
     # Both sockets carry the key in the Authorization header only (market data: since 2026-12-01).
     assert account.requests[0]["headers"]["authorization"] == f"Bearer {FAKE_KEY}"
@@ -189,7 +196,10 @@ def test_rest_body_keeps_original_number_text(tmp_path):
                     run_record(tmp_path, account.url, "ws://unused", rest.url)
                 )
                 await wait_for(
-                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 2
+                    lambda: any(
+                        ln["src"] == "rest" and ln["frame"]["path"] == "/v1/accounts"
+                        for ln in read_log(tmp_path)
+                    )
                 )
                 await stop(task)
 
@@ -472,22 +482,29 @@ def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):
                             for ln in read_log(tmp_path)
                             if ln["src"] == "account"
                         )
-                        and len(rest.requests) == 3
+                        and len(rest.requests) == 4
                     )
                 )
                 await wait_for(
-                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 3
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 4
                 )
                 await stop(task)
                 return rest
 
     rest = asyncio.run(main())
-    assert [r["path"] for r in rest.requests] == [
+    # The risk snapshot read runs alongside; its 404 (no route) must not stop anything either.
+    risk = [r for r in rest.requests if r["path"].endswith("/accounts/acc_1")]
+    assert len(risk) == 1
+    assert [r["path"] for r in rest.requests if r not in risk] == [
         "/v1/accounts",
         "/accounts",
         "/fills?account_id=acc_1&limit=100",
     ]
     assert {r["method"] for r in rest.requests} == {"GET"}
-    frames = [ln["frame"] for ln in read_log(tmp_path) if ln["src"] == "rest"]
+    frames = [
+        ln["frame"]
+        for ln in read_log(tmp_path)
+        if ln["src"] == "rest" and not ln["frame"]["path"].endswith("/accounts/acc_1")
+    ]
     assert [f["status"] for f in frames] == [404, 200, 500]
     assert frames[2]["body"] == "oops"

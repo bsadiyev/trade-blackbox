@@ -1,4 +1,5 @@
-"""`record` command: account stream + market data + start-up REST reads into the raw log.
+"""`record` command: account stream + market data + start-up REST reads + account risk snapshots
+into the raw log.
 
 Runs until Ctrl+C. One asyncio thread, one log writer.
 """
@@ -17,6 +18,7 @@ from .market_stream import Market, MarketStream
 from .rawlog import RawLog
 from .reconnect import Sleep
 from .rest import RestReader
+from .risk_poll import RiskPoller
 
 EXIT_OK = 0
 EXIT_KEY_REFUSED = 3
@@ -71,16 +73,19 @@ async def record(
         fills_started = True
         tasks.append(asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills"))
 
+    risk = RiskPoller(rest, status=status)
     account = AccountStream(
         endpoints.account_stream,
         api_key,
         log,
         on_snapshot_end=on_snapshot_end,
+        on_frame=risk.handle_frame,
         status=status,
         sleep=sleep,
     )
     account_task = asyncio.create_task(account.run(), name="account-stream")
     tasks.append(account_task)
+    tasks.append(asyncio.create_task(risk.run(), name="risk-snapshots"))
     if markets:
         market = MarketStream(
             endpoints.market_data, api_key, markets, log, status=status, sleep=sleep
