@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-08 — Dashboard and HTML report (v0.2, stage 5)
+- `python -m blackbox dashboard`: live page on `127.0.0.1:8750` while `record` runs (or `record --dashboard`).
+  Day summary, open position with the time without a stop, session state, result per trade in R, MAE against
+  result, trades table. Updates every 2 s from the raw log; local files only, no key, no network (D29).
+- `rebuild` (and `record` when it stops) also writes `report_<day>.html`: the same page as one self-contained file.
+  Accounts are numbered; account, order and fill ids are not in it.
+- Design: flight data recorder style (orange casing, stencil labels); orange is used for the brand only, never for data.
+- Demo page on synthetic data: `docs/demo/index.html` (for GitHub Pages) and `examples/sample/report_2026-11-16.html`;
+  a test keeps both equal to what the code writes.
+- Roadmap: v0.2 reordered into stages 5–9, dashboard first (D30).
+- Docs: decisions D29–D30, roadmap, architecture, data schema, runbook, README, examples.
+
 ## [0.1.0] — 2026-12-06
 
 First release of the Python recorder for MyFundedPerps: `record`, `rebuild` and the day summary,

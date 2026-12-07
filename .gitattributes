@@ -1,2 +1,4 @@
 # Sample output is compared byte for byte with what the code writes: keep it as written.
 examples/sample/* -text
+# The GitHub Pages demo is compared byte for byte with the sample report.
+docs/demo/* -text

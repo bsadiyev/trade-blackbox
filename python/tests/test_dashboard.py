@@ -1,0 +1,181 @@
+"""Day view, HTML report and live dashboard server (stage 5, D29)."""
+
+from __future__ import annotations
+
+import csv
+import json
+import threading
+import urllib.request
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pytest
+
+from blackbox.dashboard import PLACEHOLDER, LiveView, LogTail, make_server, page, write_report
+from blackbox.rebuild import read_log
+from blackbox.view import day_view
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE = ROOT / "examples" / "sample" / "events_2026-11-16.jsonl"
+SAMPLE_TRADES = ROOT / "examples" / "sample" / "trades_2026-11-16.csv"
+FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("scenario_*.jsonl.gz"))
+DAY = "2026-11-16"
+
+
+def _ms(h: int, m: int, s: int = 0) -> int:
+    return int(datetime(2026, 11, 16, h, m, s, tzinfo=UTC).timestamp() * 1000)
+
+
+def _records_until(recv_ms: int) -> list[dict]:
+    return [r for r in read_log(SAMPLE) if r["recv_ms"] < recv_ms]
+
+
+def _embedded(html: str) -> dict:
+    start = html.index('<script id="data" type="application/json">') + len(
+        '<script id="data" type="application/json">'
+    )
+    return json.loads(html[start : html.index("</script>", start)])
+
+
+# --------------------------------------------------------------------------- view
+
+
+def test_sample_view_matches_the_trades_csv():
+    view = day_view(read_log(SAMPLE), DAY)
+    with open(SAMPLE_TRADES, encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert [t["trade_no"] for t in view["trades"]] == [int(r["trade_no"]) for r in rows]
+    for t, r in zip(view["trades"], rows, strict=True):
+        assert t["result_usd_net"] == pytest.approx(float(r["result_usd_net"]))
+        assert t["no_stop_sec"] == pytest.approx(float(r["no_stop_sec"]))
+        assert t["exit_reason"] == r["exit_reason"]
+    s = view["accounts"][0]["summary"]
+    assert (s["closed"], s["open"], s["won"], s["lost"]) == (4, 0, 2, 2)
+    assert s["net_usd"] == pytest.approx(35.53, abs=0.005)  # same as the console summary
+    assert s["net_r"] == pytest.approx(2.87, abs=0.005) and s["trades_with_r"] == 2
+    assert (s["worst_mae_usd"], s["worst_mae_trade"]) == (pytest.approx(73.2), 2)
+    assert s["no_stop_trades"] == 3 and s["no_stop_sec"] == pytest.approx(168, abs=1)
+    assert view["positions"] == [] and view["status"]["mode"] == "report"
+
+
+def test_view_has_no_ids():
+    text = json.dumps(day_view(read_log(SAMPLE), DAY))
+    assert "acc_demo" not in text and "ord_" not in text and "fill_" not in text
+    assert "account_id" not in text and "order_id" not in text
+
+
+@pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.name)
+def test_fixture_views_serialize(path):
+    view = day_view(read_log(path), "x")
+    json.dumps(view, allow_nan=False)  # strict JSON for the page
+    assert view["trades"] and all(t["account"] == 1 for t in view["trades"])
+
+
+def test_open_position_without_a_stop_counts_up_to_now():
+    records = _records_until(_ms(14, 38))  # trade 2 open, no stop yet (stop comes at 14:38:50)
+    last_recv = records[-1]["recv_ms"]
+    view = day_view(records, DAY, pc_now_ms=last_recv + 10_000)
+    [pos] = view["positions"]
+    assert (pos["trade_no"], pos["side"], pos["size"], pos["has_stop"]) == (2, "long", 2.0, False)
+    assert pos["risk_usd"] is None and pos["uncovered_size"] == 2.0
+    assert pos["mark"] is not None and pos["unrealized_usd"] is not None
+    # entry 14:37:30; last server time 14:37:58 (+ recv delay), then 10 s of PC time
+    assert pos["no_stop_now_sec"] == pytest.approx(pos["no_stop_sec"])
+    assert 35 <= pos["no_stop_sec"] <= 40
+    open_row = view["trades"][-1]
+    assert open_row["open"] and open_row["no_stop_sec"] == pos["no_stop_sec"]
+    assert view["status"]["mode"] == "live" and view["status"]["recording"] is True
+
+
+def test_open_position_with_a_stop():
+    records = _records_until(_ms(14, 39, 10))  # stop placed at 14:38:50, before the add fills
+    view = day_view(records, DAY, pc_now_ms=records[-1]["recv_ms"])
+    [pos] = view["positions"]
+    assert pos["has_stop"] and pos["stop_price"] is not None and pos["risk_usd"] > 0
+    assert pos["no_stop_now_sec"] is None and pos["no_stop_sec"] == pytest.approx(80)
+
+
+def test_recording_state_from_meta_and_arrival():
+    records = [r for r in read_log(SAMPLE) if r["frame"].get("type") != "stop"]
+    last = max(r["recv_ms"] for r in records if r["src"] == "account")
+    assert day_view(records, DAY, pc_now_ms=last + 1000)["status"]["recording"] is True
+    assert day_view(records, DAY, pc_now_ms=last + 60_000)["status"]["recording"] is False
+    stopped = records + [{"recv_ms": last + 1, "src": "meta", "frame": {"type": "stop"}}]
+    st = day_view(stopped, DAY, pc_now_ms=last + 1000)["status"]
+    assert st["recording"] is False and st["stopped"] is True
+
+
+def test_empty_log():
+    view = day_view([], DAY)
+    assert view["accounts"] == [] and view["trades"] == [] and view["now_ms"] is None
+
+
+# --------------------------------------------------------------------------- page and report
+
+
+def test_page_embeds_the_view_safely():
+    view = {"day": DAY, "evil": "</script><script>alert(1)</script> & more"}
+    html = page(view)
+    assert PLACEHOLDER not in html and "</script><script>alert" not in html
+    assert _embedded(html) == view
+
+
+def test_live_page_has_no_data():
+    html = page(None)
+    assert _embedded(html) is None and PLACEHOLDER not in html
+
+
+def test_report_file(tmp_path):
+    path = write_report(SAMPLE, tmp_path, DAY)
+    assert path.name == f"report_{DAY}.html"
+    html = path.read_text(encoding="utf-8")
+    assert "acc_demo" not in html and "http://" not in html and "https://" not in html
+    assert _embedded(html)["accounts"][0]["summary"]["closed"] == 4
+
+
+# --------------------------------------------------------------------------- live
+
+
+def test_log_tail_reads_only_complete_lines(tmp_path):
+    path = tmp_path / "events.jsonl"
+    tail = LogTail(path)
+    assert tail.poll() == 0  # no file yet
+    line = json.dumps({"recv_ms": 1, "src": "meta", "frame": {"type": "start"}})
+    path.write_bytes((line + "\n" + line[:10]).encode())
+    assert tail.poll() == 1
+    with open(path, "ab") as fh:
+        fh.write((line[10:] + "\n").encode())
+    assert tail.poll() == 1 and len(tail.records) == 2
+    assert tail.poll() == 0
+
+
+def test_live_view_follows_the_new_york_day(tmp_path):
+    clock = [_ms(23, 0)]  # 18:00 New York, trading day 2026-11-16
+    (tmp_path / f"events_{DAY}.jsonl").write_text(SAMPLE.read_text(encoding="utf-8"), "utf-8")
+    live = LiveView(tmp_path, clock=lambda: clock[0])
+    assert live.current()["day"] == DAY and len(live.current()["trades"]) == 4
+    clock[0] = _ms(23, 0) + 6 * 3600_000  # past New York midnight
+    view = live.current()
+    assert view["day"] == "2026-11-17" and view["trades"] == []
+    fixed = LiveView(tmp_path, date(2026, 11, 16), clock=lambda: clock[0])
+    assert len(fixed.current()["trades"]) == 4
+
+
+def test_server_serves_page_and_view(tmp_path):
+    (tmp_path / f"events_{DAY}.jsonl").write_text(SAMPLE.read_text(encoding="utf-8"), "utf-8")
+    server = make_server(LiveView(tmp_path, date(2026, 11, 16)), 0)
+    assert server.server_address[0] == "127.0.0.1"  # never reachable from the network
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with urllib.request.urlopen(base + "/") as r:
+            assert r.status == 200 and _embedded(r.read().decode("utf-8")) is None
+        with urllib.request.urlopen(base + "/api/view") as r:
+            view = json.loads(r.read())
+        assert view["day"] == DAY and len(view["trades"]) == 4
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/events_2026-11-16.jsonl")  # no file serving
+    finally:
+        server.shutdown()
+        server.server_close()

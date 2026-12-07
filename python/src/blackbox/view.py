@@ -1,0 +1,210 @@
+"""Day view for the dashboard and the HTML report: one JSON-ready dict built from a raw log.
+
+The numbers come from the same `rebuild` code and the same `trade_row` values that go into
+`trades_<day>.csv`, so the page, the CSV and the console summary agree (D29).
+
+Nothing that identifies an account leaves this module: accounts are numbered in the order of their
+first trade, and order, fill and account ids are dropped. The report can be shared as a file.
+
+Times are server times (epoch ms). "Now" for open positions is the newest server time in the log,
+moved forward by the PC time passed since that frame arrived (`recv_ms`): the PC clock may be off
+against the server, but the time passed on one clock is fine (D24).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from .rebuild import EPS, _Builder, _risk, trade_row
+
+ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
+
+TRADE_FIELDS = (
+    "trade_no", "symbol", "side", "entry_size", "max_size", "adds", "avg_entry", "avg_exit",
+    "duration_sec", "result_usd_net", "result_r", "mae_usd", "mae_r", "mfe_usd", "mfe_r",
+    "initial_risk_usd", "no_stop_sec", "exit_reason",
+)  # fmt: skip
+
+
+def _f(text: str) -> float | None:
+    return float(text) if text else None
+
+
+class _Status:
+    """Recorder and stream state, read from `meta` frames and arrival times."""
+
+    def __init__(self) -> None:
+        self.running = False  # a `start` without a later `stop`
+        self.last_recv: int | None = None
+        self.last_account_recv: int | None = None
+        self.last_tick_recv: int | None = None
+        self.market_down = False
+        self.markets: list[str] = []
+        self.server_time: float | None = None  # newest server time seen
+        self.server_time_recv: int | None = None  # `recv_ms` of the frame that carried it
+
+    def feed(self, rec: dict) -> None:
+        recv, src, frame = rec.get("recv_ms"), rec.get("src"), rec.get("frame")
+        if not isinstance(recv, int) or not isinstance(frame, dict):
+            return
+        self.last_recv = recv
+        t = None
+        if src == "account":
+            self.last_account_recv = recv
+            t = frame.get("time") if frame.get("type") != "hello" else frame.get("server_time")
+        elif src == "market" and frame.get("op") == "events":
+            times = [e.get("time") for e in frame.get("events") or [] if isinstance(e, dict)]
+            times = [x for x in times if isinstance(x, int)]
+            if times:
+                t = max(times)
+                self.last_tick_recv = recv
+                self.market_down = False
+        elif src == "meta":
+            kind = frame.get("type")
+            if kind == "start":
+                self.running = True
+                self.market_down = False
+                self.markets = [str(m) for m in frame.get("markets") or []]
+            elif kind == "stop":
+                self.running = False
+            elif kind == "disconnect" and frame.get("stream") == "market":
+                self.market_down = True
+        if isinstance(t, int) and (self.server_time is None or t >= self.server_time):
+            self.server_time, self.server_time_recv = t, recv
+
+    def now(self, pc_now_ms: int | None) -> float | None:
+        if self.server_time is None:
+            return None
+        if pc_now_ms is None or self.server_time_recv is None:
+            return self.server_time
+        return self.server_time + max(0, pc_now_ms - self.server_time_recv)
+
+    def as_dict(self, pc_now_ms: int | None) -> dict[str, Any]:
+        live = pc_now_ms is not None
+
+        def age(recv: int | None) -> float | None:
+            return None if recv is None or not live else max(0, pc_now_ms - recv) / 1000
+
+        account_age = age(self.last_account_recv)
+        recording = live and self.running and account_age is not None
+        recording = recording and account_age * 1000 < ACCOUNT_SILENT_MS
+        return {
+            "mode": "live" if live else "report",
+            "recording": bool(recording),
+            "stopped": not self.running,
+            "account_age_sec": account_age,
+            "tick_age_sec": age(self.last_tick_recv),
+            "market_down": self.market_down,
+            "markets": self.markets,
+        }
+
+
+def _trade_dict(row: dict[str, str], account_no: int, t) -> dict[str, Any]:
+    out: dict[str, Any] = {"account": account_no}
+    for key in TRADE_FIELDS:
+        value = row[key]
+        out[key] = value if key in ("symbol", "side", "exit_reason") else _f(value)
+    out["trade_no"] = t.no
+    out["entry_ms"] = t.entry_time
+    out["exit_ms"] = t.exit_time
+    out["open"] = t.exit_time is None
+    out["incomplete"] = [x for x in row["incomplete"].split(",") if x and x != "open"]
+    out["entry_known"] = t.entry_order_id is not None
+    return out
+
+
+def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[str, Any]:
+    stops = b._active_stops(key, t.direction)
+    risk, covered, stop_price = _risk(t.direction, t.size, t.avg_entry, stops)
+    ticks = b.ticks.get((t.provider, t.symbol)) or []
+    mark = ticks[-1][1] if ticks else None
+    no_stop = t.no_stop_ms
+    if not t.last_has_stop and now is not None and t.last_t is not None and now > t.last_t:
+        no_stop += now - t.last_t
+    since_stop = None  # how long the current stretch without a stop has lasted
+    if not t.last_has_stop and now is not None and t.last_t is not None:
+        since_stop = max(0.0, now - t.last_t) / 1000
+    return {
+        "account": account_no,
+        "trade_no": t.no,
+        "symbol": t.symbol,
+        "side": "long" if t.direction > 0 else "short",
+        "size": t.size,
+        "avg_entry": t.avg_entry if t.entry_order_id else None,
+        "entry_ms": t.entry_time,
+        "mark": mark,
+        "unrealized_usd": (mark - t.avg_entry) * t.direction * t.size
+        if mark is not None and t.entry_order_id
+        else None,
+        "has_stop": bool(stops),
+        "stop_price": stop_price,
+        "risk_usd": risk,
+        "uncovered_size": max(0.0, t.size - covered) if stops else t.size,
+        "no_stop_sec": no_stop / 1000,
+        "no_stop_now_sec": since_stop if not stops else None,
+        "entry_known": t.entry_order_id is not None,
+    }
+
+
+def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
+    closed = [t for t in trades if not t["open"]]
+    nets = [t["result_usd_net"] or 0.0 for t in closed]
+    with_r = [t["result_r"] for t in closed if t["result_r"] is not None]
+    worst = None
+    for t in trades:
+        if t["mae_usd"] and (worst is None or t["mae_usd"] > worst["mae_usd"]):
+            worst = t
+    no_stop = [t for t in trades if t["no_stop_sec"]]
+    return {
+        "closed": len(closed),
+        "open": len(trades) - len(closed),
+        "won": sum(1 for n in nets if n > 0),
+        "lost": sum(1 for n in nets if n < 0),
+        "net_usd": sum(nets),
+        "net_r": sum(with_r) if with_r else None,
+        "trades_with_r": len(with_r),
+        "worst_mae_usd": worst["mae_usd"] if worst else None,
+        "worst_mae_r": worst["mae_r"] if worst else None,
+        "worst_mae_trade": worst["trade_no"] if worst else None,
+        "no_stop_sec": sum(t["no_stop_sec"] for t in no_stop),
+        "no_stop_trades": len(no_stop),
+        "flagged": sum(1 for t in trades if t["incomplete"]),
+    }
+
+
+def day_view(records: Iterable[dict], day: str, pc_now_ms: int | None = None) -> dict[str, Any]:
+    """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log."""
+    builder, status = _Builder(), _Status()
+    for rec in records:
+        builder.feed(rec)
+        status.feed(rec)
+    builder.flush()  # the last batch, so that `open` is current
+    open_keys = {id(t): key for key, t in builder.open.items()}
+    result = builder.finish()
+    now = status.now(pc_now_ms)
+
+    numbers: dict[str, int] = {}
+    trades, positions = [], []
+    for t in result.trades:
+        account_no = numbers.setdefault(t.account_id, len(numbers) + 1)
+        trades.append(_trade_dict(trade_row(t), account_no, t))
+        key = open_keys.get(id(t))
+        if key is not None and t.size > EPS:
+            pos = _position(builder, key, t, now, account_no)
+            positions.append(pos)
+            trades[-1]["no_stop_sec"] = pos["no_stop_sec"]  # includes the stretch still running
+
+    accounts = []
+    for no in sorted(numbers.values()):
+        mine = [t for t in trades if t["account"] == no]
+        accounts.append({"no": no, "summary": _summary(mine)})
+    return {
+        "day": day,
+        "now_ms": now,
+        "status": status.as_dict(pc_now_ms),
+        "accounts": accounts,
+        "trades": trades,
+        "positions": positions,
+        "fills": len(result.fills),
+    }

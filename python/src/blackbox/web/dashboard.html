@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox</title>
+<style>
+  :root {
+    --bg: #111214; --panel: #18191c; --panel-2: #1e2023; --line: #2b2e33;
+    --text: #e4e4e2; --dim: #8b9099; --faint: #5c6169;
+    --orange: #ff5f15;                      /* international orange: brand only, never data */
+    --win: #4fb58f; --loss: #d9605a;
+    --pause: #e2c044; --violation: #ef4b4b; --limit: #b38cf0;   /* alert levels */
+    --head: "Bahnschrift", "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--head); }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .label { font: 600 11px/1 var(--head); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .muted { color: var(--faint); } .pos-n { color: var(--win); } .neg-n { color: var(--loss); } .warn { color: var(--violation); }
+
+  header { background: var(--orange); color: #111; display: flex; align-items: center; gap: 28px; padding: 10px 24px; }
+  header .brand { font: 700 22px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; }
+  header .stencil { font: 600 11px/1.3 var(--head); letter-spacing: .2em; text-transform: uppercase; opacity: .85; }
+  header .spacer { flex: 1; }
+  header .meta { font: 600 13px/1.3 var(--head); letter-spacing: .06em; text-align: right; }
+  .rec { display: inline-flex; align-items: center; gap: 7px; background: #111; color: var(--text);
+         font: 700 12px/1 var(--head); letter-spacing: .16em; padding: 7px 10px; border-radius: 3px; }
+  .rec i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+  .rec.on i { background: var(--violation); animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .tz { background: none; border: 1px solid #111; color: #111; font: 600 11px/1 var(--head); letter-spacing: .12em;
+        padding: 4px 7px; border-radius: 2px; cursor: pointer; margin-left: 8px; }
+  .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--orange) 0 10px, #111 10px 20px); }
+
+  main { padding: 18px 24px 28px; display: grid; gap: 14px; max-width: 1400px; margin: 0 auto; }
+  .plate { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; position: relative; }
+  .plate > .label { display: block; padding: 10px 14px 0; }
+  .plate::before, .plate::after { content: ""; position: absolute; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
+  .plate::before { left: 6px; } .plate::after { right: 6px; }
+  .empty { color: var(--faint); padding: 14px 16px 18px; }
+
+  .accounts { display: flex; gap: 8px; }
+  .accounts button { background: var(--panel); color: var(--dim); border: 1px solid var(--line); border-radius: 3px;
+                     font: 600 12px/1 var(--head); letter-spacing: .12em; text-transform: uppercase; padding: 7px 12px; cursor: pointer; }
+  .accounts button.on { color: var(--text); border-color: var(--dim); }
+
+  .summary { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .summary > div { padding: 12px 16px 14px; border-right: 1px solid var(--line); }
+  .summary > div:last-child { border-right: 0; }
+  .summary .v { font: 500 20px/1.2 var(--mono); margin-top: 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .summary .s { color: var(--dim); font-size: 12px; margin-top: 3px; }
+
+  .row2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  .pos { padding: 10px 16px 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 18px; border-bottom: 1px solid var(--panel-2); }
+  .pos:last-child { border-bottom: 0; }
+  .pos .big { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .pos .big .sym { font: 700 24px/1 var(--head); letter-spacing: .04em; }
+  .side { font: 700 12px/1 var(--head); letter-spacing: .14em; padding: 4px 7px; border-radius: 2px; border: 1px solid; text-transform: uppercase; }
+  .side.long { color: var(--win); } .side.short { color: var(--loss); }
+  .side.sm { font-size: 10px; padding: 2px 5px; }
+  .pos .v { font: 500 16px/1.3 var(--mono); margin-top: 5px; white-space: nowrap; }
+  .nostop { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+            border: 1px solid var(--violation); border-left-width: 4px; background: rgba(239,75,75,.07); }
+  .nostop .t { font: 600 20px/1 var(--mono); color: var(--violation); }
+  .lvl { font: 700 11px/1 var(--head); letter-spacing: .12em; text-transform: uppercase; padding: 4px 6px; border-radius: 2px; text-align: center; }
+  .lvl.violation { color: #fff; background: var(--violation); }
+
+  .kv { list-style: none; margin: 0; padding: 8px 16px 12px; }
+  .kv li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--panel-2); }
+  .kv li:last-child { border-bottom: 0; }
+  .kv span:first-child { color: var(--dim); }
+
+  svg text { font-family: var(--mono); font-size: 10px; fill: var(--faint); }
+  .chart { padding: 4px 12px 10px; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { font: 600 10.5px/1 var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--dim);
+       text-align: right; padding: 10px 10px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--panel-2); font: 13px/1.3 var(--mono);
+       font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th:nth-child(-n+4), td:nth-child(-n+4) { text-align: left; }
+  tr:hover td { background: var(--panel-2); }
+  .flag { font: 600 10.5px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; color: var(--pause);
+          border: 1px solid #5a4d1c; padding: 3px 5px; border-radius: 2px; margin-left: 4px; }
+  footer { color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 16px; padding: 0 2px; }
+
+  @media (max-width: 1150px) { .summary { grid-template-columns: repeat(3, 1fr); } .summary > div { border-bottom: 1px solid var(--line); } }
+  @media (max-width: 950px) { .row2, .row3 { grid-template-columns: 1fr; } header { flex-wrap: wrap; gap: 12px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="brand">Trade Blackbox</div>
+    <div class="stencil">Flight data recorder · read-only</div>
+  </div>
+  <span class="rec" id="rec"><i></i><span id="rec-text">…</span></span>
+  <div class="spacer"></div>
+  <div class="meta">
+    <div><span id="day">TRADING DAY</span><button class="tz" id="tz" type="button" title="Switch time zone">NY</button></div>
+    <div class="stencil" id="streams"></div>
+  </div>
+</header>
+<div class="stripes"></div>
+
+<main>
+  <div class="accounts" id="accounts"></div>
+  <section class="plate summary" id="summary"></section>
+  <div class="row2">
+    <section class="plate"><span class="label">Open position</span><div id="positions"></div></section>
+    <section class="plate"><span class="label">Session</span><ul class="kv" id="session"></ul></section>
+  </div>
+  <div class="row3">
+    <section class="plate"><span class="label">Result per trade, R</span><div class="chart"><svg id="rbars" viewBox="0 0 600 190" width="100%"></svg></div></section>
+    <section class="plate"><span class="label">MAE vs result, R</span><div class="chart"><svg id="scatter" viewBox="0 0 600 190" width="100%"></svg></div></section>
+  </div>
+  <section class="plate">
+    <span class="label">Trades</span>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>#</th><th>Entry</th><th>Symbol</th><th>Side</th><th>Size</th><th>Avg entry</th><th>Avg exit</th><th>Dur</th>
+        <th>Net USD</th><th>R</th><th>MAE R</th><th>MFE R</th><th>No stop</th><th>Exit</th><th>Flags</th>
+      </tr></thead>
+      <tbody id="trades"></tbody>
+    </table></div>
+  </section>
+  <footer><span id="source"></span><span>Read-only. Same numbers as trades_&lt;day&gt;.csv</span></footer>
+</main>
+
+<script id="data" type="application/json">__BLACKBOX_DATA__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let view = null, account = Number(localStorage.getItem("bb-account")) || 1;
+let tz = localStorage.getItem("bb-tz") || "NY";
+
+const nf = (d) => new Intl.NumberFormat("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+function num(x, d = 2, sign = false) {
+  if (x == null) return '<span class="muted">—</span>';
+  const s = nf(d).format(Math.abs(x)).replace(/,/g, " ");
+  return (x < 0 ? "−" : sign && x > 0 ? "+" : "") + s;
+}
+function price(x) {
+  if (x == null) return '<span class="muted">—</span>';
+  const d = Math.abs(x) >= 1000 ? 2 : Math.abs(x) >= 1 ? 4 : 6;
+  return num(x, d);
+}
+function size(x) { return x == null ? "—" : String(+x.toFixed(8)); }
+const cls = x => x == null ? "" : x > 0 ? "pos-n" : x < 0 ? "neg-n" : "";
+function dur(sec) {
+  if (sec == null) return '<span class="muted">—</span>';
+  sec = Math.round(sec);
+  if (sec < 3600) return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  return `${Math.floor(sec / 3600)}:${String(Math.floor(sec % 3600 / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+}
+function words(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return `${sec} s`;
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m < 60 ? `${m} min ${s} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function clock(ms) {
+  if (ms == null) return "—";
+  const opts = {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"};
+  if (tz === "NY") opts.timeZone = "America/New_York";
+  return new Intl.DateTimeFormat("en-GB", opts).format(new Date(ms));
+}
+
+function render() {
+  if (!view) return;
+  const st = view.status;
+  const accounts = view.accounts;
+  if (!accounts.some(a => a.no === account)) account = accounts.length ? accounts[0].no : 1;
+  const trades = view.trades.filter(t => t.account === account);
+  const positions = view.positions.filter(p => p.account === account);
+  const acc = accounts.find(a => a.no === account);
+
+  // header
+  const rec = $("rec");
+  rec.classList.toggle("on", st.recording);
+  $("rec-text").textContent = st.mode === "report" ? "REPORT" : st.recording ? "REC" : st.stopped ? "STOPPED" : "NO DATA";
+  $("day").textContent = `TRADING DAY ${view.day}` + (accounts.length ? ` · ACCOUNT ${account}` : "");
+  $("tz").textContent = tz === "NY" ? "NY" : "LOCAL";
+  let streams = `${clock(view.now_ms)} ${tz === "NY" ? "New York" : "local"}`;
+  if (st.mode === "live") {
+    streams += st.account_age_sec == null ? " · account stream: no data" :
+      st.account_age_sec * 1000 < 45000 ? " · account stream ok" : ` · account stream silent ${words(st.account_age_sec)}`;
+    if (st.market_down) streams += " · market data down";
+    else if (st.tick_age_sec != null) streams += st.tick_age_sec < 30 ? " · market data ok" : ` · last tick ${words(st.tick_age_sec)} ago`;
+  }
+  $("streams").textContent = streams;
+
+  // account switch (only with more than one account)
+  $("accounts").innerHTML = accounts.length > 1 ? accounts.map(a =>
+    `<button type="button" data-acc="${a.no}" class="${a.no === account ? "on" : ""}">Account ${a.no}</button>`).join("") : "";
+  $("accounts").style.display = accounts.length > 1 ? "" : "none";
+
+  // summary
+  const s = acc ? acc.summary : null;
+  $("summary").innerHTML = !s ? '<div class="empty">No trades in this log yet.</div>' : `
+    <div><span class="label">Trades</span><div class="v">${s.closed}${s.open ? ` <span style="color:var(--dim);font-size:14px">+${s.open} open</span>` : ""}</div>
+      <div class="s">${s.won} won · ${s.lost} lost${s.closed - s.won - s.lost ? ` · ${s.closed - s.won - s.lost} even` : ""}</div></div>
+    <div><span class="label">Net result</span><div class="v ${cls(s.net_usd)}">${num(s.net_usd, 2, true)}</div><div class="s">USD after fees, closed trades</div></div>
+    <div><span class="label">Net R</span><div class="v">${s.net_r == null ? '<span class="muted">—</span>' : num(s.net_r, 2, true) + " R"}</div>
+      <div class="s">${s.trades_with_r} trade${s.trades_with_r === 1 ? "" : "s"} with a stop at entry</div></div>
+    <div><span class="label">Worst MAE</span><div class="v">${num(s.worst_mae_usd)}</div>
+      <div class="s">${s.worst_mae_trade == null ? "" : `USD${s.worst_mae_r != null ? ` · ${num(s.worst_mae_r)} R` : ""} · trade ${s.worst_mae_trade}`}</div></div>
+    <div><span class="label">Time without stop</span><div class="v ${s.no_stop_sec ? "warn" : ""}">${words(s.no_stop_sec)}</div>
+      <div class="s">${s.no_stop_trades} trade${s.no_stop_trades === 1 ? "" : "s"}</div></div>
+    <div><span class="label">Flagged rows</span><div class="v">${s.flagged}</div><div class="s">numbers not fully trusted</div></div>`;
+
+  // open positions
+  $("positions").innerHTML = positions.length ? positions.map(p => `
+    <div class="pos">
+      <div class="big"><span class="sym">${esc(p.symbol)}</span><span class="side ${p.side}">${p.side}</span>
+        <span class="num" style="font-size:16px">${size(p.size)} @ ${price(p.avg_entry)}</span>
+        <span class="muted num" style="margin-left:auto">since ${clock(p.entry_ms)} · ${dur(view.now_ms != null ? (view.now_ms - p.entry_ms) / 1000 : null)}</span></div>
+      <div><span class="label">Mark</span><div class="v">${price(p.mark)}</div></div>
+      <div><span class="label">Unrealized</span><div class="v ${cls(p.unrealized_usd)}">${num(p.unrealized_usd, 2, true)}</div></div>
+      <div><span class="label">Trade</span><div class="v">${p.trade_no}</div></div>
+      <div><span class="label">Stop</span><div class="v ${p.has_stop ? "" : "warn"}">${p.has_stop ? price(p.stop_price) : "none"}</div></div>
+      <div><span class="label">Risk at stop</span><div class="v">${num(p.risk_usd)}</div></div>
+      <div><span class="label">Uncovered size</span><div class="v ${p.uncovered_size > 0 ? "warn" : ""}">${size(p.uncovered_size)}</div></div>
+      ${p.no_stop_now_sec != null ? `<div class="nostop"><span class="lvl violation">No stop</span><span class="t">${dur(p.no_stop_now_sec)}</span>
+        <span style="color:var(--dim)">${words(p.no_stop_sec)} without a stop in this trade</span></div>` : ""}
+    </div>`).join("") : '<div class="empty">Flat.</div>';
+
+  // session
+  const first = trades.length ? Math.min(...trades.map(t => t.entry_ms)) : null;
+  const flagged = trades.filter(t => t.incomplete.length);
+  const rows = [
+    ["First entry", clock(first)],
+    ["Since first entry", first != null && view.now_ms != null ? words((view.now_ms - first) / 1000) : "—"],
+    ["Markets recorded", st.markets.length ? esc(st.markets.join(", ")) : "—"],
+    ["Fills in the log", String(view.fills)],
+    ["Flagged trades", flagged.length ? flagged.map(t => `${t.trade_no}: ${esc(t.incomplete.join(", "))}`).join(" · ") : "none"],
+    ["Behavior alerts", '<span class="muted">coming in v0.2</span>'],
+  ];
+  $("session").innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><span class="num">${v}</span></li>`).join("");
+
+  // trades table
+  $("trades").innerHTML = trades.length ? trades.map(t => `<tr>
+    <td>${t.trade_no}</td><td>${clock(t.entry_ms)}</td><td>${esc(t.symbol)}</td><td><span class="side sm ${t.side}">${t.side}</span></td>
+    <td>${t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}→${size(t.max_size)}` : size(t.max_size)}</td>
+    <td>${price(t.avg_entry)}</td><td>${t.open ? '<span class="muted">open</span>' : price(t.avg_exit)}</td><td>${dur(t.duration_sec)}</td>
+    <td class="${cls(t.open ? null : t.result_usd_net)}">${t.open ? '<span class="muted">—</span>' : num(t.result_usd_net, 2, true)}</td>
+    <td class="${cls(t.result_r)}">${t.open ? '<span class="muted">—</span>' : num(t.result_r, 2, true)}</td>
+    <td>${num(t.mae_r)}</td><td>${num(t.mfe_r)}</td>
+    <td>${t.no_stop_sec ? `<span class="warn">${words(t.no_stop_sec)}</span>` : '<span class="muted">0</span>'}</td>
+    <td style="color:var(--dim)">${t.exit_reason ? esc(t.exit_reason.toLowerCase().replace(/_/g, " ")) : ""}</td>
+    <td>${t.incomplete.map(f => `<span class="flag">${esc(f)}</span>`).join("")}</td></tr>`).join("")
+    : '<tr><td colspan="15" class="muted" style="text-align:left">No trades yet.</td></tr>';
+
+  bars(trades.filter(t => !t.open));
+  scatter(trades.filter(t => !t.open && t.result_r != null && t.mae_r != null));
+  $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Live from events_${view.day}.jsonl`;
+}
+
+function grid(lo, hi, y, left, right) {
+  const step = (hi - lo) > 8 ? 2 : 1;
+  let out = "";
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    out += `<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "#3a3e44" : "#22252a"}"/><text x="${left - 6}" y="${y(v) + 3}" text-anchor="end">${v > 0 ? "+" : ""}${v}</text>`;
+  return out;
+}
+function rRange(values) {
+  const hi = Math.max(1, Math.ceil(Math.max(0, ...values)));
+  const lo = Math.min(-1, Math.floor(Math.min(0, ...values)));
+  return [lo, hi];
+}
+
+function bars(closed) {
+  const W = 600, H = 190, top = 12, bot = 168, left = 34;
+  if (!closed.length) { $("rbars").innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">no closed trades</text>`; return; }
+  const [lo, hi] = rRange(closed.map(t => t.result_r).filter(r => r != null));
+  const y = v => top + (hi - v) / (hi - lo) * (bot - top);
+  let out = grid(lo, hi, y, left, W - 6);
+  const bw = (W - left - 10) / Math.max(closed.length, 6);
+  closed.forEach((t, i) => {
+    const x = left + i * bw + bw * 0.22, w = bw * 0.56, r = t.result_r;
+    if (r == null) out += `<rect x="${x}" y="${y(0) - 14}" width="${w}" height="14" fill="none" stroke="#5c6169" stroke-dasharray="3 3"><title>trade ${t.trade_no}: no stop at entry, no R</title></rect>` +
+      (bw > 40 ? `<text x="${x + w / 2}" y="${y(0) - 18}" text-anchor="middle">no stop</text>` : "");
+    else out += `<rect x="${x}" y="${Math.min(y(r), y(0))}" width="${w}" height="${Math.max(1.5, Math.abs(y(r) - y(0)))}" fill="${r > 0 ? "var(--win)" : r < 0 ? "var(--loss)" : "#8b9099"}" rx="1"><title>trade ${t.trade_no}: ${r.toFixed(2)} R</title></rect>`;
+    if (closed.length <= 30 || i % 5 === 0) out += `<text x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${t.trade_no}</text>`;
+  });
+  $("rbars").innerHTML = out;
+}
+
+function scatter(pts) {
+  const W = 600, H = 190, left = 34, right = W - 10, top = 12, bot = 160;
+  if (!pts.length) { $("scatter").innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">needs closed trades with a stop at entry</text>`; return; }
+  const [lo, hi] = rRange(pts.map(t => t.result_r));
+  const xmax = Math.max(2, Math.ceil(Math.max(...pts.map(t => t.mae_r)) * 2) / 2);
+  const X = v => left + v / xmax * (right - left), Y = v => top + (hi - v) / (hi - lo) * (bot - top);
+  let out = grid(lo, hi, Y, left, right);
+  for (let v = 0; v <= xmax + 1e-9; v += xmax > 4 ? 1 : 0.5) out += `<text x="${X(v)}" y="${H - 12}" text-anchor="middle">${v}</text>`;
+  out += `<line x1="${X(1)}" x2="${X(1)}" y1="${top}" y2="${bot}" stroke="#3a3e44" stroke-dasharray="3 4"/><text x="${X(1) + 5}" y="${top + 10}">1 R = stop hit</text>`;
+  out += `<text x="${right}" y="${H - 1}" text-anchor="end">MAE, R →</text>`;
+  for (const t of pts) {
+    const c = t.result_r > 0 ? "var(--win)" : t.result_r < 0 ? "var(--loss)" : "#8b9099";
+    out += `<circle cx="${X(t.mae_r)}" cy="${Y(t.result_r)}" r="5.5" fill="${c}" fill-opacity=".85"><title>trade ${t.trade_no}: MAE ${t.mae_r.toFixed(2)} R, result ${t.result_r.toFixed(2)} R</title></circle>` +
+      `<text x="${X(t.mae_r) + 8}" y="${Y(t.result_r) + 3}" style="fill:#8b9099">${t.trade_no}</text>`;
+  }
+  $("scatter").innerHTML = out;
+}
+
+$("tz").addEventListener("click", () => { tz = tz === "NY" ? "LOCAL" : "NY"; localStorage.setItem("bb-tz", tz); render(); });
+$("accounts").addEventListener("click", e => {
+  const b = e.target.closest("button[data-acc]");
+  if (b) { account = Number(b.dataset.acc); localStorage.setItem("bb-account", account); render(); }
+});
+
+const embedded = JSON.parse($("data").textContent);
+if (embedded) { view = embedded; render(); }
+else {
+  async function poll() {
+    try {
+      const r = await fetch("api/view", {cache: "no-store"});
+      if (r.ok) { view = await r.json(); render(); }
+    } catch (e) { $("rec-text").textContent = "OFFLINE"; $("rec").classList.remove("on"); }
+    setTimeout(poll, 2000);
+  }
+  poll();
+}
+</script>
+</body>
+</html>

@@ -14,8 +14,10 @@ One Python process on the trader's machine. Read-only.
  REST /v1 (key) ─────────────┘              recorder  (pure function)
    backfill fills,                               │
    account risk & rules                          ├──► fills_<day>.csv
-                                                 └──► trades_<day>.csv
+                                                 ├──► trades_<day>.csv
+                                                 └──► report_<day>.html
                                                  │
+                                            dashboard (v0.2) ──► browser, 127.0.0.1 only
                                             behavior guard (v0.2) ──► sound, Telegram
 ```
 
@@ -62,6 +64,15 @@ One Python process on the trader's machine. Read-only.
 - `summary.py` prints a short day summary from the trades rows: trades closed and open, net result and R,
   worst MAE, time without a stop, flagged rows. Shown by `rebuild` and when `record` stops (D28).
 - `anonymize.py` turns a sandbox log into a test fixture under the same policy (`docs/testing.md`).
+
+### dashboard (v0.2, stage 5, `view.py`, `dashboard.py`, `web/dashboard.html`)
+- `view.py` builds one JSON-ready day view from the raw log with the same `rebuild` code and `trade_row` values
+  as the CSV: per-account summary, trades, open positions (mark, unrealized, stop, risk, time without a stop now),
+  recorder and stream state. Accounts are numbered; no account, order or fill ids (D29).
+- `rebuild` embeds the view into `report_<day>.html`, a self-contained page.
+- `dashboard` serves the same page on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
+  are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
+  The page polls every 2 s and makes no other requests.
 
 ### behavior guard (v0.2)
 - Consumes the same event flow live. Alerts only; never blocks, closes or cancels.

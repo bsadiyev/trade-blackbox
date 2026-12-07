@@ -77,9 +77,10 @@ python -m blackbox record --market binance:BTCUSDT
 ```powershell
 python -m blackbox rebuild --day 2026-12-02
 ```
-- Reads `events_<day>.jsonl` from the data folder and writes `fills_<day>.csv` and `trades_<day>.csv` next to it.
+- Reads `events_<day>.jsonl` from the data folder and writes `fills_<day>.csv`, `trades_<day>.csv` and
+  `report_<day>.html` next to it.
   Without `--day` it takes today's New York trading day. Offline: no key, no network; safe to run any time,
-  also while `record` is running (it reads what is written so far). Rerunning overwrites the two CSV files.
+  also while `record` is running (it reads what is written so far). Rerunning overwrites these files.
 - `--file PATH` rebuilds any log, also a `.jsonl.gz` fixture; `--out DIR` writes elsewhere.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
 - Then it prints the day summary, from the same rows as the CSV. Example:
@@ -92,6 +93,21 @@ python -m blackbox rebuild --day 2026-12-02
   `net` is after fees; R counts only trades that had a stop at entry. With several accounts each gets its own
   block, numbered `account 1`, `account 2` in the order of their first trade (ids are never shown).
   An `incomplete` line lists the flags of rows that cannot be fully trusted.
+
+### Dashboard
+
+```powershell
+python -m blackbox dashboard
+```
+- Opens `http://127.0.0.1:8750/` in the browser: today's trades, the open position with the time without a stop,
+  result per trade in R, MAE against result. It reads the raw log that `record` is writing and updates every 2 s.
+  Run it in a second window next to `record`, or start both at once with `python -m blackbox record --dashboard ...`.
+- Local files only: no key, no network. The page is served on 127.0.0.1, so other computers cannot open it.
+- `--day YYYY-MM-DD` shows another day; `--port N` uses another port; `--no-browser` does not open the browser.
+- The header shows `REC` while account frames arrive (a heartbeat comes every 15 s), `STOPPED` after Ctrl+C,
+  and `NO DATA` when the log is silent. `NY` / `LOCAL` switches the time zone of the times on the page.
+- `rebuild` writes the same page as a file, `report_<day>.html`, next to the CSV files. It opens without the
+  program and has no account ids.
 
 ### Make a test fixture (sandbox logs only)
 
