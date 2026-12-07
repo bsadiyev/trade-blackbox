@@ -8,11 +8,13 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `events_<day>.jsonl` | ingest (`record`) | implemented (stage 1) |
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
+| `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
 
-All files contain your account ids. Do not commit or share them as they are.
+The raw log and the CSV files contain your account ids. Do not commit or share them as they are.
+`report_<day>.html` has no account, order or fill ids (accounts are numbered), but it shows your trades and results.
 
 ## Raw log: `events_<day>.jsonl`
 

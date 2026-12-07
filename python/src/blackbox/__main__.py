@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import ConfigError, load_config
+from .dashboard import DEFAULT_PORT
 from .days import trading_day
 from .market_stream import Market, parse_market
 from .record import Endpoints, record
@@ -44,7 +45,9 @@ def _market_arg(text: str) -> Market:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-def _record(markets: list[Market], rebuild_after: bool = True) -> int:
+def _record(
+    markets: list[Market], rebuild_after: bool = True, dashboard_port: int | None = None
+) -> int:
     try:
         cfg = load_config()
     except ConfigError as exc:
@@ -53,6 +56,8 @@ def _record(markets: list[Market], rebuild_after: bool = True) -> int:
 
     print(f"Trade Blackbox {__version__} record: {cfg.env}, key {cfg.masked_key()}")
     print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. Stop with Ctrl+C.")
+    if dashboard_port is not None:
+        _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
     endpoints = Endpoints(
         account_stream=cfg.account_stream_url,
         market_data=cfg.market_data_url,
@@ -93,26 +98,80 @@ def _rebuild_after_record(data_dir: Path, start_ms: int, stop_ms: int) -> None:
 
 
 def _rebuild_and_report(log_path: Path, out_dir: Path, day_text: str) -> None:
+    from .dashboard import write_report
     from .rebuild import rebuild_file, trade_row
     from .summary import summary_lines
 
     fills_path, trades_path, result = rebuild_file(log_path, out_dir, day_text)
+    report_path = write_report(log_path, out_dir, day_text)
     open_trades = sum(1 for t in result.trades if t.exit_time is None)
     print(f"read {log_path}")
     print(f"fills : {len(result.fills)} -> {fills_path}")
     print(f"trades: {len(result.trades)} ({open_trades} still open) -> {trades_path}")
+    print(f"report: {report_path}")
     for line in summary_lines(day_text, (trade_row(t) for t in result.trades)):
         print(line)
 
 
-def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
-    """Rebuild fills and trades CSV from a raw log. Reads only local files; no key, no network."""
+def _local_data_dir() -> Path:
+    """The data folder, for commands that read only local files: no key, no network."""
     from dotenv import find_dotenv, load_dotenv
 
     from .config import default_data_dir
 
     load_dotenv(find_dotenv(usecwd=True), override=False)  # for FP_DATA_DIR; the key is not used
-    data_dir = Path(os.environ.get("FP_DATA_DIR", "").strip() or default_data_dir())
+    return Path(os.environ.get("FP_DATA_DIR", "").strip() or default_data_dir())
+
+
+def _start_dashboard(
+    data_dir: Path, day: date | None, port: int, *, open_browser: bool, background: bool
+):
+    """Serve the live dashboard on 127.0.0.1. In the background a failure never stops `record`."""
+    import threading
+    import webbrowser
+
+    from .dashboard import LiveView, make_server
+
+    try:
+        server = make_server(LiveView(data_dir, day), port)
+    except OSError as exc:
+        print(f"dashboard not started: port {port}: {exc}", file=sys.stderr)
+        return None
+    url = f"http://127.0.0.1:{port}/"
+    print(f"dashboard: {url}", flush=True)
+    if background:
+        threading.Thread(target=server.serve_forever, name="dashboard", daemon=True).start()
+    if open_browser:
+        webbrowser.open(url)
+    return server
+
+
+def _dashboard(day: str | None, port: int, open_browser: bool) -> int:
+    fixed = None
+    if day:
+        try:
+            fixed = date.fromisoformat(day)
+        except ValueError:
+            print(f"--day must be YYYY-MM-DD, got {day!r}", file=sys.stderr)
+            return 2
+    server = _start_dashboard(
+        _local_data_dir(), fixed, port, open_browser=open_browser, background=False
+    )
+    if server is None:
+        return 2
+    print("Stop with Ctrl+C.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
+    """Rebuild fills and trades CSV and the HTML report from a raw log. Local files only."""
+    data_dir = _local_data_dir()
     if file:
         log_path = Path(file)
         name = log_path.name.split(".")[0]
@@ -171,10 +230,27 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="on stop, do not rebuild the CSV files and print the day summary",
     )
+    rec.add_argument(
+        "--dashboard",
+        nargs="?",
+        type=int,
+        const=DEFAULT_PORT,
+        default=None,
+        metavar="PORT",
+        help=f"also serve the live dashboard on 127.0.0.1 (default port {DEFAULT_PORT})",
+    )
+
+    dash = sub.add_parser(
+        "dashboard", help="live dashboard of the log being recorded, on 127.0.0.1; local files only"
+    )
+    dash.add_argument("--day", metavar="YYYY-MM-DD", help="trading day (default: follow today)")
+    dash.add_argument("--port", type=int, default=DEFAULT_PORT, help="local port")
+    dash.add_argument("--no-browser", action="store_true", help="do not open the browser")
 
     reb = sub.add_parser(
         "rebuild",
-        help="rebuild fills_<day>.csv and trades_<day>.csv from the raw log, print the day summary",
+        help="rebuild fills_<day>.csv, trades_<day>.csv and report_<day>.html from the raw log, "
+        "print the day summary",
     )
     src = reb.add_mutually_exclusive_group()
     src.add_argument("--day", metavar="YYYY-MM-DD", help="trading day to rebuild (default: today)")
@@ -193,7 +269,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         return _check()
     if args.command == "record":
-        return _record(args.market, not args.no_rebuild)
+        return _record(args.market, not args.no_rebuild, args.dashboard)
+    if args.command == "dashboard":
+        return _dashboard(args.day, args.port, not args.no_browser)
     if args.command == "rebuild":
         return _rebuild(args.day, args.file, args.out)
     parser.error(f"unknown command {args.command!r}")

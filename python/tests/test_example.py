@@ -50,3 +50,12 @@ def test_sample_covers_the_v01_columns():
     assert trades[1]["adds"] == "1" and trades[1]["no_stop_sec"] == "80"
     assert float(trades[2]["no_stop_sec"]) > 0 and trades[2]["stop_at_entry"]
     assert trades[3]["partial_exits"] == "1"
+
+
+def test_sample_report_and_demo_page_are_what_rebuild_writes(tmp_path):
+    from blackbox.dashboard import write_report
+
+    fresh = write_report(SAMPLE / f"events_{DAY}.jsonl", tmp_path, DAY).read_text(encoding="utf-8")
+    assert (SAMPLE / f"report_{DAY}.html").read_text(encoding="utf-8") == fresh
+    demo = EXAMPLES.parent / "docs" / "demo" / "index.html"  # the GitHub Pages demo
+    assert demo.read_text(encoding="utf-8") == fresh

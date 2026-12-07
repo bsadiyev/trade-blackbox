@@ -24,6 +24,9 @@ dev = [
 [project.scripts]
 blackbox = "blackbox.__main__:main"
 
+[tool.setuptools.package-data]
+blackbox = ["web/*.html"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

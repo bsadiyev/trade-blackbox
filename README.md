@@ -59,7 +59,7 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0, recorder**: `record` and `rebuild`, tested on sandbox sessions. Behavior alerts are v0.2. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0, recorder**: `record` and `rebuild`, tested on sandbox sessions. In progress for v0.2: local dashboard (done), behavior alerts. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API,
 starting with the recorder.
@@ -109,7 +109,11 @@ day 2026-11-16 (New York): 4 trades closed
 - adds and partial exits by order, exit reason (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, ...);
 - `incomplete` when an outage or a restart hid part of the trade: flagged, never guessed.
 
-A complete example on synthetic data (raw log, fills, trades): [examples/](examples/README.md).
+A complete example on synthetic data (raw log, fills, trades, HTML report): [examples/](examples/README.md).
+
+**Dashboard.** `python -m blackbox dashboard` (or `record --dashboard`) opens a local page that follows the session
+live: open position and time without a stop, result per trade in R, MAE against result, the trades table.
+`rebuild` saves the same page as `report_<day>.html`. Demo on synthetic data: [docs/demo/](docs/demo/index.html).
 
 The key stays in `.env` on your machine (ignored by git) and is never printed or logged. The output files contain
 your account ids: do not commit or share them as they are.

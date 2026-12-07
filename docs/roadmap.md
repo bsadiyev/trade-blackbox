@@ -23,14 +23,24 @@ real risk after adds and time without a stop.
 Stage 1 is deliberately "record only": the docs do not describe every payload in full,
 so the recorder logic is written against real frames, not guesses.
 
-**Next step (2026-12-06).** Tag `v0.1.0` and the GitHub Release after the release PR is merged, then the update
-to the Builders Program. After that: plan v0.2 (behavior alerts).
+v0.1.0 released 2026-12-06 (tag, GitHub Release).
 
-## v0.2 — Behavior alerts
+## v0.2 — Dashboard and behavior alerts
 
-Port of `quantower/BehaviorAlerter.cs`: fast re-entry after a loss, losing streak with countdown,
-position without a stop, size increase after the entry window, state counter, session deadline.
-Delivery: sound on Windows and Telegram.
+Port of `quantower/BehaviorAlerter.cs` (fast re-entry after a loss, losing streak with countdown,
+position without a stop, size increase after the entry window, state counter, session deadline),
+shown in a local dashboard, with sound on Windows and Telegram. Order and reasons: D30.
+
+| Stage | What | Who | Status |
+|---|---|---|---|
+| 5. Dashboard | Live local page (`dashboard`, `record --dashboard`), `report_<day>.html` from `rebuild`, demo page on synthetic data for GitHub Pages (D29) | Claude; owner enables Pages | in progress (2026-12-08) |
+| 6. Alert engine | Rules on the rebuild model, `alerts_<day>.jsonl`, `alerts --replay`, settings in `alerts.toml`; loss / scratch / win in R (D30) | Claude | next |
+| 7. Live alerts | Engine inside `record`, console lines, Windows sound, alert feed in the dashboard | Claude builds, owner tests | planned |
+| 8. Telegram | Bot API via `httpx`; token and chat id in `.env`, masked | Claude builds, owner creates the bot | planned |
+| 9. Release | Sandbox scenario for alerts, simpler install for other traders, tag `v0.2.0` | Claude + owner | planned |
+
+**Next step (2026-12-08).** Review and merge the stage 5 PR; the owner turns on GitHub Pages (branch `main`, folder `/docs`)
+so the demo is at `/demo/`. Then stage 6.
 
 ## v0.3 — Rules-aware thresholds
 
