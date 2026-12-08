@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-08 — Dashboard on narrow screens, demo link
+- Dashboard and report: the page no longer spills past the right edge on narrow windows and phones; the trades
+  table scrolls inside its panel, the summary and position panels use two columns below 640 px.
+- GitHub Pages is on: demo at https://bsadiyev.github.io/trade-blackbox/demo/. The site root redirects there (`docs/index.html`).
+- README, `examples/README.md` and the roadmap link the demo for reviewers.
+
 ### 2026-12-08 — Dashboard and HTML report (v0.2, stage 5)
 - `python -m blackbox dashboard`: live page on `127.0.0.1:8750` while `record` runs (or `record --dashboard`).
   Day summary, open position with the time without a stop, session state, result per trade in R, MAE against

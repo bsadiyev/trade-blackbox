@@ -10,7 +10,7 @@ No real account, order or price data is in this folder.
 | `sample/events_2026-11-16.jsonl` | Raw event log, as `record` writes it: account stream frames, price ticks, recorder markers |
 | `sample/fills_2026-11-16.csv` | One row per fill, classified (`ENTRY`, `ADD`, `REDUCE`, `EXIT`) |
 | `sample/trades_2026-11-16.csv` | One row per trade, flat to flat: result, MAE/MFE in USD and R, real risk, time without a stop |
-| `sample/report_2026-11-16.html` | The dashboard page as one file: summary, charts, trades table. Open it in a browser. Also published as the demo page (`docs/demo/index.html`) |
+| `sample/report_2026-11-16.html` | The dashboard page as one file: summary, charts, trades table. Open it in a browser. Also published as the demo page: [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/) (`docs/demo/index.html`) |
 
 The four trades:
 
