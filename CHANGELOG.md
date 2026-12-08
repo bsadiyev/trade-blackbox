@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Demo page in the glass cockpit style
+- `docs/demo/index.html` is now a hand-made design preview of the live screen in the new "glass cockpit" style
+  (dark, light on a toggle), on synthetic data, with the v0.2 alerts and the trader's own rules shown as planned.
+  The page says so at the top (D32).
+- The report the current code writes moved to `docs/demo/report.html`; the test that keeps it equal to `rebuild`
+  output now checks that path. README and `examples/README.md` link both.
+
 ### 2026-12-08 — Roadmap: from recorder to practice with feedback
 - Roadmap: direction record, warn, review. v0.2 gains the trader's own rules in `alerts.toml`, an install without
   Python (stage 9) and a beta (stage 10); release moves to stage 11. New v0.3 daily review, v0.4 behavior profile

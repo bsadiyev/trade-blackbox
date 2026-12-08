@@ -8,8 +8,10 @@ Broker journals tell you *what* you traded. They rarely tell you how much heat a
 
 It never places, modifies or cancels orders. It reads, records and alerts.
 
-**Live demo:** [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/) — the dashboard on a synthetic session,
-opens in any browser, nothing to install. Built by the same code from `examples/sample/`.
+**Live demo:** [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/) — a design preview of the
+live screen on a synthetic session, including the v0.2 alerts that are still in development. Opens in any browser,
+nothing to install. The report the current code writes from `examples/sample/` is
+[next to it](https://bsadiyev.github.io/trade-blackbox/demo/report.html).
 
 ## Why this exists
 
