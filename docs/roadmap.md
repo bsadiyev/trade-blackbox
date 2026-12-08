@@ -2,6 +2,13 @@
 
 Status values: `done`, `in progress`, `next`, `planned`.
 
+## Direction (2026-12-08)
+
+Three layers: **record** what happened (v0.1), **warn** while a habit repeats (v0.2), and **review** what it cost
+and whether it is fading over weeks (v0.3 onwards). The aim is practice with feedback: a trader sees which
+habits cost what, in USD and R, and works on one at a time. No trade ideas, no promise of better results or
+of passing an evaluation. Everything is built and proven on one firm's data (MyFundedPerps) first. Reasons: D31.
+
 ## Foundation — done (2026-11-24)
 
 Repository rules (`CLAUDE.md`), docs, CI (lint, tests on Ubuntu and Windows, secret scan),
@@ -30,27 +37,70 @@ v0.1.0 released 2026-12-06 (tag, GitHub Release).
 Port of `quantower/BehaviorAlerter.cs` (fast re-entry after a loss, losing streak with countdown,
 position without a stop, size increase after the entry window, state counter, session deadline),
 shown in a local dashboard, with sound on Windows and Telegram. Order and reasons: D30.
+Besides these behavior patterns, `alerts.toml` holds the trader's own rules (for example a trade limit per day,
+a stop required within N seconds, no adding to a losing position, trading hours): the base that the later review
+measures against (D31).
 
 | Stage | What | Who | Status |
 |---|---|---|---|
 | 5. Dashboard | Live local page (`dashboard`, `record --dashboard`), `report_<day>.html` from `rebuild`, demo page on synthetic data for GitHub Pages (D29) | Claude; owner enables Pages | done (2026-12-08): PR #18; demo at https://bsadiyev.github.io/trade-blackbox/demo/ |
-| 6. Alert engine | Rules on the rebuild model, `alerts_<day>.jsonl`, `alerts --replay`, settings in `alerts.toml`; loss / scratch / win in R (D30) | Claude | next |
+| 6. Alert engine | Rules on the rebuild model, `alerts_<day>.jsonl`, `alerts --replay`, settings in `alerts.toml`: behavior patterns and the trader's own rules; loss / scratch / win in R (D30) | Claude | next |
 | 7. Live alerts | Engine inside `record`, console lines, Windows sound, alert feed in the dashboard | Claude builds, owner tests | planned |
 | 8. Telegram | Bot API via `httpx`; token and chat id in `.env`, masked | Claude builds, owner creates the bot | planned |
-| 9. Release | Sandbox scenario for alerts, simpler install for other traders, tag `v0.2.0` | Claude + owner | planned |
+| 9. Install without Python | One Windows program; the first start opens a setup page in the browser (key, rules, Telegram), everything after that happens in the browser. Key and data stay on the PC (D31) | Claude builds, owner tests on a clean PC | planned |
+| 10. Beta | 3–5 traders on sandbox or live accounts, a channel for feedback, a short survey after two weeks. No telemetry | owner invites, Claude fixes | planned |
+| 11. Release | Sandbox scenario for alerts, tag `v0.2.0` | Claude + owner | planned |
 
 GitHub Pages serves the `docs/` folder of `main`: the demo is `docs/demo/index.html`, and the site root
 (`docs/index.html`) redirects to it.
 
+Alerts reach the trader through this tool's own channels only: sound, dashboard, Telegram. The firm's price
+alerts are not used as a message channel, because creating one writes to the account (D31).
+
 **Next step (2026-12-08).** Stage 6: alert engine.
 
-## v0.3 — Rules-aware thresholds
+## v0.3 — Daily review
 
-Thresholds derived from the account's own rules instead of fixed numbers:
-`risk.daily_loss_room`, `risk.max_drawdown_room`, `requirements.*` from `GET /v1/accounts/{id}`
-and the effective trading policy. Risk expressed as a share of the remaining daily room.
+- Optional check-in before a session (today's limits; sleep, stress and mood on a 1–5 scale) and check-out
+  after it (tags on trades, a line of notes). Stored locally, apart from the raw log.
+- Review after the session: share of rules kept, result of trades that broke a rule against clean trades,
+  one focus for the next session. In the dashboard and in `report_<day>.html`.
+- `history` over all recorded days, with a local cache in `sqlite3` (standard library) so weeks of logs are not
+  re-read every time. The raw log stays the source of truth; the cache can be deleted and rebuilt.
+- Honest statistics: every pattern is shown with its sample size, and no conclusion is drawn below a minimum
+  number of trades.
 
-## Later — Hosted bot
+## v0.4 — Behavior profile and weekly review
 
-A Telegram bot other traders can connect with a read-only key, without installing anything.
-Keys stored encrypted. Not started; depends on v0.1–v0.3 proving useful.
+- Patterns over weeks: result by time of day, behavior after a loss, losers held longer than winners,
+  size after a win and after a loss, MAE against the stop.
+- Personal thresholds derived from the trader's own data instead of fixed numbers (entry window, state counter).
+- Rules-aware thresholds (was v0.3): `risk.daily_loss_room`, `risk.max_drawdown_room`, `requirements.*` from
+  `GET /v1/accounts/{id}` and the effective trading policy. Risk expressed as a share of the remaining daily room.
+- Weekly report: one goal for the week and progress on it.
+
+## v0.5 — AI coach (opt-in)
+
+Off by default. Before the first request the trader sees exactly what will be sent (aggregates only:
+no keys, no account, order or fill ids), gives consent, and can withdraw it at any time.
+Provider and model are decided at that stage.
+
+- Weekly review and a short conversation in Telegram or in the dashboard.
+- State and result: check-in answers set against rule breaks.
+- Triggers: revenge re-entry, fear of missing out, fear of giving back the day's profit after an intraday peak;
+  each with its own review questions.
+- If-then plans written by the trader ("after two losses in a row, ten minutes away from the screen"),
+  a reminder when one applies, and a check that it was kept.
+- A pause protocol after a losing streak or a rule break.
+- Limits: this is not therapy and does not replace a professional. When answers show strong distress,
+  the coach suggests professional help.
+
+## Later
+
+- **Hosted service.** Traders connect with a read-only key on a website: nothing to install, recording
+  around the clock. Needs a security design for stored keys and an agreement with the firm on API limits
+  (per-IP and partner budgets). Starts only after the beta shows the tool is used.
+- **Other platforms and firms.** One internal trade model with an adapter per source; history import from
+  other terminals (Quantower TradeLogger first), so a trader's whole history sits in one place on their PC.
+- **Running unattended.** Start with Windows or from the tray, restart after a crash, archive of old logs.
+- **Languages.** English first; translations only on demand.

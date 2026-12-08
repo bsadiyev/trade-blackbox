@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-08 — Roadmap: from recorder to practice with feedback
+- Roadmap: direction record, warn, review. v0.2 gains the trader's own rules in `alerts.toml`, an install without
+  Python (stage 9) and a beta (stage 10); release moves to stage 11. New v0.3 daily review, v0.4 behavior profile
+  (with the rules-aware thresholds that were v0.3), v0.5 opt-in AI coach; hosted service and other platforms later.
+- Decision D31. README: "Good for traders, good for the firm" and the roadmap summary.
+- API notes: price alerts (doc) and why swaps and funding matter for the multi-day review.
+
 ### 2026-12-08 — Dashboard on narrow screens, demo link
 - Dashboard and report: the page no longer spills past the right edge on narrow windows and phones; the trades
   table scrolls inside its panel, the summary and position panels use two columns below 640 px.
