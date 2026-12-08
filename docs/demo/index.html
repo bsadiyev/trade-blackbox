@@ -16,6 +16,7 @@
     --pause: #ffb02e; --violation: #ff5a4f; --limit: #e07bff;   /* alert levels */
     --ink: #0a0c0f;                               /* text on a solid alert */
     --brand: #ff5f15;                             /* the top strip only, never data */
+    --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
     --sans: "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
     --mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
     color-scheme: dark;
@@ -29,26 +30,28 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
-  .wrap { max-width: 1440px; margin: 0 auto; border-top: 4px solid var(--brand);
-          padding: 24px clamp(14px, 4vw, 56px) 48px; display: flex; flex-direction: column; gap: 22px; }
+  .wrap { max-width: 1440px; margin: 0 auto;
+          padding: 28px clamp(14px, 4vw, 56px) 48px; display: flex; flex-direction: column; gap: 24px; }
   .m { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .dim { color: var(--dim); } .set { color: var(--set); } .bad { color: var(--violation); }
   a { color: var(--set); } a:hover { color: var(--text); }
   .cap { font-size: 13px; color: var(--dim); }
 
-  /* top bar */
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-  .brand { font-size: 17px; font-weight: 700; letter-spacing: .01em; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line);
-          border-radius: 999px; padding: 5px 12px; font-size: 13px; }
-  .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--win); animation: blink 2s infinite; }
-  @keyframes blink { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .pill i { animation: none; } }
+  /* the casing: orange bar with hazard stripes, the same in both themes */
+  .casing { background: var(--brand); color: #111111; }
+  .bar { max-width: 1440px; margin: 0 auto; padding: 11px clamp(14px, 4vw, 56px);
+         display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
+  .brand { font: 700 22px/1 var(--casing); letter-spacing: .08em; text-transform: uppercase; }
+  .rec { display: inline-flex; align-items: center; gap: 7px; background: #111111; color: #e9edf1; border-radius: 3px;
+         padding: 7px 10px; font: 700 12px/1 var(--casing); letter-spacing: .16em; }
+  .rec i { width: 9px; height: 9px; border-radius: 50%; background: #e9edf1; }
+  .meta { font-size: 13px; font-weight: 600; }
   .bar .push { margin-left: auto; }
-  .btn { font: 500 13px/1 var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--line);
-         border-radius: 8px; padding: 0 14px; min-height: 36px; cursor: pointer; }
-  .btn:hover { border-color: var(--dim); }
-  .btn:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
+  .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111111 10px 20px); }
+  .btn { font: 700 11px/1 var(--casing); letter-spacing: .12em; text-transform: uppercase; color: #111111;
+         background: none; border: 1px solid #111111; border-radius: 3px; padding: 0 10px; min-height: 32px; cursor: pointer; }
+  .btn:hover { background: rgba(17, 17, 17, .1); }
+  .btn:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
 
   /* intro */
   .intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 40px; }
@@ -134,16 +137,18 @@
 </style>
 </head>
 <body>
-<div class="wrap">
-
-  <header class="bar">
+<header class="casing">
+  <div class="bar">
     <span class="brand">Trade Blackbox</span>
-    <span class="pill"><i></i>Recording</span>
-    <span class="cap"><span class="m" id="clock">10:47:20</span> New York</span>
-    <span class="cap">Account 1 · streams ok</span>
-    <span class="cap push">1 R = <span class="m set">$150</span> planned risk per trade</span>
+    <span class="rec"><i></i>REC</span>
+    <span class="meta push"><span class="m" id="clock">10:47:20</span> New York · Account 1 · streams ok</span>
+    <span class="meta" title="Planned risk per trade">1 R = <span class="m">$150</span></span>
     <button class="btn" type="button" id="theme" aria-pressed="false">Light</button>
-  </header>
+  </div>
+</header>
+<div class="stripes"></div>
+
+<div class="wrap">
 
   <section class="intro">
     <div>
@@ -329,6 +334,7 @@
         <li>Colour = alert level; <span class="set">blue</span> = a value you set (stop, limits).</li>
         <li>Results in plain text with a sign and a shape, never in red.</li>
         <li>Position as a tape: stop, entry, MAE, MFE and now on one scale.</li>
+        <li>Orange only on the casing at the top, with its hazard stripes: the brand, never data or an alert.</li>
         <li>Read-only: it never places, changes or cancels orders.</li>
       </ul>
     </div>

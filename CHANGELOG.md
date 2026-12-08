@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Demo page: orange casing from the updated mockup
+- Demo page follows the updated glass cockpit mockup: an orange casing bar with hazard stripes on top (brand,
+  REC chip, clock, account, 1 R) in place of the thin orange line; the theme switch sits on the casing.
+
 ### 2026-12-09 — Demo page in the glass cockpit style
 - `docs/demo/index.html` is now a hand-made design preview of the live screen in the new "glass cockpit" style
   (dark, light on a toggle), on synthetic data, with the v0.2 alerts and the trader's own rules shown as planned.
