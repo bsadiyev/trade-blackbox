@@ -33,14 +33,16 @@ shown in a local dashboard, with sound on Windows and Telegram. Order and reason
 
 | Stage | What | Who | Status |
 |---|---|---|---|
-| 5. Dashboard | Live local page (`dashboard`, `record --dashboard`), `report_<day>.html` from `rebuild`, demo page on synthetic data for GitHub Pages (D29) | Claude; owner enables Pages | in progress (2026-12-08) |
+| 5. Dashboard | Live local page (`dashboard`, `record --dashboard`), `report_<day>.html` from `rebuild`, demo page on synthetic data for GitHub Pages (D29) | Claude; owner enables Pages | done (2026-12-08): PR #18; demo at https://bsadiyev.github.io/trade-blackbox/demo/ |
 | 6. Alert engine | Rules on the rebuild model, `alerts_<day>.jsonl`, `alerts --replay`, settings in `alerts.toml`; loss / scratch / win in R (D30) | Claude | next |
 | 7. Live alerts | Engine inside `record`, console lines, Windows sound, alert feed in the dashboard | Claude builds, owner tests | planned |
 | 8. Telegram | Bot API via `httpx`; token and chat id in `.env`, masked | Claude builds, owner creates the bot | planned |
 | 9. Release | Sandbox scenario for alerts, simpler install for other traders, tag `v0.2.0` | Claude + owner | planned |
 
-**Next step (2026-12-08).** Review and merge the stage 5 PR; the owner turns on GitHub Pages (branch `main`, folder `/docs`)
-so the demo is at `/demo/`. Then stage 6.
+GitHub Pages serves the `docs/` folder of `main`: the demo is `docs/demo/index.html`, and the site root
+(`docs/index.html`) redirects to it.
+
+**Next step (2026-12-08).** Stage 6: alert engine.
 
 ## v0.3 — Rules-aware thresholds
 

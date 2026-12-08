@@ -8,6 +8,9 @@ Broker journals tell you *what* you traded. They rarely tell you how much heat a
 
 It never places, modifies or cancels orders. It reads, records and alerts.
 
+**Live demo:** [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/) — the dashboard on a synthetic session,
+opens in any browser, nothing to install. Built by the same code from `examples/sample/`.
+
 ## Why this exists
 
 Trade Blackbox started as a personal tool. Its author trades futures on prop-firm accounts in Quantower
@@ -113,7 +116,7 @@ A complete example on synthetic data (raw log, fills, trades, HTML report): [exa
 
 **Dashboard.** `python -m blackbox dashboard` (or `record --dashboard`) opens a local page that follows the session
 live: open position and time without a stop, result per trade in R, MAE against result, the trades table.
-`rebuild` saves the same page as `report_<day>.html`. Demo on synthetic data: [docs/demo/](docs/demo/index.html).
+`rebuild` saves the same page as `report_<day>.html`. Demo on synthetic data: [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/).
 
 The key stays in `.env` on your machine (ignored by git) and is never printed or logged. The output files contain
 your account ids: do not commit or share them as they are.
