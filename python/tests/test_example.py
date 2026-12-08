@@ -57,5 +57,5 @@ def test_sample_report_and_demo_page_are_what_rebuild_writes(tmp_path):
 
     fresh = write_report(SAMPLE / f"events_{DAY}.jsonl", tmp_path, DAY).read_text(encoding="utf-8")
     assert (SAMPLE / f"report_{DAY}.html").read_text(encoding="utf-8") == fresh
-    demo = EXAMPLES.parent / "docs" / "demo" / "index.html"  # the GitHub Pages demo
+    demo = EXAMPLES.parent / "docs" / "demo" / "report.html"  # linked from the GitHub Pages demo
     assert demo.read_text(encoding="utf-8") == fresh

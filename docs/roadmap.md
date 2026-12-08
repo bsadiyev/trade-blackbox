@@ -51,7 +51,7 @@ measures against (D31).
 | 10. Beta | 3–5 traders on sandbox or live accounts, a channel for feedback, a short survey after two weeks. No telemetry | owner invites, Claude fixes | planned |
 | 11. Release | Sandbox scenario for alerts, tag `v0.2.0` | Claude + owner | planned |
 
-GitHub Pages serves the `docs/` folder of `main`: the demo is `docs/demo/index.html`, and the site root
+GitHub Pages serves the `docs/` folder of `main`: the demo is `docs/demo/index.html` (a design preview until the redesigned dashboard lands, D32; the generated report is `docs/demo/report.html`), and the site root
 (`docs/index.html`) redirects to it.
 
 Alerts reach the trader through this tool's own channels only: sound, dashboard, Telegram. The firm's price
