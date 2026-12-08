@@ -46,6 +46,12 @@ The goal is a service that helps traders keep their own rules: a record of what 
 leaves out, and a prompt at the moment a habit starts to repeat. It does not suggest trades and does not
 promise better results. The decisions stay with the trader.
 
+**Good for traders, good for the firm.** Most traders who fail an evaluation don't lack ideas. They repeat
+one or two execution habits, often without noticing. When a trader can see what each habit cost and whether
+it is fading week by week, a bad run becomes something to work on rather than a reason to quit. Over time
+the same records show which patterns most often come before a breach, and that knowledge makes trader
+education better.
+
 ## Who it's for
 
 Discretionary traders on prop-firm accounts whose entries are fine, but who give back days or accounts
@@ -202,8 +208,11 @@ Python service for [MyFundedPerps](https://myfundedperpetuals.com) using the pub
 
 1. **Ingest** (v0.1.0, done). Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk snapshots come from REST.
 2. **Recorder** (v0.1.0, done). Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
-3. **Behavior guard** (v0.2–v0.3). The same rules as BehaviorAlerter, with thresholds derived from the account's own risk rules instead of hard-coded numbers. Alerts to Telegram.
-4. **Hosted bot.** Connect with a read-only API key, no local install.
+3. **Behavior guard** (v0.2). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. One Windows program with setup in the browser, then a beta with a few traders.
+4. **Daily review** (v0.3). Optional check-in and check-out, rules kept, the result of trades that broke a rule against clean ones, history over all days.
+5. **Behavior profile** (v0.4). Patterns over weeks, personal thresholds and thresholds from the account's own risk rules, a weekly goal.
+6. **AI coach** (v0.5, opt-in). Weekly review and conversation on aggregates only, after the trader's consent. Not therapy.
+7. **Later.** A hosted service (read-only key, nothing to install), other platforms and firms.
 
 Read-only keys only. The service never needs trading permissions.
 

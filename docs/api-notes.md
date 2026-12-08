@@ -337,6 +337,12 @@ Not a fixture (the facts are covered by synthetic tests). Stage 3 build: network
    2026-12-05: a position held across 22:00 UTC was charged no swap at all (scenario 2). Either the sandbox
    does not charge swaps on Composite, or it charges them at another time. Still open; ask support if it matters.
 4. Position `funding`: `0.0` on every position, also across an hourly boundary (scenario 2). Open with question 3.
+   2026-12-08: questions 3 and 4 matter for the multi-day review (roadmap v0.3): if swaps or funding are charged
+   outside the fills, results over weeks are incomplete. Settle them before v0.3.
+13. Price alerts (doc, 2026-12-08): `POST /v1/price-alerts` (`market_id`, `price`, `note` up to 80 characters),
+    a read-scope key is enough, at most 25 armed alerts per user; a fire arrives on the account stream as
+    `price_alert` / `triggered`. Only price crossings on the `mark`; no order, fill or risk alerts, no webhook,
+    no way for an integration to post a message into the terminal. Not used as a message channel (D31).
 5. ~~Units of `opened_at` / `closed_at`~~ — closed 2026-12-03: epoch ms, as floats.
 6. ~~How a stop attached at entry appears~~ — closed 2026-12-03: see "Stop at entry" above.
 7. ~~Partial close~~ — closed 2026-12-03: reducing fill `order_type = market`, `reduce_only: true`;
