@@ -261,11 +261,12 @@ Python service for [MyFundedPerps](https://myfundedperpetuals.com) using the pub
 
 1. **Ingest** (v0.1.0, done). Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk snapshots come from REST.
 2. **Recorder** (v0.1.0, done). Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
-3. **Behavior guard** (v0.2.0, released 2026-12-10). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. Habits on the profit side of the day and across accounts, and settings that loosen only from the next trading day. One Windows program with setup in the browser. Next: a beta with a few traders on this release, fixes as 0.2.x.
-4. **Daily review** (v0.3). Optional check-in and check-out, rules kept, the result of trades that broke a rule against clean ones, history over all days. A process mode with the state in place of the day result, a pause screen, days closed on a small loss as the main measure, no streak counters.
-5. **Behavior profile** (v0.4). Patterns over weeks, personal thresholds and thresholds from the account's own risk rules, a weekly goal.
-6. **AI coach** (v0.5, opt-in). Weekly review and conversation on aggregates only, after the trader's consent. Not therapy.
-7. **Later.** A hosted service (read-only key, nothing to install), other platforms and firms.
+3. **Behavior guard** (v0.2.0, released 2026-12-10). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. Habits on the profit side of the day and across accounts, and settings that loosen only from the next trading day. One Windows program with setup in the browser. Next: a beta with a few traders on this release to work out the bugs and the interface, fixes as 0.2.x.
+4. **Hosted version** (right after the beta). Connect a read-only key on a website and set the rules in the browser: nothing to install, recording around the clock. The Windows program stays for those who keep the key on their own PC.
+5. **Daily review** (v0.3). Optional check-in and check-out, rules kept, the result of trades that broke a rule against clean ones, history over all days. A process mode with the state in place of the day result, a pause screen, days closed on a small loss as the main measure, no streak counters.
+6. **Behavior profile** (v0.4). Patterns over weeks, personal thresholds and thresholds from the account's own risk rules, a weekly goal.
+7. **AI coach** (v0.5, opt-in). Weekly review and conversation on aggregates only, after the trader's consent. Not therapy.
+8. **Later.** Other platforms and firms.
 
 Read-only keys only. The service never needs trading permissions.
 

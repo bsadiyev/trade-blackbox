@@ -9,6 +9,10 @@ and whether it is fading over weeks (v0.3 onwards). The aim is practice with fee
 habits cost what, in USD and R, and works on one at a time. No trade ideas, no promise of better results or
 of passing an evaluation. Everything is built and proven on one firm's data (MyFundedPerps) first. Reasons: D31.
 
+Delivery (2026-12-10, D49): the Windows program comes first, to work out the bugs and the interface in a beta.
+The hosted version follows right after the beta, so a trader sets everything up in the browser with nothing to
+install; the review layers (v0.3 onwards) are built on top of it.
+
 ## Foundation — done (2026-11-24)
 
 Repository rules (`CLAUDE.md`), docs, CI (lint, tests on Ubuntu and Windows, secret scan),
@@ -65,6 +69,19 @@ v0.2.0 released 2026-12-10 (tag, GitHub Release with the Windows program), ahead
 
 **Next step (2026-12-10).** After the merge: tag `v0.2.0` on `main`; the owner adds the VirusTotal link to the draft
 release and publishes it. Then stage 10, the beta, on v0.2.0: the plan first; the owner invites the testers.
+
+## Hosted version — after the beta (D49)
+
+The same recorder, alerts and rules as a service: the trader connects a read-only key on a website and sets the
+rules there. Nothing to install, recording around the clock, alerts by Telegram and in the browser.
+
+- Starts when the beta on the Windows program (stage 10) has settled the bugs and the interface.
+- Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the app page
+  becomes the website. The raw log stays the source of truth, per trader.
+- Security design first, before any key is stored: keys encrypted at rest, never in URLs or logs, read-only keys
+  only, a trader can delete the key and all data at any time.
+- Agreement with the firm on API limits (per-IP and partner budgets) before more than a handful of traders.
+- The Windows program stays for traders who keep the key on their own PC.
 
 ## v0.3 — Daily review
 
@@ -132,9 +149,6 @@ Provider and model are decided at that stage.
 
 ## Later
 
-- **Hosted service.** Traders connect with a read-only key on a website: nothing to install, recording
-  around the clock. Needs a security design for stored keys and an agreement with the firm on API limits
-  (per-IP and partner budgets). Starts only after the beta shows the tool is used.
 - **Other platforms and firms.** One internal trade model with an adapter per source; history import from
   other terminals (Quantower TradeLogger first), so a trader's whole history sits in one place on their PC.
 - **Running unattended.** Start with Windows or from the tray, restart after a crash, archive of old logs.
