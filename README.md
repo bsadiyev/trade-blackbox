@@ -146,7 +146,8 @@ as `report_<day>.html`. Local files only: no key, no network. Demo on a syntheti
 a loss, losing streak, no stop, size increase, state counter, session deadline). Stage 7b adds habits on any side of
 the day: risk above your base, giveback from the day's peak, bursts of entries or losses, re-entries on the same
 side at worse prices, a warm-up window (off by default) and an entry on one account during a pause or after a limit
-on another. Your own rules are daily limits,
+on another. A settings change that loosens a rule waits for the next trading day; one that tightens it applies at
+once, and both are logged and shown in the report. Your own rules are daily limits,
 stop within N seconds, no adding to a loser and trading hours. Settings: `alerts.toml`, template
 [alerts.example.toml](alerts.example.toml). `python -m blackbox alerts --replay --day YYYY-MM-DD` runs the same rules
 over a recorded day.

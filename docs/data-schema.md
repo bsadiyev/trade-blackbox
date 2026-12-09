@@ -51,7 +51,15 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known) | Right before a resume connect; the same values go into the URL |
 | `subscribe` | `stream`, `message` (the `sub` message sent) | After each subscribe on the market socket |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one |
+| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`, as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file |
+| `alerts_off` | — | `record` starts with `--no-alerts` |
 | `unsubscribe`, `backfill` | — | Reserved for later stages |
+
+A change in `alert_settings.changes`: `rule` (null for the outcome bands), `param` (null when a whole rule was
+added or removed; `template` when an own rule changed its template), `old`, `new`, `direction` (`tighter` or
+`looser`), `applied` (true: in force from this start; false: the locked value stays until the next trading day).
+The settings lock reads the last `alert_settings` of the day's log; `alerts --replay` without `--config` uses its
+`effective` settings.
 
 ## Fills: `fills_<day>.csv`
 
