@@ -223,7 +223,9 @@ python -m blackbox app
 - The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
   `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in "Alert rules".
 - "Alert rules" on the page (stage 9b, D45): every behavior pattern with its switch, level, channels and
-  settings; your own rules (add one from a template with a name, remove one); bands, sounds, Telegram.
+  settings; your limits and rules in the same list (max trades, max losing trades, max loss in USD or R per day,
+  stop within N seconds, no adding to a losing position, trading hours: off until switched on); rules with other
+  names from a hand-edited file, listed as they are; bands, sounds, Telegram.
   "Review changes" shows, against the rules in force today, what applies at the next start (tighter) and what waits
   for the next trading day (looser); only then "Save rules" is enabled. Saved rules apply when recording starts
   (again): a running recording keeps the rules it started with. The file is written with only the values that

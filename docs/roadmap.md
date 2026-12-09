@@ -66,6 +66,13 @@ the Windows program.
 
 ## v0.3 — Daily review
 
+- **Condition builder** (D46): the trader writes new rules from parts, without code: "if <measure> <compare>
+  <value> within <window> [and ...] then an alert of <level>". Measures from what the streams already give:
+  entries, losing trades, losses in a row, the day result in USD and R, giveback from the peak, time since the
+  last loss, time of day, size and risk at entry, time without a stop, adds, side, instrument. Windows: the day,
+  the last N minutes, the last N trades. The behavior patterns become cases of it. A new condition applies at
+  once; any edit of an existing one waits for the next trading day, except a threshold moved the stricter way.
+  No formulas or code (safety, the settings lock). Built from the owner's own examples of conditions first.
 - Optional check-in before a session (today's limits and base risk, the size of the first trade planned the day
   before; sleep, stress and mood on a 1–5 scale, irritation 0–10) and check-out after it (tags on trades, a line
   of notes). Stored locally, apart from the raw log. Red flags are computed from history, not asked: the previous

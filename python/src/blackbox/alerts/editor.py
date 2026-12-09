@@ -24,6 +24,19 @@ HEADER = "# Written by the Trade Blackbox app"
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
 RULE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
+# The trader's own rules on the page (D46): one fixed instance per kind, shown next to the behavior
+# patterns with a switch and its numbers, off until switched on. `fixed` settings are not shown.
+# A rule in the file with another name, or with other fixed settings, is listed as it is.
+SLOTS = (
+    ("max_trades", "daily_limit", "Max trades per day", {"count": "trades"}),
+    ("max_losses", "daily_limit", "Max losing trades per day", {"count": "losses"}),
+    ("max_loss_usd", "daily_limit", "Max loss per day, USD", {"count": "loss_usd"}),
+    ("max_loss_r", "daily_limit", "Max loss per day, R", {"count": "loss_r"}),
+    ("stop_within", "stop_within", "Stop within N seconds of the entry", {}),
+    ("no_add_to_loser", "no_add_to_loser", "No adding to a losing position", {}),
+    ("trading_hours", "trading_hours", "Trading hours", {}),
+)
+
 
 def _param(p: Param) -> dict[str, Any]:
     return {
@@ -45,6 +58,10 @@ def form_schema() -> dict[str, Any]:
         "outcome": [_param(p) for p in OUTCOME_PARAMS],
         "sound": [_param(p) for p in SOUND_PARAMS],
         "telegram": [_param(p) for p in TELEGRAM_PARAMS],
+        "slots": [
+            {"name": name, "template": template, "title": title, "fixed": fixed}
+            for name, template, title, fixed in SLOTS
+        ],
         "templates": [
             {
                 "template": cls.template,

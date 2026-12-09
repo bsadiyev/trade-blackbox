@@ -153,3 +153,26 @@ def test_lock_preview_matches_the_lock_record_runs(tmp_path):
     # the same answer `record` gets at its next start
     _, record = lock_for_day(new, log)
     assert [c["applied"] for c in record["changes"]] == [c["applied"] for c in preview["changes"]]
+
+
+def test_own_rule_slots_are_valid_rules_with_plain_names():
+    from blackbox.alerts.editor import RULE_NAME, SLOTS
+
+    rules = {}
+    for name, template, _title, fixed in SLOTS:
+        assert RULE_NAME.match(name) and not TEMPLATES[template].builtin
+        rules[name] = {"template": template, "enabled": True, **fixed}
+    s = parse({"rules": rules})
+    assert {r.name for r in s.rules} >= set(rules)
+    assert [x["name"] for x in form_schema()["slots"]] == [n for n, *_ in SLOTS]
+
+
+def test_example_own_rules_are_page_slots():
+    # alerts.example.toml uses the names the page shows (D46)
+    from pathlib import Path
+
+    from blackbox.alerts.editor import SLOTS
+
+    example = Path(__file__).resolve().parents[2] / "alerts.example.toml"
+    names = {r.name for r in load(example).rules if not TEMPLATES[r.template].builtin}
+    assert names <= {n for n, *_ in SLOTS}

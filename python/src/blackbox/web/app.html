@@ -180,15 +180,15 @@
     <p class="small">File: <span id="rulesFile"></span>. A change that tightens a rule applies at the next start;
        one that loosens it waits until the next trading day (settings lock). Review shows which is which.</p>
     <p class="bad small" id="rulesError"></p>
+    <h3>Your limits and rules</h3>
+    <p class="small">Off until you switch them on. Open a line to set its numbers.</p>
+    <div id="ownRules"></div>
+    <div id="otherBox" hidden>
+      <h3>Other rules from your file</h3>
+      <div id="otherRules"></div>
+    </div>
     <h3>Behavior patterns</h3>
     <div id="patterns"></div>
-    <h3>Your own rules</h3>
-    <div id="ownRules"></div>
-    <div class="row" style="margin-top:8px">
-      <select id="newTemplate" aria-label="Rule template"></select>
-      <input type="text" id="newName" spellcheck="false" placeholder="name, e.g. max_trades" aria-label="New rule name" style="max-width:240px">
-      <button type="button" id="addRule">Add a rule</button>
-    </div>
     <h3>Other settings</h3>
     <div id="otherSettings"></div>
     <div class="row" style="margin-top:18px">
@@ -524,18 +524,23 @@ function field(p, values) {
   return wrap;
 }
 
-function ruleBox(name, values, tpl, removable) {
+function ruleBox(name, values, tpl, removable, slot) {
   const box = el("details", "rule");
   const sum = el("summary");
   const on = el("input"); on.type = "checkbox"; on.checked = !!values.enabled;
   on.setAttribute("aria-label", "Rule " + name + " on");
   on.addEventListener("click", (ev) => ev.stopPropagation());
   on.addEventListener("change", () => { values.enabled = on.checked; touched(); });
-  const title = el("span", "", " " + tpl.title + " ");
+  const title = el("span", "", " " + (slot ? slot.title : tpl.title) + " ");
   const code = el("code", "dim", name === tpl.template ? name : name + " (" + tpl.template + ")");
   sum.append(on, title, code);
   box.append(sum, el("p", "small", tpl.description));
-  for (const p of tpl.params) if (p.name !== "enabled") box.append(field(p, values));
+  const fixed = slot ? slot.fixed : {};
+  // the rule's own numbers first, then how loud and where (common to every rule)
+  const common = ["enabled", "severity", "channels"];
+  const shown = tpl.params.filter((p) => p.name !== "enabled" && !(p.name in fixed));
+  shown.sort((a, b) => common.includes(a.name) - common.includes(b.name));
+  for (const p of shown) box.append(field(p, values));
   if (removable) {
     const rm = el("button", "", "Remove this rule");
     rm.type = "button";
@@ -552,24 +557,56 @@ function section(title, params, values) {
   return box;
 }
 
+let slotRules = {};   // values of the own-rule lines not in the file yet (off until switched on)
+
+function isSlot(slot, values) {
+  return values && values.template === slot.template &&
+    Object.entries(slot.fixed).every(([k, v]) => values[k] === v);
+}
+
+function slotValues(slot, tpls) {
+  if (isSlot(slot, form.rules[slot.name])) return form.rules[slot.name];
+  if (!slotRules[slot.name]) {
+    const values = {template: slot.template};
+    for (const p of tpls[slot.template].params) values[p.name] = structuredClone(p.default);
+    Object.assign(values, slot.fixed, {enabled: false});
+    slotRules[slot.name] = values;
+  }
+  return slotRules[slot.name];
+}
+
 function drawRules() {
   const tpls = Object.fromEntries(rules.schema.templates.map((t) => [t.template, t]));
-  const pats = $("patterns"), own = $("ownRules"), other = $("otherSettings");
-  pats.replaceChildren(); own.replaceChildren(); other.replaceChildren();
+  const pats = $("patterns"), own = $("ownRules"), others = $("otherRules"), other = $("otherSettings");
+  pats.replaceChildren(); own.replaceChildren(); others.replaceChildren(); other.replaceChildren();
+  const slotNames = new Set();
+  for (const slot of rules.schema.slots) {
+    own.append(ruleBox(slot.name, slotValues(slot, tpls), tpls[slot.template], false, slot));
+    if (isSlot(slot, form.rules[slot.name])) slotNames.add(slot.name);
+  }
   for (const t of rules.schema.templates) {
     if (t.behavior_pattern && form.rules[t.template]) pats.append(ruleBox(t.template, form.rules[t.template], t, false));
   }
-  let owns = 0;
+  let n = 0;
   for (const [name, values] of Object.entries(form.rules)) {
     const t = tpls[values.template];
-    if (!t || (t.behavior_pattern && name === t.template)) continue;
-    own.append(ruleBox(name, values, t, true));
-    owns++;
+    if (!t || slotNames.has(name) || (t.behavior_pattern && name === t.template)) continue;
+    others.append(ruleBox(name, values, t, true));
+    n++;
   }
-  if (!owns) own.append(el("p", "dim", "No own rules yet."));
+  $("otherBox").hidden = n === 0;
   other.append(section("Loss / scratch / win bands", rules.schema.outcome, form.outcome));
   other.append(section("Sounds (.wav files; empty = the Windows sound)", rules.schema.sound, form.sound));
   other.append(section("Telegram", rules.schema.telegram, form.telegram));
+}
+
+function payload() {
+  // the form, plus the own-rule lines switched on that are not in the file yet
+  const out = structuredClone(form);
+  for (const [name, values] of Object.entries(slotRules)) {
+    if (values.enabled && !out.rules[name]) out.rules[name] = structuredClone(values);
+  }
+  return out;
 }
 
 async function loadRules() {
@@ -577,34 +614,13 @@ async function loadRules() {
   if (!r.ok) return;
   rules = await r.json();
   form = structuredClone(rules.current);
+  slotRules = {};
   $("rulesFile").textContent = rules.file + (rules.exists ? "" : " (not created yet: the defaults apply)");
   $("rulesError").textContent = rules.error ? "This file cannot be read, so the form shows the defaults. " +
     "Saving replaces it (the old file is kept as alerts.toml.bak). " + rules.error : "";
-  const sel = $("newTemplate");
-  sel.replaceChildren();
-  for (const t of rules.schema.templates) {
-    if (t.behavior_pattern) continue;
-    const o = el("option", "", t.title + " (" + t.template + ")"); o.value = t.template; sel.append(o);
-  }
   touched();
   drawRules();
 }
-
-$("addRule").addEventListener("click", () => {
-  const name = $("newName").value.trim();
-  const tpl = rules.schema.templates.find((t) => t.template === $("newTemplate").value);
-  if (!/^[a-z][a-z0-9_]{0,39}$/.test(name)) {
-    say($("rulesMsg"), false, "A rule name is 1-40 lowercase letters, digits or _, starting with a letter."); return;
-  }
-  if (form.rules[name]) { say($("rulesMsg"), false, "A rule named " + name + " already exists."); return; }
-  const values = {template: tpl.template};
-  for (const p of tpl.params) values[p.name] = structuredClone(p.default);
-  form.rules[name] = values;
-  $("newName").value = "";
-  say($("rulesMsg"), true, "Added " + name + ": set it up below, then review and save.");
-  touched();
-  drawRules();
-});
 
 function showPreview(r) {
   const box = $("rulesPreview");
@@ -629,7 +645,7 @@ function showPreview(r) {
 }
 
 $("reviewRules").addEventListener("click", async () => {
-  const r = await post("/api/rules/preview", {settings: form});
+  const r = await post("/api/rules/preview", {settings: payload()});
   if (!r.ok) { say($("rulesMsg"), false, r.message); return; }
   say($("rulesMsg"), true, "");
   showPreview(r);
@@ -639,7 +655,7 @@ $("reviewRules").addEventListener("click", async () => {
 
 $("saveRules").addEventListener("click", async () => {
   if (!reviewed) return;
-  const r = await post("/api/rules/save", {settings: form});
+  const r = await post("/api/rules/save", {settings: payload()});
   say($("rulesMsg"), r.ok, r.message);
   if (r.ok) await loadRules();
 });
@@ -648,6 +664,7 @@ $("undoRules").addEventListener("click", async () => { await loadRules(); say($(
 $("defaultRules").addEventListener("click", () => {
   if (!confirm("Put every setting back to its default in the form? Nothing is saved until you press Save.")) return;
   form = structuredClone(rules.defaults);
+  slotRules = {};
   touched();
   drawRules();
 });

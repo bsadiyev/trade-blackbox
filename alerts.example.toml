@@ -72,6 +72,7 @@ timezone = "local"
 
 # ---------------------------------------------------------------- own rules (examples, off)
 # Any name; `template` picks the kind. A template can be used several times.
+# The app page shows these names as your limits and rules (D46); other names are listed as they are.
 
 [rules.max_trades]
 template = "daily_limit"
@@ -85,16 +86,16 @@ enabled = false
 count = "loss_r"
 max = 3
 
-[rules.stop_in_30s]
+[rules.stop_within]
 template = "stop_within"
 enabled = false
 seconds = 30
 
-[rules.no_averaging_down]
+[rules.no_add_to_loser]
 template = "no_add_to_loser"
 enabled = false
 
-[rules.hours]
+[rules.trading_hours]
 template = "trading_hours"
 enabled = false
 start = "09:30"
