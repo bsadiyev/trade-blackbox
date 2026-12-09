@@ -194,15 +194,16 @@ python -m blackbox dashboard
 ### App (setup and recording in the browser)
 
 The same recorder with a page in the browser instead of commands and `.env` (stage 9a, D43). In stage 9c this
-becomes the Windows program; until then it runs from Python:
+becomes the Windows program; until then it runs from Python, in the activated virtual environment:
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 python -m blackbox app
 ```
 - The console prints `page: http://127.0.0.1:8760/?t=...` and opens it. Keep the console window open while you
   trade. The link works for this run only; a second start opens the running instance.
-- First start: the setup page. Choose sandbox or live, paste the read-only API key, add markets
-  (`binance:BTCUSDT`), check the data folder, save. "Check the saved key" makes one `GET /accounts` and shows only
+- First start: the setup page. Choose sandbox or live, paste the read-only API key, add the markets you trade
+  (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. "Check the saved key" makes one `GET /accounts` and shows only
   whether the key was accepted.
 - Telegram on the page: paste the bot token from @BotFather, save, send `/start` to the bot, press "Find chats",
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".

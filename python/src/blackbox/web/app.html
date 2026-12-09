@@ -114,7 +114,10 @@
       <div class="row" style="margin-top:8px"><button type="button" id="checkKey">Check the saved key</button></div>
 
       <label for="markets">Markets for price ticks, comma-separated (provider:SYMBOL)</label>
-      <input type="text" id="markets" spellcheck="false" placeholder="binance:BTCUSDT">
+      <input type="text" id="markets" spellcheck="false" placeholder="composite:XYZ100">
+      <div class="small">The markets you trade, as the API names them: NAS100 (Composite) is
+        <code>composite:XYZ100</code>, BTC on Binance is <code>binance:BTCUSDT</code>.
+        Prices for MAE / MFE come from these.</div>
 
       <label for="dataDir">Data folder (raw logs, trades, reports)</label>
       <input type="text" id="dataDir" spellcheck="false">
