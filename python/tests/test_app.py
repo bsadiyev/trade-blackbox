@@ -1,0 +1,330 @@
+"""Stage 9a: the app's settings store and the local app page (D43). No network beyond 127.0.0.1."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+import threading
+import time
+
+import httpx
+import pytest
+
+from blackbox import app as appmod
+from blackbox.app import App, Console, Recorder, check_key, make_server
+from blackbox.appstore import (
+    AppSettings,
+    AppStore,
+    SecretError,
+    app_home,
+    protect,
+    unprotect,
+)
+
+TEST_KEY = "fp_test_" + "abcdefgh" + "ijkl" + "9f3c"
+TEST_TOKEN = "123456" + ":" + "A" * 35
+
+
+# --------------------------------------------------------------------------- store
+
+
+def test_app_home_override_and_windows_default(tmp_path):
+    assert app_home({"BLACKBOX_HOME": str(tmp_path)}) == tmp_path
+    if sys.platform == "win32":
+        assert app_home({"APPDATA": str(tmp_path)}) == tmp_path / "TradeBlackbox"
+
+
+def test_secret_round_trip_never_stores_the_plain_value(tmp_path):
+    store = AppStore(tmp_path)
+    store.set_secret("FP_API_KEY", TEST_KEY)
+    raw = (tmp_path / "secrets.json").read_text(encoding="utf-8")
+    assert TEST_KEY not in raw
+    expected = "dpapi:" if sys.platform == "win32" else "plain:"
+    assert json.loads(raw)["FP_API_KEY"].startswith(expected)
+    assert store.secret("FP_API_KEY") == TEST_KEY
+    store.set_secret("FP_API_KEY", "")
+    assert not store.has_secret("FP_API_KEY")
+    with pytest.raises(ValueError):
+        store.set_secret("OTHER", "x")
+
+
+def test_unprotect_rejects_damaged_values():
+    assert unprotect(protect("hello")) == "hello"
+    for bad in ("plain:%%%", "rot13:aGVsbG8=", "nothing"):
+        with pytest.raises(SecretError):
+            unprotect(bad)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
+def test_dpapi_tampered_value_does_not_open():
+    import base64
+
+    from blackbox.appstore import _dpapi
+
+    good = protect("secret")
+    blob = base64.b64decode(good.split(":", 1)[1])
+    assert _dpapi(blob, False) == b"secret"
+    tampered = bytearray(blob)
+    tampered[-1] ^= 0xFF
+    with pytest.raises(SecretError):
+        unprotect("dpapi:" + base64.b64encode(bytes(tampered)).decode())
+
+
+def test_settings_round_trip_and_environ(tmp_path):
+    store = AppStore(tmp_path)
+    assert store.settings() == AppSettings()
+    s = AppSettings(env="sandbox", markets=["binance:BTCUSDT"], data_dir=str(tmp_path / "d"))
+    store.save_settings(s)
+    store.set_secret("FP_API_KEY", TEST_KEY)
+    assert store.settings() == s
+    env = store.environ()
+    assert env["FP_API_KEY"] == TEST_KEY and env["FP_DATA_DIR"] == str(tmp_path / "d")
+    assert store.problems() == []
+    (tmp_path / "settings.json").write_text("{broken", encoding="utf-8")
+    assert store.settings() == AppSettings()
+
+
+def test_problems_name_what_is_missing(tmp_path):
+    store = AppStore(tmp_path)
+    assert any("FP_API_KEY" in p for p in store.problems())
+    store.save_settings(AppSettings(env="live", markets=["BTCUSDT"]))
+    store.set_secret("FP_API_KEY", TEST_KEY)
+    text = " ".join(store.problems())
+    assert "expected a key starting with fp_live_" in text
+    assert "provider:SYMBOL" in text
+    assert TEST_KEY not in text
+
+
+# --------------------------------------------------------------------------- server
+
+
+class FakeRun:
+    """Stands in for `record`: runs until stopped, returns 0."""
+
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.calls: list[tuple] = []
+
+    def __call__(self, markets, environ, alerts_path, stop) -> int:
+        self.calls.append((markets, environ, alerts_path))
+        self.started.set()
+        stop.wait(5)
+        return 0
+
+
+@pytest.fixture
+def served(tmp_path):
+    store = AppStore(tmp_path / "home")
+    run = FakeRun()
+    app = App(store, Console(), Recorder(store, run=run))
+    server = make_server(app, 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{app.port}"
+    client = httpx.Client(base_url=base, timeout=5)
+    try:
+        yield app, client, run, tmp_path
+    finally:
+        app.recorder.stop(wait=5)
+        client.close()
+        server.shutdown()
+        server.server_close()
+
+
+def _cookie(app: App) -> dict[str, str]:
+    return {"Cookie": f"{app.cookie_name}={app.token}"}
+
+
+def _post(app: App, client: httpx.Client, path: str, body: dict | None = None, **headers):
+    h = {"Content-Type": "application/json", "X-Blackbox": "1", **_cookie(app), **headers}
+    return client.post(path, content=json.dumps(body or {}), headers=h)
+
+
+def _setup(app, client, tmp_path, **extra):
+    body = {
+        "env": "sandbox",
+        "api_key": TEST_KEY,
+        "markets": ["binance:BTCUSDT"],
+        "data_dir": str(tmp_path / "data"),
+        **extra,
+    }
+    return _post(app, client, "/api/setup", body)
+
+
+def test_start_link_sets_a_strict_cookie_and_drops_the_token(served):
+    app, client, _, _ = served
+    assert client.get("/").status_code == 403
+    assert client.get("/?t=wrong").status_code == 403
+    r = client.get(f"/?t={app.token}")
+    assert r.status_code == 303 and r.headers["Location"] == "/"
+    cookie = r.headers["Set-Cookie"]
+    assert cookie.startswith(f"{app.cookie_name}={app.token};")
+    assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    page = client.get("/", headers=_cookie(app))
+    assert page.status_code == 200 and "Trade Blackbox" in page.text
+    assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+    assert page.headers["X-Frame-Options"] == "DENY"
+
+
+def test_every_route_needs_the_cookie_and_the_local_host(served):
+    app, client, _, _ = served
+    for path in ("/api/state", "/dashboard/", "/dashboard/api/view"):
+        assert client.get(path).status_code == 403
+        assert client.get(path, headers=_cookie(app)).status_code == 200
+    # DNS rebinding: a foreign host name pointing at 127.0.0.1
+    bad_host = {**_cookie(app), "Host": f"evil.example:{app.port}"}
+    assert client.get("/api/state", headers=bad_host).status_code == 403
+    assert client.get(f"/?t={app.token}", headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_post_needs_json_header_and_own_origin(served):
+    app, client, _, _ = served
+    assert _post(app, client, "/api/record/stop").status_code == 200
+    assert _post(app, client, "/api/record/stop", Origin="https://evil.example").status_code == 403
+    no_header = {"Content-Type": "application/json", **_cookie(app)}
+    assert client.post("/api/record/stop", content="{}", headers=no_header).status_code == 403
+    form = {"Content-Type": "text/plain", "X-Blackbox": "1", **_cookie(app)}
+    assert client.post("/api/record/stop", content="{}", headers=form).status_code == 403
+    no_cookie = {"Content-Type": "application/json", "X-Blackbox": "1"}
+    assert client.post("/api/record/stop", content="{}", headers=no_cookie).status_code == 403
+
+
+def test_setup_saves_and_the_state_never_carries_secrets(served):
+    app, client, _, tmp_path = served
+    state = client.get("/api/state", headers=_cookie(app)).json()
+    assert state["configured"] is False and state["key"]["saved"] is False
+
+    r = _setup(app, client, tmp_path, tg_token=TEST_TOKEN, tg_chat_id="42")
+    assert r.json() == {"ok": True, "message": "saved"}
+    state_text = client.get("/api/state", headers=_cookie(app)).text
+    state = json.loads(state_text)
+    assert TEST_KEY not in state_text and TEST_TOKEN not in state_text
+    assert state["configured"] is True
+    assert state["key"]["masked"] == "fp_test_...9f3c"
+    assert state["telegram"]["masked"] == "123456:***"
+    assert (tmp_path / "data").is_dir()
+
+    # an empty key keeps the saved one; other fields change
+    r = _post(app, client, "/api/setup", {"markets": ["binance:ETHUSDT"]})
+    assert r.json()["ok"] is True
+    assert app.store.secret("FP_API_KEY") == TEST_KEY
+    assert app.store.settings().markets == ["binance:ETHUSDT"]
+
+    r = _post(app, client, "/api/setup", {"clear_telegram": True})
+    assert r.json()["ok"] is True
+    assert not app.store.has_secret("TG_BOT_TOKEN") and app.store.settings().tg_chat_id == ""
+
+
+def test_setup_rejects_bad_values_and_writes_nothing(served):
+    app, client, _, tmp_path = served
+    for extra in (
+        {"api_key": "fp_live_" + "x" * 16},  # wrong environment
+        {"markets": ["BTCUSDT"]},
+        {"env": "prod"},
+        {"tg_token": "not-a-token"},
+        {"tg_token": TEST_TOKEN, "tg_chat_id": "abc"},
+    ):
+        r = _setup(app, client, tmp_path, **extra)
+        assert r.status_code == 400 and r.json()["ok"] is False, extra
+        assert TEST_KEY not in r.text
+    assert not (app.store.home / "secrets.json").exists()
+    assert not (app.store.home / "settings.json").exists()
+
+
+def test_record_start_and_stop(served):
+    app, client, run, tmp_path = served
+    r = _post(app, client, "/api/record/start")
+    assert r.status_code == 409 and "FP_API_KEY" in r.json()["message"]
+
+    _setup(app, client, tmp_path)
+    assert _post(app, client, "/api/record/start").json()["ok"] is True
+    assert run.started.wait(5)
+    markets, environ, alerts_path = run.calls[0]
+    assert markets == ["binance:BTCUSDT"] and environ["FP_API_KEY"] == TEST_KEY
+    assert alerts_path == app.store.home / "alerts.toml"
+    assert app.recorder.state == "recording"
+    assert _post(app, client, "/api/record/start").status_code == 409
+    # settings are frozen while recording
+    assert _setup(app, client, tmp_path).json()["message"].startswith("stop recording")
+
+    assert _post(app, client, "/api/record/stop").json()["ok"] is True
+    app.recorder.thread.join(5)
+    state = client.get("/api/state", headers=_cookie(app)).json()
+    assert state["recording"]["state"] == "idle" and state["recording"]["last_exit"] == 0
+
+
+def test_reports_route_serves_only_report_files(served):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    data = tmp_path / "data"
+    (data / "report_2026-12-09.html").write_text("<p>report</p>", encoding="utf-8")
+    (data / "events_2026-12-09.jsonl").write_text("{}\n", encoding="utf-8")
+    h = _cookie(app)
+    assert client.get("/reports/report_2026-12-09.html", headers=h).text == "<p>report</p>"
+    assert client.get("/reports/events_2026-12-09.jsonl", headers=h).status_code == 404
+    assert client.get("/reports/..%2Fhome%2Fsecrets.json", headers=h).status_code == 404
+    assert client.get("/api/state", headers=h).json()["reports"] == ["report_2026-12-09.html"]
+
+
+def test_quit_sets_the_quit_event(served):
+    app, client, _, _ = served
+    assert _post(app, client, "/api/quit").json()["ok"] is True
+    assert app.quit_event.is_set()
+
+
+# --------------------------------------------------------------------------- pieces
+
+
+def test_console_keeps_complete_lines():
+    c = Console(size=3)
+    c.feed("a\nb")
+    c.feed("c\r\nd\ne\nf")
+    assert c.tail() == ["bc", "d", "e"]
+
+
+def test_until_stopped_cancels_record_like_ctrl_c():
+    from blackbox.__main__ import _until_stopped
+
+    seen = []
+
+    async def forever():
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            seen.append("cancelled")
+            raise
+
+    stop = threading.Event()
+    threading.Timer(0.3, stop.set).start()
+    t0 = time.monotonic()
+    assert asyncio.run(_until_stopped(forever(), stop)) == 0
+    assert seen == ["cancelled"] and time.monotonic() - t0 < 5
+
+
+def test_check_key_reports_status_only(monkeypatch, tmp_path):
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path, request.headers.get("Authorization")))
+        if request.url.path.endswith("/v1/accounts"):
+            return httpx.Response(404)
+        return httpx.Response(200, json={"secret": "account details"})
+
+    real = httpx.Client
+    monkeypatch.setattr(
+        appmod.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    )
+    environ = {"FP_ENV": "sandbox", "FP_API_KEY": TEST_KEY, "FP_DATA_DIR": str(tmp_path)}
+    ok, msg = check_key(environ)
+    assert ok and msg == "key accepted by sandbox (HTTP 200)"
+    assert [(m, p) for m, p, _ in seen] == [("GET", "/v1/accounts"), ("GET", "/accounts")]
+    assert seen[0][2] == f"Bearer {TEST_KEY}"
+    assert "account" not in msg.replace("accepted", "")
+
+    seen.clear()
+    monkeypatch.setattr(
+        appmod.httpx,
+        "Client",
+        lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(401)), **kw),
+    )
+    assert check_key(environ) == (False, "key refused by sandbox (HTTP 401)")

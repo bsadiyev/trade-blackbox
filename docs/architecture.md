@@ -130,6 +130,19 @@ One Python process on the trader's machine. Read-only.
   `[telegram]` in `alerts.toml` holds only `summary` and `second_recipient`; the raw log gets a `telegram` meta
   record with booleans, never a token or a chat id.
 
+### app (v0.2, stage 9a, `app.py`, `appstore.py`, `web/app.html`, D43)
+- `AppStore`: settings in `%APPDATA%\TradeBlackbox` (`BLACKBOX_HOME` overrides). `settings.json` (environment,
+  markets, data folder, chat ids), `secrets.json` (API key, bot token; DPAPI on Windows), the app's `alerts.toml`.
+  `environ()` gives the same names as `.env`, so `load_config` and `load_telegram_config` validate both paths.
+- `App` + `make_handler`: a `ThreadingHTTPServer` on 127.0.0.1. Guards: per-run token, exchanged for an HttpOnly
+  SameSite=Strict cookie; local `Host`; POST actions need JSON, `X-Blackbox: 1` and no foreign `Origin`.
+  Routes: `/` (setup and control page), `/api/state` (masks only, never a secret), `/api/setup`,
+  `/api/record/start|stop`, `/api/key/check`, `/api/telegram/chats|test`, `/api/quit`, `/dashboard/` (the live
+  dashboard of stage 5), `/reports/report_<day>.html`.
+- `Recorder`: one `record` run in a thread of the app process (`__main__._record` with `environ`, `alerts_default`
+  and a `stop` event; `_until_stopped` cancels the run like Ctrl+C). `Console` keeps the last printed lines for the
+  page.
+
 ## Pricing policy for excursions
 
 - All venues: the `mark` price from the `ticks` channel (D23, supersedes D5). The channel sends no `mid`

@@ -56,3 +56,13 @@ def test_telegram_posts_only_to_the_bot_api():
     assert called == {"sendMessage", "getMe", "getUpdates"}
     for pattern in FORBIDDEN[1:]:
         assert not pattern.search(text)
+
+
+def test_app_calls_the_firm_only_with_get_accounts():
+    # The app page (stage 9, D43) checks a saved key with one read-only call: GET /accounts.
+    text = (SRC / "app.py").read_text(encoding="utf-8")
+    calls = re.findall(r"client\.(\w+)\((.*)\)$", text, re.M)
+    assert calls == [
+        ("get", 'base + "/accounts"'),
+        ("get", 'base[: -len("/v1")] + "/accounts"'),
+    ]

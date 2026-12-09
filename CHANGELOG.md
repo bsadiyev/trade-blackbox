@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Stage 9a: the app page
+- New command `app`: the recorder with a local page in the browser (D43). The first start opens the setup page
+  (environment, API key, markets, data folder, Telegram); after that the page starts and stops recording, opens the
+  live dashboard and lists the day reports. "Check the saved key" makes one read-only call (`GET /accounts`) and
+  shows only the HTTP status. Telegram chat ids are found and tested from the page.
+- The app keeps its own settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`).
+  The API key and the bot token are encrypted with Windows DPAPI for the current Windows user and never sent back to
+  the page, only masks. `.env` and the other commands work as before.
+- The page is served on 127.0.0.1 only and needs a random per-run token (passed once in the start link, then an
+  HttpOnly SameSite=Strict cookie), a local `Host`, and for every action a JSON body with the `X-Blackbox` header
+  and no foreign `Origin`. A second start opens the running instance instead of starting another.
+- `record` can now run inside the app: settings from the app store, its `alerts.toml`, a stop from the page that
+  works like Ctrl+C (`interrupted`, rebuild and day summary as usual).
+- Tests: the store and DPAPI round trip, the page guards (token, cookie, host, origin, header), setup validation
+  that writes nothing on an error, start and stop, the reports route, the key check; the read-only guard checks that
+  the app calls the firm only with `GET /accounts`.
+- Docs: decision D43, runbook "App", architecture, roadmap.
+
 ### 2026-12-09 — Stage 8: Telegram
 - Alerts and the day summary in Telegram through the trader's own bot (D42). `TG_BOT_TOKEN`, `TG_CHAT_ID`,
   `TG_SECOND_CHAT_ID` in `.env`, optional; the token is masked like the API key and never printed or logged.

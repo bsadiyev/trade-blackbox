@@ -191,6 +191,33 @@ python -m blackbox dashboard
 - `rebuild` writes the same page as a file, `report_<day>.html`, next to the CSV files. It opens without the
   program and has no account ids.
 
+### App (setup and recording in the browser)
+
+The same recorder with a page in the browser instead of commands and `.env` (stage 9a, D43). In stage 9c this
+becomes the Windows program; until then it runs from Python:
+
+```powershell
+python -m blackbox app
+```
+- The console prints `page: http://127.0.0.1:8760/?t=...` and opens it. Keep the console window open while you
+  trade. The link works for this run only; a second start opens the running instance.
+- First start: the setup page. Choose sandbox or live, paste the read-only API key, add markets
+  (`binance:BTCUSDT`), check the data folder, save. "Check the saved key" makes one `GET /accounts` and shows only
+  whether the key was accepted.
+- Telegram on the page: paste the bot token from @BotFather, save, send `/start` to the bot, press "Find chats",
+  pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
+- Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
+  "Open the live dashboard", day reports. Settings cannot change while recording.
+- Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
+  data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
+  your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.
+  To remove everything, close the app and delete that folder.
+- The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
+  `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`; a page for them comes in stage 9b).
+- `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" on
+  the page or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
+  `python -m blackbox rebuild` later).
+
 ### Make a test fixture (sandbox logs only)
 
 ```powershell
