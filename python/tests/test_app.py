@@ -541,3 +541,30 @@ def test_rules_state_gives_the_next_trading_day_start(served):
     state = client.get("/api/rules", headers=_cookie(app)).json()
     next_day = date.fromisoformat(state["next_day"])
     assert state["next_start_ms"] == trading_day_start_ms(next_day)
+
+
+def test_rules_state_lists_changes_held_back_until_the_next_day(served):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    from blackbox.alerts.lock import lock_for_day
+    from blackbox.alerts.settings import parse
+
+    locked = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 2}}})
+    _, record = lock_for_day(locked, tmp_path / "none.jsonl")
+    day = client.get("/api/rules", headers=_cookie(app)).json()["day"]
+    log = tmp_path / "data" / f"events_{day}.jsonl"
+    frame = {"type": "alert_settings", **record}
+    log.write_text(json.dumps({"recv_ms": 1, "src": "meta", "frame": frame}) + "\n", "utf-8")
+    # no file yet: the limit in force today would be removed, which waits too
+    [removed] = client.get("/api/rules", headers=_cookie(app)).json()["pending"]
+    assert removed["rule"] == "max_trades" and removed["new"] == "removed"
+
+    form = client.get("/api/rules", headers=_cookie(app)).json()["current"]
+    form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 2}
+    assert _post(app, client, "/api/rules/save", {"settings": form}).json()["ok"] is True
+    assert client.get("/api/rules", headers=_cookie(app)).json()["pending"] == []
+
+    form["rules"]["max_trades"]["max"] = 15
+    assert _post(app, client, "/api/rules/save", {"settings": form}).json()["ok"] is True
+    [held] = client.get("/api/rules", headers=_cookie(app)).json()["pending"]
+    assert held["rule"] == "max_trades" and held["old"] == 2 and held["new"] == 15

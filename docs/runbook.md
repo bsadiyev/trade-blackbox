@@ -228,7 +228,8 @@ python -m blackbox app
   names from a hand-edited file, listed as they are; bands, sounds, Telegram.
   "Review changes" shows, against the rules in force today, what applies at the next start (tighter) and what waits
   for the next trading day (looser), with the time that day starts on your clock (midnight in New York: 10:00 at
-  UTC+5 in winter, 09:00 in summer); only then "Save rules" is enabled. Saved rules apply when recording starts
+  UTC+5 in winter, 09:00 in summer); only then "Save rules" is enabled. The top of the section counts down to the
+  next trading day and lists the saved changes waiting for it. Saved rules apply when recording starts
   (again): a running recording keeps the rules it started with. The file is written with only the values that
   differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not carried
   over). "Undo edits" reloads the saved file; "Defaults" fills the form with the defaults, saved only on "Save".

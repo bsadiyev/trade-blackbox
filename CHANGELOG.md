@@ -15,7 +15,8 @@ Every entry carries the date the change was made.
 - "Review changes" shows the settings lock before saving: against the rules in force today, each change applies
   at the next start (tighter) or from the next trading day (looser), the same decision `record` makes. The page
   says when that is in the trader's own clock ("from 10:00 today your time": New York midnight seen from UTC+5),
-  and `record` prints the same after its `settings lock:` lines. "Save rules"
+  and `record` prints the same after its `settings lock:` lines. The section shows how long the trading day still
+  runs and the saved changes the lock holds back until then. "Save rules"
   is enabled only after a review. A running recording keeps its rules until it starts again.
 - `alerts.toml` is written with a header and only the values that differ from the defaults (own rules spelled out),
   read back before it replaces the old file. A hand-edited file is kept as `alerts.toml.bak`. A broken file shows the

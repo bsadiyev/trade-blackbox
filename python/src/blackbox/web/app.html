@@ -179,6 +179,8 @@
     <h2>Alert rules</h2>
     <p class="small">File: <span id="rulesFile"></span>. A change that tightens a rule applies at the next start;
        one that loosens it waits until the next trading day (settings lock). Review shows which is which.</p>
+    <p class="small" id="rulesDay"></p>
+    <div id="rulesPending" class="warn small" hidden></div>
     <p class="bad small" id="rulesError"></p>
     <h3>Your limits and rules</h3>
     <p class="small">Off until you switch them on. Open a line to set its numbers.</p>
@@ -609,12 +611,50 @@ function payload() {
   return out;
 }
 
+function untilText(ms) {
+  const min = Math.max(0, Math.ceil((ms - Date.now()) / 60000));
+  const h = Math.floor(min / 60), m = min % 60;
+  return (h ? h + " h " : "") + m + " min";
+}
+
+function drawDay() {
+  if (!rules) return;
+  $("rulesDay").textContent = "Trading day " + rules.day + " ends in " + untilText(rules.next_start_ms) +
+    " (" + localStart(rules.next_start_ms) + ", midnight in New York).";
+  const box = $("rulesPending");
+  box.replaceChildren();
+  box.hidden = !rules.pending.length;
+  if (rules.pending.length) {
+    box.append(el("div", "", "Waiting for the next trading day (saved, held back by the settings lock):"));
+    const ul = el("ul");
+    for (const c of rules.pending) ul.append(el("li", "", c.text.replace(/ \(looser\): from the next trading day$/, "")));
+    box.append(ul);
+  }
+}
+
+let dayChecking = false;
+async function checkDay() {
+  // after New York midnight: new day, the held-back changes apply; the form being edited is kept
+  if (!rules || dayChecking || Date.now() < rules.next_start_ms) return drawDay();
+  dayChecking = true;
+  try {
+    const r = await fetch("/api/rules", {cache: "no-store"});
+    if (r.ok) {
+      const fresh = await r.json();
+      Object.assign(rules, {day: fresh.day, next_day: fresh.next_day,
+                            next_start_ms: fresh.next_start_ms, pending: fresh.pending});
+    }
+  } finally { dayChecking = false; }
+  drawDay();
+}
+
 async function loadRules() {
   const r = await fetch("/api/rules", {cache: "no-store"});
   if (!r.ok) return;
   rules = await r.json();
   form = structuredClone(rules.current);
   slotRules = {};
+  drawDay();
   $("rulesFile").textContent = rules.file + (rules.exists ? "" : " (not created yet: the defaults apply)");
   $("rulesError").textContent = rules.error ? "This file cannot be read, so the form shows the defaults. " +
     "Saving replaces it (the old file is kept as alerts.toml.bak). " + rules.error : "";
@@ -683,6 +723,7 @@ loadRules();
 
 refresh();
 setInterval(refresh, 2000);
+setInterval(checkDay, 30000);
 </script>
 </body>
 </html>

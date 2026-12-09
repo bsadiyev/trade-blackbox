@@ -510,13 +510,18 @@ class App:
         return day, day + timedelta(days=1), log
 
     def rules_state(self) -> dict[str, Any]:
-        from .alerts.editor import current, form_schema, settings_data
+        from .alerts.editor import current, form_schema, lock_preview, settings_data
         from .alerts.settings import parse
 
         path = self.store.alerts_path
         settings, error = current(path)
-        day, next_day, _ = self._rules_day()
+        day, next_day, log = self._rules_day()
+        # saved changes the lock holds back until the next trading day (what `record` did today)
+        pending = []
+        if error is None:
+            pending = [c for c in lock_preview(settings, log)["changes"] if not c["applied"]]
         return {
+            "pending": pending,
             "schema": form_schema(),
             "current": settings_data(settings),
             "defaults": settings_data(parse({}, "defaults")),
