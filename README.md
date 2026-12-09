@@ -83,7 +83,7 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0 released** (recorder: `record` and `rebuild`, tested on sandbox sessions). **v0.2 in development**: dashboard, alert engine and live alerts done, checked on the sandbox 2026-12-09; patterns beyond the loss branch, the settings lock and Telegram built, sandbox check next. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.2.0 released** (2026-12-10): recorder, dashboard and reports, behavior alerts and the trader's own rules under a settings lock, sound and Telegram, the app page and the Windows program `TradeBlackbox.exe`. Live alerts checked on the sandbox; the patterns beyond the loss branch and Telegram are checked during the beta. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API:
 the recorder, the dashboard and live alerts so far.
@@ -94,8 +94,8 @@ Windows, Python 3.12+, a **read-only** MyFundedPerps API key. Step by step, with
 [docs/runbook.md](docs/runbook.md).
 
 Without Python: the Windows program `TradeBlackbox.exe` (a folder in a zip, built in CI with a SHA-256 and build
-provenance) opens the same app page with a double click. It goes out with the first v0.2 beta release; see
-"Windows program" in the runbook.
+provenance) opens the same app page with a double click. Download it from the
+[Releases](https://github.com/bsadiyev/trade-blackbox/releases) page; see "Windows program" in the runbook.
 
 ```powershell
 git clone https://github.com/bsadiyev/trade-blackbox.git
