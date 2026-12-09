@@ -44,7 +44,8 @@ pip install -e . -r packaging\requirements-build.txt
 python packaging\build.py
 ```
 It writes `python\dist\TradeBlackbox\` (the program), the zip and its `.sha256`, after running the program's
-self-test. Your own build has another hash than the release: only the release build carries the provenance.
+self-test. Your own build has another hash than the release: only the release build carries the provenance. The release
+build also compiles PyInstaller's bootloader from source (D50); a local build uses the prebuilt one.
 The icon is drawn by `python packaging\icon.py` (writes `icon.svg` and `blackbox.ico`; the pages carry the same
 drawing as their favicon, and a test checks they agree).
 

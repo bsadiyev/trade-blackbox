@@ -43,6 +43,25 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install . -r packaging/requirements-build.txt
+      - name: PyInstaller with a bootloader compiled here (D50)
+        # The prebuilt bootloader in the PyInstaller wheel is shared by many unrelated programs,
+        # malware among them, so antivirus heuristics match it. Compiling it from the pinned
+        # source distribution with the runner's MSVC gives this program its own bootloader.
+        shell: bash
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: "1"
+        run: |
+          python -m pip uninstall -y pyinstaller
+          python -m pip install -v --no-cache-dir --no-binary pyinstaller \
+            "$(grep -E '^pyinstaller==' packaging/requirements-build.txt)" 2>&1 | tee pip-bootloader.log
+          if ! grep -q "'build' finished successfully" pip-bootloader.log; then
+            echo "the bootloader was not compiled from source"; exit 1
+          fi
+          python - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import hashlib, pathlib, PyInstaller
+          run = pathlib.Path(PyInstaller.__file__).parent / "bootloader" / "Windows-64bit-intel" / "run.exe"
+          print(f"bootloader compiled here: run.exe SHA-256 {hashlib.sha256(run.read_bytes()).hexdigest()}")
+          EOF
       - name: Tag matches the package version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
