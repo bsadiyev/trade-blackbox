@@ -68,6 +68,14 @@
   .nostop .t { font: 600 20px/1 var(--mono); color: var(--violation); }
   .lvl { font: 700 11px/1 var(--head); letter-spacing: .12em; text-transform: uppercase; padding: 4px 6px; border-radius: 2px; text-align: center; }
   .lvl.violation { color: #fff; background: var(--violation); }
+  .feed { list-style: none; margin: 0; padding: 6px 16px 12px; max-height: 260px; overflow-y: auto; }
+  .feed li { display: grid; grid-template-columns: 70px 78px 1fr auto; gap: 12px; align-items: baseline;
+             padding: 7px 0 7px 10px; border-bottom: 1px solid var(--panel-2); border-left: 3px solid var(--faint); }
+  .feed li:last-child { border-bottom: 0; }
+  .feed li.warning { border-left-color: var(--pause); } .feed li.limit { border-left-color: var(--limit); }
+  .feed .sev { font: 700 10.5px/1 var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+  .feed li.warning .sev { color: var(--pause); } .feed li.limit .sev { color: var(--limit); }
+  .feed .code { color: var(--dim); font-size: 12px; }
 
   .kv { list-style: none; margin: 0; padding: 8px 16px 12px; }
   .kv li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--panel-2); }
@@ -104,6 +112,9 @@
     .summary { grid-template-columns: repeat(2, 1fr); }
     .pos { grid-template-columns: repeat(2, 1fr); }
     .pos .big .muted { margin-left: 0 !important; }
+    .feed li { grid-template-columns: 64px 1fr; gap: 4px 10px; }
+    .feed li > span:nth-child(3) { grid-column: 1 / -1; }
+    .feed .code { display: none; }
     footer { flex-direction: column; }
   }
 </style>
@@ -131,6 +142,7 @@
     <section class="plate"><span class="label">Open position</span><div id="positions"></div></section>
     <section class="plate"><span class="label">Session</span><ul class="kv" id="session"></ul></section>
   </div>
+  <section class="plate"><span class="label">Alerts</span><ul class="feed" id="alerts"></ul></section>
   <div class="row3">
     <section class="plate"><span class="label">Result per trade, R</span><div class="chart"><svg id="rbars" viewBox="0 0 600 190" width="100%"></svg></div></section>
     <section class="plate"><span class="label">MAE vs result, R</span><div class="chart"><svg id="scatter" viewBox="0 0 600 190" width="100%"></svg></div></section>
@@ -247,6 +259,16 @@ function render() {
         <span style="color:var(--dim)">${words(p.no_stop_sec)} without a stop in this trade</span></div>` : ""}
     </div>`).join("") : '<div class="empty">Flat.</div>';
 
+  // alerts: newest first
+  const feed = view.alerts == null ? null : view.alerts.filter(a => a.account === account);
+  $("alerts").innerHTML = feed == null
+    ? '<li class="empty" style="display:block;border:0">Alerts did not run for this day.</li>'
+    : feed.length ? feed.slice(-50).reverse().map(a => `<li class="${esc(a.severity)}">
+      <span class="num">${clock(a.time_ms)}</span><span class="sev">${esc(a.severity)}</span>
+      <span>${esc(a.message)}${a.trade_no != null ? ` <span class="muted">· trade ${a.trade_no}</span>` : ""}</span>
+      <span class="code">${esc(a.code)}</span></li>`).join("")
+    : '<li class="empty" style="display:block;border:0">No alerts.</li>';
+
   // session
   const first = trades.length ? Math.min(...trades.map(t => t.entry_ms)) : null;
   const flagged = trades.filter(t => t.incomplete.length);
@@ -256,7 +278,7 @@ function render() {
     ["Markets recorded", st.markets.length ? esc(st.markets.join(", ")) : "—"],
     ["Fills in the log", String(view.fills)],
     ["Flagged trades", flagged.length ? flagged.map(t => `${t.trade_no}: ${esc(t.incomplete.join(", "))}`).join(" · ") : "none"],
-    ["Behavior alerts", '<span class="muted">coming in v0.2</span>'],
+    ["Behavior alerts", feed == null ? '<span class="muted">off</span>' : String(feed.length)],
   ];
   $("session").innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><span class="num">${v}</span></li>`).join("");
 

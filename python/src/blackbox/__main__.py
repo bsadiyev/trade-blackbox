@@ -46,8 +46,41 @@ def _market_arg(text: str) -> Market:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
+def _alert_settings(config_arg: str | None):
+    """Settings from `--config` or ./alerts.toml (defaults without it). None after an error."""
+    from .alerts import DEFAULT_FILE, SettingsError, load
+
+    config = Path(config_arg) if config_arg else Path.cwd() / DEFAULT_FILE
+    if config_arg and not config.is_file():
+        print(f"settings not found: {config}", file=sys.stderr)
+        return None
+    try:
+        return load(config)
+    except SettingsError as exc:
+        print(f"alert settings error: {exc}", file=sys.stderr)
+        return None
+
+
+def _live_alerts(config_arg: str | None, data_dir: Path, status):
+    from .alerts.live import LiveAlerts
+    from .alerts.sound import Sound, winsound_player
+
+    settings = _alert_settings(config_arg)
+    if settings is None:
+        return None
+    sound = Sound(settings.sound, winsound_player())
+    rules = sum(1 for s in settings.rules if s.settings["enabled"])
+    where = "console, dashboard" + (", sound" if sound.available else "")
+    print(f"alerts: {rules} rules from {settings.source} -> {where}")
+    return LiveAlerts(settings, data_dir, status=status, sound=sound)
+
+
 def _record(
-    markets: list[Market], rebuild_after: bool = True, dashboard_port: int | None = None
+    markets: list[Market],
+    rebuild_after: bool = True,
+    dashboard_port: int | None = None,
+    alerts: bool = True,
+    alerts_config: str | None = None,
 ) -> int:
     try:
         cfg = load_config()
@@ -55,8 +88,19 @@ def _record(
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
 
+    def status(msg: str) -> None:
+        print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
+
     print(f"Trade Blackbox {__version__} record: {cfg.env}, key {cfg.masked_key()}")
     print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. Stop with Ctrl+C.")
+    live = None
+    if alerts:
+        live = _live_alerts(alerts_config, cfg.data_dir, status)
+        if live is None:
+            print("Fix the file or start with --no-alerts.", file=sys.stderr)
+            return 2
+    else:
+        print("alerts: off (--no-alerts)")
     if dashboard_port is not None:
         _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
     endpoints = Endpoints(
@@ -70,7 +114,8 @@ def _record(
         data_dir=cfg.data_dir,
         markets=markets,
         endpoints=endpoints,
-        status=lambda msg: print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True),
+        status=status,
+        alerts=live,
     )
     start_ms = int(time.time() * 1000)
     try:
@@ -209,7 +254,7 @@ def _log_path(data_dir: Path, day: str | None, file: str | None) -> tuple[Path, 
 
 def _alerts(args: argparse.Namespace) -> int:
     """Rules listing or replay of a recorded day. Local files only: no key, no network."""
-    from .alerts import DEFAULT_FILE, SettingsError, describe, load, replay, write_alerts
+    from .alerts import describe, replay, write_alerts
     from .rebuild import read_log
 
     if args.list_rules:
@@ -226,14 +271,8 @@ def _alerts(args: argparse.Namespace) -> int:
     if not args.replay:
         print("nothing to do: use --replay or --list-rules", file=sys.stderr)
         return 2
-    config = Path(args.config) if args.config else Path.cwd() / DEFAULT_FILE
-    if args.config and not config.is_file():
-        print(f"settings not found: {config}", file=sys.stderr)
-        return 2
-    try:
-        settings = load(config)
-    except SettingsError as exc:
-        print(f"alert settings error: {exc}", file=sys.stderr)
+    settings = _alert_settings(args.config)
+    if settings is None:
         return 2
     data_dir = _local_data_dir()
     found = _log_path(data_dir, args.day, args.file)
@@ -305,6 +344,10 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PORT",
         help=f"also serve the live dashboard on 127.0.0.1 (default port {DEFAULT_PORT})",
     )
+    rec.add_argument("--no-alerts", action="store_true", help="record without live alerts")
+    rec.add_argument(
+        "--config", metavar="PATH", help="alert settings (default: ./alerts.toml if present)"
+    )
 
     dash = sub.add_parser(
         "dashboard", help="live dashboard of the log being recorded, on 127.0.0.1; local files only"
@@ -349,7 +392,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         return _check()
     if args.command == "record":
-        return _record(args.market, not args.no_rebuild, args.dashboard)
+        return _record(
+            args.market, not args.no_rebuild, args.dashboard, not args.no_alerts, args.config
+        )
     if args.command == "dashboard":
         return _dashboard(args.day, args.port, not args.no_browser)
     if args.command == "rebuild":

@@ -62,6 +62,9 @@ class RawLog:
         self.clock = clock
         self._day: date | None = None
         self._file: TextIO | None = None
+        # Called with every record after its line is written (stage 7: live alerts). It must not
+        # raise: a write comes from a stream, and the log comes first.
+        self.listener: Callable[[dict], None] | None = None
 
     @property
     def path(self) -> Path | None:
@@ -100,6 +103,8 @@ class RawLog:
         assert self._file is not None
         self._file.write(f'{{"recv_ms":{recv_ms},"src":"{src}","frame":{frame_text}}}\n')
         self._file.flush()
+        if self.listener is not None:
+            self.listener({"recv_ms": recv_ms, "src": src, "frame": json.loads(frame_text)})
 
     def _ensure_file(self, recv_ms: int) -> None:
         day = trading_day(recv_ms)

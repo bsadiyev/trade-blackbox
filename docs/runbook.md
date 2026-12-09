@@ -109,7 +109,25 @@ python -m blackbox alerts --replay --day 2026-12-02
   ```
   A wrong value stops the command with the exact setting, e.g. `rules.no_stop.alert_sec: expected a whole number
   2–900, got 0`. `python -m blackbox alerts --list-rules` prints every rule with its settings and allowed values.
-- Alerts in `record`, with sound and in the dashboard, come in stage 7.
+- `record` runs the same rules live (next section).
+
+### Live alerts while recording
+
+- `record` loads `alerts.toml` (or `--config PATH`) at start and prints `alerts: N rules from ... -> console,
+  dashboard, sound`. A broken file stops it before anything is recorded; fix the file or add `--no-alerts`.
+- Each alert prints one console line, for example
+  `14:44:05 ALERT WARNING fast_reentry: Entry 20 s after a loss (account 1, trade 4)`,
+  plays a Windows sound (info: Asterisk, warning: Exclamation, limit: Critical Stop) and appears in the
+  dashboard's Alerts panel. A rule's `channels` decides which of these it uses; `alerts_<day>.jsonl` always
+  gets every alert.
+- Own sounds: a `[sound]` table in `alerts.toml` with `info`, `warning`, `limit` = path to a `.wav` file.
+  Windows' own sounds follow the Windows sound scheme and volume.
+- After a restart on the same day `record` replays the day's log first (`alerts: N earlier today, replayed from the
+  log (no sound)`), so streaks and counters continue and nothing sounds twice.
+- A timer alert (no stop, end of a countdown) comes about 1 s after it is due; an entry is judged about 0.5 s
+  after its fills arrive.
+- If the alert engine fails, the console shows `alerts stopped: ...` and recording continues;
+  `python -m blackbox alerts --replay` rebuilds the alerts from the log later.
 
 ### Dashboard
 

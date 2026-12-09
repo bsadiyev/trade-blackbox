@@ -9,7 +9,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
-| `alerts_<day>.jsonl` | `alerts --replay` | implemented (v0.2, stage 6); live from stage 7 |
+| `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
@@ -128,8 +128,11 @@ Definitions:
 
 ## Alerts: `alerts_<day>.jsonl`
 
-Written by `alerts --replay` from the raw log and the alert settings (`alerts.toml`, D33). A pure recomputation:
-rerunning it with the same settings gives the same file. No account, order or fill ids; accounts are numbered
+Written live by `record` (stage 7, D34) and by `alerts --replay` from the raw log and the alert settings
+(`alerts.toml`, D33). A pure recomputation: rerunning it with the same settings gives the same file. `record`
+rewrites the file when it starts, from the day's log so far, then appends each alert as it happens; a live alert
+can differ from the replay only in the rare case D34 describes. The file holds every alert, whatever the rule's
+`channels`; the dashboard shows those of rules with `"dashboard"` in `channels`. No account, order or fill ids; accounts are numbered
 in the order of their first trade, as in the report.
 
 The first line holds the settings the alerts were made with:

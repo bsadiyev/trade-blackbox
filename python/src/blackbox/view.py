@@ -173,8 +173,14 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def day_view(records: Iterable[dict], day: str, pc_now_ms: int | None = None) -> dict[str, Any]:
-    """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log."""
+def day_view(
+    records: Iterable[dict],
+    day: str,
+    pc_now_ms: int | None = None,
+    alerts: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log.
+    `alerts`: the feed from `alerts_<day>.jsonl` (stage 7); None = no alert file for the day."""
     builder, status = _Builder(), _Status()
     for rec in records:
         builder.feed(rec)
@@ -207,4 +213,5 @@ def day_view(records: Iterable[dict], day: str, pc_now_ms: int | None = None) ->
         "trades": trades,
         "positions": positions,
         "fills": len(result.fills),
+        "alerts": alerts,
     }

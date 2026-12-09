@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Live alerts (v0.2, stage 7)
+- `record` runs the alert engine on every line it writes: one console line per alert, a Windows sound per
+  severity (system sounds, or `.wav` files from a new `[sound]` table in `alerts.toml`), and an Alerts panel in
+  the dashboard. A rule's `channels` decides which it uses; `alerts_<day>.jsonl` is written live with every alert.
+- Live timing: an entry is judged 0.5 s after its fills, and timers run on the PC clock between account frames
+  (1 s behind server time), instead of waiting for the next 15 s heartbeat.
+- A restart on the same day replays the day's log first: streaks and counters continue, nothing sounds twice.
+- An error in the alert engine stops the alerts, never the recording. New flags: `record --no-alerts`,
+  `record --config PATH`. A broken `alerts.toml` stops `record` before it starts.
+- `rebuild` reports show the day's alert feed when `alerts_<day>.jsonl` exists; the sample in `examples/` has one.
+- Alert accounts are numbered by first trade, as in the dashboard, also when the first trade began before the log.
+- Decision D34; docs: architecture, data schema, runbook, roadmap, examples.
+
 ### 2026-12-09 — Alert engine (v0.2, stage 6)
 - New `blackbox.alerts` package: an alert engine over the trade events of the rebuild model. Behavior patterns
   ported from BehaviorAlerter build 15 with its defaults: fast re-entry after a loss, losing streak with countdown

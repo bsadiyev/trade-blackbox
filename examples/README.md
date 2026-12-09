@@ -10,7 +10,8 @@ No real account, order or price data is in this folder.
 | `sample/events_2026-11-16.jsonl` | Raw event log, as `record` writes it: account stream frames, price ticks, recorder markers |
 | `sample/fills_2026-11-16.csv` | One row per fill, classified (`ENTRY`, `ADD`, `REDUCE`, `EXIT`) |
 | `sample/trades_2026-11-16.csv` | One row per trade, flat to flat: result, MAE/MFE in USD and R, real risk, time without a stop |
-| `sample/report_2026-11-16.html` | The dashboard page as one file: summary, charts, trades table. Open it in a browser. Also published next to the demo: [bsadiyev.github.io/trade-blackbox/demo/report.html](https://bsadiyev.github.io/trade-blackbox/demo/report.html) (`docs/demo/report.html`) |
+| `sample/alerts_2026-11-16.jsonl` | Alerts of the day with the default rules, as `alerts --replay` (or `record`, live) writes them |
+| `sample/report_2026-11-16.html` | The dashboard page as one file: summary, alerts, charts, trades table. Open it in a browser. Also published next to the demo: [bsadiyev.github.io/trade-blackbox/demo/report.html](https://bsadiyev.github.io/trade-blackbox/demo/report.html) (`docs/demo/report.html`) |
 
 The four trades:
 
@@ -36,8 +37,9 @@ Column definitions: [docs/data-schema.md](../docs/data-schema.md).
 
 ```powershell
 python examples\make_sample.py
+python -m blackbox alerts --replay --file examples\sample\events_2026-11-16.jsonl --out examples\sample
 python -m blackbox rebuild --file examples\sample\events_2026-11-16.jsonl --out examples\sample
-Copy-Item examples\sample\report_2026-11-16.html docs\demo\index.html
+Copy-Item examples\sample\report_2026-11-16.html docs\demo\report.html
 ```
 
 A test (`python/tests/test_example.py`) fails when the files here no longer match the code.

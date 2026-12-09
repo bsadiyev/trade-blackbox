@@ -17,7 +17,7 @@ One Python process on the trader's machine. Read-only.
                                                  ├──► trades_<day>.csv
                                                  ├──► report_<day>.html
                                                  └──► trade events ──► alert engine ──► alerts_<day>.jsonl
-                                                                       (alerts.toml)    sound, Telegram (v0.2)
+                                                                       (alerts.toml)    console, sound, dashboard; Telegram (stage 8)
 
                                             dashboard (v0.2) ──► browser, 127.0.0.1 only
 ```
@@ -97,7 +97,17 @@ One Python process on the trader's machine. Read-only.
 - **Adding a rule**: write a `Rule` subclass in `rules.py` with `@register`, its `params` and hooks; add its codes
   to `docs/data-schema.md` and a test. Nothing else changes.
 - Planned on this base: the session deadline extension earned by the day's closed result (the context already
-  holds it in USD and R); channels (stage 7, 8); rules-aware thresholds from the account (v0.4).
+  holds it in USD and R); Telegram (stage 8); rules-aware thresholds from the account (v0.4).
+
+### live alerts (v0.2, stage 7, `alerts/live.py`, `alerts/sound.py`, D34)
+- `RawLog.listener` receives every record right after its line is written; `LiveAlerts.on_record` feeds it to
+  the `AlertSession`. All of it runs in the recorder's asyncio thread; a task calls `tick()` every 0.25 s.
+- `tick()` closes a batch that has been quiet for 0.5 s and moves the engine clock to
+  PC time − (offset of the latest account frame) − 1 s, never past a pending batch.
+- Start: `catch_up()` replays the day's log silently and rewrites `alerts_<day>.jsonl` (config line first).
+  Each alert is appended and flushed, then sent to the rule's channels: console (`status`), sound (a worker
+  thread, `winsound`), dashboard (the page reads the file through `read_feed`).
+- Any exception in the engine sets `failed`, prints one line and stops the alerts; the log goes on.
 
 ## Pricing policy for excursions
 

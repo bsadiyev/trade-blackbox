@@ -5,7 +5,7 @@
 # Every rule also takes:
 #   enabled  = true | false
 #   severity = "info" | "warning" | "limit"      (how loud the main alert is)
-#   channels = ["console", "sound", "dashboard", "telegram"]   (used from stage 7)
+#   channels = ["console", "sound", "dashboard", "telegram"]   (telegram: stage 8)
 
 # Loss / scratch / win of a closed trade. A scratch neither starts nor breaks a losing streak.
 [outcome]
@@ -68,3 +68,11 @@ enabled = false
 start = "09:30"
 end = "16:00"
 timezone = "America/New_York"   # or "local" for this PC's time zone
+
+# ---------------------------------------------------------------- sound (record, Windows)
+
+# A .wav file per severity; "" = the Windows system sound (info: Asterisk, warning: Exclamation, limit: Critical Stop).
+[sound]
+info = ""
+warning = ""
+limit = ""

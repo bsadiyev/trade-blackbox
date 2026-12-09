@@ -1,0 +1,224 @@
+"""Live alerts inside `record` (stage 7, D34).
+
+`RawLog` hands every record it writes to `LiveAlerts.on_record`, which feeds the same
+`AlertSession` that `alerts --replay` uses. Two things differ from a replay, both only in timing:
+
+- a batch (account frames with the same server time) is closed once no frame came for
+  `QUIET_MS`, instead of when the next account frame arrives (up to a 15 s heartbeat later);
+- between account frames the clock runs on the PC clock, mapped to server time by the offset of
+  the latest account frame and held `MARGIN_MS` behind, so a timer (no stop, countdown) fires on
+  time instead of at the next heartbeat. An alert carries its due time either way.
+
+On start the day's log so far is replayed silently, so a restart does not repeat alerts and the
+rules see the whole day. `alerts_<day>.jsonl` is rewritten from the start of the day and then
+appended to. Any error in the engine stops the alerts, never the recording.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable
+from datetime import datetime
+from pathlib import Path
+from typing import Any, TextIO
+
+from ..rawlog import now_ms
+from ..rebuild import read_log
+from .engine import Alert, AlertSession
+from .settings import Settings
+from .sound import Sound
+
+QUIET_MS = 500
+MARGIN_MS = 1000
+TICK_SEC = 0.25
+NOTIFY_GRACE_MS = 5000  # alerts due before the run started (restart) go to the file only
+
+Status = Callable[[str], None]
+
+
+def console_line(alert: Alert) -> str:
+    trade = f", trade {alert.trade_no}" if alert.trade_no is not None else ""
+    where = f"account {alert.account}{trade}"
+    return f"ALERT {alert.severity.upper()} {alert.code}: {alert.message} ({where})"
+
+
+class LiveAlerts:
+    def __init__(
+        self,
+        settings: Settings,
+        data_dir: Path,
+        *,
+        status: Status,
+        sound: Sound | None = None,
+        clock: Callable[[], int] = now_ms,
+    ) -> None:
+        self.settings = settings
+        self.data_dir = Path(data_dir)
+        self.status = status
+        self.sound = sound
+        self.clock = clock
+        self.channels = {s.name: set(s.settings["channels"]) for s in settings.rules}
+        self.session = AlertSession(settings.outcome, settings.rules, sink=self._sink)
+        self.notify_from: float | None = None  # None while catching up
+        self.offset: int | None = None  # recv_ms - server time of the latest account frame
+        self.batch_recv: int | None = None
+        self.failed = False
+        self.count = 0
+        self._files: dict[str, TextIO] = {}
+
+    # ---- start and stop
+
+    def catch_up(self, log_path: Path, day: str) -> int:
+        """Replay the day's log so far without notifying; return the number of alerts found."""
+        self._file(day)
+        before = self.count
+        if log_path.is_file():
+            for rec in read_log(log_path):
+                self.on_record(rec)
+            if not self.failed:
+                self.session.flush_batch()  # the log's last action is earlier too
+        self.notify_from = self.clock() - NOTIFY_GRACE_MS
+        return self.count - before
+
+    def close(self) -> None:
+        for fh in self._files.values():
+            fh.close()
+        self._files.clear()
+        if self.sound is not None:
+            self.sound.close()
+
+    # ---- input
+
+    def on_record(self, rec: dict) -> None:
+        if self.failed:
+            return
+        try:
+            self.session.feed(rec)
+            frame = rec.get("frame")
+            if rec.get("src") == "account" and isinstance(frame, dict):
+                t = frame.get("time")
+                if isinstance(t, (int, float)) and not isinstance(t, bool):
+                    self.offset = int(rec["recv_ms"] - t)
+                if self.session.builder.batch:
+                    self.batch_recv = rec["recv_ms"]
+        except Exception as exc:
+            self._fail(exc)
+
+    def tick(self) -> None:
+        """Called every `TICK_SEC` while recording."""
+        if self.failed:
+            return
+        try:
+            now = self.clock()
+            if (
+                self.session.builder.batch
+                and self.batch_recv is not None
+                and now - self.batch_recv >= QUIET_MS
+            ):
+                self.session.flush_batch()
+            if self.offset is not None:
+                self.session.advance(float(now - self.offset - MARGIN_MS))
+        except Exception as exc:
+            self._fail(exc)
+
+    async def run(self) -> None:
+        import asyncio
+
+        while True:
+            await asyncio.sleep(TICK_SEC)
+            self.tick()
+
+    # ---- output
+
+    def _sink(self, alert: Alert) -> None:
+        row = alert.as_dict()
+        fh = self._file(row["trading_day"])
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        fh.flush()
+        self.count += 1
+        if self.notify_from is None or alert.time < self.notify_from:
+            return
+        channels = self.channels.get(alert.rule, set())
+        if "console" in channels:
+            self.status(console_line(alert))
+        if "sound" in channels and self.sound is not None:
+            self.sound.play(alert.severity)
+
+    def _file(self, day: str) -> TextIO:
+        """First use in this run rewrites the file: the catch-up replays the day from its start."""
+        fh = self._files.get(day)
+        if fh is None:
+            for old in self._files.values():
+                old.close()
+            self._files.clear()
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            fh = open(self.data_dir / f"alerts_{day}.jsonl", "w", encoding="utf-8", newline="\n")
+            fh.write(json.dumps(self.settings.config_record(), ensure_ascii=False) + "\n")
+            fh.flush()
+            self._files[day] = fh
+        return fh
+
+    def _fail(self, exc: Exception) -> None:
+        self.failed = True
+        self.status(
+            f"alerts stopped: {type(exc).__name__}: {exc}. Recording goes on; "
+            "`python -m blackbox alerts --replay` rebuilds them from the log later."
+        )
+
+
+# --------------------------------------------------------------------------- dashboard feed
+
+
+def _ms(stamp: Any) -> float | None:
+    if not isinstance(stamp, str):
+        return None
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() * 1000
+    except ValueError:
+        return None
+
+
+def feed(rows: Iterable[dict]) -> list[dict[str, Any]]:
+    """Alerts for the dashboard from the lines of `alerts_<day>.jsonl`: rules whose `channels`
+    include "dashboard", oldest first."""
+    channels: dict[str, list] = {}
+    out = []
+    for row in rows:
+        if row.get("type") == "config":
+            rules = row.get("rules") or {}
+            channels = {
+                name: (r.get("params") or {}).get("channels", []) for name, r in rules.items()
+            }
+            out = []  # one config per file; a new one starts over
+        elif row.get("type") == "alert" and "dashboard" in channels.get(row.get("rule"), []):
+            out.append(
+                {
+                    "time_ms": _ms(row.get("time_utc")),
+                    "account": row.get("account"),
+                    "rule": row.get("rule"),
+                    "code": row.get("code"),
+                    "severity": row.get("severity"),
+                    "message": row.get("message"),
+                    "trade_no": row.get("trade_no"),
+                    "symbol": row.get("symbol"),
+                }
+            )
+    return out
+
+
+def read_feed(path: Path) -> list[dict[str, Any]] | None:
+    """The feed of one day's alert file; None when there is no file (alerts did not run)."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except FileNotFoundError:
+        return None
+    rows = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue  # a line still being written
+        if isinstance(row, dict):
+            rows.append(row)
+    return feed(rows)
