@@ -13,6 +13,9 @@ Layout:
     count = "trades"
     max = 5
 
+    [sound]                 # stage 7: a .wav per severity; "" = the Windows system sound
+    pause = "C:/sounds/pause.wav"
+
 Without the file every behavior pattern runs with its defaults and there are no own rules.
 """
 
@@ -25,9 +28,16 @@ from typing import Any
 
 from . import rules as _rules  # noqa: F401  (registers the templates)
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
-from .params import SettingsError, validate
+from .params import Param, SettingsError, validate
 
 DEFAULT_FILE = "alerts.toml"
+
+SOUND_PARAMS = (
+    Param("info", "wav", "", "Sound of info alerts."),
+    Param("pause", "wav", "", "Sound of pause alerts."),
+    Param("violation", "wav", "", "Sound of violation alerts."),
+    Param("limit", "wav", "", "Sound of limit alerts."),
+)
 
 
 @dataclass
@@ -35,6 +45,7 @@ class Settings:
     outcome: dict[str, Any]
     rules: list[RuleSpec] = field(default_factory=list)
     source: str = "defaults"
+    sound: dict[str, str] = field(default_factory=lambda: {p.name: "" for p in SOUND_PARAMS})
 
     def config_record(self) -> dict[str, Any]:
         """First line of `alerts_<day>.jsonl`: the effective settings the alerts were made with."""
@@ -52,13 +63,18 @@ class Settings:
 def parse(data: dict, source: str = "alerts.toml") -> Settings:
     errors: list[str] = []
     for key in data:
-        if key not in ("outcome", "rules"):
-            errors.append(f"{key}: unknown section (known: outcome, rules)")
+        if key not in ("outcome", "rules", "sound"):
+            errors.append(f"{key}: unknown section (known: outcome, rules, sound)")
     outcome_table = data.get("outcome", {})
     if not isinstance(outcome_table, dict):
         errors.append("outcome: expected a table")
         outcome_table = {}
     outcome = validate(OUTCOME_PARAMS, outcome_table, "outcome", errors)
+    sound_table = data.get("sound", {})
+    if not isinstance(sound_table, dict):
+        errors.append("sound: expected a table")
+        sound_table = {}
+    sound = validate(SOUND_PARAMS, sound_table, "sound", errors)
 
     rules_table = data.get("rules", {})
     if not isinstance(rules_table, dict):
@@ -90,7 +106,7 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
         specs.append(RuleSpec(name, template, settings, params_id(template, settings)))
     if errors:
         raise SettingsError(f"{source}:\n  " + "\n  ".join(errors))
-    return Settings(outcome, specs, source)
+    return Settings(outcome, specs, source, sound)
 
 
 def load(path: Path | None) -> Settings:

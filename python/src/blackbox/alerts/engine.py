@@ -192,7 +192,7 @@ class Rule:
     codes: ClassVar[tuple[str, ...]]  # alert codes this rule can emit
     params: ClassVar[tuple[Param, ...]] = ()
     builtin: ClassVar[bool] = False
-    default_severity: ClassVar[str] = "warning"
+    default_severity: ClassVar[str] = "violation"
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
         self.name = name
@@ -304,6 +304,8 @@ class Engine:
 
     def handle(self, ev: TradeEvent) -> None:
         trade = ev.trade
+        # numbered by first trade, as the dashboard numbers them, even when nothing is judged
+        self.numbers.setdefault(trade.account_id, len(self.numbers) + 1)
         if trade.entry_order_id is None:
             return  # entry before this log (restart): nothing is known to judge
         self.advance(ev.time)
@@ -373,6 +375,18 @@ class AlertSession:
         if self.builder.batch and isinstance(self.builder.batch_time, (int, float)):
             t = min(t, self.builder.batch_time - 1)  # that batch's events are not out yet
         self.engine.advance(t)
+
+    def flush_batch(self) -> None:
+        """Live (stage 7): close the pending batch once no frame of its time is expected any more.
+        A replay closes it only when the next account frame arrives, up to a heartbeat later."""
+        if self.builder.batch:
+            self.builder.flush()
+
+    def advance(self, server_now: float) -> None:
+        """Live (stage 7): move the clock between account frames; never past a pending batch."""
+        if self.builder.batch and isinstance(self.builder.batch_time, (int, float)):
+            server_now = min(server_now, self.builder.batch_time - 1)
+        self.engine.advance(server_now)
 
     def finish(self) -> list[Alert]:
         self.builder.flush()

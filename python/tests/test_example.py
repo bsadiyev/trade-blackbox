@@ -59,3 +59,14 @@ def test_sample_report_and_demo_page_are_what_rebuild_writes(tmp_path):
     assert (SAMPLE / f"report_{DAY}.html").read_text(encoding="utf-8") == fresh
     demo = EXAMPLES.parent / "docs" / "demo" / "report.html"  # linked from the GitHub Pages demo
     assert demo.read_text(encoding="utf-8") == fresh
+
+
+def test_sample_alerts_are_what_replay_writes(tmp_path):
+    from blackbox.alerts import parse, replay, write_alerts
+    from blackbox.rebuild import read_log
+
+    settings = parse({}, "defaults")
+    fresh = tmp_path / f"alerts_{DAY}.jsonl"
+    write_alerts(fresh, settings, replay(read_log(SAMPLE / f"events_{DAY}.jsonl"), settings))
+    committed = (SAMPLE / f"alerts_{DAY}.jsonl").read_text(encoding="utf-8")
+    assert fresh.read_text(encoding="utf-8").splitlines() == committed.splitlines()

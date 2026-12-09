@@ -6,6 +6,29 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Live alerts (v0.2, stage 7)
+- `record` runs the alert engine on every line it writes: one console line per alert, a Windows sound per
+  severity (system sounds, or `.wav` files from a new `[sound]` table in `alerts.toml`), and an Alerts panel in
+  the dashboard. A rule's `channels` decides which it uses; `alerts_<day>.jsonl` is written live with every alert.
+- Live timing: an entry is judged 0.5 s after its fills, and timers run on the PC clock between account frames
+  (1 s behind server time), instead of waiting for the next 15 s heartbeat.
+- A restart on the same day replays the day's log first: streaks and counters continue, nothing sounds twice.
+- An error in the alert engine stops the alerts, never the recording. New flags: `record --no-alerts`,
+  `record --config PATH`. A broken `alerts.toml` stops `record` before it starts.
+- `rebuild` reports show the day's alert feed when `alerts_<day>.jsonl` exists; the sample in `examples/` has one.
+- Alert accounts are numbered by first trade, as in the dashboard, also when the first trade began before the log.
+- Dashboard and report redesigned in the glass cockpit style (D35): dark live screen and light report with a switch,
+  five figures (open risk at the stop, time without a stop, day result in R, clean trades, trades against your
+  limit), open positions as a tape in R, rule-break marks under the result bars, alert feed, rule tags in the
+  trades table. Losses stay neutral (hollow markers); colour means an alert level or a value you set.
+- Alert levels are now `info`, `pause`, `violation`, `limit` (was `info`, `warning`, `limit`); the `[sound]` table
+  follows. An `alerts.toml` with `severity = "warning"` must be changed.
+- Result chart: a trade without R is drawn as a dashed outline below zero when it lost, above when it won.
+  Day result says when R covers only some of the closed trades ("R over 1 of 2 trades").
+- Checked on the sandbox by the owner: no stop, fast re-entry, short stretch without a stop, losing streak,
+  restart catch-up, Windows sounds.
+- Decisions D34, D35; docs: architecture, data schema, runbook, roadmap, examples.
+
 ### 2026-12-09 — Alert engine (v0.2, stage 6)
 - New `blackbox.alerts` package: an alert engine over the trade events of the rebuild model. Behavior patterns
   ported from BehaviorAlerter build 15 with its defaults: fast re-entry after a loss, losing streak with countdown

@@ -45,7 +45,7 @@ measures against (D31).
 |---|---|---|---|
 | 5. Dashboard | Live local page (`dashboard`, `record --dashboard`), `report_<day>.html` from `rebuild`, demo page on synthetic data for GitHub Pages (D29) | Claude; owner enables Pages | done (2026-12-08): PR #18; demo at https://bsadiyev.github.io/trade-blackbox/demo/ |
 | 6. Alert engine | Rules on the rebuild model, `alerts_<day>.jsonl`, `alerts --replay`, settings in `alerts.toml`: behavior patterns and the trader's own rules; loss / scratch / win in R (D30) | Claude | done (2026-12-09): six behavior patterns, four own-rule templates, rule registry and settings schema (D33). Session deadline extension prepared, not built |
-| 7. Live alerts | Engine inside `record`, console lines, Windows sound, alert feed in the dashboard | Claude builds, owner tests | planned |
+| 7. Live alerts | Engine inside `record`, console lines, Windows sound, alert feed in the dashboard | Claude builds, owner tests | done (2026-12-09): built (D34), glass cockpit page (D35); sandbox check by the owner 2026-12-09: no stop, fast re-entry, short stretch without a stop, losing streak, restart catch-up, Windows sounds |
 | 8. Telegram | Bot API via `httpx`; token and chat id in `.env`, masked | Claude builds, owner creates the bot | planned |
 | 9. Install without Python | One Windows program; the first start opens a setup page in the browser (key, rules, Telegram), everything after that happens in the browser. Key and data stay on the PC (D31) | Claude builds, owner tests on a clean PC | planned |
 | 10. Beta | 3–5 traders on sandbox or live accounts, a channel for feedback, a short survey after two weeks. No telemetry | owner invites, Claude fixes | planned |
@@ -57,7 +57,7 @@ GitHub Pages serves the `docs/` folder of `main`: the demo is `docs/demo/index.h
 Alerts reach the trader through this tool's own channels only: sound, dashboard, Telegram. The firm's price
 alerts are not used as a message channel, because creating one writes to the account (D31).
 
-**Next step (2026-12-09).** Stage 7: live alerts (engine inside `record`, console, Windows sound, dashboard feed).
+**Next step (2026-12-09).** Stage 8: Telegram.
 
 ## v0.3 — Daily review
 

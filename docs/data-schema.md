@@ -9,7 +9,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
-| `alerts_<day>.jsonl` | `alerts --replay` | implemented (v0.2, stage 6); live from stage 7 |
+| `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
@@ -128,8 +128,11 @@ Definitions:
 
 ## Alerts: `alerts_<day>.jsonl`
 
-Written by `alerts --replay` from the raw log and the alert settings (`alerts.toml`, D33). A pure recomputation:
-rerunning it with the same settings gives the same file. No account, order or fill ids; accounts are numbered
+Written live by `record` (stage 7, D34) and by `alerts --replay` from the raw log and the alert settings
+(`alerts.toml`, D33). A pure recomputation: rerunning it with the same settings gives the same file. `record`
+rewrites the file when it starts, from the day's log so far, then appends each alert as it happens; a live alert
+can differ from the replay only in the rare case D34 describes. The file holds every alert, whatever the rule's
+`channels`; the dashboard shows those of rules with `"dashboard"` in `channels`. No account, order or fill ids; accounts are numbered
 in the order of their first trade, as in the report.
 
 The first line holds the settings the alerts were made with:
@@ -150,12 +153,17 @@ Then one line per alert, in time order:
 | `rule` | the rule's name in `alerts.toml` (`[rules.<name>]`) |
 | `template` | the kind of rule: a behavior pattern or an own-rule template |
 | `code` | what happened (table below) |
-| `severity` | `info`, `warning` or `limit` |
+| `severity` | `info`, `pause`, `violation` or `limit` (D35) |
 | `message` | one short English line |
 | `trade_no` | the trade's `trade_no` in `trades_<day>.csv`, or empty for day-level alerts |
 | `symbol` | market symbol of that trade |
 | `params_id` | 8-character id of the rule's effective settings; changes when they change |
 | `data` | numbers behind the alert (seconds, sizes, streak, limit value) |
+
+Default levels (D35): `pause` for `fast_reentry` and `loss_streak` (think before the next entry); `violation` for
+`no_stop`, `size_increase`, the own-rule templates `stop_within`, `no_add_to_loser`, `trading_hours`, and for an
+entry after a deadline or a limit; `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
+over); `info` for `no_stop_short`. A rule's `severity` in `alerts.toml` overrides its main level.
 
 | Code | Rule | When |
 |---|---|---|

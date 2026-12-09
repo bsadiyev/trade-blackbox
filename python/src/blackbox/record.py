@@ -1,5 +1,5 @@
 """`record` command: account stream + market data + start-up REST reads + account risk snapshots
-into the raw log.
+into the raw log; live alerts on every line written (stage 7).
 
 Runs until Ctrl+C. One asyncio thread, one log writer.
 """
@@ -11,14 +11,19 @@ import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import __version__
 from .account_stream import AccountStream, FatalStreamError
+from .days import trading_day
 from .market_stream import Market, MarketStream
 from .rawlog import RawLog
 from .reconnect import Sleep
 from .rest import RestReader
 from .risk_poll import RiskPoller
+
+if TYPE_CHECKING:
+    from .alerts.live import LiveAlerts
 
 EXIT_OK = 0
 EXIT_KEY_REFUSED = 3
@@ -40,9 +45,16 @@ async def record(
     endpoints: Endpoints,
     status: Callable[[str], None] = print,
     sleep: Sleep = asyncio.sleep,
+    alerts: LiveAlerts | None = None,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code."""
     log = RawLog(data_dir)
+    if alerts is not None:
+        day = trading_day(log.clock())
+        found = alerts.catch_up(log.path_for(day), day.isoformat())
+        if found:
+            status(f"alerts: {found} earlier today, replayed from the log (no sound)")
+        log.listener = alerts.on_record
     rest = RestReader(endpoints.rest, api_key, log, status=status)
     tasks: list[asyncio.Task] = []
     fills_task: asyncio.Task | None = None
@@ -95,6 +107,8 @@ async def record(
     account_task = asyncio.create_task(account.run(), name="account-stream")
     tasks.append(account_task)
     tasks.append(asyncio.create_task(risk.run(), name="risk-snapshots"))
+    if alerts is not None:
+        tasks.append(asyncio.create_task(alerts.run(), name="alerts"))
     if markets:
         market = MarketStream(
             endpoints.market_data, api_key, markets, log, status=status, sleep=sleep
@@ -122,5 +136,7 @@ async def record(
         await rest.aclose()
         log.meta("stop", reason=stop_reason)
         log.close()
+        if alerts is not None:
+            alerts.close()
         status(f"stopped: {stop_reason}")
     return exit_code

@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SEVERITIES = ("info", "warning", "limit")
+SEVERITIES = ("info", "pause", "violation", "limit")  # D35
 CHANNELS = ("console", "sound", "dashboard", "telegram")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -22,7 +23,8 @@ class Param:
     """One setting of a rule.
 
     kind: "int", "float", "bool", "choice" (one of `choices`), "choices" (a list of `choices`),
-    "time" ("HH:MM") or "timezone" ("local" or an IANA name such as "America/New_York").
+    "time" ("HH:MM"), "timezone" ("local" or an IANA name such as "America/New_York") or
+    "wav" (path to an existing .wav file, or "" for none).
     """
 
     name: str
@@ -62,6 +64,12 @@ class Param:
             if not isinstance(value, str) or not _HHMM.match(value):
                 raise SettingsError(bad)
             return value
+        if self.kind == "wav":
+            if not isinstance(value, str):
+                raise SettingsError(bad)
+            if value and (not value.lower().endswith(".wav") or not Path(value).is_file()):
+                raise SettingsError(f"{bad}: not an existing .wav file")
+            return value
         if self.kind == "timezone":
             if value == "local":
                 return value
@@ -86,6 +94,8 @@ class Param:
             return "a list of " + ", ".join(f'"{c}"' for c in self.choices)
         if self.kind == "time":
             return 'a time "HH:MM"'
+        if self.kind == "wav":
+            return 'a path to a .wav file, or "" for the Windows sound'
         return '"local" or a time zone name such as "America/New_York"'
 
 
@@ -98,7 +108,7 @@ def common_params(severity: str, enabled: bool) -> tuple[Param, ...]:
             "channels",
             "choices",
             list(CHANNELS),
-            "Where alerts go (used from stage 7).",
+            "Where alerts go (telegram: stage 8).",
             choices=CHANNELS,
         ),
     )
