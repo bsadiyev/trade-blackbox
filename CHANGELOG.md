@@ -20,7 +20,7 @@ Every entry carries the date the change was made.
   reports (the demo pages are regenerated).
 - Runbook: "Windows program" (download, hash and provenance check, SmartScreen, update, removal, own build) and
   three troubleshooting rows.
-- Checked by the owner on a PC without Python: SmartScreen "Run anyway", the
+- Checked by the owner on a PC without Python, with the zip from the CI build: SmartScreen "Run anyway", the
   app page, setup, one sandbox trade recorded and shown on the dashboard.
 
 ### 2026-12-10 — Stage 9b: alert rules on the app page
