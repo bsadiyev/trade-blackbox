@@ -6,6 +6,26 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-10
+
+Dashboard and behavior alerts. A live local dashboard and a day report; behavior patterns from the Quantower
+BehaviorAlerter and the trader's own rules, in `alerts.toml` under a settings lock; sound, dashboard and Telegram
+alerts; the app page for setup, recording and rules; the Windows program `TradeBlackbox.exe`, no Python needed.
+Still read-only. Live alerts were checked on the sandbox; the patterns beyond the loss branch (stage 7b) and
+Telegram are checked during the beta, which runs on this release (D48).
+
+### 2026-12-10 — Release v0.2.0
+- Package version `0.2.0` (was `0.1.0`). The release is made before the beta (D48): roadmap stages 10 and 11
+  updated.
+- README for v0.2.0: what works today, a quick start with the Windows program (download, SmartScreen, setup on the
+  page) before the one from source, the settings lock among the reasons to use it, the key's storage, a release
+  badge, the roadmap item marked released.
+- Roadmap (D49): the hosted version comes right after the beta, before the review layers; the Windows program is
+  where the bugs and the interface are worked out. README roadmap and release text say the same.
+- Release text in `.github/release-notes/v0.2.0.md`, reviewed here; the "Windows program" workflow uses
+  `.github/release-notes/<tag>.md` for the draft release when it exists and fills in the zip name, the SHA-256 and
+  the VirusTotal link built from it.
+
 ### 2026-12-10 — Stage 9c: the Windows program
 - `TradeBlackbox.exe` (D47): the app as a Windows program, no Python needed. A folder in a zip, built with
   PyInstaller (pinned, build only); a double click opens the app page, any arguments run the usual commands, a
