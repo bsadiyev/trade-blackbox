@@ -38,6 +38,35 @@ counts = ["fast_reentry", "entry_in_countdown", "no_stop", "size_increase"]
 [rules.session_deadline]  # deadline from the first fill of the trading day
 minutes = 120
 
+# ---------------------------------------------------------------- beyond the loss branch (D37)
+
+[rules.size_vs_base]    # risk at the first known stop above base_usd x k, on any side of the day
+base_usd = 0.0          # your base risk per trade in USD; 0 keeps the rule silent
+k = 1.5
+
+[rules.peak_giveback]   # the day's closed result fell giveback_pct below its peak (once a day)
+unit = "r"              # "r" (trades with a stop at entry only) or "usd"
+min_peak = 2.0          # the peak must reach this first, in the unit above
+giveback_pct = 50.0
+
+[rules.tilt_burst]      # many entries or a large loss within a rolling window
+entries = 4             # 0 = not counted
+loss_r = 2.0            # 0 = not counted
+window_min = 10.0
+
+[rules.same_side_chain] # after a loss, re-entries on the same side, each at a worse price
+reentries = 2           # reported from this re-entry on
+window_min = 30.0       # longest gap from an exit to the next re-entry
+
+[rules.warmup]          # entries in the first minutes of the session (off by default)
+enabled = false
+minutes = 15
+mode = "first_fill"     # "first_fill" (the first entry is not reported) or "time"
+start = "09:30"         # used when mode = "time"
+timezone = "local"
+
+[rules.cross_account]   # an entry on one account during a pause or after a limit on another
+
 # ---------------------------------------------------------------- own rules (examples, off)
 # Any name; `template` picks the kind. A template can be used several times.
 

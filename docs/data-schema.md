@@ -163,7 +163,8 @@ Then one line per alert, in time order:
 Default levels (D35): `pause` for `fast_reentry` and `loss_streak` (think before the next entry); `violation` for
 `no_stop`, `size_increase`, the own-rule templates `stop_within`, `no_add_to_loser`, `trading_hours`, and for an
 entry after a deadline or a limit; `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
-over); `info` for `no_stop_short`. A rule's `severity` in `alerts.toml` overrides its main level.
+over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_base`, `peak_giveback`, `tilt_burst`,
+`same_side_chain`; `violation` for `cross_account`; `info` for `warmup` (off by default). A rule's `severity` in `alerts.toml` overrides its main level.
 
 | Code | Rule | When |
 |---|---|---|
@@ -181,6 +182,20 @@ over); `info` for `no_stop_short`. A rule's `severity` in `alerts.toml` override
 | `stop_late` | template `stop_within` | no stop `seconds` after the entry |
 | `add_to_loser` | template `no_add_to_loser` | an add (not a fill of the entry order) worse than the average entry |
 | `outside_hours` | template `trading_hours` | entry outside `start`…`end` |
+| `size_vs_base` | `size_vs_base` | risk at the trade's first known stop above `base_usd` × `k` (once per trade; silent while `base_usd` = 0) |
+| `peak_giveback` | `peak_giveback` | the day's closed result `giveback_pct` or more below its peak, once the peak reached `min_peak` (once a day) |
+| `tilt_burst` | `tilt_burst` | `entries` entries or a loss of `loss_r` R within `window_min` (once per burst) |
+| `same_side_chain` | `same_side_chain` | the `reentries`-th re-entry after a loss on the same symbol and side, each at a worse price, each within `window_min` of the previous exit |
+| `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
+| `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
+
+One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
+(`loss_streak`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
+state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`, `base_usd`, `ratio`, `at_entry`
+(false: the stop came after the entry), `day_net_usd`, `below_peak_usd`; `peak_giveback` — `unit`, `peak`,
+`result`, `giveback_pct`; `tilt_burst` — `kind` (`entries` or `loss_r`), `entries`, `loss_r`, `window_min`;
+`same_side_chain` — `reentries`, `price`, `previous_price`; `warmup` — `after_min`, `minutes`;
+`cross_account` — `other_account`, `state` (`pause` or `limit`), `other_rule`, `left_sec` (pause only).
 
 Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
 by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the
