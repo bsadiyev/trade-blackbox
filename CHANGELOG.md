@@ -16,7 +16,13 @@ Telegram are checked during the beta, which runs on this release (D48).
 
 ### 2026-12-10 — Release v0.2.0
 - Package version `0.2.0` (was `0.1.0`). The release is made before the beta (D48): roadmap stages 10 and 11
-  updated, README status and download link.
+  updated.
+- README for v0.2.0: what works today, a quick start with the Windows program (download, SmartScreen, setup on the
+  page) before the one from source, the settings lock among the reasons to use it, the key's storage, a release
+  badge, the roadmap item marked released.
+- Release text in `.github/release-notes/v0.2.0.md`, reviewed here; the "Windows program" workflow uses
+  `.github/release-notes/<tag>.md` for the draft release when it exists and fills in the zip name, the SHA-256 and
+  the VirusTotal link built from it.
 
 ### 2026-12-10 — Stage 9c: the Windows program
 - `TradeBlackbox.exe` (D47): the app as a Windows program, no Python needed. A folder in a zip, built with

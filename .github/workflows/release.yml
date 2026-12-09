@@ -3,8 +3,9 @@ name: Windows program
 # Stage 9c (D47): builds TradeBlackbox.exe as a folder in a zip, runs its self-test, and records
 # the SHA-256 and a signed build provenance attestation. A pull request that touches the build
 # only builds and checks it. A manual run also attests and keeps the zip as a workflow artifact.
-# A tag `v*` also opens a DRAFT GitHub Release with the zip and its checksum: the owner adds the
-# VirusTotal link and publishes it.
+# A tag `v*` also opens a DRAFT GitHub Release with the zip and its checksum, its text from
+# .github/release-notes/<tag>.md when present: the owner uploads the zip to VirusTotal (the link
+# is already in the text, built from the SHA-256) and publishes it.
 
 on:
   workflow_dispatch:
@@ -80,6 +81,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/release-notes
       - uses: actions/download-artifact@v4
         with:
           name: windows-program
@@ -89,17 +93,24 @@ jobs:
           ZIP: ${{ needs.build.outputs.zip }}
         run: |
           sha=$(cut -d' ' -f1 "$ZIP.sha256")
-          {
-            echo "Windows program: unzip, open the \`TradeBlackbox-${GITHUB_REF_NAME#v}\` folder, double-click \`TradeBlackbox.exe\`."
-            echo "Read-only: it never places, changes or cancels orders."
-            echo
-            echo "SHA-256 of \`$ZIP\`: \`$sha\`"
-            echo
-            echo "Check the download (PowerShell): \`Get-FileHash $ZIP\`; provenance:"
-            echo "\`gh attestation verify $ZIP --repo $GITHUB_REPOSITORY\`"
-            echo
-            echo "VirusTotal: (link added by the owner before publishing)"
-          } > notes.md
+          notes=".github/release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then
+            # Release text reviewed in the release PR; the build fills in the file name, hash and repository.
+            sed -e "s|{ZIP}|$ZIP|g" -e "s|{SHA256}|$sha|g" -e "s|{REPO}|$GITHUB_REPOSITORY|g" \
+              "$notes" > notes.md
+          else
+            {
+              echo "Windows program: unzip, open the \`TradeBlackbox-${GITHUB_REF_NAME#v}\` folder, double-click \`TradeBlackbox.exe\`."
+              echo "Read-only: it never places, changes or cancels orders."
+              echo
+              echo "SHA-256 of \`$ZIP\`: \`$sha\`"
+              echo
+              echo "Check the download (PowerShell): \`Get-FileHash $ZIP\`; provenance:"
+              echo "\`gh attestation verify $ZIP --repo $GITHUB_REPOSITORY\`"
+              echo
+              echo "VirusTotal: https://www.virustotal.com/gui/file/$sha (the owner uploads the zip before publishing)"
+            } > notes.md
+          fi
           pre=""
           if [[ "$GITHUB_REF_NAME" =~ [0-9](a|b|rc)[0-9]+$ ]]; then pre="--prerelease"; fi
           gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" $pre \
