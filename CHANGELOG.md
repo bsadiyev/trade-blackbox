@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Demo from the code; README for v0.2 so far
+- GitHub Pages demo (`docs/demo/index.html`) is now generated: the live screen 815 s into the synthetic sample
+  session, with trade 3 open without a stop and the no-stop alert just fired. `examples/make_demo.py` builds it with
+  the live page's code (log up to that moment, live alert loop, day view in live mode); a test keeps it equal.
+  The hand-made design preview is gone (D36). The day report stays at `docs/demo/report.html`.
+- Dashboard page: a report that embeds a live view (the demo) opens in the dark theme, like the live page.
+- Synthetic sample: the account stream sends a heartbeat every 15 s, as the real one does. Trades, fills and alerts
+  are unchanged.
+- README: a screenshot of the live dashboard from a sandbox session at the top, links to the live screen and the
+  day report, "What works today"; status, "Who it's for", Dashboard and Alerts sections follow stage 7.
+- Docs: decision D36, roadmap (GitHub Pages), `examples/README.md`.
+
 ### 2026-12-09 — Live alerts (v0.2, stage 7)
 - `record` runs the alert engine on every line it writes: one console line per alert, a Windows sound per
   severity (system sounds, or `.wav` files from a new `[sound]` table in `alerts.toml`), and an Alerts panel in

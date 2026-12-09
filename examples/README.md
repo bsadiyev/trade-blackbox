@@ -3,6 +3,7 @@
 `sample/` shows what Trade Blackbox writes for one short session. **The data is synthetic**:
 `make_sample.py` invents the price path, the account (`acc_demo`) and four trades. The frame shapes are
 the ones recorded on the MyFundedPerps sandbox, so `rebuild` reads the file exactly as it reads a real log.
+The account stream sends a heartbeat every 15 s, as the real one does.
 No real account, order or price data is in this folder.
 
 | File | What it is |
@@ -12,6 +13,7 @@ No real account, order or price data is in this folder.
 | `sample/trades_2026-11-16.csv` | One row per trade, flat to flat: result, MAE/MFE in USD and R, real risk, time without a stop |
 | `sample/alerts_2026-11-16.jsonl` | Alerts of the day with the default rules, as `alerts --replay` (or `record`, live) writes them |
 | `sample/report_2026-11-16.html` | The dashboard page as one file: summary, alerts, charts, trades table. Open it in a browser. Also published next to the demo: [bsadiyev.github.io/trade-blackbox/demo/report.html](https://bsadiyev.github.io/trade-blackbox/demo/report.html) (`docs/demo/report.html`) |
+| `make_demo.py` → `docs/demo/index.html` | The live screen 815 s into the session (09:43), while trade 3 is open without a stop: the log up to that moment, the live alert loop and the dashboard page in live mode, one file. Published as the demo: [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/) |
 
 The four trades:
 
@@ -40,6 +42,7 @@ python examples\make_sample.py
 python -m blackbox alerts --replay --file examples\sample\events_2026-11-16.jsonl --out examples\sample
 python -m blackbox rebuild --file examples\sample\events_2026-11-16.jsonl --out examples\sample
 Copy-Item examples\sample\report_2026-11-16.html docs\demo\report.html
+python examples\make_demo.py
 ```
 
 A test (`python/tests/test_example.py`) fails when the files here no longer match the code.
