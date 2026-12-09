@@ -93,6 +93,10 @@ the recorder, the dashboard and live alerts so far.
 Windows, Python 3.12+, a **read-only** MyFundedPerps API key. Step by step, with troubleshooting:
 [docs/runbook.md](docs/runbook.md).
 
+Without Python: the Windows program `TradeBlackbox.exe` (a folder in a zip, built in CI with a SHA-256 and build
+provenance) opens the same app page with a double click. It goes out with the first v0.2 beta release; see
+"Windows program" in the runbook.
+
 ```powershell
 git clone https://github.com/bsadiyev/trade-blackbox.git
 cd trade-blackbox

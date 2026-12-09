@@ -543,6 +543,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate the configuration; makes no network calls")
+    sub.add_parser(
+        "self-test", help="check that the program has its modules and data; no network calls"
+    )
     app = sub.add_parser(
         "app",
         help="the recorder with a local page in the browser: setup, start and stop, reports",
@@ -634,6 +637,10 @@ def main(argv: list[str] | None = None) -> int:
         return _anonymize(args.source, args.target)
     if args.command == "check":
         return _check()
+    if args.command == "self-test":
+        from .selftest import run
+
+        return run()
     if args.command == "app":
         from .app import APP_PORT, run_app
 

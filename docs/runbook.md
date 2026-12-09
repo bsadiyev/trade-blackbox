@@ -1,6 +1,54 @@
 # Runbook (Windows)
 
-## One-time setup
+## Windows program (no Python needed)
+
+From stage 9c (D47) the app ships as a Windows program: a folder in a zip, built by GitHub Actions from this
+repository. Nothing is installed; the folder is the program.
+
+1. Download `TradeBlackbox-<version>-windows-x64.zip` and its `.sha256` from the repository's **Releases** page.
+2. Optional, recommended: check that the zip is the one the build made. In PowerShell, in the download folder:
+   ```powershell
+   Get-FileHash .\TradeBlackbox-0.2.0-windows-x64.zip
+   ```
+   The hash must equal the line in the `.sha256` file and in the release notes. With the GitHub CLI you can also
+   check that GitHub Actions built it from this repository:
+   ```powershell
+   gh attestation verify .\TradeBlackbox-0.2.0-windows-x64.zip --repo bsadiyev/trade-blackbox
+   ```
+   The release notes link a VirusTotal scan of the same zip.
+3. Unzip it anywhere you like, for example into `Documents`. It holds one folder, `TradeBlackbox-<version>`.
+   Do not put it into `Documents\TradeBlackbox`: that is the default data folder.
+4. Open the folder and double-click `TradeBlackbox.exe`. The first time, Windows SmartScreen may say "Windows
+   protected your PC": the program is not code-signed yet (D43). Choose **More info → Run anyway**.
+5. A console window opens with the page link, and the app page opens in the browser. From here it is the
+   "App" section below; keep the console window open while you trade.
+
+- Check the program itself: `TradeBlackbox.exe self-test` in a console in that folder. It checks its modules,
+  pages, time zone data, TLS certificates, the Windows key protection and the sound, with no network calls.
+- Every command of this runbook works with `TradeBlackbox.exe` in place of `python -m blackbox`
+  (for example `TradeBlackbox.exe rebuild --day 2026-12-10`). A double click is the same as `TradeBlackbox.exe app`.
+- Update: close the app, unzip the new version beside the old one, start the new one, delete the old folder.
+  Settings, the encrypted key and the alert rules (`%APPDATA%\TradeBlackbox`) and the recorded days stay.
+- Remove: close the app and delete the program folder. To remove the settings and the key as well, delete
+  `%APPDATA%\TradeBlackbox`; recorded days stay in the data folder until you delete them.
+
+### Build the program yourself
+
+On Windows, from the repository root, in a separate virtual environment (PyInstaller is a build tool only):
+
+```powershell
+py -m venv .venv-build
+.\.venv-build\Scripts\Activate.ps1
+cd python
+pip install -e . -r packaging\requirements-build.txt
+python packaging\build.py
+```
+It writes `python\dist\TradeBlackbox\` (the program), the zip and its `.sha256`, after running the program's
+self-test. Your own build has another hash than the release: only the release build carries the provenance.
+The icon is drawn by `python packaging\icon.py` (writes `icon.svg` and `blackbox.ico`; the pages carry the same
+drawing as their favicon, and a test checks they agree).
+
+## One-time setup (from source, with Python)
 
 1. **Python 3.12 or newer** from <https://www.python.org/downloads/>.
    In the installer tick **"Add python.exe to PATH"**.
@@ -193,8 +241,9 @@ python -m blackbox dashboard
 
 ### App (setup and recording in the browser)
 
-The same recorder with a page in the browser instead of commands and `.env` (stage 9a, D43). In stage 9c this
-becomes the Windows program; until then it runs from Python, in the activated virtual environment:
+The same recorder with a page in the browser instead of commands and `.env` (stage 9a, D43). With the Windows
+program, double-click `TradeBlackbox.exe` (see "Windows program" above). From source, in the activated virtual
+environment:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -290,6 +339,9 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | `git pull` / `git push` to GitHub hangs or times out | GitHub unreachable on this network | Connect through a VPN and retry |
 | Server `time` in the log is ~14 s ahead of the PC's receive time | Windows clock behind | Harmless: rebuild uses server time. To fix: Settings → Time & language → Date & time → Sync now |
 | `ZoneInfoNotFoundError` | `tzdata` missing | `pip install -e .\python` again |
+| "Windows protected your PC" on the first start of `TradeBlackbox.exe` | SmartScreen: the program is not code-signed | **More info → Run anyway**, after checking the hash (see "Windows program") |
+| Antivirus quarantines `TradeBlackbox.exe` | A false positive on PyInstaller programs, common for unsigned ones | Check the hash and the VirusTotal link of the release; restore the file and allow the folder, or run from source. Report it in an issue with the antivirus name |
+| The program's window closes right away | An error at start | A double click waits for Enter after an error, so the message can be read. From a console run `TradeBlackbox.exe self-test` and read its `FAIL` line |
 | `telegram ... HTTP 401 ... check TG_BOT_TOKEN` | Wrong or revoked bot token | Copy the token from @BotFather again (`/token` or `/revoke`) |
 | `telegram chat-id` prints `No messages yet` | Nobody sent `/start` to the bot in the last 24 hours | Send `/start` to the bot, run it again |
 | `telegram ... HTTP 400 Bad Request: chat not found` | Wrong chat id, or that person never sent `/start` | Check `TG_CHAT_ID` / `TG_SECOND_CHAT_ID` with `telegram chat-id` |

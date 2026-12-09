@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-10 — Stage 9c: the Windows program
+- `TradeBlackbox.exe` (D47): the app as a Windows program, no Python needed. A folder in a zip, built with
+  PyInstaller (pinned, build only); a double click opens the app page, any arguments run the usual commands, a
+  failed double-clicked start waits for Enter. The zip's top folder is `TradeBlackbox-<version>`, never the data
+  folder's name.
+- `blackbox self-test`: modules, pages, time zone data, TLS certificates, the Windows key protection and the sound,
+  no network calls. Every build runs it before the zip.
+- CI workflow "Windows program" (`release.yml`): builds and self-tests on pull requests that touch the build; a
+  manual run or a `v*` tag adds the SHA-256 and a build provenance attestation; a tag opens a draft release.
+- The program icon: a dark plate under the orange casing with two rivets and a bar, drawn by
+  `packaging/icon.py` into `icon.svg`, `blackbox.ico` and the favicon of the app page, the dashboard and the
+  reports (the demo pages are regenerated).
+- Runbook: "Windows program" (download, hash and provenance check, SmartScreen, update, removal, own build) and
+  three troubleshooting rows.
+
 ### 2026-12-10 — Stage 9b: alert rules on the app page
 - "Alert rules" on the app page (D45): every behavior pattern (switch, level, channels, settings), the trader's
   own limits and rules as fixed lines in the same list (D46: max trades, max losing trades, max loss in USD or R

@@ -1,0 +1,107 @@
+name: Windows program
+
+# Stage 9c (D47): builds TradeBlackbox.exe as a folder in a zip, runs its self-test, and records
+# the SHA-256 and a signed build provenance attestation. A pull request that touches the build
+# only builds and checks it. A manual run also attests and keeps the zip as a workflow artifact.
+# A tag `v*` also opens a DRAFT GitHub Release with the zip and its checksum: the owner adds the
+# VirusTotal link and publishes it.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "python/packaging/**"
+      - "python/src/**"
+      - "python/pyproject.toml"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (windows)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write # build provenance
+      attestations: write
+    defaults:
+      run:
+        working-directory: python
+    outputs:
+      zip: ${{ steps.build.outputs.zip }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . -r packaging/requirements-build.txt
+      - name: Tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(python -c "import blackbox; print(blackbox.__version__)")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "tag $GITHUB_REF_NAME does not match package version $version"; exit 1
+          fi
+      - name: Build, self-test, zip
+        id: build
+        shell: bash
+        run: |
+          python packaging/build.py
+          zip=$(ls dist/*.zip)
+          echo "zip=$(basename "$zip")" >> "$GITHUB_OUTPUT"
+          cat dist/*.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - name: Build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: python/dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-program
+          path: |
+            python/dist/*.zip
+            python/dist/*.sha256
+          retention-days: 14
+
+  release:
+    name: draft release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-program
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ needs.build.outputs.zip }}
+        run: |
+          sha=$(cut -d' ' -f1 "$ZIP.sha256")
+          {
+            echo "Windows program: unzip, open the \`TradeBlackbox-${GITHUB_REF_NAME#v}\` folder, double-click \`TradeBlackbox.exe\`."
+            echo "Read-only: it never places, changes or cancels orders."
+            echo
+            echo "SHA-256 of \`$ZIP\`: \`$sha\`"
+            echo
+            echo "Check the download (PowerShell): \`Get-FileHash $ZIP\`; provenance:"
+            echo "\`gh attestation verify $ZIP --repo $GITHUB_REPOSITORY\`"
+            echo
+            echo "VirusTotal: (link added by the owner before publishing)"
+          } > notes.md
+          pre=""
+          if [[ "$GITHUB_REF_NAME" =~ [0-9](a|b|rc)[0-9]+$ ]]; then pre="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" $pre \
+            --repo "$GITHUB_REPOSITORY" --draft --title "Trade Blackbox $GITHUB_REF_NAME" \
+            --notes-file notes.md

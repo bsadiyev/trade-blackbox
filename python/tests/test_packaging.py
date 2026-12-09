@@ -1,0 +1,106 @@
+"""Stage 9c: the Windows program's icon, self-test and launcher (the build itself runs in CI)."""
+
+from __future__ import annotations
+
+import importlib.util
+import pkgutil
+import struct
+from pathlib import Path
+
+import blackbox
+from blackbox import selftest
+from blackbox.__main__ import main
+
+PACKAGING = Path(__file__).resolve().parents[1] / "packaging"
+WEB = Path(blackbox.__file__).resolve().parent / "web"
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(f"packaging_{name}", PACKAGING / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _ico_entries(data: bytes) -> list[tuple[int, bytes]]:
+    reserved, kind, count = struct.unpack_from("<HHH", data, 0)
+    assert (reserved, kind) == (0, 1)
+    out = []
+    for i in range(count):
+        entry = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        w, bits, size, offset = entry[0], entry[5], entry[6], entry[7]
+        assert bits == 32
+        out.append((w or 256, data[offset : offset + size]))
+    return out
+
+
+def test_icon_svg_is_what_the_generator_draws():
+    icon = _load("icon")
+    assert (PACKAGING / "icon.svg").read_text(encoding="utf-8") == icon.render_svg()
+
+
+def test_pages_carry_the_icon_as_favicon():
+    link = _load("icon").favicon_link()
+    for page in ("app.html", "dashboard.html"):
+        text = (WEB / page).read_text(encoding="utf-8")
+        assert text.count(link) == 1, f"{page}: run python packaging/icon.py and update the link"
+
+
+def test_ico_holds_every_size_as_png_and_matches_the_drawing():
+    icon = _load("icon")
+    entries = _ico_entries((PACKAGING / "blackbox.ico").read_bytes())
+    assert tuple(size for size, _ in entries) == icon.ICO_SIZES
+    assert all(png.startswith(b"\x89PNG\r\n\x1a\n") for _, png in entries)
+    small = dict(entries)[16]
+    assert small == icon.png(16, icon.render_rgba(16, 8))  # regenerate: python packaging/icon.py
+
+
+def test_self_test_lists_every_module_of_the_package():
+    found = {
+        m.name
+        for m in pkgutil.walk_packages(blackbox.__path__, "blackbox.")
+        if not m.ispkg and m.name != "blackbox.selftest"
+    }
+    assert found == set(selftest.MODULES)
+
+
+def test_self_test_passes_here(capsys):
+    assert main(["self-test"]) == 0
+    out = capsys.readouterr().out
+    assert "self-test passed" in out
+    assert "FAIL" not in out
+
+
+def test_self_test_reports_a_failed_check(monkeypatch, capsys):
+    def broken() -> str:
+        raise RuntimeError("left out")
+
+    monkeypatch.setattr(selftest, "CHECKS", (*selftest.CHECKS, ("broken", broken)))
+    assert selftest.run() == 1
+    out = capsys.readouterr().out
+    assert "FAIL  broken: RuntimeError: left out" in out
+    assert "self-test failed" in out
+
+
+def test_launcher_starts_the_app_on_a_double_click(monkeypatch):
+    launcher = _load("launcher")
+    calls = []
+    monkeypatch.setattr(launcher, "main", lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(launcher.sys, "argv", ["TradeBlackbox.exe"])
+    assert launcher.run() == 0
+    monkeypatch.setattr(launcher.sys, "argv", ["TradeBlackbox.exe", "self-test"])
+    assert launcher.run() == 0
+    assert calls == [["app"], ["self-test"]]
+
+
+def test_launcher_waits_for_enter_only_after_a_failed_double_click(monkeypatch):
+    launcher = _load("launcher")
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda text="": prompts.append(text) or "")
+    monkeypatch.setattr(launcher, "main", lambda argv: 2)
+    monkeypatch.setattr(launcher.sys, "argv", ["TradeBlackbox.exe"])
+    assert launcher.run() == 2
+    assert len(prompts) == 1
+    monkeypatch.setattr(launcher.sys, "argv", ["TradeBlackbox.exe", "check"])
+    assert launcher.run() == 2
+    assert len(prompts) == 1  # started from a console: no wait
