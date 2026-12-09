@@ -44,3 +44,15 @@ def test_start_and_day_are_consistent():
     start = trading_day_start_ms(day)
     assert trading_day(start) == day
     assert trading_day(start - 1) == date(2026, 11, 23)
+
+
+def test_next_day_start_in_a_far_time_zone():
+    from datetime import date, timedelta, timezone
+
+    from blackbox.days import next_day_start_local
+
+    plus5 = timezone(timedelta(hours=5))
+    # December: New York is UTC-5, so its midnight is 10:00 at UTC+5
+    assert next_day_start_local(date(2026, 12, 9), plus5) == "2026-12-10 10:00"
+    # July: daylight saving, UTC-4 -> 09:00
+    assert next_day_start_local(date(2026, 7, 9), plus5) == "2026-07-10 09:00"

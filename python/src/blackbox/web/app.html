@@ -622,6 +622,15 @@ async function loadRules() {
   drawRules();
 }
 
+function localStart(ms) {
+  // the New York midnight that opens the next trading day, in this PC's clock
+  const d = new Date(ms), now = new Date();
+  const hm = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 86400000);
+  const when = days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString();
+  return hm + " " + when + " your time";
+}
+
 function showPreview(r) {
   const box = $("rulesPreview");
   box.replaceChildren();
@@ -631,10 +640,11 @@ function showPreview(r) {
   } else if (!pv.changes.length) {
     box.append(el("p", "", "No change against the rules in force today."));
   } else {
-    box.append(el("p", "", "Against the rules in force today (" + rules.day + "):"));
+    box.append(el("p", "", "Against the rules in force in the trading day " + rules.day +
+      " (it ends at midnight in New York, " + localStart(r.next_start_ms) + "):"));
     const ul = el("ul");
     for (const c of pv.changes) {
-      const li = el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + r.next_day));
+      const li = el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + localStart(r.next_start_ms)));
       ul.append(li);
     }
     box.append(ul);

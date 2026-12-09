@@ -94,6 +94,11 @@ def _live_alerts(config_arg: str | None, data_dir: Path, status, default: Path |
         print(f"settings lock: changes against the settings in force today ({day}):")
         for change in lock_record["changes"]:
             print(f"  {describe_change(change)}")
+        if not all(c["applied"] for c in lock_record["changes"]):
+            from .days import next_day_start_local
+
+            when = next_day_start_local(date.fromisoformat(day))
+            print(f"  the next trading day starts at {when} this PC's time (midnight in New York)")
     sound = Sound(settings.sound, winsound_player())
     rules = sum(1 for s in settings.rules if s.settings["enabled"])
     where = "console, dashboard" + (", sound" if sound.available else "")

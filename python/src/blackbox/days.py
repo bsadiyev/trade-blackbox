@@ -6,7 +6,7 @@ New York midnight is 04:00 UTC during daylight saving time and 05:00 UTC otherwi
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -21,3 +21,11 @@ def trading_day_start_ms(day: date) -> int:
     """Epoch milliseconds of the New York midnight that opens ``day``."""
     start = datetime.combine(day, time(0, 0), tzinfo=NEW_YORK)
     return int(start.timestamp() * 1000)
+
+
+def next_day_start_local(day: date, tz=None) -> str:
+    """When the trading day after ``day`` opens, in this PC's time zone (or ``tz``), as
+    "YYYY-MM-DD HH:MM". A trader far from New York sees the reset in their own clock."""
+    start_ms = trading_day_start_ms(day + timedelta(days=1))
+    local = datetime.fromtimestamp(start_ms / 1000, tz=UTC).astimezone(tz)
+    return local.strftime("%Y-%m-%d %H:%M")

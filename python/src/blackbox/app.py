@@ -43,6 +43,7 @@ from .config import (
     mask_token,
 )
 from .dashboard import LiveView, page
+from .days import trading_day_start_ms
 from .market_stream import parse_market
 
 APP_PORT = 8760
@@ -524,6 +525,7 @@ class App:
             "error": error,
             "day": day.isoformat(),
             "next_day": next_day.isoformat(),
+            "next_start_ms": trading_day_start_ms(next_day),
             "recording": self.recorder.state != "idle",
         }
 
@@ -541,7 +543,12 @@ class App:
             return 400, {"ok": False, "message": str(exc)}
         day, next_day, log = self._rules_day()
         preview = lock_preview(new, log)
-        answer: dict[str, Any] = {"ok": True, "preview": preview, "next_day": next_day.isoformat()}
+        answer: dict[str, Any] = {
+            "ok": True,
+            "preview": preview,
+            "next_day": next_day.isoformat(),
+            "next_start_ms": trading_day_start_ms(next_day),
+        }
         if not save:
             return 200, answer
         try:

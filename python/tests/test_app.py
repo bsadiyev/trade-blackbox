@@ -529,3 +529,15 @@ def test_broken_rules_file_shows_defaults_and_is_kept_on_save(served):
     assert r["ok"] is True and "alerts.toml.bak" in r["message"]
     bak = app.store.alerts_path.with_name("alerts.toml.bak")
     assert bak.read_text(encoding="utf-8") == "[rules.x\nbroken"
+
+
+def test_rules_state_gives_the_next_trading_day_start(served):
+    from datetime import date
+
+    from blackbox.days import trading_day_start_ms
+
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    state = client.get("/api/rules", headers=_cookie(app)).json()
+    next_day = date.fromisoformat(state["next_day"])
+    assert state["next_start_ms"] == trading_day_start_ms(next_day)
