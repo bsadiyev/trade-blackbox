@@ -22,7 +22,7 @@ Telegram are checked during the beta, which runs on this release (D48).
   badge, the roadmap item marked released.
 - The release build compiles PyInstaller's bootloader from source on the CI runner (D50): the first build was
   flagged by 2 of 60 VirusTotal engines with generic labels, a known false positive for the shared prebuilt
-  bootloader.
+  bootloader; the rebuilt zip by 1 of 66 (a generic ML label). The release text says so.
 - Roadmap (D49): the hosted version comes right after the beta, before the review layers; the Windows program is
   where the bugs and the interface are worked out. README roadmap and release text say the same.
 - Release text in `.github/release-notes/v0.2.0.md`, reviewed here; the "Windows program" workflow uses
