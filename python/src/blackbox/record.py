@@ -46,6 +46,7 @@ async def record(
     status: Callable[[str], None] = print,
     sleep: Sleep = asyncio.sleep,
     alerts: LiveAlerts | None = None,
+    alerts_off: bool = False,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code."""
     log = RawLog(data_dir)
@@ -69,6 +70,14 @@ async def record(
         markets=[str(m) for m in markets],
         channel="ticks",
     )
+    if alerts is not None and alerts.lock_record is not None:
+        # settings lock (D38): what is in force, and what changed against the day's last start
+        log.meta("alert_settings", **alerts.lock_record)
+        log.keep(
+            "alert_settings", effective=alerts.lock_record["effective"], first=False, changes=[]
+        )
+    elif alerts_off:
+        log.meta("alerts_off")
     status(f"recording to {log.path}")
 
     accounts_task = asyncio.create_task(rest.startup_accounts(), name="rest-accounts")

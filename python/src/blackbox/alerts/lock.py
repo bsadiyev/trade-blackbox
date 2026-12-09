@@ -1,0 +1,154 @@
+"""Settings lock (D38): a change that loosens a rule waits for the next trading day, a change that
+tightens it takes effect at once.
+
+`record` writes the settings in force into the raw log as a `meta` record (`alert_settings`) at
+every start, with the changes against the settings in force before. The next start on the same
+trading day locks against the last of them, so the lock survives a restart and can be read back
+from the log. A start with `--no-alerts` writes `alerts_off`.
+
+A rule moves as a whole: if every changed setting of it is stricter, the new rule applies now;
+if any one loosens, the rule keeps the locked settings until the next trading day. A rule turned
+on, or added, is stricter; turned off, or removed, is looser. Outcome bands have no order: any
+change waits. Sounds are not rules and always apply.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from ..rebuild import read_log
+from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec
+from .params import Param, SettingsError, compare
+from .settings import Settings, parse
+
+LOCK_META = "alert_settings"
+OFF_META = "alerts_off"
+
+
+def _change(
+    rule: str | None, param: str | None, old: Any, new: Any, direction: str, applied: bool
+) -> dict[str, Any]:
+    return {
+        "rule": rule,  # None = the outcome bands
+        "param": param,  # None = the whole rule (added or removed)
+        "old": old,
+        "new": new,
+        "direction": direction,
+        "applied": applied,
+    }
+
+
+def _diffs(params: Iterable[Param], old: dict, new: dict) -> list[tuple[Param, Any, Any]]:
+    return [
+        (p, old.get(p.name), new.get(p.name)) for p in params if old.get(p.name) != new.get(p.name)
+    ]
+
+
+def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str, Any]]]:
+    """Settings in force after a restart with `new` on a day locked at `locked`, and the changes."""
+    changes: list[dict[str, Any]] = []
+
+    outcome = dict(new.outcome)
+    out_diffs = _diffs(OUTCOME_PARAMS, locked.outcome, new.outcome)
+    if out_diffs:
+        outcome = dict(locked.outcome)
+        for p, old, value in out_diffs:
+            changes.append(_change(None, p.name, old, value, compare(p, old, value), False))
+
+    before = {s.name: s for s in locked.rules}
+    after = {s.name: s for s in new.rules}
+    rules: list[RuleSpec] = []
+    for name in [*after, *(n for n in before if n not in after)]:
+        old, spec = before.get(name), after.get(name)
+        if old is None:
+            assert spec is not None
+            rules.append(spec)
+            if spec.settings["enabled"]:
+                changes.append(_change(name, None, None, "added", "tighter", True))
+            continue
+        old_on = old.settings["enabled"]
+        if spec is None:
+            if old_on:
+                rules.append(old)
+                changes.append(_change(name, None, "present", "removed", "looser", False))
+            continue
+        if not old_on:
+            rules.append(spec)  # from off to anything: nothing in force was loosened
+            if spec.settings["enabled"]:
+                changes.append(_change(name, "enabled", False, True, "tighter", True))
+            continue
+        if old.template != spec.template:
+            rules.append(old)
+            changes.append(_change(name, "template", old.template, spec.template, "looser", False))
+            continue
+        diffs = _diffs(TEMPLATES[spec.template].schema(), old.settings, spec.settings)
+        directions = [compare(p, a, b) for p, a, b in diffs]
+        applied = all(d == "tighter" for d in directions)
+        rules.append(spec if applied else old)
+        for (p, a, b), d in zip(diffs, directions, strict=True):
+            changes.append(_change(name, p.name, a, b, d, applied))
+
+    effective = Settings(outcome, rules, new.source, new.sound)
+    return effective, changes
+
+
+def settings_from_record(effective: dict[str, Any]) -> Settings | None:
+    """Settings from the `effective` part of an `alert_settings` record; None if they no longer
+    match the rules of this version (then nothing is locked)."""
+    try:
+        rules = {
+            name: {"template": r["template"], **r["params"]}
+            for name, r in effective.get("rules", {}).items()
+        }
+        return parse({"outcome": effective.get("outcome", {}), "rules": rules}, "locked")
+    except (SettingsError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def last_lock(records: Iterable[dict]) -> dict[str, Any] | None:
+    """The last `alert_settings` record of a log, or None."""
+    found = None
+    for rec in records:
+        frame = rec.get("frame")
+        if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == LOCK_META:
+            found = frame
+    return found
+
+
+def lock_for_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any]]:
+    """Lock `new` against the day's log. Returns the settings in force and the `alert_settings`
+    record to write (without its `type`)."""
+    previous = last_lock(read_log(log_path)) if log_path.is_file() else None
+    locked = settings_from_record(previous["effective"]) if previous else None
+    if locked is None:
+        effective, changes = new, []
+    else:
+        effective, changes = apply_lock(locked, new)
+    record = effective.config_record()
+    del record["type"]
+    return effective, {"effective": record, "first": locked is None, "changes": changes}
+
+
+def describe_change(c: dict[str, Any]) -> str:
+    """One line for the console and the report."""
+    what = c["rule"] or "outcome"
+    if c["param"]:
+        what += f".{c['param']}"
+    if c["param"] is None and c["rule"]:
+        text = f"{what} {c['new']}"
+    else:
+        text = f"{what} {_value(c['old'])} -> {_value(c['new'])}"
+    when = "now" if c["applied"] else "from the next trading day"
+    return f"{text} ({c['direction']}): {when}"
+
+
+def _value(v: Any) -> str:
+    if isinstance(v, list):
+        return "[" + ", ".join(str(x) for x in v) + "]"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float):
+        return f"{v:g}"
+    return str(v)

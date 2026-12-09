@@ -63,16 +63,25 @@ def _alert_settings(config_arg: str | None):
 
 def _live_alerts(config_arg: str | None, data_dir: Path, status):
     from .alerts.live import LiveAlerts
+    from .alerts.lock import describe_change, lock_for_day
     from .alerts.sound import Sound, winsound_player
+    from .days import trading_day
+    from .rawlog import now_ms
 
     settings = _alert_settings(config_arg)
     if settings is None:
         return None
+    day = trading_day(now_ms()).isoformat()
+    settings, lock_record = lock_for_day(settings, data_dir / f"events_{day}.jsonl")
+    if lock_record["changes"]:
+        print(f"settings lock: changes against the settings in force today ({day}):")
+        for change in lock_record["changes"]:
+            print(f"  {describe_change(change)}")
     sound = Sound(settings.sound, winsound_player())
     rules = sum(1 for s in settings.rules if s.settings["enabled"])
     where = "console, dashboard" + (", sound" if sound.available else "")
     print(f"alerts: {rules} rules from {settings.source} -> {where}")
-    return LiveAlerts(settings, data_dir, status=status, sound=sound)
+    return LiveAlerts(settings, data_dir, status=status, sound=sound, lock_record=lock_record)
 
 
 def _record(
@@ -116,6 +125,7 @@ def _record(
         endpoints=endpoints,
         status=status,
         alerts=live,
+        alerts_off=not alerts,
     )
     start_ms = int(time.time() * 1000)
     try:
@@ -271,9 +281,6 @@ def _alerts(args: argparse.Namespace) -> int:
     if not args.replay:
         print("nothing to do: use --replay or --list-rules", file=sys.stderr)
         return 2
-    settings = _alert_settings(args.config)
-    if settings is None:
-        return 2
     data_dir = _local_data_dir()
     found = _log_path(data_dir, args.day, args.file)
     if found is None:
@@ -281,6 +288,19 @@ def _alerts(args: argparse.Namespace) -> int:
     log_path, day_text = found
     if not log_path.is_file():
         print(f"log not found: {log_path}", file=sys.stderr)
+        return 2
+    settings = None
+    if not args.config:  # the settings in force at the day's last start, if `record` logged them
+        from .alerts.lock import last_lock, settings_from_record
+
+        logged = last_lock(read_log(log_path))
+        if logged is not None:
+            settings = settings_from_record(logged["effective"])
+            if settings is not None:
+                settings.source = "the log (in force at the day's last start)"
+    if settings is None:
+        settings = _alert_settings(args.config)
+    if settings is None:
         return 2
     alerts = replay(read_log(log_path), settings)
     out_dir = Path(args.out) if args.out else data_dir
@@ -376,7 +396,9 @@ def main(argv: list[str] | None = None) -> int:
     alr_src.add_argument("--day", metavar="YYYY-MM-DD", help="trading day (default: today)")
     alr_src.add_argument("--file", metavar="PATH", help="raw log file (.jsonl or .jsonl.gz)")
     alr.add_argument(
-        "--config", metavar="PATH", help="alert settings (default: ./alerts.toml if present)"
+        "--config",
+        metavar="PATH",
+        help="alert settings (default: the settings record logged them with, else ./alerts.toml)",
     )
     alr.add_argument("--out", metavar="DIR", help="output folder (default: the data folder)")
 

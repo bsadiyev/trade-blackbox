@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Stage 7b, part B: settings lock
+- Settings lock (D38, D41): after a restart on the same trading day, a rule whose changes are all stricter takes
+  them at once; a rule with any looser change keeps the settings in force until the next trading day. Outcome bands
+  wait; sounds apply. `record` prints each change.
+- Raw log: `meta` records `alert_settings` (settings in force and the changes, at every start with alerts; repeated
+  at the top of a new day file) and `alerts_off` (a start with `--no-alerts`).
+- `alerts --replay` without `--config` uses the settings `record` logged that day.
+- Report and dashboard: the Session card lists settings changes and starts without alerts. Sample report and demo
+  regenerated (the page data gains an empty `settings` block).
+- Every rule parameter declares which way is stricter (`tighter`, `off`).
+
 ### 2026-12-09 — Stage 7b, part A: patterns beyond the loss branch
 - Six new builtin alert rules (D37, D40): `size_vs_base` (risk at the first known stop above the trader's base ×
   `k`, silent until `base_usd` is set), `peak_giveback` (closed result of the day given back from its peak),

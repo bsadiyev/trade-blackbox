@@ -122,6 +122,17 @@ python -m blackbox alerts --replay --day 2026-12-02
   gets every alert.
 - Own sounds: a `[sound]` table in `alerts.toml` with `info`, `pause`, `violation`, `limit` = path to a `.wav` file.
   Windows' own sounds follow the Windows sound scheme and volume.
+- Settings lock (D38): `record` logs the settings in force at every start. After a restart on the same trading day
+  it compares `alerts.toml` with them, rule by rule. A rule whose changes are all stricter (a lower limit, a
+  longer pause or window, a rule turned on or added, a louder level, more channels) takes the new settings at once.
+  A rule with any looser change (a higher limit, a shorter pause, a rule turned off or removed, a change to times,
+  time zones or modes) keeps today's settings until the first start after New York midnight. Outcome bands wait
+  too; sounds always apply. Every change is printed, for example
+  `loss_streak.losses 2 -> 3 (looser): from the next trading day`, and listed in the report under Session.
+  A start with `--no-alerts` is logged and listed there as well. A `record` that runs past midnight keeps its
+  settings; restart it to take the deferred changes.
+- `alerts --replay` without `--config` uses the settings `record` logged that day (the last start), so it gives
+  the alerts that ran; with `--config` it uses that file.
 - After a restart on the same day `record` replays the day's log first (`alerts: N earlier today, replayed from the
   log (no sound)`), so streaks and counters continue and nothing sounds twice.
 - A timer alert (no stop, end of a countdown) comes about 1 s after it is due; an entry is judged about 0.5 s

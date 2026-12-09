@@ -51,8 +51,10 @@ class LiveAlerts:
         status: Status,
         sound: Sound | None = None,
         clock: Callable[[], int] = now_ms,
+        lock_record: dict[str, Any] | None = None,
     ) -> None:
         self.settings = settings
+        self.lock_record = lock_record  # `alert_settings` meta record that `record` writes (D38)
         self.data_dir = Path(data_dir)
         self.status = status
         self.sound = sound

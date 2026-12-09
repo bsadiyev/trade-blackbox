@@ -527,6 +527,12 @@ function sessionCard(st, trades) {
     ["Flagged trades", flagged.length ? flagged.map(t => `${t.trade_no}: ${esc(t.incomplete.join(", "))}`).join(" · ") : "none"],
     ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${view.alerts.length}</span>`],
   ];
+  // settings lock (D38): changes during the trading day and starts without alerts (PC clock)
+  const set = view.settings || {changes: [], alerts_off: []};
+  if (set.changes.length) rows.push(["Settings changed", set.changes.map(c =>
+    `<span class="m">${clock(c.time_ms)}</span> ${esc(c.text)}`).join("<br>")]);
+  if (set.alerts_off.length) rows.push(["Started without alerts",
+    set.alerts_off.map(t => `<span class="m">${clock(t)}</span>`).join(", ")]);
   return `<article class="card"><div class="cap">Session</div>
     <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div></article>`;
 }

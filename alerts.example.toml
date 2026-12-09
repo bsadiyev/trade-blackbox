@@ -2,6 +2,9 @@
 # Without the file, every behavior pattern runs with the defaults shown here and there are no own rules.
 # `python -m blackbox alerts --list-rules` prints every rule with its settings and allowed values.
 #
+# Settings lock: after a restart on the same trading day a stricter change applies at once; a looser one
+# (higher limit, shorter pause, rule turned off) waits until the next trading day. Every change is logged.
+#
 # Every rule also takes:
 #   enabled  = true | false
 #   severity = "info" | "pause" | "violation" | "limit"   (how loud the main alert is)

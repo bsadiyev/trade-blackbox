@@ -65,6 +65,9 @@ class RawLog:
         # Called with every record after its line is written (stage 7: live alerts). It must not
         # raise: a write comes from a stream, and the log comes first.
         self.listener: Callable[[dict], None] | None = None
+        # `meta` frames repeated at the top of every new day file after a rotation (D38: the
+        # alert settings in force, so a restart on the new day locks against them).
+        self._kept: dict[str, dict[str, Any]] = {}
 
     @property
     def path(self) -> Path | None:
@@ -93,6 +96,10 @@ class RawLog:
 
     def meta(self, kind: str, **fields: Any) -> None:
         self.write_obj("meta", {"type": kind, **fields})
+
+    def keep(self, kind: str, **fields: Any) -> None:
+        """Repeat this `meta` frame, marked `carried`, at the top of every new day file."""
+        self._kept[kind] = {"type": kind, **fields, "carried": True}
 
     def close(self) -> None:
         if self._file is not None:
@@ -123,3 +130,5 @@ class RawLog:
         self._day = day
         if rotate is not None:
             self._line("meta", rotate, recv_ms)
+            for frame in self._kept.values():
+                self._line("meta", json.dumps(frame, ensure_ascii=False), recv_ms)
