@@ -3,7 +3,8 @@
 Nothing here comes from a real account. Prices follow a made-up path, the account and order ids are
 invented, and only the four trades below happen. The frame shapes copy those recorded on the
 sandbox (`docs/api-notes.md`, fixtures under `python/tests/fixtures/`), so `rebuild` reads the file
-exactly as it reads a real log.
+exactly as it reads a real log. The account stream sends a heartbeat every 15 s, as the real one
+does, so a live view cut at any moment sees a stream that is alive (`make_demo.py`).
 
     python examples/make_sample.py              # rewrite the sample log
     python -m blackbox rebuild --file examples/sample/events_2026-11-16.jsonl --out examples/sample
@@ -220,6 +221,9 @@ def build() -> list[dict]:
     sim.put(ms(-3.6), "account", {"seq": sim.seq, "accounts": 1, "time": ms(-3.7),
                                   "type": "snapshot_end"})  # fmt: skip
     sim.put(ms(-3.5), "market", {"op": "sub_ok", "id": 1, "sub": SUB, "snapshotBoundary": True})
+    for sec in range(11, 1201, 15):  # account stream heartbeat every 15 s after `hello` (no seq)
+        sim.put(ms(sec) + RECV_DELAY_MS, "account",
+                {"time": ms(sec), "type": "heartbeat", "upstream_connected": True})  # fmt: skip
     for sec in range(0, 1201, 2):
         t = ms(sec)
         tick = {

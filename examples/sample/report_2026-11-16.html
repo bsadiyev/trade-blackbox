@@ -192,7 +192,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* not remembered */ } },
 };
 const embedded = JSON.parse($("data").textContent);
-const mode = embedded ? "report" : "live";
+// an embedded live view (the demo snapshot of a session) looks like the live page: dark by default
+const mode = embedded && embedded.status?.mode !== "live" ? "report" : "live";
 let view = null, account = Number(store.get("bb-account")) || 1;
 let tz = store.get("bb-tz") || "NY";
 let theme = store.get(`bb-theme-${mode}`) || (mode === "report" ? "light" : "dark");

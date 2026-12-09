@@ -70,3 +70,21 @@ def test_sample_alerts_are_what_replay_writes(tmp_path):
     write_alerts(fresh, settings, replay(read_log(SAMPLE / f"events_{DAY}.jsonl"), settings))
     committed = (SAMPLE / f"alerts_{DAY}.jsonl").read_text(encoding="utf-8")
     assert fresh.read_text(encoding="utf-8").splitlines() == committed.splitlines()
+
+
+def _demo():
+    spec = importlib.util.spec_from_file_location("make_demo", EXAMPLES / "make_demo.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_demo_live_screen_is_the_live_page_at_that_moment():
+    demo = _demo()
+    view = demo.demo_view()
+    assert view["status"]["mode"] == "live" and view["status"]["recording"]  # heartbeats: alive
+    [pos] = view["positions"]
+    assert pos["trade_no"] == 3 and not pos["has_stop"] and pos["no_stop_now_sec"] > 60
+    assert ("no_stop", 3) in [(a["code"], a["trade_no"]) for a in view["alerts"]]  # just fired
+    page = (EXAMPLES.parent / "docs" / "demo" / "index.html").read_text(encoding="utf-8")
+    assert page == demo.demo_page()  # GitHub Pages demo: regenerate with examples/make_demo.py
