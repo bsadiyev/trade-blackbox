@@ -1,0 +1,392 @@
+"""Alert engine: rules over the trade events of the rebuild model (D33).
+
+The engine never reads frames itself. `AlertSession` feeds raw-log records to the same `_Builder`
+that writes the CSV, receives its `TradeEvent`s and keeps a clock in server time, so a replay of a
+finished log and a live run (stage 7) produce the same alerts.
+
+Per account and trading day there is one `Context` (shared state: streak, closed result, open
+positions) and one instance of every enabled rule. A rule reads the context, never changes it,
+and keeps only its own state. Timed rules say when they next need to look (`next_due`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, ClassVar
+
+from ..days import trading_day
+from ..rebuild import EPS, Trade, TradeEvent, _Builder
+from .params import Param, common_params
+
+# --------------------------------------------------------------------------- outcome
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """Loss / scratch / win of one closed trade (D30, D33)."""
+
+    kind: str  # "loss", "scratch", "win" or "unknown" (result not fully known: gap, restart)
+    net: float
+    r: float | None
+    basis: str  # "r", "fees" or "usd": which band decided
+
+
+OUTCOME_PARAMS = (
+    Param("r_band", "float", 0.1, "Scratch band in R when the entry had a stop.", 0, 5),
+    Param(
+        "scratch_mode",
+        "choice",
+        "fees",
+        'Without a stop at entry: "fees" = gross within fee_multiple x the trade\'s fees, '
+        '"usd" = net within usd_band.',
+        choices=("fees", "usd"),
+    ),
+    Param("fee_multiple", "float", 1.0, "Scratch band as a multiple of the trade's fees.", 0, 100),
+    Param("usd_band", "float", 5.0, 'Scratch band in USD (scratch_mode = "usd").', 0, 1e9),
+)
+
+
+def classify(trade: Trade, settings: dict) -> Outcome:
+    net = trade.gross - trade.fees
+    risk = trade.initial_risk if trade.initial_risk and trade.initial_risk > EPS else None
+    r = net / risk if risk else None
+    if trade.incomplete & {"gap", "restart"}:
+        return Outcome("unknown", net, r, "none")
+    if r is not None:
+        band, value, basis = settings["r_band"], r, "r"
+    elif settings["scratch_mode"] == "fees":
+        band, value, basis = settings["fee_multiple"] * trade.fees, trade.gross, "fees"
+    else:
+        band, value, basis = settings["usd_band"], net, "usd"
+    if abs(value) <= band + EPS:
+        kind = "scratch"
+    else:
+        kind = "win" if value > 0 else "loss"
+    return Outcome(kind, net, r, basis)
+
+
+# --------------------------------------------------------------------------- alerts
+
+
+@dataclass
+class Alert:
+    time: float  # server time, ms
+    account: int  # numbered in order of first trade, never the account id
+    rule: str  # instance name from alerts.toml
+    template: str
+    code: str
+    severity: str
+    message: str
+    params_id: str
+    trade_no: int | None = None
+    symbol: str | None = None
+    data: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        stamp = datetime.fromtimestamp(self.time / 1000, UTC).isoformat(timespec="milliseconds")
+        return {
+            "type": "alert",
+            "time_utc": stamp.replace("+00:00", "Z"),
+            "trading_day": trading_day(int(self.time)).isoformat(),
+            "account": self.account,
+            "rule": self.rule,
+            "template": self.template,
+            "code": self.code,
+            "severity": self.severity,
+            "message": self.message,
+            "trade_no": self.trade_no,
+            "symbol": self.symbol,
+            "params_id": self.params_id,
+            "data": self.data,
+        }
+
+
+# --------------------------------------------------------------------------- shared context
+
+
+@dataclass
+class ClosedTrade:
+    no: int
+    symbol: str
+    entry_time: float
+    exit_time: float
+    outcome: Outcome
+
+
+@dataclass
+class Context:
+    """What every rule may read about one account's trading day. Only the engine writes it."""
+
+    account: int
+    day: str
+    now: float = 0.0
+    first_fill: float | None = None
+    entries: int = 0  # known entries today, reversals included
+    closed: list[ClosedTrade] = field(default_factory=list)
+    loss_streak: int = 0
+    losses: int = 0
+    closed_net_usd: float = 0.0
+    closed_r: float = 0.0  # sum over trades with a known R
+    open: dict[int, Trade] = field(default_factory=dict)  # by trade no
+    has_stop: dict[int, bool] = field(default_factory=dict)  # by trade no, last observed
+
+    @property
+    def last_closed(self) -> ClosedTrade | None:
+        return self.closed[-1] if self.closed else None
+
+    def update(self, ev: TradeEvent, outcome: Outcome | None) -> None:
+        trade = ev.trade
+        if ev.fill is not None and self.first_fill is None:
+            self.first_fill = ev.time
+        if ev.kind == "entry":
+            self.entries += 1
+            self.open[trade.no] = trade
+        if ev.kind in ("entry", "add", "reduce", "stop"):
+            self.has_stop[trade.no] = ev.has_stop
+        if ev.kind == "exit":
+            self.open.pop(trade.no, None)
+            self.has_stop.pop(trade.no, None)
+            assert outcome is not None
+            self.closed.append(
+                ClosedTrade(trade.no, trade.symbol, trade.entry_time, ev.time, outcome)
+            )
+            self.closed_net_usd += outcome.net
+            if outcome.r is not None:
+                self.closed_r += outcome.r
+            if outcome.kind == "loss":
+                self.loss_streak += 1
+                self.losses += 1
+            elif outcome.kind == "win":
+                self.loss_streak = 0
+
+
+# --------------------------------------------------------------------------- rules
+
+
+TEMPLATES: dict[str, type[Rule]] = {}
+
+
+def register(cls: type[Rule]) -> type[Rule]:
+    if cls.template in TEMPLATES:
+        raise AssertionError(f"template {cls.template} registered twice")
+    TEMPLATES[cls.template] = cls
+    return cls
+
+
+class Rule:
+    """Base of every rule. A new pattern or template = a subclass with `@register`.
+
+    Class attributes describe it; `params` are its own settings (the common ones are added).
+    `builtin = True`: an instance named after the template exists even without alerts.toml
+    (behavior patterns). Own-rule templates (`builtin = False`) exist only where the trader
+    adds a `[rules.<name>]` table with `template = "<template>"`.
+    """
+
+    template: ClassVar[str]
+    title: ClassVar[str]
+    description: ClassVar[str]
+    codes: ClassVar[tuple[str, ...]]  # alert codes this rule can emit
+    params: ClassVar[tuple[Param, ...]] = ()
+    builtin: ClassVar[bool] = False
+    default_severity: ClassVar[str] = "warning"
+
+    def __init__(self, name: str, settings: dict, params_id: str) -> None:
+        self.name = name
+        self.p = settings
+        self.params_id = params_id
+        self.out: list[Alert] = []
+
+    @classmethod
+    def schema(cls) -> tuple[Param, ...]:
+        return common_params(cls.default_severity, True) + cls.params
+
+    # ---- hooks: override what the rule needs
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        """A trade event, after the context was updated with it."""
+
+    def next_due(self, ctx: Context) -> float | None:
+        """Server time (ms) at which `on_due` must run, or None."""
+        return None
+
+    def on_due(self, t: float, ctx: Context) -> None:
+        """Called once the clock reaches `next_due`; must move `next_due` past `t`."""
+
+    def on_alert(self, alert: Alert, ctx: Context) -> None:
+        """Another rule's alert on the same account and day."""
+
+    # ---- helper
+
+    def alert(
+        self,
+        ctx: Context,
+        t: float,
+        code: str,
+        message: str,
+        trade: Trade | None = None,
+        severity: str | None = None,
+        **data: Any,
+    ) -> None:
+        self.out.append(
+            Alert(
+                time=t,
+                account=ctx.account,
+                rule=self.name,
+                template=self.template,
+                code=code,
+                severity=severity or self.p["severity"],
+                message=message,
+                params_id=self.params_id,
+                trade_no=trade.no if trade is not None else None,
+                symbol=trade.symbol if trade is not None else None,
+                data={k: _round(v) for k, v in data.items()},
+            )
+        )
+
+
+def _round(v: Any) -> Any:
+    return round(v, 6) if isinstance(v, float) else v
+
+
+def params_id(template: str, settings: dict) -> str:
+    """Short stable id of a rule's effective settings, so a review can tell versions apart."""
+    text = json.dumps({"template": template, "params": settings}, sort_keys=True)
+    return hashlib.sha1(text.encode()).hexdigest()[:8]
+
+
+@dataclass(frozen=True)
+class RuleSpec:
+    name: str
+    template: str
+    settings: dict
+    params_id: str
+
+
+# --------------------------------------------------------------------------- engine
+
+
+class _Day:
+    def __init__(self, ctx: Context, rules: list[Rule]) -> None:
+        self.ctx = ctx
+        self.rules = rules
+
+
+class Engine:
+    """Receives trade events and clock advances; collects alerts in time order."""
+
+    def __init__(
+        self,
+        outcome: dict,
+        specs: Iterable[RuleSpec],
+        sink: Callable[[Alert], None] | None = None,
+    ) -> None:
+        self.outcome = outcome
+        self.specs = [s for s in specs if s.settings["enabled"]]
+        self.sink = sink
+        self.alerts: list[Alert] = []
+        self.now = 0.0
+        self.numbers: dict[str, int] = {}
+        self.days: dict[str, _Day] = {}  # by account id: the current trading day
+
+    def _day(self, account_id: str, t: float) -> _Day:
+        day = trading_day(int(t)).isoformat()
+        current = self.days.get(account_id)
+        if current is None or current.ctx.day != day:
+            no = self.numbers.setdefault(account_id, len(self.numbers) + 1)
+            rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in self.specs]
+            current = _Day(Context(no, day, now=t), rules)
+            self.days[account_id] = current
+        return current
+
+    def handle(self, ev: TradeEvent) -> None:
+        trade = ev.trade
+        if trade.entry_order_id is None:
+            return  # entry before this log (restart): nothing is known to judge
+        self.advance(ev.time)
+        day = self._day(trade.account_id, ev.time)
+        if ev.kind != "entry" and trade.no not in day.ctx.open:
+            return  # opened on an earlier trading day or before a reset
+        outcome = classify(trade, self.outcome) if ev.kind == "exit" else None
+        day.ctx.now = max(day.ctx.now, ev.time)
+        day.ctx.update(ev, outcome)
+        for rule in day.rules:
+            rule.on_event(ev, day.ctx)
+            self._drain(day, rule)
+
+    def advance(self, now: float) -> None:
+        """Move the clock to `now`, running every due timer in time order."""
+        if now <= self.now:
+            return
+        while True:
+            best = None
+            for day in self.days.values():
+                for rule in day.rules:
+                    due = rule.next_due(day.ctx)
+                    if due is not None and due <= now and (best is None or due < best[0]):
+                        best = (due, day, rule)
+            if best is None:
+                break
+            due, day, rule = best
+            day.ctx.now = max(day.ctx.now, due)
+            rule.on_due(due, day.ctx)
+            after = rule.next_due(day.ctx)
+            if after is not None and after <= due:
+                raise AssertionError(f"rule {rule.name} did not move its timer past {due}")
+            self._drain(day, rule)
+        self.now = now
+        for day in self.days.values():
+            day.ctx.now = max(day.ctx.now, now)
+
+    def _drain(self, day: _Day, source: Rule) -> None:
+        pending = [(a, source) for a in source.out]
+        source.out.clear()
+        while pending:
+            alert, origin = pending.pop(0)
+            self.alerts.append(alert)
+            if self.sink is not None:
+                self.sink(alert)
+            for rule in day.rules:
+                if rule is not origin:
+                    rule.on_alert(alert, day.ctx)
+                    pending.extend((a, rule) for a in rule.out)
+                    rule.out.clear()
+
+
+class AlertSession:
+    """Raw-log records in, alerts out: the rebuild builder plus the engine and its clock."""
+
+    def __init__(
+        self, outcome: dict, specs: Iterable[RuleSpec], sink: Callable[[Alert], None] | None = None
+    ) -> None:
+        self.engine = Engine(outcome, specs, sink)
+        self.builder = _Builder(listener=self.engine.handle)
+
+    def feed(self, rec: dict) -> None:
+        self.builder.feed(rec)
+        t = _server_time(rec)
+        if t is None:
+            return
+        if self.builder.batch and isinstance(self.builder.batch_time, (int, float)):
+            t = min(t, self.builder.batch_time - 1)  # that batch's events are not out yet
+        self.engine.advance(t)
+
+    def finish(self) -> list[Alert]:
+        self.builder.flush()
+        if self.builder.last_stream_time is not None:
+            self.engine.advance(float(self.builder.last_stream_time))
+        return self.engine.alerts
+
+
+def _server_time(rec: dict) -> float | None:
+    """The clock follows the account stream only (heartbeat every 15 s): market ticks can arrive
+    ahead of an account frame of the same moment, and a timer must not fire before that frame.
+    A timer's alert carries its due time, so a late check does not change the alert."""
+    frame = rec.get("frame")
+    if rec.get("src") != "account" or not isinstance(frame, dict):
+        return None
+    t = frame.get("time")
+    return float(t) if isinstance(t, (int, float)) and not isinstance(t, bool) else None

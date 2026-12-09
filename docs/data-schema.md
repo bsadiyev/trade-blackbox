@@ -9,6 +9,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
+| `alerts_<day>.jsonl` | `alerts --replay` | implemented (v0.2, stage 6); live from stage 7 |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
@@ -124,3 +125,56 @@ Definitions:
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - Known limit: a trade open across New York midnight is split between two files; each part is flagged.
+
+## Alerts: `alerts_<day>.jsonl`
+
+Written by `alerts --replay` from the raw log and the alert settings (`alerts.toml`, D33). A pure recomputation:
+rerunning it with the same settings gives the same file. No account, order or fill ids; accounts are numbered
+in the order of their first trade, as in the report.
+
+The first line holds the settings the alerts were made with:
+
+```json
+{"type": "config", "source": "alerts.toml", "outcome": {"r_band": 0.1, "scratch_mode": "fees", ...},
+ "rules": {"fast_reentry": {"template": "fast_reentry", "params_id": "add56479", "params": {...}}, ...}}
+```
+
+Then one line per alert, in time order:
+
+| Field | Meaning |
+|---|---|
+| `type` | `alert` |
+| `time_utc` | server time of the alert. A timed alert (no stop, deadline, stop late) carries the moment it became due |
+| `trading_day` | New York trading day of `time_utc` |
+| `account` | account number (1, 2, ...), never the id |
+| `rule` | the rule's name in `alerts.toml` (`[rules.<name>]`) |
+| `template` | the kind of rule: a behavior pattern or an own-rule template |
+| `code` | what happened (table below) |
+| `severity` | `info`, `warning` or `limit` |
+| `message` | one short English line |
+| `trade_no` | the trade's `trade_no` in `trades_<day>.csv`, or empty for day-level alerts |
+| `symbol` | market symbol of that trade |
+| `params_id` | 8-character id of the rule's effective settings; changes when they change |
+| `data` | numbers behind the alert (seconds, sizes, streak, limit value) |
+
+| Code | Rule | When |
+|---|---|---|
+| `fast_reentry` | `fast_reentry` | entry `min_sec`…`window_sec` after a losing trade closed; never for a reversal in one order |
+| `loss_streak` | `loss_streak` | the `losses`-th loss in a row (and every loss after it); starts a countdown |
+| `entry_in_countdown` | `loss_streak` | entry before the countdown ended |
+| `no_stop` | `no_stop` | position without a stop for `alert_sec` |
+| `no_stop_short` | `no_stop` | (info) a stretch without a stop that ended after `quiet_sec` but before `alert_sec` |
+| `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry |
+| `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
+| `session_deadline` | `session_deadline` | `minutes` after the day's first fill (once) |
+| `entry_after_deadline` | `session_deadline` | entry after the deadline |
+| `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss or R loss reached (once) |
+| `entry_over_limit` | template `daily_limit` | entry after the limit was reached |
+| `stop_late` | template `stop_within` | no stop `seconds` after the entry |
+| `add_to_loser` | template `no_add_to_loser` | an add (not a fill of the entry order) worse than the average entry |
+| `outside_hours` | template `trading_hours` | entry outside `start`…`end` |
+
+Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
+by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the
+instrument and the position size; `scratch_mode = "usd"` uses a fixed `usd_band` on the net result instead.
+A trade flagged `gap` or `restart` has an unknown outcome and does not change the streak.

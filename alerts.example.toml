@@ -1,0 +1,70 @@
+# Alert settings for Trade Blackbox. Copy to `alerts.toml` beside your `.env` and edit.
+# Without the file, every behavior pattern runs with the defaults shown here and there are no own rules.
+# `python -m blackbox alerts --list-rules` prints every rule with its settings and allowed values.
+#
+# Every rule also takes:
+#   enabled  = true | false
+#   severity = "info" | "warning" | "limit"      (how loud the main alert is)
+#   channels = ["console", "sound", "dashboard", "telegram"]   (used from stage 7)
+
+# Loss / scratch / win of a closed trade. A scratch neither starts nor breaks a losing streak.
+[outcome]
+r_band = 0.1            # with a stop at entry: result within +-0.1 R is a scratch
+scratch_mode = "fees"   # without a stop: "fees" = gross result within fee_multiple x the trade's fees
+fee_multiple = 1.0
+usd_band = 5.0          # used when scratch_mode = "usd": net result within +-5 USD
+
+# ---------------------------------------------------------------- behavior patterns
+
+[rules.fast_reentry]    # entry soon after a losing trade
+window_sec = 60
+min_sec = 5             # faster than this reads as one action and is not reported
+
+[rules.loss_streak]     # losses in a row start a countdown; an entry inside it is reported
+losses = 2
+countdown_sec = 120
+
+[rules.no_stop]         # position without a stop
+quiet_sec = 15          # shorter stretches are ignored
+alert_sec = 60          # stretches ending between quiet_sec and alert_sec give an info alert
+
+[rules.size_increase]   # size raised after the entry window
+entry_window_sec = 5
+
+[rules.state_counter]   # counts the alerts below over the day, reports once at the threshold
+threshold = 20
+counts = ["fast_reentry", "entry_in_countdown", "no_stop", "size_increase"]
+
+[rules.session_deadline]  # deadline from the first fill of the trading day
+minutes = 120
+
+# ---------------------------------------------------------------- own rules (examples, off)
+# Any name; `template` picks the kind. A template can be used several times.
+
+[rules.max_trades]
+template = "daily_limit"
+enabled = false
+count = "trades"        # "trades", "losses", "loss_usd" or "loss_r"
+max = 5
+
+[rules.max_loss_r]
+template = "daily_limit"
+enabled = false
+count = "loss_r"
+max = 3
+
+[rules.stop_in_30s]
+template = "stop_within"
+enabled = false
+seconds = 30
+
+[rules.no_averaging_down]
+template = "no_add_to_loser"
+enabled = false
+
+[rules.hours]
+template = "trading_hours"
+enabled = false
+start = "09:30"
+end = "16:00"
+timezone = "America/New_York"   # or "local" for this PC's time zone

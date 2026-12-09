@@ -1,0 +1,123 @@
+"""Parameter schema for alert rules: one declaration serves validation, defaults and (stage 9)
+the settings form. Standard library only."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+SEVERITIES = ("info", "warning", "limit")
+CHANNELS = ("console", "sound", "dashboard", "telegram")
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class SettingsError(ValueError):
+    """`alerts.toml` does not match the schema. The message lists every problem found."""
+
+
+@dataclass(frozen=True)
+class Param:
+    """One setting of a rule.
+
+    kind: "int", "float", "bool", "choice" (one of `choices`), "choices" (a list of `choices`),
+    "time" ("HH:MM") or "timezone" ("local" or an IANA name such as "America/New_York").
+    """
+
+    name: str
+    kind: str
+    default: Any
+    help: str
+    min: float | None = None
+    max: float | None = None
+    choices: tuple[str, ...] = ()
+
+    def check(self, value: Any, where: str) -> Any:
+        """Return the value in its canonical type, or raise SettingsError with a short reason."""
+        bad = f"{where}.{self.name}: expected {self.describe()}, got {value!r}"
+        if self.kind in ("int", "float"):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise SettingsError(bad)
+            if self.kind == "int" and not float(value).is_integer():
+                raise SettingsError(bad)
+            if (self.min is not None and value < self.min) or (
+                self.max is not None and value > self.max
+            ):
+                raise SettingsError(bad)
+            return int(value) if self.kind == "int" else float(value)
+        if self.kind == "bool":
+            if not isinstance(value, bool):
+                raise SettingsError(bad)
+            return value
+        if self.kind == "choice":
+            if value not in self.choices:
+                raise SettingsError(bad)
+            return value
+        if self.kind == "choices":
+            if not isinstance(value, list) or any(v not in self.choices for v in value):
+                raise SettingsError(bad)
+            return list(dict.fromkeys(value))
+        if self.kind == "time":
+            if not isinstance(value, str) or not _HHMM.match(value):
+                raise SettingsError(bad)
+            return value
+        if self.kind == "timezone":
+            if value == "local":
+                return value
+            try:
+                ZoneInfo(str(value))
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                raise SettingsError(bad) from exc
+            return value
+        raise AssertionError(f"unknown parameter kind {self.kind}")
+
+    def describe(self) -> str:
+        if self.kind in ("int", "float"):
+            word = "a whole number" if self.kind == "int" else "a number"
+            lo = "" if self.min is None else f"{self.min:g}"
+            hi = "" if self.max is None else f"{self.max:g}"
+            return f"{word} {lo}–{hi}" if lo or hi else word
+        if self.kind == "bool":
+            return "true or false"
+        if self.kind == "choice":
+            return "one of " + ", ".join(f'"{c}"' for c in self.choices)
+        if self.kind == "choices":
+            return "a list of " + ", ".join(f'"{c}"' for c in self.choices)
+        if self.kind == "time":
+            return 'a time "HH:MM"'
+        return '"local" or a time zone name such as "America/New_York"'
+
+
+def common_params(severity: str, enabled: bool) -> tuple[Param, ...]:
+    """Settings every rule has, whatever its template."""
+    return (
+        Param("enabled", "bool", enabled, "Turn the rule on or off."),
+        Param("severity", "choice", severity, "How loud the main alert is.", choices=SEVERITIES),
+        Param(
+            "channels",
+            "choices",
+            list(CHANNELS),
+            "Where alerts go (used from stage 7).",
+            choices=CHANNELS,
+        ),
+    )
+
+
+def validate(params: tuple[Param, ...], table: dict, where: str, errors: list[str]) -> dict:
+    """Defaults overlaid with `table`; every problem is appended to `errors`."""
+    known = {p.name for p in params}
+    for key in table:
+        if key not in known:
+            errors.append(f"{where}.{key}: unknown setting (known: {', '.join(sorted(known))})")
+    out = {}
+    for p in params:
+        if p.name in table:
+            try:
+                out[p.name] = p.check(table[p.name], where)
+            except SettingsError as exc:
+                errors.append(str(exc))
+                out[p.name] = p.default
+        else:
+            out[p.name] = list(p.default) if isinstance(p.default, list) else p.default
+    return out

@@ -94,6 +94,23 @@ python -m blackbox rebuild --day 2026-12-02
   block, numbered `account 1`, `account 2` in the order of their first trade (ids are never shown).
   An `incomplete` line lists the flags of rows that cannot be fully trusted.
 
+### Alerts over a recorded day
+
+```powershell
+python -m blackbox alerts --replay --day 2026-12-02
+```
+- Runs the alert rules over `events_<day>.jsonl` and writes `alerts_<day>.jsonl` next to it, then prints one line
+  per alert, for example `20:09:07 UTC  account 1 trade 3  warning fast_reentry: Entry 41 s after a loss`.
+  Offline: no key, no network. `--file PATH` and `--out DIR` work as for `rebuild`.
+- Settings: `alerts.toml` in the folder you run the command from (beside `.env`), or `--config PATH`.
+  Without it every behavior pattern runs with its defaults. Start from the template:
+  ```powershell
+  Copy-Item alerts.example.toml alerts.toml
+  ```
+  A wrong value stops the command with the exact setting, e.g. `rules.no_stop.alert_sec: expected a whole number
+  2–900, got 0`. `python -m blackbox alerts --list-rules` prints every rule with its settings and allowed values.
+- Alerts in `record`, with sound and in the dashboard, come in stage 7.
+
 ### Dashboard
 
 ```powershell
