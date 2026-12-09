@@ -338,7 +338,8 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
     const o = s.outcomes || {};
     const counts = `${o.win || 0} won · ${o.loss || 0} lost` + (o.scratch ? ` · ${o.scratch} scratch` : "");
     const v = s.net_r != null ? rr(s.net_r) : usd(s.net_usd, true);
-    const sub = (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts;
+    const partial = s.net_r != null && s.trades_with_r < s.closed ? ` · R over ${s.trades_with_r} of ${s.closed} trades` : "";
+    const sub = (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
     out.push(kpi("Day result", v, sub));
   }
   // clean trades
@@ -440,7 +441,10 @@ function resultCard(closed, byTrade) {
     closed.forEach((t, i) => {
       const cx = left + bw * (i + .5), w = Math.min(36, bw * .55), r = t.result_r;
       const title = `<title>Trade ${t.trade_no}: ${r == null ? "no stop at entry, no R" : `${num(r, 2, true)} R`}${t.outcome === "scratch" ? ", scratch" : ""}</title>`.replace(/<span[^>]*>|<\/span>/g, "");
-      if (r == null) o += `<rect x="${cx - w / 2}" y="${Y(0) - 14}" width="${w}" height="14" class="nor">${title}</rect>`;
+      if (r == null) {  // no R: a dashed outline on the side of its USD result, never a bar of 0
+        const down = (t.result_usd_net || 0) < 0;
+        o += `<rect x="${cx - w / 2}" y="${down ? Y(0) : Y(0) - 14}" width="${w}" height="14" class="nor">${title}</rect>`;
+      }
       else if (t.outcome === "scratch") o += `<polygon points="${cx},${Y(r) - 6} ${cx + 6},${Y(r)} ${cx},${Y(r) + 6} ${cx - 6},${Y(r)}" class="hollow">${title}</polygon>`;
       else if (r > 0) o += `<rect x="${cx - w / 2}" y="${Y(r)}" width="${w}" height="${Math.max(1.5, Y(0) - Y(r))}" class="f-win">${title}</rect>`;
       else o += `<rect x="${cx - w / 2}" y="${Y(0)}" width="${w}" height="${Math.max(1.5, Y(r) - Y(0))}" class="hollow">${title}</rect>`;

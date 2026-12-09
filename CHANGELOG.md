@@ -23,6 +23,10 @@ Every entry carries the date the change was made.
   trades table. Losses stay neutral (hollow markers); colour means an alert level or a value you set.
 - Alert levels are now `info`, `pause`, `violation`, `limit` (was `info`, `warning`, `limit`); the `[sound]` table
   follows. An `alerts.toml` with `severity = "warning"` must be changed.
+- Result chart: a trade without R is drawn as a dashed outline below zero when it lost, above when it won.
+  Day result says when R covers only some of the closed trades ("R over 1 of 2 trades").
+- Checked on the sandbox by the owner: no stop, fast re-entry, short stretch without a stop, losing streak,
+  restart catch-up, Windows sounds.
 - Decisions D34, D35; docs: architecture, data schema, runbook, roadmap, examples.
 
 ### 2026-12-09 — Alert engine (v0.2, stage 6)
