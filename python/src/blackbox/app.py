@@ -497,6 +497,65 @@ class App:
         target.write_bytes(source.read_bytes())
         return f"alert rules copied from {source}"
 
+    # ---- alert rules (stage 9b, D45)
+
+    def _rules_day(self):
+        from datetime import timedelta
+
+        from .days import trading_day
+
+        day = trading_day(int(time.time() * 1000))
+        log = self.store.settings().data_path() / f"events_{day.isoformat()}.jsonl"
+        return day, day + timedelta(days=1), log
+
+    def rules_state(self) -> dict[str, Any]:
+        from .alerts.editor import current, form_schema, settings_data
+        from .alerts.settings import parse
+
+        path = self.store.alerts_path
+        settings, error = current(path)
+        day, next_day, _ = self._rules_day()
+        return {
+            "schema": form_schema(),
+            "current": settings_data(settings),
+            "defaults": settings_data(parse({}, "defaults")),
+            "file": str(path),
+            "exists": path.is_file(),
+            "error": error,
+            "day": day.isoformat(),
+            "next_day": next_day.isoformat(),
+            "recording": self.recorder.state != "idle",
+        }
+
+    def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from datetime import date
+
+        from .alerts.editor import current, from_form, lock_preview, write
+        from .alerts.params import SettingsError
+
+        path = self.store.alerts_path
+        existing, _ = current(path)
+        try:
+            new = from_form(body.get("settings"), {r.name for r in existing.rules})
+        except SettingsError as exc:
+            return 400, {"ok": False, "message": str(exc)}
+        day, next_day, log = self._rules_day()
+        preview = lock_preview(new, log)
+        answer: dict[str, Any] = {"ok": True, "preview": preview, "next_day": next_day.isoformat()}
+        if not save:
+            return 200, answer
+        try:
+            backup = write(new, path, date.today().isoformat())
+        except (SettingsError, OSError) as exc:
+            return 500, {"ok": False, "message": f"not saved: {exc}"}
+        message = f"saved to {path}"
+        if backup:
+            message += f"; the previous file was kept as {backup}"
+        if self.recorder.state != "idle":
+            message += ". Recording is running: the rules apply when recording starts again"
+        answer["message"] = message
+        return 200, answer
+
     def environ(self) -> dict[str, str] | str:
         try:
             return self.store.environ()
@@ -516,6 +575,8 @@ class App:
         if route == "/api/import-env":
             ok, msg = self.import_dotenv()
             return (200 if ok else 400), {"ok": ok, "message": msg}
+        if route in ("/api/rules/preview", "/api/rules/save"):
+            return self.rules_action(route.endswith("save"), body)
         if route == "/api/quit":
             self.quit_event.set()
             return 200, {"ok": True, "message": "closing"}
@@ -598,6 +659,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._send(200, "text/html; charset=utf-8", app_page().encode("utf-8"))
             if route == "/api/state":
                 return self._json(200, app.state())
+            if route == "/api/rules":
+                return self._json(200, app.rules_state())
             if route == "/dashboard/":
                 return self._send(200, "text/html; charset=utf-8", page(None).encode("utf-8"))
             if route == "/dashboard/api/view":

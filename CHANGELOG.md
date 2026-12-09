@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-10 — Stage 9b: alert rules on the app page
+- "Alert rules" on the app page (D45): every behavior pattern (switch, level, channels, settings), own rules from
+  the four templates (add with a name, remove), bands, sounds and Telegram, drawn from the rule declarations.
+- "Review changes" shows the settings lock before saving: against the rules in force today, each change applies
+  at the next start (tighter) or from the next trading day (looser), the same decision `record` makes. "Save rules"
+  is enabled only after a review. A running recording keeps its rules until it starts again.
+- `alerts.toml` is written with a header and only the values that differ from the defaults (own rules spelled out),
+  read back before it replaces the old file. A hand-edited file is kept as `alerts.toml.bak`. A broken file shows the
+  defaults with its error and can be replaced from the page.
+- Tests: the writer round trip for every template and value kind, quoting, the backup, form checks, the lock
+  preview against a day log (same result as `lock_for_day`), the page routes.
+
 ### 2026-12-10 — Stage 9a: alert rules in the import
 - "Import from .env" also copies `alerts.toml` from the same folder when the app has no rules file yet. An existing
   app file is never overwritten, a file that does not load is not copied, and the settings lock applies as usual.

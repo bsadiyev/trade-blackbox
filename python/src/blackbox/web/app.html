@@ -62,6 +62,12 @@
   .reports a { display: inline-block; margin: 0 14px 6px 0; font-family: var(--mono); }
   .env label { display: inline-flex; gap: 6px; margin: 0 18px 0 0; color: var(--text); font-size: 14px; }
   details > summary { cursor: pointer; font-weight: 600; }
+  details.rule { border-top: 1px solid var(--line); padding: 8px 0; }
+  details.rule > summary { font-weight: 600; }
+  details.rule .param { margin-left: 22px; }
+  details.rule .param input[type=number] { max-width: 180px; }
+  select { padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 14px var(--sans); }
+  #rulesPreview ul { margin: 6px 0; padding-left: 20px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -166,7 +172,33 @@
       <div class="row" style="margin-top:18px"><button class="primary" type="submit" id="saveBtn">Save settings</button></div>
       <div class="msg" id="setupMsg" role="status"></div>
     </form>
-    <p class="small">Alert rules: <span id="alertsFile"></span>. A page for them comes in the next version.</p>
+    <p class="small">Alert rules: <span id="alertsFile"></span>, set in the "Alert rules" section.</p>
+  </section>
+
+  <section class="card" id="rulesCard" hidden>
+    <h2>Alert rules</h2>
+    <p class="small">File: <span id="rulesFile"></span>. A change that tightens a rule applies at the next start;
+       one that loosens it waits until the next trading day (settings lock). Review shows which is which.</p>
+    <p class="bad small" id="rulesError"></p>
+    <h3>Behavior patterns</h3>
+    <div id="patterns"></div>
+    <h3>Your own rules</h3>
+    <div id="ownRules"></div>
+    <div class="row" style="margin-top:8px">
+      <select id="newTemplate" aria-label="Rule template"></select>
+      <input type="text" id="newName" spellcheck="false" placeholder="name, e.g. max_trades" aria-label="New rule name" style="max-width:240px">
+      <button type="button" id="addRule">Add a rule</button>
+    </div>
+    <h3>Other settings</h3>
+    <div id="otherSettings"></div>
+    <div class="row" style="margin-top:18px">
+      <button type="button" id="reviewRules">Review changes</button>
+      <button class="primary" type="button" id="saveRules" disabled>Save rules</button>
+      <button type="button" id="undoRules">Undo edits</button>
+      <button type="button" id="defaultRules">Defaults</button>
+    </div>
+    <div class="msg" id="rulesMsg" role="status"></div>
+    <div id="rulesPreview"></div>
   </section>
 
   <section class="row small">
@@ -220,6 +252,7 @@ function render(s) {
   $("welcome").hidden = s.configured;
   $("recordCard").hidden = !s.configured;
   $("reportsCard").hidden = !s.configured;
+  $("rulesCard").hidden = !s.configured;
   $("protection").textContent = "encryption: " + s.protection;
   $("startBtn").disabled = rec !== "idle";
   $("stopBtn").disabled = rec !== "recording";
@@ -424,6 +457,202 @@ $("quitBtn").addEventListener("click", async () => {
   await post("/api/quit");
   document.body.textContent = "Trade Blackbox is closing. You can close this tab.";
 });
+
+// ---------------------------------------------------------------- alert rules (stage 9b, D45)
+let rules = null;      // GET /api/rules
+let form = null;       // the settings being edited, in the structure of alerts.toml
+let reviewed = false;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function touched() {
+  reviewed = false;
+  $("saveRules").disabled = true;
+  $("rulesPreview").replaceChildren();
+}
+
+function field(p, values) {
+  const wrap = el("div", "param");
+  const id = "f" + Math.random().toString(36).slice(2);
+  const label = el("label", "", p.name);
+  label.htmlFor = id;
+  const help = el("div", "small", p.help + " Allowed: " + p.allowed + ".");
+  const v = values[p.name];
+  let input;
+  if (p.kind === "bool") {
+    input = el("input"); input.type = "checkbox"; input.checked = !!v;
+    input.addEventListener("change", () => { values[p.name] = input.checked; touched(); });
+  } else if (p.kind === "choice") {
+    input = el("select");
+    for (const c of p.choices) { const o = el("option", "", c); o.value = c; input.append(o); }
+    input.value = v;
+    input.addEventListener("change", () => { values[p.name] = input.value; touched(); });
+  } else if (p.kind === "choices") {
+    input = el("div", "row");
+    for (const c of p.choices) {
+      const l = el("label", "inline");
+      const b = el("input"); b.type = "checkbox"; b.checked = (v || []).includes(c);
+      b.addEventListener("change", () => {
+        const set = new Set(values[p.name] || []);
+        if (b.checked) set.add(c); else set.delete(c);
+        values[p.name] = p.choices.filter((x) => set.has(x));
+        touched();
+      });
+      l.append(b, document.createTextNode(c));
+      input.append(l);
+    }
+  } else if (p.kind === "int" || p.kind === "float") {
+    input = el("input"); input.type = "number"; input.step = p.kind === "int" ? "1" : "any";
+    if (p.min !== null) input.min = p.min;
+    if (p.max !== null) input.max = p.max;
+    input.value = v;
+    input.addEventListener("input", () => {
+      values[p.name] = input.value === "" ? null : Number(input.value); touched();
+    });
+  } else {
+    input = el("input"); input.type = "text"; input.spellcheck = false; input.value = v;
+    if (p.kind === "time") input.placeholder = "HH:MM";
+    input.addEventListener("input", () => { values[p.name] = input.value.trim(); touched(); });
+  }
+  input.id = id;
+  wrap.append(label, input, help);
+  return wrap;
+}
+
+function ruleBox(name, values, tpl, removable) {
+  const box = el("details", "rule");
+  const sum = el("summary");
+  const on = el("input"); on.type = "checkbox"; on.checked = !!values.enabled;
+  on.setAttribute("aria-label", "Rule " + name + " on");
+  on.addEventListener("click", (ev) => ev.stopPropagation());
+  on.addEventListener("change", () => { values.enabled = on.checked; touched(); });
+  const title = el("span", "", " " + tpl.title + " ");
+  const code = el("code", "dim", name === tpl.template ? name : name + " (" + tpl.template + ")");
+  sum.append(on, title, code);
+  box.append(sum, el("p", "small", tpl.description));
+  for (const p of tpl.params) if (p.name !== "enabled") box.append(field(p, values));
+  if (removable) {
+    const rm = el("button", "", "Remove this rule");
+    rm.type = "button";
+    rm.addEventListener("click", () => { delete form.rules[name]; touched(); drawRules(); });
+    box.append(rm);
+  }
+  return box;
+}
+
+function section(title, params, values) {
+  const box = el("details", "rule");
+  box.append(el("summary", "", title));
+  for (const p of params) box.append(field(p, values));
+  return box;
+}
+
+function drawRules() {
+  const tpls = Object.fromEntries(rules.schema.templates.map((t) => [t.template, t]));
+  const pats = $("patterns"), own = $("ownRules"), other = $("otherSettings");
+  pats.replaceChildren(); own.replaceChildren(); other.replaceChildren();
+  for (const t of rules.schema.templates) {
+    if (t.behavior_pattern && form.rules[t.template]) pats.append(ruleBox(t.template, form.rules[t.template], t, false));
+  }
+  let owns = 0;
+  for (const [name, values] of Object.entries(form.rules)) {
+    const t = tpls[values.template];
+    if (!t || (t.behavior_pattern && name === t.template)) continue;
+    own.append(ruleBox(name, values, t, true));
+    owns++;
+  }
+  if (!owns) own.append(el("p", "dim", "No own rules yet."));
+  other.append(section("Loss / scratch / win bands", rules.schema.outcome, form.outcome));
+  other.append(section("Sounds (.wav files; empty = the Windows sound)", rules.schema.sound, form.sound));
+  other.append(section("Telegram", rules.schema.telegram, form.telegram));
+}
+
+async function loadRules() {
+  const r = await fetch("/api/rules", {cache: "no-store"});
+  if (!r.ok) return;
+  rules = await r.json();
+  form = structuredClone(rules.current);
+  $("rulesFile").textContent = rules.file + (rules.exists ? "" : " (not created yet: the defaults apply)");
+  $("rulesError").textContent = rules.error ? "This file cannot be read, so the form shows the defaults. " +
+    "Saving replaces it (the old file is kept as alerts.toml.bak). " + rules.error : "";
+  const sel = $("newTemplate");
+  sel.replaceChildren();
+  for (const t of rules.schema.templates) {
+    if (t.behavior_pattern) continue;
+    const o = el("option", "", t.title + " (" + t.template + ")"); o.value = t.template; sel.append(o);
+  }
+  touched();
+  drawRules();
+}
+
+$("addRule").addEventListener("click", () => {
+  const name = $("newName").value.trim();
+  const tpl = rules.schema.templates.find((t) => t.template === $("newTemplate").value);
+  if (!/^[a-z][a-z0-9_]{0,39}$/.test(name)) {
+    say($("rulesMsg"), false, "A rule name is 1-40 lowercase letters, digits or _, starting with a letter."); return;
+  }
+  if (form.rules[name]) { say($("rulesMsg"), false, "A rule named " + name + " already exists."); return; }
+  const values = {template: tpl.template};
+  for (const p of tpl.params) values[p.name] = structuredClone(p.default);
+  form.rules[name] = values;
+  $("newName").value = "";
+  say($("rulesMsg"), true, "Added " + name + ": set it up below, then review and save.");
+  touched();
+  drawRules();
+});
+
+function showPreview(r) {
+  const box = $("rulesPreview");
+  box.replaceChildren();
+  const pv = r.preview;
+  if (pv.first) {
+    box.append(el("p", "", "No recording with alerts yet today: all settings apply at the next start."));
+  } else if (!pv.changes.length) {
+    box.append(el("p", "", "No change against the rules in force today."));
+  } else {
+    box.append(el("p", "", "Against the rules in force today (" + rules.day + "):"));
+    const ul = el("ul");
+    for (const c of pv.changes) {
+      const li = el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + r.next_day));
+      ul.append(li);
+    }
+    box.append(ul);
+  }
+  if (state && state.recording.state !== "idle") {
+    box.append(el("p", "warn", "Recording is running: saved rules apply when recording starts again."));
+  }
+}
+
+$("reviewRules").addEventListener("click", async () => {
+  const r = await post("/api/rules/preview", {settings: form});
+  if (!r.ok) { say($("rulesMsg"), false, r.message); return; }
+  say($("rulesMsg"), true, "");
+  showPreview(r);
+  reviewed = true;
+  $("saveRules").disabled = false;
+});
+
+$("saveRules").addEventListener("click", async () => {
+  if (!reviewed) return;
+  const r = await post("/api/rules/save", {settings: form});
+  say($("rulesMsg"), r.ok, r.message);
+  if (r.ok) await loadRules();
+});
+
+$("undoRules").addEventListener("click", async () => { await loadRules(); say($("rulesMsg"), true, "Edits undone."); });
+$("defaultRules").addEventListener("click", () => {
+  if (!confirm("Put every setting back to its default in the form? Nothing is saved until you press Save.")) return;
+  form = structuredClone(rules.defaults);
+  touched();
+  drawRules();
+});
+
+loadRules();
 
 refresh();
 setInterval(refresh, 2000);
