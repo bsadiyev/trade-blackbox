@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-10 — Stage 9a: alert rules in the import
+- "Import from .env" also copies `alerts.toml` from the same folder when the app has no rules file yet. An existing
+  app file is never overwritten, a file that does not load is not copied, and the settings lock applies as usual.
+  Found on the owner's sandbox run: the app ran on the default rules while the trader's own rules sat beside `.env`.
+
 ### 2026-12-09 — Stage 9a: the app page
 - New command `app`: the recorder with a local page in the browser (D43). The first start opens the setup page
   (environment, API key, markets, data folder, Telegram); after that the page starts and stops recording, opens the

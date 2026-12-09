@@ -474,7 +474,28 @@ class App:
         ok, message = self.save_setup(body)
         if not ok:
             return False, f"not imported from {path}: {message}"
-        return True, f"imported from {path}: {', '.join(taken)}"
+        note = self._import_alerts(Path(path).parent)
+        return True, f"imported from {path}: {', '.join(taken)}" + (f". {note}" if note else "")
+
+    def _import_alerts(self, folder: Path) -> str:
+        """Copy `alerts.toml` from beside the `.env` when the app has none yet. An existing app file
+        is never overwritten; a file that does not load is not copied. The settings lock applies
+        to the copied rules as to any change (D38)."""
+        from .alerts import DEFAULT_FILE, SettingsError, load
+
+        source = folder / DEFAULT_FILE
+        if not source.is_file():
+            return ""
+        target = self.store.alerts_path
+        if target.exists():
+            return f"alert rules: kept the app's own {target.name}, {source} not copied"
+        try:
+            load(source)
+        except SettingsError as exc:
+            return f"alert rules not copied: {source}: {exc}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+        return f"alert rules copied from {source}"
 
     def environ(self) -> dict[str, str] | str:
         try:

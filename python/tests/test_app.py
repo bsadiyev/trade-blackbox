@@ -425,3 +425,37 @@ def test_markets_route_needs_a_saved_key(served):
     app, client, _, _ = served
     r = _post(app, client, "/api/markets")
     assert r.json()["ok"] is False and "FP_API_KEY" in r.json()["message"]
+
+
+RULES = '[rules.max_trades]\ntemplate = "daily_limit"\ncount = "trades"\nmax = 2\n'
+
+
+def _work_with_env(tmp_path, monkeypatch, rules: str):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / ".env").write_text(f"FP_ENV=sandbox\nFP_API_KEY={TEST_KEY}\n", encoding="utf-8")
+    (work / "alerts.toml").write_text(rules, encoding="utf-8")
+    monkeypatch.chdir(work)
+    return work
+
+
+def test_import_copies_alert_rules_once_and_never_overwrites(served, monkeypatch):
+    app, client, _, tmp_path = served
+    work = _work_with_env(tmp_path, monkeypatch, RULES)
+
+    msg = _post(app, client, "/api/import-env").json()["message"]
+    assert "alert rules copied from" in msg
+    assert app.store.alerts_path.read_text(encoding="utf-8") == RULES
+
+    (work / "alerts.toml").write_text(RULES.replace("max = 2", "max = 5"), encoding="utf-8")
+    msg = _post(app, client, "/api/import-env").json()["message"]
+    assert "kept the app's own alerts.toml" in msg
+    assert app.store.alerts_path.read_text(encoding="utf-8") == RULES
+
+
+def test_import_skips_alert_rules_that_do_not_load(served, monkeypatch):
+    app, client, _, tmp_path = served
+    _work_with_env(tmp_path, monkeypatch, "[rules.x\nbroken")
+    r = _post(app, client, "/api/import-env").json()
+    assert r["ok"] is True and "alert rules not copied" in r["message"]
+    assert not app.store.alerts_path.exists()
