@@ -118,11 +118,33 @@ class ClosedTrade:
 
 
 @dataclass
+class DayShared:
+    """One trading day across all accounts (D37): the `pause` and `limit` states only.
+    Every other piece of rule state stays per account."""
+
+    day: str
+    pauses: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (until, rule)
+    limits: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (time, rule)
+
+    def note(self, alert: Alert) -> None:
+        if alert.template == "cross_account":
+            return  # reports the state of other accounts; never a state of its own
+        if alert.severity == "limit" and alert.account not in self.limits:
+            self.limits[alert.account] = (alert.time, alert.rule)
+        countdown = alert.data.get("countdown_sec")
+        if alert.severity == "pause" and isinstance(countdown, (int, float)):
+            until = alert.time + countdown * 1000
+            if until > self.pauses.get(alert.account, (0.0, ""))[0]:
+                self.pauses[alert.account] = (until, alert.rule)
+
+
+@dataclass
 class Context:
     """What every rule may read about one account's trading day. Only the engine writes it."""
 
     account: int
     day: str
+    shared: DayShared
     now: float = 0.0
     first_fill: float | None = None
     entries: int = 0  # known entries today, reversals included
@@ -131,6 +153,8 @@ class Context:
     losses: int = 0
     closed_net_usd: float = 0.0
     closed_r: float = 0.0  # sum over trades with a known R
+    peak_net_usd: float = 0.0  # highest closed result of the day so far (0 before any trade)
+    peak_r: float = 0.0
     open: dict[int, Trade] = field(default_factory=dict)  # by trade no
     has_stop: dict[int, bool] = field(default_factory=dict)  # by trade no, last observed
 
@@ -157,6 +181,8 @@ class Context:
             self.closed_net_usd += outcome.net
             if outcome.r is not None:
                 self.closed_r += outcome.r
+            self.peak_net_usd = max(self.peak_net_usd, self.closed_net_usd)
+            self.peak_r = max(self.peak_r, self.closed_r)
             if outcome.kind == "loss":
                 self.loss_streak += 1
                 self.losses += 1
@@ -193,6 +219,7 @@ class Rule:
     params: ClassVar[tuple[Param, ...]] = ()
     builtin: ClassVar[bool] = False
     default_severity: ClassVar[str] = "violation"
+    default_enabled: ClassVar[bool] = True
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
         self.name = name
@@ -202,7 +229,7 @@ class Rule:
 
     @classmethod
     def schema(cls) -> tuple[Param, ...]:
-        return common_params(cls.default_severity, True) + cls.params
+        return common_params(cls.default_severity, cls.default_enabled) + cls.params
 
     # ---- hooks: override what the rule needs
 
@@ -291,6 +318,7 @@ class Engine:
         self.now = 0.0
         self.numbers: dict[str, int] = {}
         self.days: dict[str, _Day] = {}  # by account id: the current trading day
+        self.shared: dict[str, DayShared] = {}  # by trading day
 
     def _day(self, account_id: str, t: float) -> _Day:
         day = trading_day(int(t)).isoformat()
@@ -298,7 +326,8 @@ class Engine:
         if current is None or current.ctx.day != day:
             no = self.numbers.setdefault(account_id, len(self.numbers) + 1)
             rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in self.specs]
-            current = _Day(Context(no, day, now=t), rules)
+            shared = self.shared.setdefault(day, DayShared(day))
+            current = _Day(Context(no, day, shared, now=t), rules)
             self.days[account_id] = current
         return current
 
@@ -349,6 +378,7 @@ class Engine:
         while pending:
             alert, origin = pending.pop(0)
             self.alerts.append(alert)
+            day.ctx.shared.note(alert)
             if self.sink is not None:
                 self.sink(alert)
             for rule in day.rules:

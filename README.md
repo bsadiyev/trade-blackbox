@@ -143,7 +143,10 @@ as `report_<day>.html`. Local files only: no key, no network. Demo on a syntheti
 
 **Alerts.** `record` runs them live: a console line, a Windows sound per level and the dashboard feed;
 `alerts_<day>.jsonl` keeps every alert. The behavior patterns are ported from BehaviorAlerter (fast re-entry after
-a loss, losing streak, no stop, size increase, state counter, session deadline); your own rules are daily limits,
+a loss, losing streak, no stop, size increase, state counter, session deadline). Stage 7b adds habits on any side of
+the day: risk above your base, giveback from the day's peak, bursts of entries or losses, re-entries on the same
+side at worse prices, a warm-up window (off by default) and an entry on one account during a pause or after a limit
+on another. Your own rules are daily limits,
 stop within N seconds, no adding to a loser and trading hours. Settings: `alerts.toml`, template
 [alerts.example.toml](alerts.example.toml). `python -m blackbox alerts --replay --day YYYY-MM-DD` runs the same rules
 over a recorded day.

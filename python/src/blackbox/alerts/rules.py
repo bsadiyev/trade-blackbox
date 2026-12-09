@@ -208,6 +208,12 @@ class StateCounter(Rule):
                 "outside_hours",
                 "entry_over_limit",
                 "entry_after_deadline",
+                "size_vs_base",
+                "peak_giveback",
+                "tilt_burst",
+                "same_side_chain",
+                "warmup",
+                "cross_account",
             ),
         ),  # fmt: skip
     )
@@ -274,6 +280,286 @@ class SessionDeadline(Rule):
                     f"Entry {late:.0f} min after the session deadline", ev.trade,
                     severity="violation", after_min=late,
                 )  # fmt: skip
+
+
+# =========================================================================== beyond the loss branch
+# Stage 7b (D37): habits the ported patterns miss, on any side of the day.
+
+
+@register
+class SizeVsBase(Rule):
+    template = "size_vs_base"
+    default_severity = "pause"
+    title = "Risk above the base"
+    description = (
+        "The risk of a trade at its first known stop is above base_usd x k, whatever the day's "
+        "result. Checked once per trade, at the entry or when the first stop appears; a trade "
+        "that never has a stop is left to no_stop. base_usd = 0 keeps the rule silent."
+    )
+    codes = ("size_vs_base",)
+    builtin = True
+    params = (
+        Param("base_usd", "float", 0.0, "Base risk per trade in USD; 0 = off.", 0, 1e9),
+        Param("k", "float", 1.5, "Report when the risk is above base_usd x k.", 1, 100),
+    )
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.checked: set[int] = set()
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        trade = ev.trade
+        if self.p["base_usd"] <= 0 or ev.kind == "exit" or trade.no in self.checked:
+            return
+        risk = trade.initial_risk if trade.initial_risk is not None else trade.risk_max
+        if risk is None:
+            return  # no stop yet
+        self.checked.add(trade.no)
+        limit = self.p["base_usd"] * self.p["k"]
+        if risk > limit:
+            ratio = risk / self.p["base_usd"]
+            self.alert(
+                ctx, ev.time, "size_vs_base",
+                f"Risk {risk:.0f} USD = {ratio:.1f}x the base of {self.p['base_usd']:g} USD",
+                trade, risk_usd=risk, base_usd=self.p["base_usd"], ratio=ratio,
+                at_entry=trade.initial_risk is not None, day_net_usd=ctx.closed_net_usd,
+                below_peak_usd=ctx.peak_net_usd - ctx.closed_net_usd,
+            )  # fmt: skip
+
+
+@register
+class PeakGiveback(Rule):
+    template = "peak_giveback"
+    default_severity = "pause"
+    title = "Giveback from the day's peak"
+    description = (
+        "The day's closed result fell more than giveback_pct below its peak, once the peak "
+        'reached min_peak. Reported once a day. unit = "r" counts trades with a known R only.'
+    )
+    codes = ("peak_giveback",)
+    builtin = True
+    params = (
+        Param("unit", "choice", "r", 'Result in "r" or "usd".', choices=("r", "usd")),
+        Param("min_peak", "float", 2.0, "The peak must reach this (in the unit) first.", 0, 1e9),
+        Param("giveback_pct", "float", 50.0, "Share of the peak given back.", 1, 100),
+    )
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.fired = False
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind != "exit" or self.fired:
+            return
+        usd = self.p["unit"] == "usd"
+        peak, now = (ctx.peak_net_usd, ctx.closed_net_usd) if usd else (ctx.peak_r, ctx.closed_r)
+        if peak <= 0 or peak < self.p["min_peak"]:
+            return
+        given = (peak - now) / peak * 100
+        if given >= self.p["giveback_pct"]:
+            self.fired = True
+            unit = "USD" if usd else "R"
+            self.alert(
+                ctx, ev.time, "peak_giveback",
+                f"Gave back {given:.0f}% of the day's peak: {now:.1f} of {peak:.1f} {unit}",
+                ev.trade, unit=self.p["unit"], peak=peak, result=now, giveback_pct=given,
+            )  # fmt: skip
+
+
+@register
+class TiltBurst(Rule):
+    template = "tilt_burst"
+    default_severity = "pause"
+    title = "Burst of entries or losses"
+    description = (
+        "entries entries, or a loss of loss_r R, within a rolling window_min minutes. One "
+        "burst is reported once; the rule re-arms when the window falls below both limits."
+    )
+    codes = ("tilt_burst",)
+    builtin = True
+    params = (
+        Param("entries", "int", 4, "Entries within the window; 0 = not counted.", 0, 100),
+        Param("loss_r", "float", 2.0, "Loss in R within the window; 0 = not counted.", 0, 100),
+        Param("window_min", "float", 10.0, "The rolling window.", 1, 240),
+    )
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.entry_times: list[float] = []
+        self.armed = True
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind not in ("entry", "exit"):
+            return
+        since = ev.time - self.p["window_min"] * 60_000
+        if ev.kind == "entry":
+            self.entry_times.append(ev.time)
+        self.entry_times = [t for t in self.entry_times if t > since]
+        loss = -sum(
+            c.outcome.r
+            for c in ctx.closed
+            if c.exit_time > since and c.outcome.kind == "loss" and c.outcome.r is not None
+        )
+        by_entries = self.p["entries"] > 0 and len(self.entry_times) >= self.p["entries"]
+        by_loss = self.p["loss_r"] > 0 and loss >= self.p["loss_r"]
+        if not (by_entries or by_loss):
+            self.armed = True
+            return
+        if not self.armed:
+            return
+        self.armed = False
+        what = f"{len(self.entry_times)} entries" if by_entries else f"a loss of {loss:.1f} R"
+        self.alert(
+            ctx, ev.time, "tilt_burst", f"{what} within {self.p['window_min']:g} min", ev.trade,
+            kind="entries" if by_entries else "loss_r", entries=len(self.entry_times),
+            loss_r=loss, window_min=self.p["window_min"],
+        )  # fmt: skip
+
+
+@register
+class SameSideChain(Rule):
+    template = "same_side_chain"
+    default_severity = "pause"
+    title = "Same-side chain after a loss"
+    description = (
+        "After a losing trade, new trades on the same symbol and side, each entered at a worse "
+        "price than the one before (higher for a long, lower for a short), each within "
+        "window_min of the previous exit. Reported from the reentries-th such entry on. "
+        "A win, a better price or the other side ends the chain."
+    )
+    codes = ("same_side_chain",)
+    builtin = True
+    params = (
+        Param("reentries", "int", 2, "Worse re-entries in a chain that are reported.", 1, 20),
+        Param("window_min", "float", 30.0, "Longest gap from an exit to the re-entry.", 1, 480),
+    )
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        # symbol -> [direction, last entry price, re-entries so far, last exit time or None]
+        self.chains: dict[str, list] = {}
+        self.prices: dict[int, float] = {}  # trade no -> entry price
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        trade = ev.trade
+        sym = trade.symbol
+        if ev.kind == "entry":
+            price = trade.first_entry_price
+            if price is None:
+                return
+            self.prices[trade.no] = price
+            chain = self.chains.get(sym)
+            if chain is None:
+                return
+            direction, last_price, count, last_exit = chain
+            fresh = last_exit is not None and ev.time - last_exit <= self.p["window_min"] * 60_000
+            worse = (price - last_price) * direction > 0
+            if trade.direction != direction or not fresh or not worse:
+                del self.chains[sym]
+                return
+            chain[1:] = [price, count + 1, None]
+            if count + 1 >= self.p["reentries"]:
+                side = "long" if direction > 0 else "short"
+                self.alert(
+                    ctx, ev.time, "same_side_chain",
+                    f"Re-entry {count + 1} {side} after a loss, each at a worse price", trade,
+                    reentries=count + 1, price=price, previous_price=last_price,
+                )  # fmt: skip
+        elif ev.kind == "exit":
+            last = ctx.last_closed
+            price = self.prices.pop(trade.no, None)
+            chain = self.chains.get(sym)
+            if last is None or last.no != trade.no or price is None:
+                return
+            if last.outcome.kind == "win":
+                self.chains.pop(sym, None)
+            elif chain is not None and chain[0] == trade.direction and chain[3] is None:
+                chain[3] = ev.time  # the chain goes on from this exit
+            elif last.outcome.kind == "loss":
+                self.chains[sym] = [trade.direction, price, 0, ev.time]
+
+
+@register
+class Warmup(Rule):
+    template = "warmup"
+    default_severity = "info"
+    title = "Entry in the warm-up window"
+    description = (
+        "An entry within minutes of the session start. Start: the day's first fill (the first "
+        'entry itself is not reported) or, with mode = "time", a fixed time of day.'
+    )
+    codes = ("warmup",)
+    builtin = True
+    default_enabled = False  # every early entry would be reported: the trader turns it on
+    params = (
+        Param("minutes", "int", 15, "Length of the warm-up window.", 1, 240),
+        Param(
+            "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
+            choices=("first_fill", "time"),
+        ),
+        Param("start", "time", "09:30", 'Session start when mode = "time".'),
+        Param("timezone", "timezone", "local", "Time zone of start."),
+    )  # fmt: skip
+
+    def _start(self, t: float, ctx: Context) -> float | None:
+        if self.p["mode"] == "first_fill":
+            return ctx.first_fill
+        moment = datetime.fromtimestamp(t / 1000, UTC)
+        tz = self.p["timezone"]
+        local = moment.astimezone() if tz == "local" else moment.astimezone(ZoneInfo(tz))
+        start = datetime.combine(local.date(), time.fromisoformat(self.p["start"]), local.tzinfo)
+        return start.timestamp() * 1000
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind != "entry" or ev.reversal:
+            return
+        if self.p["mode"] == "first_fill" and ctx.entries <= 1:
+            return
+        start = self._start(ev.time, ctx)
+        if start is None:
+            return
+        after = (ev.time - start) / 60_000
+        if 0 <= after < self.p["minutes"]:
+            self.alert(
+                ctx, ev.time, "warmup",
+                f"Entry {after:.0f} min into the session (warm-up {self.p['minutes']} min)",
+                ev.trade, after_min=after, minutes=self.p["minutes"],
+            )  # fmt: skip
+
+
+@register
+class CrossAccount(Rule):
+    template = "cross_account"
+    title = "Entry on another account during a pause or after a limit"
+    description = (
+        "A pause (a countdown) running or a limit reached on one account today, and an entry "
+        "on another account. Uses the one day context across accounts (D37)."
+    )
+    codes = ("cross_account",)
+    builtin = True
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind != "entry":
+            return
+        shared = ctx.shared
+        for other, (_, rule) in sorted(shared.limits.items()):
+            if other != ctx.account:
+                self.alert(
+                    ctx, ev.time, "cross_account",
+                    f"Entry on account {ctx.account} after a limit on account {other}",
+                    ev.trade, other_account=other, state="limit", other_rule=rule,
+                )  # fmt: skip
+                return
+        for other, (until, rule) in sorted(shared.pauses.items()):
+            if other != ctx.account and ev.time < until:
+                left = (until - ev.time) / 1000
+                self.alert(
+                    ctx, ev.time, "cross_account",
+                    f"Entry on account {ctx.account} during a pause on account {other}, "
+                    f"{left:.0f} s left",
+                    ev.trade, other_account=other, state="pause", other_rule=rule, left_sec=left,
+                )  # fmt: skip
+                return
 
 
 # =========================================================================== own-rule templates

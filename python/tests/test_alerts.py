@@ -166,7 +166,8 @@ def test_state_counter_reports_once_at_the_threshold():
     recs = [*loss(0, "a")]
     for i in range(3):  # three fast re-entries after losses
         recs += loss((20 + 20 * i) * S, f"r{i}")
-    alerts = run(recs, {"state_counter": {"threshold": 2}, "loss_streak": {"enabled": False}})
+    off = {"enabled": False}
+    alerts = run(recs, {"state_counter": {"threshold": 2}, "loss_streak": off, "tilt_burst": off})
     assert codes(alerts) == ["fast_reentry", "fast_reentry", "state_limit", "fast_reentry"]
     assert alerts[2].severity == "limit" and alerts[2].data["count"] == 2
 
@@ -241,7 +242,8 @@ def test_defaults_run_every_behavior_pattern_and_no_own_rule():
     s = parse({})
     assert [r.name for r in s.rules] == [
         "fast_reentry", "loss_streak", "no_stop", "size_increase", "state_counter",
-        "session_deadline",
+        "session_deadline", "size_vs_base", "peak_giveback", "tilt_burst", "same_side_chain",
+        "warmup", "cross_account",
     ]  # fmt: skip
     assert s.outcome == DEFAULT_OUTCOME
 
@@ -306,6 +308,7 @@ def test_fixture_scenario_1_alerts():
         (2, "no_stop_short"),  # stop placed ~32.6 s after the entry
         (3, "fast_reentry"),  # 40.9 s after trade 2's loss
         (3, "size_increase"),  # add 42 s after the entry
+        (4, "tilt_burst"),  # the fourth entry 6.8 min after the first
         (4, "no_stop_short"),  # no stop for the whole 44 s trade
         (6, "fast_reentry"),  # 30.7 s after trade 5's loss
         (7, "loss_streak"),  # 5 loss, 6 scratch, 7 loss: 2 in a row
@@ -315,7 +318,7 @@ def test_fixture_scenario_1_alerts():
         (9, "entry_in_countdown"),  # 64.7 s after the loss, inside the 120 s countdown
     ]
     assert alerts[1].data["after_sec"] == pytest.approx(40.888)
-    assert alerts[9].data["left_sec"] == pytest.approx(55.296)
+    assert alerts[10].data["left_sec"] == pytest.approx(55.296)
 
 
 def test_fixture_scenario_2_alerts():
@@ -342,7 +345,7 @@ def test_cli_alerts_replay_writes_jsonl_without_ids(tmp_path, monkeypatch, capsy
     assert lines[0]["type"] == "config" and lines[0]["source"] == "defaults"
     assert [x["code"] for x in lines[1:]][:2] == ["no_stop_short", "fast_reentry"]
     assert "acc_" not in out and "ord_" not in out
-    assert "alerts: 10" in capsys.readouterr().out
+    assert "alerts: 11" in capsys.readouterr().out
 
 
 def test_cli_alerts_bad_settings(tmp_path, capsys):

@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Stage 7b, part A: patterns beyond the loss branch
+- Six new builtin alert rules (D37, D40): `size_vs_base` (risk at the first known stop above the trader's base ×
+  `k`, silent until `base_usd` is set), `peak_giveback` (closed result of the day given back from its peak),
+  `tilt_burst` (many entries or a large loss in R within a rolling window), `same_side_chain` (re-entries on the
+  same side at worse prices after a loss), `warmup` (entries in the first minutes of the session, off by default),
+  `cross_account` (an entry on one account during a pause or after a limit on another).
+- Alert engine: one context per trading day across accounts for the `pause` and `limit` states; the day's peak of
+  the closed result in USD and R; rules can be builtin and off by default.
+- `state_counter` can count the new codes. `alerts.example.toml`, `docs/data-schema.md` updated.
+- Default alerts on the 2026-12-02 sandbox fixture gain one `tilt_burst` (4 entries in 6.8 min). The synthetic
+  sample's alerts are unchanged (its alert file's settings line lists the new rules).
+
 ### 2026-12-09 — Roadmap: patterns beyond the loss branch, settings lock, process-first review
 - Roadmap: new stage 7b before Telegram (D37): `size_vs_base` on any side of the day (A5b returns as a live rule),
   `peak_giveback`, `tilt_burst`, `same_side_chain`, `warmup`, and one day context across accounts for `pause`
