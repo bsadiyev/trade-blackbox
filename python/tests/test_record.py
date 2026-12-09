@@ -92,6 +92,7 @@ def run_record(tmp_path: Path, account_url: str, market_url: str, rest_url: str,
         status=statuses.append,
         sleep=kw.pop("sleep", no_sleep),
         alerts=kw.pop("alerts", None),
+        alerts_off=kw.pop("alerts_off", False),
     )
 
 

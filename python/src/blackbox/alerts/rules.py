@@ -29,8 +29,24 @@ class FastReentry(Rule):
     codes = ("fast_reentry",)
     builtin = True
     params = (
-        Param("window_sec", "int", 60, "Entries this soon after a loss are reported.", 1, 600),
-        Param("min_sec", "float", 5.0, "Entries faster than this are not reported.", 0, 30),
+        Param(
+            "window_sec",
+            "int",
+            60,
+            "Entries this soon after a loss are reported.",
+            1,
+            600,
+            tighter="higher",
+        ),
+        Param(
+            "min_sec",
+            "float",
+            5.0,
+            "Entries faster than this are not reported.",
+            0,
+            30,
+            tighter="lower",
+        ),
     )
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
@@ -63,8 +79,10 @@ class LossStreak(Rule):
     codes = ("loss_streak", "entry_in_countdown")
     builtin = True
     params = (
-        Param("losses", "int", 2, "Losses in a row that start the countdown.", 2, 20),
-        Param("countdown_sec", "int", 120, "Length of the countdown.", 10, 900),
+        Param(
+            "losses", "int", 2, "Losses in a row that start the countdown.", 2, 20, tighter="lower"
+        ),
+        Param("countdown_sec", "int", 120, "Length of the countdown.", 10, 900, tighter="higher"),
     )
 
     def __init__(self, *args) -> None:
@@ -109,8 +127,10 @@ class NoStop(Rule):
     codes = ("no_stop", "no_stop_short")
     builtin = True
     params = (
-        Param("quiet_sec", "int", 15, "Shorter stretches are ignored.", 1, 300),
-        Param("alert_sec", "int", 60, "The main alert fires at this length.", 2, 900),
+        Param("quiet_sec", "int", 15, "Shorter stretches are ignored.", 1, 300, tighter="lower"),
+        Param(
+            "alert_sec", "int", 60, "The main alert fires at this length.", 2, 900, tighter="lower"
+        ),
     )
 
     def __init__(self, *args) -> None:
@@ -163,7 +183,15 @@ class SizeIncrease(Rule):
     codes = ("size_increase",)
     builtin = True
     params = (
-        Param("entry_window_sec", "float", 5.0, "The entry is built within this time.", 0, 600),
+        Param(
+            "entry_window_sec",
+            "float",
+            5.0,
+            "The entry is built within this time.",
+            0,
+            600,
+            tighter="lower",
+        ),
     )
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
@@ -190,12 +218,21 @@ class StateCounter(Rule):
     builtin = True
     default_severity = "limit"
     params = (
-        Param("threshold", "int", 20, "Count at which the alert fires (once a day).", 1, 500),
+        Param(
+            "threshold",
+            "int",
+            20,
+            "Count at which the alert fires (once a day).",
+            1,
+            500,
+            tighter="lower",
+        ),
         Param(
             "counts",
             "choices",
             ["fast_reentry", "entry_in_countdown", "no_stop", "size_increase"],
             "Alert codes that count.",
+            tighter="more",
             choices=(
                 "fast_reentry",
                 "entry_in_countdown",
@@ -244,7 +281,9 @@ class SessionDeadline(Rule):
     codes = ("session_deadline", "entry_after_deadline")
     builtin = True
     default_severity = "limit"
-    params = (Param("minutes", "int", 120, "Minutes from the first fill.", 10, 1440),)
+    params = (
+        Param("minutes", "int", 120, "Minutes from the first fill.", 10, 1440, tighter="lower"),
+    )
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
@@ -299,8 +338,25 @@ class SizeVsBase(Rule):
     codes = ("size_vs_base",)
     builtin = True
     params = (
-        Param("base_usd", "float", 0.0, "Base risk per trade in USD; 0 = off.", 0, 1e9),
-        Param("k", "float", 1.5, "Report when the risk is above base_usd x k.", 1, 100),
+        Param(
+            "base_usd",
+            "float",
+            0.0,
+            "Base risk per trade in USD; 0 = off.",
+            0,
+            1e9,
+            tighter="lower",
+            off=0,
+        ),
+        Param(
+            "k",
+            "float",
+            1.5,
+            "Report when the risk is above base_usd x k.",
+            1,
+            100,
+            tighter="lower",
+        ),
     )
 
     def __init__(self, *args) -> None:
@@ -340,8 +396,18 @@ class PeakGiveback(Rule):
     builtin = True
     params = (
         Param("unit", "choice", "r", 'Result in "r" or "usd".', choices=("r", "usd")),
-        Param("min_peak", "float", 2.0, "The peak must reach this (in the unit) first.", 0, 1e9),
-        Param("giveback_pct", "float", 50.0, "Share of the peak given back.", 1, 100),
+        Param(
+            "min_peak",
+            "float",
+            2.0,
+            "The peak must reach this (in the unit) first.",
+            0,
+            1e9,
+            tighter="lower",
+        ),
+        Param(
+            "giveback_pct", "float", 50.0, "Share of the peak given back.", 1, 100, tighter="lower"
+        ),
     )
 
     def __init__(self, *args) -> None:
@@ -378,9 +444,27 @@ class TiltBurst(Rule):
     codes = ("tilt_burst",)
     builtin = True
     params = (
-        Param("entries", "int", 4, "Entries within the window; 0 = not counted.", 0, 100),
-        Param("loss_r", "float", 2.0, "Loss in R within the window; 0 = not counted.", 0, 100),
-        Param("window_min", "float", 10.0, "The rolling window.", 1, 240),
+        Param(
+            "entries",
+            "int",
+            4,
+            "Entries within the window; 0 = not counted.",
+            0,
+            100,
+            tighter="lower",
+            off=0,
+        ),
+        Param(
+            "loss_r",
+            "float",
+            2.0,
+            "Loss in R within the window; 0 = not counted.",
+            0,
+            100,
+            tighter="lower",
+            off=0,
+        ),
+        Param("window_min", "float", 10.0, "The rolling window.", 1, 240, tighter="higher"),
     )
 
     def __init__(self, *args) -> None:
@@ -430,8 +514,24 @@ class SameSideChain(Rule):
     codes = ("same_side_chain",)
     builtin = True
     params = (
-        Param("reentries", "int", 2, "Worse re-entries in a chain that are reported.", 1, 20),
-        Param("window_min", "float", 30.0, "Longest gap from an exit to the re-entry.", 1, 480),
+        Param(
+            "reentries",
+            "int",
+            2,
+            "Worse re-entries in a chain that are reported.",
+            1,
+            20,
+            tighter="lower",
+        ),
+        Param(
+            "window_min",
+            "float",
+            30.0,
+            "Longest gap from an exit to the re-entry.",
+            1,
+            480,
+            tighter="higher",
+        ),
     )
 
     def __init__(self, *args) -> None:
@@ -492,7 +592,7 @@ class Warmup(Rule):
     builtin = True
     default_enabled = False  # every early entry would be reported: the trader turns it on
     params = (
-        Param("minutes", "int", 15, "Length of the warm-up window.", 1, 240),
+        Param("minutes", "int", 15, "Length of the warm-up window.", 1, 240, tighter="higher"),
         Param(
             "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
             choices=("first_fill", "time"),
@@ -580,7 +680,7 @@ class DailyLimit(Rule):
             "count", "choice", "trades", "What is limited.",
             choices=("trades", "losses", "loss_usd", "loss_r"),
         ),
-        Param("max", "float", 5, "The limit.", 0, 1e9),
+        Param("max", "float", 5, "The limit.", 0, 1e9, tighter="lower"),
     )  # fmt: skip
 
     def __init__(self, *args) -> None:
@@ -631,7 +731,9 @@ class StopWithin(Rule):
     title = "Stop within N seconds"
     description = "A stop must cover the position within N seconds of the entry."
     codes = ("stop_late",)
-    params = (Param("seconds", "int", 30, "Seconds allowed after the entry.", 1, 3600),)
+    params = (
+        Param("seconds", "int", 30, "Seconds allowed after the entry.", 1, 3600, tighter="lower"),
+    )
 
     def __init__(self, *args) -> None:
         super().__init__(*args)

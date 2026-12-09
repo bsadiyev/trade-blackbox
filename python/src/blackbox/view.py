@@ -17,6 +17,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from .alerts.engine import OUTCOME_PARAMS, classify
+from .alerts.lock import LOCK_META, OFF_META, describe_change
 from .rebuild import EPS, _Builder, _risk, trade_row
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
@@ -44,6 +45,8 @@ class _Status:
         self.markets: list[str] = []
         self.server_time: float | None = None  # newest server time seen
         self.server_time_recv: int | None = None  # `recv_ms` of the frame that carried it
+        self.settings_changes: list[dict[str, Any]] = []  # settings lock (D38), PC time
+        self.alerts_off: list[int] = []  # starts with --no-alerts, PC time
 
     def feed(self, rec: dict) -> None:
         recv, src, frame = rec.get("recv_ms"), rec.get("src"), rec.get("frame")
@@ -71,6 +74,14 @@ class _Status:
                 self.running = False
             elif kind == "disconnect" and frame.get("stream") == "market":
                 self.market_down = True
+            elif kind == LOCK_META and not frame.get("carried"):
+                for change in frame.get("changes") or []:
+                    if isinstance(change, dict):
+                        self.settings_changes.append(
+                            {"time_ms": recv, "text": describe_change(change), **change}
+                        )
+            elif kind == OFF_META:
+                self.alerts_off.append(recv)
         if isinstance(t, int) and (self.server_time is None or t >= self.server_time):
             self.server_time, self.server_time_recv = t, recv
 
@@ -224,6 +235,7 @@ def day_view(
         "positions": positions,
         "fills": len(result.fills),
         "alerts": alerts["feed"] if alerts else None,
+        "settings": {"changes": status.settings_changes, "alerts_off": status.alerts_off},
         "rules": {
             "trade_limit": alerts["trade_limit"] if alerts else None,
             "stop_within_sec": alerts["stop_within_sec"] if alerts else None,

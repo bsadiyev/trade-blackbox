@@ -34,6 +34,12 @@ class Param:
     min: float | None = None
     max: float | None = None
     choices: tuple[str, ...] = ()
+    # Settings lock (D38): which change makes the rule stricter. "lower" or "higher" (for a
+    # "choice", the later choice is higher; for a bool, true), "more" (a list that keeps every old
+    # item), None = no order: any change counts as loosening. `off`: the value that switches the
+    # setting off, the loosest of all.
+    tighter: str | None = None
+    off: Any = None
 
     def check(self, value: Any, where: str) -> Any:
         """Return the value in its canonical type, or raise SettingsError with a short reason."""
@@ -102,16 +108,40 @@ class Param:
 def common_params(severity: str, enabled: bool) -> tuple[Param, ...]:
     """Settings every rule has, whatever its template."""
     return (
-        Param("enabled", "bool", enabled, "Turn the rule on or off."),
-        Param("severity", "choice", severity, "How loud the main alert is.", choices=SEVERITIES),
+        Param("enabled", "bool", enabled, "Turn the rule on or off.", tighter="higher"),
+        Param(
+            "severity",
+            "choice",
+            severity,
+            "How loud the main alert is.",
+            choices=SEVERITIES,
+            tighter="higher",
+        ),
         Param(
             "channels",
             "choices",
             list(CHANNELS),
             "Where alerts go (telegram: stage 8).",
             choices=CHANNELS,
+            tighter="more",
         ),
     )
+
+
+def compare(p: Param, old: Any, new: Any) -> str:
+    """Direction of a settings change (D38): "same", "tighter" or "looser"."""
+    if old == new:
+        return "same"
+    if p.off is not None and (new == p.off or old == p.off):
+        return "looser" if new == p.off else "tighter"
+    if p.tighter == "more":
+        return "tighter" if set(new) >= set(old) else "looser"
+    if p.tighter in ("lower", "higher"):
+        if p.kind == "choice":
+            old, new = p.choices.index(old), p.choices.index(new)
+        up = new > old
+        return "tighter" if up == (p.tighter == "higher") else "looser"
+    return "looser"
 
 
 def validate(params: tuple[Param, ...], table: dict, where: str, errors: list[str]) -> dict:
