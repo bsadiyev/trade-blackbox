@@ -206,8 +206,35 @@ def feed(rows: Iterable[dict]) -> list[dict[str, Any]]:
     return out
 
 
-def read_feed(path: Path) -> list[dict[str, Any]] | None:
-    """The feed of one day's alert file; None when there is no file (alerts did not run)."""
+def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
+    """What the dashboard shows of the settings in the config line: the outcome bands, the trade
+    limit of the day and the stop deadline, when the trader set them (D35)."""
+    config: dict = {}
+    for row in rows:
+        if row.get("type") == "config":
+            config = row
+    limits, stops = [], []
+    for r in (config.get("rules") or {}).values():
+        params = r.get("params") or {}
+        if not params.get("enabled", True):
+            continue
+        if r.get("template") == "daily_limit" and params.get("count") == "trades":
+            limits.append(params.get("max"))
+        elif r.get("template") == "stop_within":
+            stops.append(params.get("seconds"))
+    nums = (int, float)
+    limits = [x for x in limits if isinstance(x, nums)]
+    stops = [x for x in stops if isinstance(x, nums)]
+    return {
+        "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
+        "trade_limit": min(limits) if limits else None,
+        "stop_within_sec": min(stops) if stops else None,
+    }
+
+
+def read_alert_file(path: Path) -> dict[str, Any] | None:
+    """One day's alert file for the dashboard: `feed` plus `rules_view`; None when there is no
+    file (alerts did not run that day)."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.readlines()
@@ -221,4 +248,4 @@ def read_feed(path: Path) -> list[dict[str, Any]] | None:
             continue  # a line still being written
         if isinstance(row, dict):
             rows.append(row)
-    return feed(rows)
+    return {"feed": feed(rows), **rules_view(rows)}

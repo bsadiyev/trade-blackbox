@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SEVERITIES = ("info", "warning", "limit")
+SEVERITIES = ("info", "pause", "violation", "limit")  # D35
 CHANNELS = ("console", "sound", "dashboard", "telegram")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 

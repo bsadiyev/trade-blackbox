@@ -101,7 +101,7 @@ def test_fast_reentry_after_a_loss():
     alerts = run([*loss(0, "a"), *long_trade(25 * S, "b", S)])  # entry 20 s after the exit
     (a,) = [a for a in alerts if a.code == "fast_reentry"]
     assert a.time == T0 + 25 * S and a.trade_no == 2 and a.data["after_sec"] == 20
-    assert a.account == 1 and a.severity == "warning"
+    assert a.account == 1 and a.severity == "pause"
 
 
 def test_fast_reentry_not_reported_when_too_fast_too_late_or_after_a_win():
@@ -177,7 +177,7 @@ def test_session_deadline_from_the_first_fill():
     alerts = run(recs, {"session_deadline": {"minutes": 10}})
     assert codes(alerts) == ["session_deadline", "entry_after_deadline"]
     assert alerts[0].time == T0 + 10 * 60 * S and alerts[0].severity == "limit"
-    assert alerts[1].severity == "warning"
+    assert alerts[1].severity == "violation"
 
 
 # --------------------------------------------------------------------------- own-rule templates

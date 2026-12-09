@@ -15,7 +15,7 @@ from test_rebuild import T0, fill, heartbeat
 from test_record import handshake, idle, rest_ok, run_record, stop
 
 from blackbox.alerts import parse, replay
-from blackbox.alerts.live import LiveAlerts, console_line, feed, read_feed
+from blackbox.alerts.live import LiveAlerts, console_line, feed, read_alert_file
 from blackbox.alerts.sound import SYSTEM_SOUNDS, Sound
 from blackbox.days import trading_day
 from blackbox.rawlog import now_ms
@@ -115,7 +115,7 @@ def test_no_stop_fires_on_the_pc_clock_before_the_next_heartbeat(tmp_path):
     live.tick()
     (row,) = file_alerts(tmp_path)
     assert row["code"] == "no_stop" and row["trade_no"] == 1
-    assert any(s.startswith("ALERT WARNING no_stop") for s in statuses)
+    assert any(s.startswith("ALERT VIOLATION no_stop") for s in statuses)
 
 
 def test_entry_is_judged_once_its_batch_is_quiet(tmp_path):
@@ -160,7 +160,7 @@ def test_restart_replays_the_day_silently_then_goes_live(tmp_path):
     assert codes == ["loss_streak", "entry_in_countdown"]
     lines = (tmp_path / f"alerts_{day}.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[0])["type"] == "config"  # rewritten, the stale line is gone
-    assert [s.split(":")[0] for s in statuses] == ["ALERT WARNING entry_in_countdown"]
+    assert [s.split(":")[0] for s in statuses] == ["ALERT PAUSE entry_in_countdown"]
 
 
 def test_catch_up_without_a_log_writes_the_config_line(tmp_path):
@@ -198,7 +198,7 @@ def test_channels_decide_console_and_sound(tmp_path):
 
     clock = Clock(T0)
     rules = {"fast_reentry": {"channels": ["sound"]}, "loss_streak": {"channels": ["dashboard"]}}
-    live, statuses = make(tmp_path, rules, clock, Sound({"warning": ""}, player))
+    live, statuses = make(tmp_path, rules, clock, Sound({"pause": ""}, player))
     live.notify_from = 0
     recs = [arrived(r) for r in [*loss(0, "a"), *loss(10 * S, "b"), *long_trade(45 * S, "c", S)]]
     run_live(live, clock, recs)
@@ -213,7 +213,7 @@ def test_channels_decide_console_and_sound(tmp_path):
 def test_console_line_has_no_ids():
     alerts = replay([*loss(0, "a"), *long_trade(25 * S, "b", S)], parse({}))
     line = console_line(next(a for a in alerts if a.code == "fast_reentry"))
-    assert line.startswith("ALERT WARNING fast_reentry: ") and line.endswith("(account 1, trade 2)")
+    assert line.startswith("ALERT PAUSE fast_reentry: ") and line.endswith("(account 1, trade 2)")
     assert "acc_1" not in line
 
 
@@ -230,15 +230,15 @@ def test_sound_uses_files_drops_overflow_and_survives_errors():
         if name == "SystemHand":
             raise OSError("no device")
 
-    sound = Sound({"warning": "C:/x/pause.wav", "limit": ""}, player)
-    for sev in ["warning", "info", "limit", "info", "info", "info", "info"]:
+    sound = Sound({"pause": "C:/x/pause.wav", "limit": ""}, player)
+    for sev in ["pause", "info", "limit", "info", "info", "info", "info"]:
         sound.play(sev)  # never blocks; overflow is dropped
     gate.set()
     sound.close()
     assert played[0] == ("C:/x/pause.wav", True)
     assert ("SystemHand", False) in played and sound.errors == 1
     assert len(played) <= 1 + 3 + 1
-    assert set(SYSTEM_SOUNDS) == {"info", "warning", "limit"}
+    assert set(SYSTEM_SOUNDS) == {"info", "pause", "violation", "limit"}
 
 
 def test_sound_without_a_player_is_silent():
@@ -252,7 +252,7 @@ def test_sound_settings(tmp_path):
     wav = tmp_path / "a.wav"
     wav.write_bytes(b"RIFF")
     s = parse({"sound": {"limit": str(wav)}})
-    assert s.sound == {"info": "", "warning": "", "limit": str(wav)}
+    assert s.sound == {"info": "", "pause": "", "violation": "", "limit": str(wav)}
     with pytest.raises(ValueError, match="sound.info"):
         parse({"sound": {"info": str(tmp_path / "missing.wav")}})
     with pytest.raises(ValueError, match="sound.size"):
@@ -270,19 +270,21 @@ def test_feed_keeps_dashboard_rules_only(tmp_path):
     recs = [arrived(r) for r in [*loss(0, "a"), *loss(10 * S, "b"), *long_trade(45 * S, "c", S)]]
     run_live(live, clock, recs)
     live.close()
-    items = read_feed(tmp_path / f"alerts_{day}.jsonl")
+    items = read_alert_file(tmp_path / f"alerts_{day}.jsonl")["feed"]
     assert [i["code"] for i in items] == ["loss_streak", "entry_in_countdown"]
     assert items[0]["time_ms"] == T0 + 15 * S  # server time of the second losing exit
     assert items[0]["account"] == 1 and "acc_1" not in json.dumps(items)
-    assert read_feed(tmp_path / "alerts_1999-01-01.jsonl") is None
+    assert read_alert_file(tmp_path / "alerts_1999-01-01.jsonl") is None
     assert feed([{"type": "alert", "rule": "x"}]) == []  # no config line: nothing is shown
 
 
 def test_view_and_live_page_carry_the_feed(tmp_path):
     from blackbox.dashboard import LiveView
 
-    view = day_view([], "2026-12-02", alerts=[{"code": "x"}])
+    file = {"feed": [{"code": "x"}], "outcome": None, "trade_limit": 8, "stop_within_sec": 30}
+    view = day_view([], "2026-12-02", alerts=file)
     assert view["alerts"] == [{"code": "x"}]
+    assert view["rules"] == {"trade_limit": 8, "stop_within_sec": 30}
     assert day_view([], "2026-12-02")["alerts"] is None
     clock = Clock(T0)
     day = trading_day(T0)
@@ -333,6 +335,34 @@ def test_record_runs_the_alerts(tmp_path):
                 await stop(task)
 
     asyncio.run(main())
-    assert any(s.startswith("ALERT WARNING fast_reentry") for s in statuses)
+    assert any(s.startswith("ALERT PAUSE fast_reentry") for s in statuses)
     assert "fast_reentry" in [r["code"] for r in file_alerts(tmp_path)]
     assert not live.failed and live._files == {}  # closed with the log
+
+
+def test_rules_view_reads_the_trader_limits():
+    from blackbox.alerts.live import rules_view
+
+    rules = {
+        "five": {"template": "daily_limit", "count": "trades", "max": 5},
+        "three": {"template": "daily_limit", "count": "trades", "max": 3, "enabled": False},
+        "losses": {"template": "daily_limit", "count": "losses", "max": 2},
+        "stop": {"template": "stop_within", "seconds": 30},
+    }
+    config = parse({"rules": rules, "outcome": {"r_band": 0.2}}).config_record()
+    got = rules_view([config])
+    assert got["trade_limit"] == 5 and got["stop_within_sec"] == 30
+    assert got["outcome"]["r_band"] == 0.2
+    assert rules_view([]) == {"outcome": None, "trade_limit": None, "stop_within_sec": None}
+
+
+def test_trades_carry_their_outcome_with_the_file_bands():
+    from blackbox.alerts.engine import OUTCOME_PARAMS
+
+    recs = [*loss(0, "a"), *long_trade(20 * S, "s", 5 * S, exit_price=100.1)]
+    trades = day_view(recs, "2026-12-02")["trades"]
+    assert [t["outcome"] for t in trades] == ["loss", "scratch"]
+    wide = {p.name: p.default for p in OUTCOME_PARAMS} | {"scratch_mode": "usd", "usd_band": 2.0}
+    file = {"feed": [], "outcome": wide, "trade_limit": None, "stop_within_sec": None}
+    trades = day_view(recs, "2026-12-02", alerts=file)["trades"]
+    assert [t["outcome"] for t in trades] == ["scratch", "scratch"]

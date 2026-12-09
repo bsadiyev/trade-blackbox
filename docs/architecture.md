@@ -66,10 +66,16 @@ One Python process on the trader's machine. Read-only.
   worst MAE, time without a stop, flagged rows. Shown by `rebuild` and when `record` stops (D28).
 - `anonymize.py` turns a sandbox log into a test fixture under the same policy (`docs/testing.md`).
 
-### dashboard (v0.2, stage 5, `view.py`, `dashboard.py`, `web/dashboard.html`)
+### dashboard (v0.2, stages 5 and 7, `view.py`, `dashboard.py`, `web/dashboard.html`)
 - `view.py` builds one JSON-ready day view from the raw log with the same `rebuild` code and `trade_row` values
   as the CSV: per-account summary, trades, open positions (mark, unrealized, stop, risk, time without a stop now),
   recorder and stream state. Accounts are numbered; no account, order or fill ids (D29).
+- The view also carries the day's alert feed and two of the trader's own settings (trade limit, stop deadline)
+  from `alerts_<day>.jsonl`, and each closed trade's outcome (win / loss / scratch) with the file's bands.
+- The page is the glass cockpit (D35): an orange casing with hazard stripes; five figures (open risk at the stop,
+  time without a stop, day result in R, clean trades, trades against the limit); open positions as a tape in R;
+  result per trade with rule-break marks; the alert feed; the trades table with rule tags. Dark by default live,
+  light for the report, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
 - `rebuild` embeds the view into `report_<day>.html`, a self-contained page.
 - `dashboard` serves the same page on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.

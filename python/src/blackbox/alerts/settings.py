@@ -14,7 +14,7 @@ Layout:
     max = 5
 
     [sound]                 # stage 7: a .wav per severity; "" = the Windows system sound
-    warning = "C:/sounds/pause.wav"
+    pause = "C:/sounds/pause.wav"
 
 Without the file every behavior pattern runs with its defaults and there are no own rules.
 """
@@ -34,7 +34,8 @@ DEFAULT_FILE = "alerts.toml"
 
 SOUND_PARAMS = (
     Param("info", "wav", "", "Sound of info alerts."),
-    Param("warning", "wav", "", "Sound of warning alerts."),
+    Param("pause", "wav", "", "Sound of pause alerts."),
+    Param("violation", "wav", "", "Sound of violation alerts."),
     Param("limit", "wav", "", "Sound of limit alerts."),
 )
 

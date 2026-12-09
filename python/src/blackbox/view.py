@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from .alerts.engine import OUTCOME_PARAMS, classify
 from .rebuild import EPS, _Builder, _risk, trade_row
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
@@ -100,7 +101,7 @@ class _Status:
         }
 
 
-def _trade_dict(row: dict[str, str], account_no: int, t) -> dict[str, Any]:
+def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[str, Any]:
     out: dict[str, Any] = {"account": account_no}
     for key in TRADE_FIELDS:
         value = row[key]
@@ -111,6 +112,8 @@ def _trade_dict(row: dict[str, str], account_no: int, t) -> dict[str, Any]:
     out["open"] = t.exit_time is None
     out["incomplete"] = [x for x in row["incomplete"].split(",") if x and x != "open"]
     out["entry_known"] = t.entry_order_id is not None
+    # win / loss / scratch with the bands of the alert settings (D30, D33); "unknown" when flagged
+    out["outcome"] = None if out["open"] else classify(t, outcome).kind
     return out
 
 
@@ -144,6 +147,7 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "no_stop_sec": no_stop / 1000,
         "no_stop_now_sec": since_stop if not stops else None,
         "entry_known": t.entry_order_id is not None,
+        "initial_risk_usd": t.initial_risk if t.initial_risk and t.initial_risk > EPS else None,
     }
 
 
@@ -161,6 +165,9 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
         "open": len(trades) - len(closed),
         "won": sum(1 for n in nets if n > 0),
         "lost": sum(1 for n in nets if n < 0),
+        "outcomes": {
+            k: sum(1 for t in closed if t["outcome"] == k) for k in ("win", "loss", "scratch")
+        },
         "net_usd": sum(nets),
         "net_r": sum(with_r) if with_r else None,
         "trades_with_r": len(with_r),
@@ -177,10 +184,13 @@ def day_view(
     records: Iterable[dict],
     day: str,
     pc_now_ms: int | None = None,
-    alerts: list[dict[str, Any]] | None = None,
+    alerts: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log.
-    `alerts`: the feed from `alerts_<day>.jsonl` (stage 7); None = no alert file for the day."""
+    `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day."""
+    outcome = {p.name: p.default for p in OUTCOME_PARAMS}
+    if alerts and alerts.get("outcome"):
+        outcome.update(alerts["outcome"])
     builder, status = _Builder(), _Status()
     for rec in records:
         builder.feed(rec)
@@ -194,7 +204,7 @@ def day_view(
     trades, positions = [], []
     for t in result.trades:
         account_no = numbers.setdefault(t.account_id, len(numbers) + 1)
-        trades.append(_trade_dict(trade_row(t), account_no, t))
+        trades.append(_trade_dict(trade_row(t), account_no, t, outcome))
         key = open_keys.get(id(t))
         if key is not None and t.size > EPS:
             pos = _position(builder, key, t, now, account_no)
@@ -213,5 +223,9 @@ def day_view(
         "trades": trades,
         "positions": positions,
         "fills": len(result.fills),
-        "alerts": alerts,
+        "alerts": alerts["feed"] if alerts else None,
+        "rules": {
+            "trade_limit": alerts["trade_limit"] if alerts else None,
+            "stop_within_sec": alerts["stop_within_sec"] if alerts else None,
+        },
     }

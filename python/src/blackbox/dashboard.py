@@ -18,7 +18,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from .alerts.live import read_feed
+from .alerts.live import read_alert_file
 from .days import trading_day
 from .rebuild import read_log
 from .view import day_view
@@ -38,9 +38,9 @@ def page(view: dict[str, Any] | None) -> str:
 
 def write_report(log_path: Path, out_dir: Path, day: str) -> Path:
     """The alert feed comes from `alerts_<day>.jsonl` in `out_dir`, else beside the log."""
-    alerts = read_feed(out_dir / f"alerts_{day}.jsonl")
+    alerts = read_alert_file(out_dir / f"alerts_{day}.jsonl")
     if alerts is None:
-        alerts = read_feed(log_path.parent / f"alerts_{day}.jsonl")
+        alerts = read_alert_file(log_path.parent / f"alerts_{day}.jsonl")
     view = day_view(read_log(log_path), day, alerts=alerts)
     path = out_dir / f"report_{day}.html"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -106,7 +106,7 @@ class LiveView:
             if self.tail is None or self.tail.path != path:
                 self.tail = LogTail(path)
             self.tail.poll()
-            alerts = read_feed(self.data_dir / f"alerts_{day.isoformat()}.jsonl")
+            alerts = read_alert_file(self.data_dir / f"alerts_{day.isoformat()}.jsonl")
             return day_view(self.tail.records, day.isoformat(), pc_now_ms=now, alerts=alerts)
 
 

@@ -14,7 +14,12 @@ import threading
 from collections.abc import Callable
 
 # Windows system sounds by severity, used when `[sound]` names no file.
-SYSTEM_SOUNDS = {"info": "SystemAsterisk", "warning": "SystemExclamation", "limit": "SystemHand"}
+SYSTEM_SOUNDS = {
+    "info": "SystemAsterisk",
+    "pause": "SystemExclamation",
+    "violation": "SystemHand",
+    "limit": "SystemHand",
+}
 QUEUE_SIZE = 3
 
 Player = Callable[[str, bool], None]  # (alias or file path, is_file)
@@ -76,6 +81,6 @@ class Sound:
                 if path:
                     self.player(path, True)
                 else:
-                    self.player(SYSTEM_SOUNDS.get(severity, "SystemExclamation"), False)
+                    self.player(SYSTEM_SOUNDS.get(severity, "SystemHand"), False)
             except Exception:  # a broken device or file must not end the thread
                 self.errors += 1

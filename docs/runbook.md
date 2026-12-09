@@ -100,7 +100,7 @@ python -m blackbox rebuild --day 2026-12-02
 python -m blackbox alerts --replay --day 2026-12-02
 ```
 - Runs the alert rules over `events_<day>.jsonl` and writes `alerts_<day>.jsonl` next to it, then prints one line
-  per alert, for example `20:09:07 UTC  account 1 trade 3  warning fast_reentry: Entry 41 s after a loss`.
+  per alert, for example `20:09:07 UTC  account 1 trade 3  pause   fast_reentry: Entry 41 s after a loss`.
   Offline: no key, no network. `--file PATH` and `--out DIR` work as for `rebuild`.
 - Settings: `alerts.toml` in the folder you run the command from (beside `.env`), or `--config PATH`.
   Without it every behavior pattern runs with its defaults. Start from the template:
@@ -116,11 +116,11 @@ python -m blackbox alerts --replay --day 2026-12-02
 - `record` loads `alerts.toml` (or `--config PATH`) at start and prints `alerts: N rules from ... -> console,
   dashboard, sound`. A broken file stops it before anything is recorded; fix the file or add `--no-alerts`.
 - Each alert prints one console line, for example
-  `14:44:05 ALERT WARNING fast_reentry: Entry 20 s after a loss (account 1, trade 4)`,
-  plays a Windows sound (info: Asterisk, warning: Exclamation, limit: Critical Stop) and appears in the
+  `14:44:05 ALERT PAUSE fast_reentry: Entry 20 s after a loss (account 1, trade 4)`,
+  plays a Windows sound (info: Asterisk, pause: Exclamation, violation and limit: Critical Stop) and appears in the
   dashboard's Alerts panel. A rule's `channels` decides which of these it uses; `alerts_<day>.jsonl` always
   gets every alert.
-- Own sounds: a `[sound]` table in `alerts.toml` with `info`, `warning`, `limit` = path to a `.wav` file.
+- Own sounds: a `[sound]` table in `alerts.toml` with `info`, `pause`, `violation`, `limit` = path to a `.wav` file.
   Windows' own sounds follow the Windows sound scheme and volume.
 - After a restart on the same day `record` replays the day's log first (`alerts: N earlier today, replayed from the
   log (no sound)`), so streaks and counters continue and nothing sounds twice.

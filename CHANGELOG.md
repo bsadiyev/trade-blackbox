@@ -17,7 +17,13 @@ Every entry carries the date the change was made.
   `record --config PATH`. A broken `alerts.toml` stops `record` before it starts.
 - `rebuild` reports show the day's alert feed when `alerts_<day>.jsonl` exists; the sample in `examples/` has one.
 - Alert accounts are numbered by first trade, as in the dashboard, also when the first trade began before the log.
-- Decision D34; docs: architecture, data schema, runbook, roadmap, examples.
+- Dashboard and report redesigned in the glass cockpit style (D35): dark live screen and light report with a switch,
+  five figures (open risk at the stop, time without a stop, day result in R, clean trades, trades against your
+  limit), open positions as a tape in R, rule-break marks under the result bars, alert feed, rule tags in the
+  trades table. Losses stay neutral (hollow markers); colour means an alert level or a value you set.
+- Alert levels are now `info`, `pause`, `violation`, `limit` (was `info`, `warning`, `limit`); the `[sound]` table
+  follows. An `alerts.toml` with `severity = "warning"` must be changed.
+- Decisions D34, D35; docs: architecture, data schema, runbook, roadmap, examples.
 
 ### 2026-12-09 — Alert engine (v0.2, stage 6)
 - New `blackbox.alerts` package: an alert engine over the trade events of the rebuild model. Behavior patterns

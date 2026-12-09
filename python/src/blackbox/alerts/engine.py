@@ -192,7 +192,7 @@ class Rule:
     codes: ClassVar[tuple[str, ...]]  # alert codes this rule can emit
     params: ClassVar[tuple[Param, ...]] = ()
     builtin: ClassVar[bool] = False
-    default_severity: ClassVar[str] = "warning"
+    default_severity: ClassVar[str] = "violation"
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
         self.name = name

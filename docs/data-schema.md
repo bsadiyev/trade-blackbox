@@ -153,12 +153,17 @@ Then one line per alert, in time order:
 | `rule` | the rule's name in `alerts.toml` (`[rules.<name>]`) |
 | `template` | the kind of rule: a behavior pattern or an own-rule template |
 | `code` | what happened (table below) |
-| `severity` | `info`, `warning` or `limit` |
+| `severity` | `info`, `pause`, `violation` or `limit` (D35) |
 | `message` | one short English line |
 | `trade_no` | the trade's `trade_no` in `trades_<day>.csv`, or empty for day-level alerts |
 | `symbol` | market symbol of that trade |
 | `params_id` | 8-character id of the rule's effective settings; changes when they change |
 | `data` | numbers behind the alert (seconds, sizes, streak, limit value) |
+
+Default levels (D35): `pause` for `fast_reentry` and `loss_streak` (think before the next entry); `violation` for
+`no_stop`, `size_increase`, the own-rule templates `stop_within`, `no_add_to_loser`, `trading_hours`, and for an
+entry after a deadline or a limit; `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
+over); `info` for `no_stop_short`. A rule's `severity` in `alerts.toml` overrides its main level.
 
 | Code | Rule | When |
 |---|---|---|

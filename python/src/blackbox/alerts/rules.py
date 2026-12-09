@@ -20,6 +20,7 @@ from .params import Param
 @register
 class FastReentry(Rule):
     template = "fast_reentry"
+    default_severity = "pause"
     title = "Fast re-entry after a loss"
     description = (
         "An entry soon after a losing trade closed. Faster than min_sec reads as one action "
@@ -53,6 +54,7 @@ class FastReentry(Rule):
 @register
 class LossStreak(Rule):
     template = "loss_streak"
+    default_severity = "pause"
     title = "Losing streak"
     description = (
         "Losses in a row start a countdown; an entry inside it is reported. A win ends the "
@@ -270,7 +272,7 @@ class SessionDeadline(Rule):
                 self.alert(
                     ctx, ev.time, "entry_after_deadline",
                     f"Entry {late:.0f} min after the session deadline", ev.trade,
-                    severity="warning", after_min=late,
+                    severity="violation", after_min=late,
                 )  # fmt: skip
 
 
@@ -320,7 +322,7 @@ class DailyLimit(Rule):
                 self.alert(
                     ctx, ev.time, "entry_over_limit",
                     f"Entry over the daily limit of {self._text()}", ev.trade,
-                    severity="warning", value=float(self._value(ctx)),
+                    severity="violation", value=float(self._value(ctx)),
                 )  # fmt: skip
         if self.reached:
             return
