@@ -459,3 +459,112 @@ def test_import_skips_alert_rules_that_do_not_load(served, monkeypatch):
     r = _post(app, client, "/api/import-env").json()
     assert r["ok"] is True and "alert rules not copied" in r["message"]
     assert not app.store.alerts_path.exists()
+
+
+# --------------------------------------------------------------------------- alert rules (9b)
+
+
+def test_rules_state_and_save_through_the_page(served):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    state = client.get("/api/rules", headers=_cookie(app)).json()
+    assert state["exists"] is False and state["error"] is None
+    assert state["current"] == state["defaults"]
+    assert "fast_reentry" in state["current"]["rules"]
+
+    form = state["current"]
+    form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 3}
+    r = _post(app, client, "/api/rules/preview", {"settings": form}).json()
+    assert r["ok"] is True and r["preview"] == {"first": True, "changes": []}
+    assert not app.store.alerts_path.exists()  # a preview writes nothing
+
+    r = _post(app, client, "/api/rules/save", {"settings": form}).json()
+    assert r["ok"] is True and "saved to" in r["message"]
+    from blackbox.alerts.settings import load
+
+    saved = load(app.store.alerts_path)
+    assert any(s.name == "max_trades" and s.settings["max"] == 3 for s in saved.rules)
+    again = client.get("/api/rules", headers=_cookie(app)).json()
+    assert again["current"]["rules"]["max_trades"]["max"] == 3
+
+
+def test_rules_save_refuses_bad_settings_and_writes_nothing(served):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    form = client.get("/api/rules", headers=_cookie(app)).json()["current"]
+    form["rules"]["fast_reentry"]["window_sec"] = -5
+    r = _post(app, client, "/api/rules/save", {"settings": form})
+    assert r.status_code == 400 and "window_sec" in r.json()["message"]
+    assert not app.store.alerts_path.exists()
+
+
+def test_rules_preview_uses_the_lock_of_today_in_the_data_folder(served, monkeypatch):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    from blackbox.alerts.lock import lock_for_day
+    from blackbox.alerts.settings import parse
+
+    _, record = lock_for_day(parse({}), tmp_path / "none.jsonl")
+    day = client.get("/api/rules", headers=_cookie(app)).json()["day"]
+    log = tmp_path / "data" / f"events_{day}.jsonl"
+    frame = {"type": "alert_settings", **record}
+    log.write_text(json.dumps({"recv_ms": 1, "src": "meta", "frame": frame}) + "\n", "utf-8")
+
+    form = client.get("/api/rules", headers=_cookie(app)).json()["current"]
+    form["rules"]["no_stop"]["enabled"] = False
+    r = _post(app, client, "/api/rules/preview", {"settings": form}).json()
+    assert r["preview"]["first"] is False
+    [change] = r["preview"]["changes"]
+    assert change["rule"] == "no_stop" and change["applied"] is False
+
+
+def test_broken_rules_file_shows_defaults_and_is_kept_on_save(served):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    app.store.alerts_path.parent.mkdir(parents=True, exist_ok=True)
+    app.store.alerts_path.write_text("[rules.x\nbroken", encoding="utf-8")
+    state = client.get("/api/rules", headers=_cookie(app)).json()
+    assert state["error"] and state["current"] == state["defaults"]
+    r = _post(app, client, "/api/rules/save", {"settings": state["current"]}).json()
+    assert r["ok"] is True and "alerts.toml.bak" in r["message"]
+    bak = app.store.alerts_path.with_name("alerts.toml.bak")
+    assert bak.read_text(encoding="utf-8") == "[rules.x\nbroken"
+
+
+def test_rules_state_gives_the_next_trading_day_start(served):
+    from datetime import date
+
+    from blackbox.days import trading_day_start_ms
+
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    state = client.get("/api/rules", headers=_cookie(app)).json()
+    next_day = date.fromisoformat(state["next_day"])
+    assert state["next_start_ms"] == trading_day_start_ms(next_day)
+
+
+def test_rules_state_lists_changes_held_back_until_the_next_day(served):
+    app, client, _, tmp_path = served
+    _setup(app, client, tmp_path)
+    from blackbox.alerts.lock import lock_for_day
+    from blackbox.alerts.settings import parse
+
+    locked = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 2}}})
+    _, record = lock_for_day(locked, tmp_path / "none.jsonl")
+    day = client.get("/api/rules", headers=_cookie(app)).json()["day"]
+    log = tmp_path / "data" / f"events_{day}.jsonl"
+    frame = {"type": "alert_settings", **record}
+    log.write_text(json.dumps({"recv_ms": 1, "src": "meta", "frame": frame}) + "\n", "utf-8")
+    # no file yet: the limit in force today would be removed, which waits too
+    [removed] = client.get("/api/rules", headers=_cookie(app)).json()["pending"]
+    assert removed["rule"] == "max_trades" and removed["new"] == "removed"
+
+    form = client.get("/api/rules", headers=_cookie(app)).json()["current"]
+    form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 2}
+    assert _post(app, client, "/api/rules/save", {"settings": form}).json()["ok"] is True
+    assert client.get("/api/rules", headers=_cookie(app)).json()["pending"] == []
+
+    form["rules"]["max_trades"]["max"] = 15
+    assert _post(app, client, "/api/rules/save", {"settings": form}).json()["ok"] is True
+    [held] = client.get("/api/rules", headers=_cookie(app)).json()["pending"]
+    assert held["rule"] == "max_trades" and held["old"] == 2 and held["new"] == 15

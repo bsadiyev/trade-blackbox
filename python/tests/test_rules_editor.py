@@ -1,0 +1,178 @@
+"""Stage 9b: the alert settings form (D45): writing alerts.toml and the settings lock preview."""
+
+from __future__ import annotations
+
+import json
+import tomllib
+
+import pytest
+
+from blackbox.alerts.editor import (
+    HEADER,
+    dumps,
+    form_schema,
+    from_form,
+    lock_preview,
+    minimal,
+    settings_data,
+    write,
+)
+from blackbox.alerts.engine import TEMPLATES
+from blackbox.alerts.lock import lock_for_day
+from blackbox.alerts.params import SettingsError
+from blackbox.alerts.settings import load, parse
+
+DAY = "2026-12-10"
+
+
+def _round_trip(s):
+    return parse(tomllib.loads(dumps(s, DAY)), "check")
+
+
+def test_defaults_write_an_empty_file_and_read_back():
+    s = parse({}, "defaults")
+    text = dumps(s, DAY)
+    assert text.startswith(HEADER)
+    assert "[" not in text  # no tables: every value is a default
+    assert settings_data(_round_trip(s)) == settings_data(s)
+
+
+def test_every_own_rule_template_round_trips():
+    rules = {}
+    for cls in TEMPLATES.values():
+        if not cls.builtin:
+            rules[f"my_{cls.template}"] = {"template": cls.template}
+    s = parse({"rules": rules})
+    back = _round_trip(s)
+    assert settings_data(back) == settings_data(s)
+    data = minimal(s)
+    for name, values in data["rules"].items():
+        if name.startswith("my_"):
+            cls = TEMPLATES[values["template"]]
+            assert {p.name for p in cls.params} <= set(values)  # own settings spelled out
+
+
+def test_changed_values_of_every_kind_round_trip():
+    data = {
+        "outcome": {"r_band": 0.25, "scratch_mode": "usd", "usd_band": 7.5},
+        "rules": {
+            "fast_reentry": {"window_sec": 120, "severity": "limit", "channels": ["console"]},
+            "no_stop": {"enabled": False},
+            "trade_window": {
+                "template": "trading_hours",
+                "start": "09:30",
+                "end": "11:00",
+                "timezone": "America/New_York",
+            },
+        },
+        "telegram": {"summary": False, "second_recipient": True},
+    }
+    s = parse(data)
+    text = dumps(s, DAY)
+    assert "[rules.no_stop]\nenabled = false" in text
+    assert 'channels = ["console"]' in text
+    assert settings_data(_round_trip(s)) == settings_data(s)
+
+
+def test_strings_and_odd_names_are_quoted():
+    rules = {'odd name "x"': {"template": "daily_limit", "count": "trades", "max": 3}}
+    s = parse({"rules": rules})
+    text = dumps(s, DAY)
+    assert '[rules."odd name \\"x\\""]' in text
+    assert settings_data(_round_trip(s)) == settings_data(s)
+
+
+def test_write_keeps_a_hand_edited_file_as_backup(tmp_path):
+    path = tmp_path / "alerts.toml"
+    hand = '# my notes\n[rules.max_trades]\ntemplate = "daily_limit"\nmax = 2\n'
+    path.write_text(hand, encoding="utf-8")
+    s = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 3}}})
+    assert write(s, path, DAY) == "alerts.toml.bak"
+    assert (tmp_path / "alerts.toml.bak").read_text(encoding="utf-8") == hand
+    assert load(path).rules == s.rules
+    # the app's own file is not backed up again: the backup keeps the hand-edited one
+    s2 = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 4}}})
+    assert write(s2, path, DAY) is None
+    assert (tmp_path / "alerts.toml.bak").read_text(encoding="utf-8") == hand
+
+
+def test_from_form_checks_names_and_values():
+    with pytest.raises(SettingsError, match="rule name"):
+        from_form({"rules": {"Bad Name": {"template": "daily_limit"}}})
+    # a name already in the file stays allowed
+    s = from_form({"rules": {"Bad-Name": {"template": "daily_limit"}}}, {"Bad-Name"})
+    assert any(r.name == "Bad-Name" for r in s.rules)
+    with pytest.raises(SettingsError, match="window_sec"):
+        from_form({"rules": {"fast_reentry": {"window_sec": None}}})
+    with pytest.raises(SettingsError):
+        from_form(["not", "an", "object"])
+
+
+def test_form_schema_carries_what_the_page_draws():
+    schema = form_schema()
+    names = {t["template"] for t in schema["templates"]}
+    assert names == set(TEMPLATES)
+    p = schema["outcome"][1]
+    assert p["name"] == "scratch_mode" and p["choices"] == ["fees", "usd"]
+    json.dumps(schema)  # the page gets it as JSON
+
+
+def _log_with_lock(tmp_path, locked):
+    _, record = lock_for_day(locked, tmp_path / "none.jsonl")
+    log = tmp_path / "events.jsonl"
+    lines = [
+        json.dumps({"recv_ms": 1, "src": "ticks", "frame": {"type": "tick"}}),
+        json.dumps({"recv_ms": 2, "src": "meta", "frame": {"type": "alert_settings", **record}}),
+        '{"cut off',
+    ]
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return log
+
+
+def test_lock_preview_matches_the_lock_record_runs(tmp_path):
+    assert lock_preview(parse({}), tmp_path / "missing.jsonl") == {"first": True, "changes": []}
+    locked = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 3}}})
+    log = _log_with_lock(tmp_path, locked)
+
+    same = lock_preview(locked, log)
+    assert same == {"first": False, "changes": []}
+
+    new = parse(
+        {
+            "rules": {
+                "max_trades": {"template": "daily_limit", "max": 2},  # tighter: now
+                "no_stop": {"enabled": False},  # looser: next day
+            }
+        }
+    )
+    preview = lock_preview(new, log)
+    by_rule = {c["rule"]: c for c in preview["changes"]}
+    assert by_rule["max_trades"]["applied"] is True
+    assert by_rule["no_stop"]["applied"] is False
+    assert by_rule["no_stop"]["text"].endswith("from the next trading day")
+    # the same answer `record` gets at its next start
+    _, record = lock_for_day(new, log)
+    assert [c["applied"] for c in record["changes"]] == [c["applied"] for c in preview["changes"]]
+
+
+def test_own_rule_slots_are_valid_rules_with_plain_names():
+    from blackbox.alerts.editor import RULE_NAME, SLOTS
+
+    rules = {}
+    for name, template, _title, fixed in SLOTS:
+        assert RULE_NAME.match(name) and not TEMPLATES[template].builtin
+        rules[name] = {"template": template, "enabled": True, **fixed}
+    s = parse({"rules": rules})
+    assert {r.name for r in s.rules} >= set(rules)
+    assert [x["name"] for x in form_schema()["slots"]] == [n for n, *_ in SLOTS]
+
+
+def test_example_own_rules_are_page_slots():
+    # alerts.example.toml uses the names the page shows (D46)
+    from pathlib import Path
+
+    from blackbox.alerts.editor import SLOTS
+
+    example = Path(__file__).resolve().parents[2] / "alerts.example.toml"
+    names = {r.name for r in load(example).rules if not TEMPLATES[r.template].builtin}
+    assert names <= {n for n, *_ in SLOTS}

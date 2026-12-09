@@ -221,7 +221,18 @@ python -m blackbox app
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.
   To remove everything, close the app and delete that folder.
 - The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
-  `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`; a page for them comes in stage 9b).
+  `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in "Alert rules".
+- "Alert rules" on the page (stage 9b, D45): every behavior pattern with its switch, level, channels and
+  settings; your limits and rules in the same list (max trades, max losing trades, max loss in USD or R per day,
+  stop within N seconds, no adding to a losing position, trading hours: off until switched on); rules with other
+  names from a hand-edited file, listed as they are; bands, sounds, Telegram.
+  "Review changes" shows, against the rules in force today, what applies at the next start (tighter) and what waits
+  for the next trading day (looser), with the time that day starts on your clock (midnight in New York: 10:00 at
+  UTC+5 in winter, 09:00 in summer); only then "Save rules" is enabled. The top of the section counts down to the
+  next trading day and lists the saved changes waiting for it. Saved rules apply when recording starts
+  (again): a running recording keeps the rules it started with. The file is written with only the values that
+  differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not carried
+  over). "Undo edits" reloads the saved file; "Defaults" fills the form with the defaults, saved only on "Save".
 - `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" on
   the page or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
   `python -m blackbox rebuild` later).

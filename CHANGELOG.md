@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-10 — Stage 9b: alert rules on the app page
+- "Alert rules" on the app page (D45): every behavior pattern (switch, level, channels, settings), the trader's
+  own limits and rules as fixed lines in the same list (D46: max trades, max losing trades, max loss in USD or R
+  per day, stop within N seconds, no adding to a losing position, trading hours; off until switched on, no names
+  to invent), rules with other names from a hand-edited file listed as they are, bands, sounds and Telegram.
+  `alerts.example.toml` uses the same names.
+- "Review changes" shows the settings lock before saving: against the rules in force today, each change applies
+  at the next start (tighter) or from the next trading day (looser), the same decision `record` makes. The page
+  says when that is in the trader's own clock ("from 10:00 today your time": New York midnight seen from UTC+5),
+  and `record` prints the same after its `settings lock:` lines. The section shows how long the trading day still
+  runs and the saved changes the lock holds back until then. "Save rules"
+  is enabled only after a review. A running recording keeps its rules until it starts again.
+- `alerts.toml` is written with a header and only the values that differ from the defaults (own rules spelled out),
+  read back before it replaces the old file. A hand-edited file is kept as `alerts.toml.bak`. A broken file shows the
+  defaults with its error and can be replaced from the page.
+- Tests: the writer round trip for every template and value kind, quoting, the backup, form checks, the lock
+  preview against a day log (same result as `lock_for_day`), the page routes.
+
 ### 2026-12-10 — Stage 9a: alert rules in the import
 - "Import from .env" also copies `alerts.toml` from the same folder when the app has no rules file yet. An existing
   app file is never overwritten, a file that does not load is not copied, and the settings lock applies as usual.
