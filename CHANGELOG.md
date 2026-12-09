@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Roadmap: patterns beyond the loss branch, settings lock, process-first review
+- Roadmap: new stage 7b before Telegram (D37): `size_vs_base` on any side of the day (A5b returns as a live rule),
+  `peak_giveback`, `tilt_burst`, `same_side_chain`, `warmup`, and one day context across accounts for `pause`
+  and `limit`.
+- Roadmap: settings lock (D38): loosening takes effect on the next trading day, tightening at once; changes and
+  `--no-alerts` during a day are logged and shown in the report. Stage 8 gains an optional second Telegram
+  recipient for `limit` alerts and the day summary.
+- Roadmap v0.3 (D39): check-in with base risk, planned first trade size, irritation 0–10 and red flags from
+  history; process mode, pause screen, urge button, thesis field; chain review after a `limit` day; days closed on
+  a small loss as the main metric; no streak counters. v0.4: minute of the first rule break, path after the
+  intraday peak, payout zone once the threshold is confirmed in recorded frames.
+- Decisions D37–D39. README: "What works today", status and roadmap summary follow the new order.
+- Documentation only; no code changes.
+
 ### 2026-12-09 — Demo from the code; README for v0.2 so far
 - GitHub Pages demo (`docs/demo/index.html`) is now generated: the live screen 815 s into the synthetic sample
   session, with trade 3 open without a stop and the no-stop alert just fired. `examples/make_demo.py` builds it with

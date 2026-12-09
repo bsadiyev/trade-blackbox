@@ -21,7 +21,8 @@ a test fails if they drift from what the dashboard shows and `rebuild` writes.
 (MAE / MFE in USD and R, risk at the stop after adds, time without a stop) and warns while it happens:
 fast re-entry after a loss, a losing streak, no stop, size added after the entry, your own daily limits.
 Console line, Windows sound, local dashboard. Checked on MyFundedPerps sandbox sessions.
-Next: Telegram, a Windows installer, a beta with a few traders.
+Next: habits on the profit side and across accounts (size against your base, giveback from the day's peak,
+bursts, same-side chains), Telegram, a Windows installer, a beta with a few traders.
 
 ## Why this exists
 
@@ -81,7 +82,7 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0 released** (recorder: `record` and `rebuild`, tested on sandbox sessions). **v0.2 in development**: dashboard, alert engine and live alerts done, checked on the sandbox 2026-12-09; Telegram next. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0 released** (recorder: `record` and `rebuild`, tested on sandbox sessions). **v0.2 in development**: dashboard, alert engine and live alerts done, checked on the sandbox 2026-12-09; patterns beyond the loss branch next, then Telegram. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API:
 the recorder, the dashboard and live alerts so far.
@@ -231,8 +232,8 @@ Python service for [MyFundedPerps](https://myfundedperpetuals.com) using the pub
 
 1. **Ingest** (v0.1.0, done). Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk snapshots come from REST.
 2. **Recorder** (v0.1.0, done). Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
-3. **Behavior guard** (v0.2, in progress). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. One Windows program with setup in the browser, then a beta with a few traders.
-4. **Daily review** (v0.3). Optional check-in and check-out, rules kept, the result of trades that broke a rule against clean ones, history over all days.
+3. **Behavior guard** (v0.2, in progress). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. Habits on the profit side of the day and across accounts, and settings that loosen only from the next trading day. One Windows program with setup in the browser, then a beta with a few traders.
+4. **Daily review** (v0.3). Optional check-in and check-out, rules kept, the result of trades that broke a rule against clean ones, history over all days. A process mode with the state in place of the day result, a pause screen, days closed on a small loss as the main measure, no streak counters.
 5. **Behavior profile** (v0.4). Patterns over weeks, personal thresholds and thresholds from the account's own risk rules, a weekly goal.
 6. **AI coach** (v0.5, opt-in). Weekly review and conversation on aggregates only, after the trader's consent. Not therapy.
 7. **Later.** A hosted service (read-only key, nothing to install), other platforms and firms.
