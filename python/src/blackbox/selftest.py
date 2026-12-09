@@ -1,0 +1,126 @@
+"""`blackbox self-test`: checks that the program has everything it needs, with no network calls.
+
+Run by the Windows build (stage 9c) right after PyInstaller and before the zip, and useful on a
+tester's PC: a frozen program fails at runtime, not at build time, when a module or data file was
+left out. It touches no settings, keys or logs; the DPAPI check encrypts a fixed test string.
+"""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from collections.abc import Callable
+
+# Every module of the package. Imported by name, so a module PyInstaller missed shows up here.
+MODULES = (
+    "blackbox.__main__",
+    "blackbox.account_stream",
+    "blackbox.alerts.editor",
+    "blackbox.alerts.engine",
+    "blackbox.alerts.live",
+    "blackbox.alerts.lock",
+    "blackbox.alerts.params",
+    "blackbox.alerts.rules",
+    "blackbox.alerts.settings",
+    "blackbox.alerts.sound",
+    "blackbox.anonymize",
+    "blackbox.app",
+    "blackbox.appstore",
+    "blackbox.config",
+    "blackbox.dashboard",
+    "blackbox.days",
+    "blackbox.market_stream",
+    "blackbox.rawlog",
+    "blackbox.rebuild",
+    "blackbox.reconnect",
+    "blackbox.record",
+    "blackbox.rest",
+    "blackbox.risk_poll",
+    "blackbox.summary",
+    "blackbox.telegram",
+    "blackbox.view",
+)
+
+
+def _modules() -> str:
+    for name in MODULES:
+        importlib.import_module(name)
+    return f"{len(MODULES)} modules"
+
+
+def _pages() -> str:
+    from importlib import resources
+
+    sizes = []
+    for page in ("app.html", "dashboard.html"):
+        text = resources.files("blackbox").joinpath(f"web/{page}").read_text("utf-8")
+        if "<title>Trade Blackbox</title>" not in text:
+            raise RuntimeError(f"{page} is not the expected page")
+        sizes.append(f"{page} {len(text) // 1024} KB")
+    return ", ".join(sizes)
+
+
+def _time_zone() -> str:
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    from .days import trading_day
+
+    ZoneInfo("America/New_York")
+    trading_day(int(datetime(2026, 1, 2, 5, 0, tzinfo=UTC).timestamp() * 1000))
+    return "America/New_York"
+
+
+def _tls() -> str:
+    import ssl
+
+    import httpx
+
+    ctx = httpx.create_ssl_context()
+    count = len(ctx.get_ca_certs()) or ctx.cert_store_stats().get("x509_ca", 0)
+    if not count:
+        raise RuntimeError("no CA certificates loaded")
+    return f"{ssl.OPENSSL_VERSION.split()[1]}, {count} CA certificates"
+
+
+def _secrets() -> str:
+    from .appstore import protect, protection_name, unprotect
+
+    probe = "self-test"
+    if unprotect(protect(probe)) != probe:
+        raise RuntimeError("round trip changed the value")
+    return protection_name()
+
+
+def _sound() -> str:
+    from .alerts.sound import winsound_player
+
+    return "winsound" if winsound_player() is not None else "none on this system"
+
+
+CHECKS: tuple[tuple[str, Callable[[], str]], ...] = (
+    ("modules", _modules),
+    ("pages", _pages),
+    ("time zone", _time_zone),
+    ("TLS", _tls),
+    ("secrets", _secrets),
+    ("sound", _sound),
+)
+
+
+def run() -> int:
+    from . import __version__
+
+    frozen = " (Windows program)" if getattr(sys, "frozen", False) else ""
+    print(f"Trade Blackbox {__version__}{frozen} self-test, Python {sys.version.split()[0]}")
+    failed = 0
+    for name, check in CHECKS:
+        try:
+            detail = check()
+        except Exception as exc:  # report every check, then fail
+            failed += 1
+            print(f"  FAIL  {name}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  ok    {name}: {detail}")
+    print("self-test failed" if failed else "self-test passed")
+    return 1 if failed else 0

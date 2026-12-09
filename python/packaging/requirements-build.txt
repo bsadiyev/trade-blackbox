@@ -1,0 +1,3 @@
+# Build-only tools for the Windows program (stage 9c, D47). Not runtime dependencies.
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
