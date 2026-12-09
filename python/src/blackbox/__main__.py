@@ -170,7 +170,10 @@ def _record(
     if rebuild_after:
         _rebuild_after_record(cfg.data_dir, start_ms, stop_ms)
     if telegram is not None:
-        _telegram_summaries(cfg.data_dir, start_ms, stop_ms, telegram)
+        try:
+            _telegram_summaries(cfg.data_dir, start_ms, stop_ms, telegram)
+        except KeyboardInterrupt:
+            print("telegram: day summary skipped (Ctrl+C)")
         telegram.outbox.bot.close()
     return code
 
@@ -238,10 +241,11 @@ def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -
                 records = list(read_log(log_path))
                 result = rebuild(records)
                 lines = summary_lines(day.isoformat(), (trade_row(t) for t in result.trades))
-                before = telegram.outbox.sent
-                telegram.day_summary(lines, session_notes(records))
-                sent = telegram.outbox.sent - before
-                print(f"telegram: day summary {day} sent to {sent} recipient(s)")
+                for who, error in telegram.day_summary(lines, session_notes(records)):
+                    if error is None:
+                        print(f"telegram: day summary {day} sent to {who}")
+                    else:
+                        print(f"telegram: day summary {day} NOT sent to {who}: {error}")
             except Exception as exc:  # never print the text: it could carry a URL
                 print(f"telegram: day summary {day} not sent ({type(exc).__name__})")
         day += timedelta(days=1)

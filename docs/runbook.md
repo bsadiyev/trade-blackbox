@@ -166,7 +166,8 @@ What arrives:
 - When `record` stops: the day summary (as printed in the console), with settings changes during the day and starts
   without alerts. `summary = false` under `[telegram]` in `alerts.toml` turns it off.
 - At most one message per second; when many alerts come at once, those beyond a short queue are not sent to
-  Telegram (the console says how many). `alerts_<day>.jsonl` always has all of them. Telegram errors never stop
+  Telegram (the console says how many). A network error is tried twice more; after the day summary the console
+  prints `sent to you` or `NOT sent to you: <reason>` for each recipient. `alerts_<day>.jsonl` always has all of them. Telegram errors never stop
   recording or the other alerts.
 
 Second recipient (optional, D38): a person you choose (a mentor, a trading partner) gets `limit` alerts and the day
@@ -246,4 +247,5 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | `telegram ... HTTP 401 ... check TG_BOT_TOKEN` | Wrong or revoked bot token | Copy the token from @BotFather again (`/token` or `/revoke`) |
 | `telegram chat-id` prints `No messages yet` | Nobody sent `/start` to the bot in the last 24 hours | Send `/start` to the bot, run it again |
 | `telegram ... HTTP 400 Bad Request: chat not found` | Wrong chat id, or that person never sent `/start` | Check `TG_CHAT_ID` / `TG_SECOND_CHAT_ID` with `telegram chat-id` |
+| `telegram: message not sent: ... network error (ConnectError)` | `api.telegram.org` not reachable for a while (link, VPN, provider) | Recording goes on; each message is tried 3 times. If it repeats, check that Telegram opens in a browser on this PC |
 | `telegram ... HTTP 403 ... blocked by the user` | The recipient blocked the bot | They unblock it in Telegram |

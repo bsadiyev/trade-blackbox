@@ -33,6 +33,9 @@ QUEUE_SIZE = 20
 MIN_GAP_SEC = 1.0  # Telegram allows about one message per second to one chat
 MAX_RETRY_AFTER_SEC = 30.0
 TIMEOUT_SEC = 10.0
+# A network error or a 5xx is tried again after these waits (seen on the owner's link, 2026-12-09:
+# about 1 call in 12 failed with ConnectError). A timeout retried may rarely send a message twice.
+NETWORK_WAITS_SEC = (1.0, 3.0)
 SEVERITY_MARK = {"info": "ℹ️", "pause": "⏸", "violation": "⛔", "limit": "🛑"}
 
 # httpx logs every request URL at INFO; the URL holds the token.
@@ -44,6 +47,10 @@ Status = Callable[[str], None]
 
 class TelegramError(Exception):
     """A failed Bot API call. The text never contains the token, the URL or a chat id."""
+
+
+class Transient(TelegramError):
+    """A network error or a server error (5xx): worth another try."""
 
 
 class RateLimited(TelegramError):
@@ -61,19 +68,33 @@ class Bot:
         *,
         transport: httpx.BaseTransport | None = None,
         timeout: float = TIMEOUT_SEC,
+        sleep: Callable[[float], None] = time.sleep,
+        waits: tuple[float, ...] = NETWORK_WAITS_SEC,
     ) -> None:
         self._token = token
+        self._sleep = sleep
+        self._waits = waits
         self._client = httpx.Client(base_url=API_URL, timeout=timeout, transport=transport)
 
     def close(self) -> None:
         self._client.close()
 
     def _call(self, method: str, payload: dict[str, Any] | None = None) -> Any:
+        """One API call; a `Transient` failure is tried again after each of `waits`."""
+        for wait in (*self._waits, None):
+            try:
+                return self._call_once(method, payload)
+            except Transient:
+                if wait is None:
+                    raise
+                self._sleep(wait)
+
+    def _call_once(self, method: str, payload: dict[str, Any] | None) -> Any:
         try:
             resp = self._client.post(f"/bot{self._token}/{method}", json=payload or {})
         except httpx.HTTPError as exc:
             # str(exc) may contain the URL: keep the class name only, and drop the chain
-            raise TelegramError(f"{method}: network error ({type(exc).__name__})") from None
+            raise Transient(f"{method}: network error ({type(exc).__name__})") from None
         try:
             body = resp.json()
         except ValueError:
@@ -89,7 +110,8 @@ class Bot:
             if self._token in text:  # never expected; never printed either
                 text = ""
             hint = " (the token was refused: check TG_BOT_TOKEN)" if resp.status_code == 401 else ""
-            raise TelegramError(f"{method}: HTTP {resp.status_code} {text}".rstrip() + hint)
+            error = Transient if resp.status_code >= 500 else TelegramError
+            raise error(f"{method}: HTTP {resp.status_code} {text}".rstrip() + hint)
         return body.get("result")
 
     def send(self, chat_id: str, text: str) -> None:
@@ -147,6 +169,7 @@ class Outbox:
         self.sent = 0
         self.dropped = 0
         self.errors = 0
+        self.last_error: str | None = None
 
     def put(self, chat_id: str, text: str) -> bool:
         """Queue one message; never blocks. False when the queue is full (message dropped)."""
@@ -211,6 +234,7 @@ class Outbox:
 
     def _failed(self, exc: TelegramError) -> bool:
         self.errors += 1
+        self.last_error = str(exc)
         if self.errors == 1 or self.errors % 10 == 0:
             self.status(f"telegram: message not sent: {exc}")
         return False
@@ -269,12 +293,20 @@ class Telegram:
         if self.second_reachable and alert.severity == "limit":
             self.outbox.put(self.second_chat_id, alert_text(alert, second=True))
 
-    def day_summary(self, summary: list[str], notes: list[str]) -> None:
-        """Send now, on the calling thread (after `record` stopped and the outbox closed)."""
+    def day_summary(self, summary: list[str], notes: list[str]) -> list[tuple[str, str | None]]:
+        """Send now, on the calling thread (after `record` stopped and the outbox closed).
+        Returns (recipient, error or None) for each recipient it was meant for."""
+        targets = []
         if self.summary and self.chat_id:
-            self.outbox.deliver(self.chat_id, summary_text(summary, notes))
+            targets.append(("you", self.chat_id, summary_text(summary, notes)))
         if self.second_reachable:
-            self.outbox.deliver(self.second_chat_id, summary_text(summary, notes, second=True))
+            text = summary_text(summary, notes, second=True)
+            targets.append(("the second recipient", self.second_chat_id, text))
+        results = []
+        for who, chat_id, text in targets:
+            sent = self.outbox.deliver(chat_id, text)
+            results.append((who, None if sent else self.outbox.last_error or "not sent"))
+        return results
 
 
 def session_notes(records: Iterable[dict]) -> list[str]:

@@ -77,6 +77,7 @@ class Api:
     def __init__(self, *answers):
         self.answers = list(answers)
         self.requests: list[httpx.Request] = []
+        self.slept: list[float] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -86,7 +87,7 @@ class Api:
         return httpx.Response(status, json=body)
 
     def bot(self) -> tg.Bot:
-        return tg.Bot(TOKEN, transport=httpx.MockTransport(self))
+        return tg.Bot(TOKEN, transport=httpx.MockTransport(self), sleep=self.slept.append)
 
     def sent(self) -> list[tuple[str, str]]:
         out = []
@@ -127,12 +128,42 @@ def test_long_text_is_cut_to_the_api_limit():
 )
 def test_errors_never_carry_the_token(answer, words):
     with pytest.raises(tg.TelegramError) as err:
-        Api(answer).bot().send(CHAT, "x")
+        Api(answer, answer, answer).bot().send(CHAT, "x")  # network errors and 5xx are retried
     text = str(err.value)
     assert words in text
     assert TOKEN not in text and "T" * 10 not in text and "api.telegram.org" not in text
     assert err.value.__cause__ is None
     assert err.value.__context__ is None or err.value.__suppress_context__
+
+
+def test_network_errors_and_5xx_are_tried_again():
+    fail = (0, httpx.ConnectError("x"))
+    api = Api(fail, (502, {"ok": False}), (200, {"ok": True}))
+    api.bot().send(CHAT, "x")
+    assert len(api.requests) == 3 and api.slept == list(tg.NETWORK_WAITS_SEC)
+
+    api = Api(fail, fail, fail, (200, {"ok": True}))
+    with pytest.raises(tg.Transient):
+        api.bot().send(CHAT, "x")
+    assert len(api.requests) == 3
+
+
+def test_refusals_are_not_tried_again():
+    api = Api((400, {"ok": False, "description": "Bad Request: chat not found"}))
+    with pytest.raises(tg.TelegramError):
+        api.bot().send(CHAT, "x")
+    assert len(api.requests) == 1 and api.slept == []
+
+
+def test_day_summary_reports_each_recipient():
+    fail = (0, httpx.ConnectError("x"))
+    statuses: list[str] = []
+    box, _ = outbox(Api(fail, fail, fail, (200, {"ok": True})), statuses)
+    t = tg.Telegram(box, CHAT, SECOND, True, True)
+    assert t.day_summary(["line"], []) == [
+        ("you", "sendMessage: network error (ConnectError)"),
+        ("the second recipient", None),
+    ]
 
 
 def test_429_carries_retry_after():
@@ -215,7 +246,7 @@ def test_retry_after_is_capped():
 def test_failures_are_reported_without_the_token_and_not_every_time():
     fail = (0, httpx.ConnectError(f"https://api.telegram.org/bot{TOKEN}/sendMessage"))
     statuses: list[str] = []
-    box, _ = outbox(Api(*[fail] * 12), statuses)
+    box, _ = outbox(Api(*[fail] * 36), statuses)  # 3 tries per message
     for _ in range(12):
         assert not box.deliver(CHAT, "x")
     assert box.errors == 12
@@ -513,7 +544,11 @@ def no_env(monkeypatch, tmp_path):
 
 def fake_bot(monkeypatch, api: Api):
     real = tg.Bot
-    monkeypatch.setattr(tg, "Bot", lambda token: real(token, transport=httpx.MockTransport(api)))
+    monkeypatch.setattr(
+        tg,
+        "Bot",
+        lambda token: real(token, transport=httpx.MockTransport(api), sleep=api.slept.append),
+    )
 
 
 def test_check_shows_the_masked_token_only(no_env, tmp_path, capsys):
@@ -587,4 +622,6 @@ def test_day_summaries_after_record(tmp_path, capsys):
     assert [c for c, _ in t.outbox.delivered] == [CHAT, SECOND]
     mine = t.outbox.delivered[0][1].splitlines()
     assert mine[0] == "Trade Blackbox, day summary" and mine[1].startswith(f"day {day} (New York)")
-    assert "telegram: day summary 2026-11-16 sent to 2 recipient(s)" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "telegram: day summary 2026-11-16 sent to you" in out
+    assert "telegram: day summary 2026-11-16 sent to the second recipient" in out

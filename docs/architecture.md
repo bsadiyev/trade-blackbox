@@ -119,6 +119,7 @@ One Python process on the trader's machine. Read-only.
 - `Bot`: synchronous `httpx` client for three Bot API methods only (`sendMessage`, `getMe`, `getUpdates`) on
   `api.telegram.org`; a test checks that it posts nowhere else. The token sits in the URL path, so errors keep only
   the exception class or the HTTP status and Telegram's description, and httpx's INFO log is silenced.
+- `Bot._call` tries a network error or a 5xx again after 1 s and 3 s; a refusal (4xx) is not retried.
 - `Outbox`: a worker thread with a queue of 20 messages, one message per second per chat, one retry after a 429
   (wait capped at 30 s). `put` never blocks; overflow is dropped and counted. Closed after `record` stops.
 - `Telegram`: who gets what. `LiveAlerts` hands it every alert after the catch-up; the trader gets alerts of rules

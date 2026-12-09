@@ -10,7 +10,9 @@ Every entry carries the date the change was made.
 - Alerts and the day summary in Telegram through the trader's own bot (D42). `TG_BOT_TOKEN`, `TG_CHAT_ID`,
   `TG_SECOND_CHAT_ID` in `.env`, optional; the token is masked like the API key and never printed or logged.
 - Alerts of rules with `"telegram"` in `channels` go to the trader as they happen (not again after a restart);
-  one message per second, a short queue, one retry after a 429. Errors never stop recording.
+  one message per second, a short queue, one retry after a 429, two more tries after a network error or a 5xx
+  (1 s and 3 s apart; on the owner's sandbox run about 1 call in 12 failed with `ConnectError`). Errors never stop
+  recording. After the day summary the console says, per recipient, whether it was sent and why not.
 - When `record` stops, the day summary goes to Telegram with settings changes during the day and starts without
   alerts. `[telegram]` in `alerts.toml`: `summary`, `second_recipient`.
 - Optional second recipient (D38): `limit` alerts and the day summary only, off by default; turning it off waits
