@@ -53,6 +53,11 @@
   .msg { min-height: 1.4em; margin-top: 8px; font-size: 14px; }
   pre { margin: 0; max-height: 320px; overflow: auto; background: var(--bg); border: 1px solid var(--line);
         border-radius: 6px; padding: 10px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; }
+  .picker { max-height: 260px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px;
+            padding: 6px 10px; max-width: 560px; }
+  .picker label, label.inline { display: flex; gap: 8px; align-items: center; margin: 4px 0; color: var(--text); font-size: 14px; }
+  .picker label.off { color: var(--dim); }
+  .picker code { font-family: var(--mono); }
   .chats div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
   .reports a { display: inline-block; margin: 0 14px 6px 0; font-family: var(--mono); }
   .env label { display: inline-flex; gap: 6px; margin: 0 18px 0 0; color: var(--text); font-size: 14px; }
@@ -122,7 +127,18 @@
       <input type="text" id="markets" spellcheck="false" placeholder="composite:XYZ100">
       <div class="small">The markets you trade, as the API names them: NAS100 (Composite) is
         <code>composite:XYZ100</code>, BTC on Binance is <code>binance:BTCUSDT</code>.
-        Prices for MAE / MFE come from these.</div>
+        Prices for MAE / MFE come from these. Several markets are fine.</div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="loadMarkets">Pick from the MyFundedPerps list</button>
+      </div>
+      <div id="picker" hidden>
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="marketSearch" spellcheck="false" placeholder="search: XYZ100, BTC, ETH" aria-label="Search markets">
+          <label class="inline"><input type="checkbox" id="allVenues"> all venues</label>
+        </div>
+        <div class="picker" id="marketList" role="group" aria-label="Markets"></div>
+        <div class="small" id="pickerNote"></div>
+      </div>
 
       <label for="dataDir">Data folder (raw logs, trades, reports)</label>
       <input type="text" id="dataDir" spellcheck="false">
@@ -284,6 +300,65 @@ $("importEnv").addEventListener("click", async () => {
   formFilled = false;
   refresh();
 });
+
+let markets = [];
+
+function chosen() {
+  return $("markets").value.split(",").map((m) => m.trim()).filter(Boolean);
+}
+
+function setChosen(list) {
+  $("markets").value = list.join(", ");
+}
+
+function drawMarkets() {
+  const box = $("marketList");
+  box.replaceChildren();
+  const q = $("marketSearch").value.trim().toLowerCase();
+  const all = $("allVenues").checked;
+  const picked = new Set(chosen());
+  let shown = 0;
+  for (const m of markets) {
+    const match = !q || m.symbol.toLowerCase().includes(q) || m.market.toLowerCase().includes(q);
+    if (!match || (!all && !m.default_venue && !picked.has(m.market))) continue;
+    if (++shown > 200) break;
+    const label = document.createElement("label");
+    const box1 = document.createElement("input");
+    box1.type = "checkbox";
+    box1.checked = picked.has(m.market);
+    box1.disabled = !m.supported;
+    box1.addEventListener("change", () => {
+      const list = chosen().filter((x) => x !== m.market);
+      if (box1.checked) list.push(m.market);
+      setChosen(list);
+    });
+    const name = document.createElement("span");
+    name.textContent = m.symbol + " ";
+    const code = document.createElement("code");
+    code.textContent = m.market;
+    const venue = document.createElement("span");
+    venue.className = "dim";
+    venue.textContent = m.supported ? (m.default_venue ? "" : " (other venue)") : " (not supported yet)";
+    if (!m.supported) label.className = "off";
+    label.append(box1, name, code, venue);
+    box.append(label);
+  }
+  $("pickerNote").textContent = shown ? "Ticks the boxes into the field above; press Save settings to keep them." :
+    "No market matches.";
+}
+
+$("loadMarkets").addEventListener("click", async () => {
+  say($("setupMsg"), true, "Loading the market list...");
+  const r = await post("/api/markets");
+  if (!r.ok) { say($("setupMsg"), false, r.message + " (save a working key first)"); return; }
+  markets = r.data.markets;
+  say($("setupMsg"), true, markets.length + " markets from " + r.data.env + ".");
+  $("picker").hidden = false;
+  drawMarkets();
+});
+$("marketSearch").addEventListener("input", drawMarkets);
+$("allVenues").addEventListener("change", drawMarkets);
+$("markets").addEventListener("input", () => { if (markets.length) drawMarkets(); });
 
 $("checkKey").addEventListener("click", async () => {
   say($("setupMsg"), true, "Checking...");

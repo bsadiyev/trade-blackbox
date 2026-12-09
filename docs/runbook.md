@@ -203,7 +203,9 @@ python -m blackbox app
 - The console prints `page: http://127.0.0.1:8760/?t=...` and opens it. Keep the console window open while you
   trade. The link works for this run only; a second start opens the running instance.
 - First start: the setup page. Choose sandbox or live, paste the read-only API key, add the markets you trade
-  (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. "Check the saved key" makes one `GET /accounts` and shows only
+  (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. With a saved key,
+  "Pick from the MyFundedPerps list" loads the firm's market list: search, tick the markets you trade (several are
+  fine), save. Each market adds its ticks to the raw log (NAS100: about 47 000 lines an hour). "Check the saved key" makes one `GET /accounts` and shows only
   whether the key was accepted.
 - Already set up for the commands? If the app is started in the folder with your `.env`, the page offers
   "Import from .env": it takes the key, the data folder and the Telegram settings through the same checks as the

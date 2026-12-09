@@ -137,7 +137,7 @@ One Python process on the trader's machine. Read-only.
 - `App` + `make_handler`: a `ThreadingHTTPServer` on 127.0.0.1. Guards: per-run token, exchanged for an HttpOnly
   SameSite=Strict cookie; local `Host`; POST actions need JSON, `X-Blackbox: 1` and no foreign `Origin`.
   Routes: `/` (setup and control page), `/api/state` (masks only, never a secret), `/api/setup`,
-  `/api/record/start|stop`, `/api/key/check`, `/api/telegram/chats|test`, `/api/quit`, `/dashboard/` (the live
+  `/api/record/start|stop`, `/api/key/check`, `/api/markets` (D44), `/api/import-env`, `/api/telegram/chats|test`, `/api/quit`, `/dashboard/` (the live
   dashboard of stage 5), `/reports/report_<day>.html`.
 - `Recorder`: one `record` run in a thread of the app process (`__main__._record` with `environ`, `alerts_default`
   and a `stop` event; `_until_stopped` cancels the run like Ctrl+C). `Console` keeps the last printed lines for the

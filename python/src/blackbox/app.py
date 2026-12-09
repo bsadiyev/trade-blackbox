@@ -174,29 +174,96 @@ def _run_record(markets: list[str], environ: dict, alerts_path: Path, stop) -> i
 # --------------------------------------------------------------------------- actions
 
 
-def check_key(environ: dict[str, str], timeout: float = 10.0) -> tuple[bool, str]:
-    """GET /accounts with the stored key: a read-only call that says whether the key works.
+# The only calls the app makes to the firm: both GET, both read-only (D43, D44).
+FIRM_PATHS = ("/accounts", "/markets")
 
-    Only the HTTP status is reported: nothing from the body, no account ids.
-    """
+
+def _firm_get(
+    environ: dict[str, str], path: str, params: dict[str, str] | None = None, timeout: float = 10.0
+) -> tuple[httpx.Response | None, str, str]:
+    """GET one allowed path with the stored key: ``(response or None, environment, error)``."""
+    if path not in FIRM_PATHS:
+        raise ValueError(f"path {path!r} is not allowed")
     try:
         cfg = load_config(environ)
     except ConfigError as exc:
-        return False, str(exc)
+        return None, "", str(exc)
     base = cfg.rest_url
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     try:
         with httpx.Client(headers=headers, timeout=timeout) as client:
-            resp = client.get(base + "/accounts")
+            resp = client.get(base + path, params=params)
             if resp.status_code == 404 and base.endswith("/v1"):  # api-notes, open question 1
-                resp = client.get(base[: -len("/v1")] + "/accounts")
+                resp = client.get(base[: -len("/v1")] + path, params=params)
     except httpx.HTTPError as exc:
-        return False, f"no answer from {cfg.env} ({type(exc).__name__})"
-    if resp.status_code == 200:
-        return True, f"key accepted by {cfg.env} (HTTP 200)"
+        return None, cfg.env, f"no answer from {cfg.env} ({type(exc).__name__})"
+    return resp, cfg.env, ""
+
+
+def _refused(env: str, resp: httpx.Response) -> str:
     if resp.status_code in (401, 403):
-        return False, f"key refused by {cfg.env} (HTTP {resp.status_code})"
-    return False, f"unexpected answer from {cfg.env}: HTTP {resp.status_code}"
+        return f"key refused by {env} (HTTP {resp.status_code})"
+    return f"unexpected answer from {env}: HTTP {resp.status_code}"
+
+
+def check_key(environ: dict[str, str]) -> tuple[bool, str]:
+    """GET /accounts with the stored key: a read-only call that says whether the key works.
+
+    Only the HTTP status is reported: nothing from the body, no account ids.
+    """
+    resp, env, error = _firm_get(environ, "/accounts")
+    if resp is None:
+        return False, error
+    if resp.status_code == 200:
+        return True, f"key accepted by {env} (HTTP 200)"
+    return False, _refused(env, resp)
+
+
+def list_markets(environ: dict[str, str]) -> tuple[bool, Any]:
+    """GET /markets?venues=all: the tradable markets, for the market picker (D44).
+
+    Fields as seen in sandbox frames (api-notes, "Markets, Composite and NAS100"): `provider`,
+    `symbol`, `coin`, `default_venue` in `{"data": [...]}`. Only these are passed on. A market is
+    offered as ``provider:coin``, the form `record --market` takes; a coin that form cannot carry
+    (``xyz:XYZ100`` on Hyperliquid) is listed as unsupported rather than guessed.
+    """
+    resp, env, error = _firm_get(environ, "/markets", {"venues": "all"})
+    if resp is None:
+        return False, error
+    if resp.status_code != 200:
+        return False, _refused(env, resp)
+    try:
+        data = resp.json()["data"]
+    except (ValueError, KeyError, TypeError):
+        return False, f"unexpected market list from {env}"
+    markets, seen = [], set()
+    for m in data if isinstance(data, list) else []:
+        if not isinstance(m, dict):
+            continue
+        provider, coin = m.get("provider"), m.get("coin")
+        symbol = m.get("symbol") or coin
+        if not (isinstance(provider, str) and isinstance(coin, str) and isinstance(symbol, str)):
+            continue
+        text = f"{provider}:{coin}"
+        if text in seen:
+            continue
+        seen.add(text)
+        try:
+            parse_market(text)
+            supported = True
+        except ValueError:
+            supported = False
+        markets.append(
+            {
+                "market": text,
+                "provider": provider,
+                "symbol": symbol,
+                "default_venue": m.get("default_venue") is True,
+                "supported": supported,
+            }
+        )
+    markets.sort(key=lambda m: (m["symbol"].upper(), not m["default_venue"], m["provider"]))
+    return True, {"env": env, "markets": markets}
 
 
 def telegram_chats(environ: dict[str, str]) -> tuple[bool, Any]:
@@ -437,6 +504,9 @@ class App:
         if route == "/api/key/check":
             ok, msg = check_key(environ)
             return 200, {"ok": ok, "message": msg}
+        if route == "/api/markets":
+            ok, data = list_markets(environ)
+            return 200, {"ok": ok, "message": "" if ok else data, "data": data if ok else None}
         if route == "/api/telegram/chats":
             ok, data = telegram_chats(environ)
             return 200, {"ok": ok, "message": "" if ok else data, "data": data if ok else None}

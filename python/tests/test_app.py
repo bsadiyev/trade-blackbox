@@ -367,3 +367,61 @@ def test_import_from_dotenv_refuses_bad_or_missing_files(served, monkeypatch):
     monkeypatch.setattr(appmod, "find_dotenv", lambda usecwd: "")
     r = _post(app, client, "/api/import-env")
     assert r.status_code == 400 and "no .env file found" in r.json()["message"]
+
+
+_REAL_CLIENT = httpx.Client
+
+
+def _mock_firm(monkeypatch, handler):
+    real = _REAL_CLIENT
+    monkeypatch.setattr(
+        appmod.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    )
+
+
+def test_list_markets_passes_on_only_the_known_fields(monkeypatch, tmp_path):
+    seen = []
+    # shape as recorded in sandbox (api-notes, "Markets, Composite and NAS100")
+    data = [
+        {"market_id": "composite|XYZ100", "provider": "composite", "symbol": "XYZ100",
+         "coin": "XYZ100", "default_venue": True, "max_leverage": 12},
+        {"market_id": "hyperliquid|xyz:XYZ100", "provider": "hyperliquid", "symbol": "XYZ100",
+         "coin": "xyz:XYZ100", "default_venue": False},
+        {"market_id": "binance|BTCUSDT", "provider": "binance", "symbol": "BTCUSDT",
+         "coin": "BTCUSDT", "default_venue": True},
+        {"provider": 5, "coin": "bad"},
+        "junk",
+    ]  # fmt: skip
+
+    def handler(request):
+        seen.append((request.method, request.url.path, dict(request.url.params)))
+        return httpx.Response(200, json={"data": data})
+
+    _mock_firm(monkeypatch, handler)
+    environ = {"FP_ENV": "sandbox", "FP_API_KEY": TEST_KEY, "FP_DATA_DIR": str(tmp_path)}
+    ok, result = appmod.list_markets(environ)
+    assert ok and seen == [("GET", "/v1/markets", {"venues": "all"})]
+    assert result["markets"] == [
+        {"market": "binance:BTCUSDT", "provider": "binance", "symbol": "BTCUSDT",
+         "default_venue": True, "supported": True},
+        {"market": "composite:XYZ100", "provider": "composite", "symbol": "XYZ100",
+         "default_venue": True, "supported": True},
+        {"market": "hyperliquid:xyz:XYZ100", "provider": "hyperliquid", "symbol": "XYZ100",
+         "default_venue": False, "supported": False},
+    ]  # fmt: skip
+
+
+def test_list_markets_reports_refusals_and_odd_answers(monkeypatch, tmp_path):
+    environ = {"FP_ENV": "sandbox", "FP_API_KEY": TEST_KEY, "FP_DATA_DIR": str(tmp_path)}
+    _mock_firm(monkeypatch, lambda r: httpx.Response(401))
+    assert appmod.list_markets(environ) == (False, "key refused by sandbox (HTTP 401)")
+    _mock_firm(monkeypatch, lambda r: httpx.Response(200, json=[1, 2]))
+    assert appmod.list_markets(environ) == (False, "unexpected market list from sandbox")
+    with pytest.raises(ValueError):
+        appmod._firm_get(environ, "/orders")
+
+
+def test_markets_route_needs_a_saved_key(served):
+    app, client, _, _ = served
+    r = _post(app, client, "/api/markets")
+    assert r.json()["ok"] is False and "FP_API_KEY" in r.json()["message"]
