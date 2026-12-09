@@ -47,6 +47,7 @@ class _Status:
         self.server_time_recv: int | None = None  # `recv_ms` of the frame that carried it
         self.settings_changes: list[dict[str, Any]] = []  # settings lock (D38), PC time
         self.alerts_off: list[int] = []  # starts with --no-alerts, PC time
+        self.second_unreachable: list[int] = []  # stage 8: second recipient on, not reachable
 
     def feed(self, rec: dict) -> None:
         recv, src, frame = rec.get("recv_ms"), rec.get("src"), rec.get("frame")
@@ -82,6 +83,12 @@ class _Status:
                         )
             elif kind == OFF_META:
                 self.alerts_off.append(recv)
+            elif (
+                kind == "telegram"
+                and frame.get("second_recipient")
+                and not frame.get("second_reachable")
+            ):
+                self.second_unreachable.append(recv)
         if isinstance(t, int) and (self.server_time is None or t >= self.server_time):
             self.server_time, self.server_time_recv = t, recv
 
@@ -235,7 +242,11 @@ def day_view(
         "positions": positions,
         "fills": len(result.fills),
         "alerts": alerts["feed"] if alerts else None,
-        "settings": {"changes": status.settings_changes, "alerts_off": status.alerts_off},
+        "settings": {
+            "changes": status.settings_changes,
+            "alerts_off": status.alerts_off,
+            "second_unreachable": status.second_unreachable,
+        },
         "rules": {
             "trade_limit": alerts["trade_limit"] if alerts else None,
             "stop_within_sec": alerts["stop_within_sec"] if alerts else None,

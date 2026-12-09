@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Stage 8: Telegram
+- Alerts and the day summary in Telegram through the trader's own bot (D42). `TG_BOT_TOKEN`, `TG_CHAT_ID`,
+  `TG_SECOND_CHAT_ID` in `.env`, optional; the token is masked like the API key and never printed or logged.
+- Alerts of rules with `"telegram"` in `channels` go to the trader as they happen (not again after a restart);
+  one message per second, a short queue, one retry after a 429, two more tries after a network error or a 5xx
+  (1 s and 3 s apart; on the owner's sandbox run about 1 call in 12 failed with `ConnectError`). Errors never stop
+  recording. After the day summary the console says, per recipient, whether it was sent and why not.
+- When `record` stops, the day summary goes to Telegram with settings changes during the day and starts without
+  alerts. `[telegram]` in `alerts.toml`: `summary`, `second_recipient`.
+- Optional second recipient (D38): `limit` alerts and the day summary only, off by default; turning it off waits
+  for the next trading day (settings lock). An unreachable second recipient is logged and shown in the report.
+- New commands: `telegram chat-id` (find chat ids after `/start`) and `telegram test`. `check` shows the masked
+  bot token. New raw log `meta` record `telegram` (booleans only); the alert file's config line gains `telegram`.
+- Tests: a fake Bot API, the outbox, routing, the lock, and that no token or chat id reaches any output; the
+  secret scan also looks for bot tokens; the read-only guard checks that Telegram posts only to the Bot API.
+- Docs: runbook "Telegram", `.env.example`, `alerts.example.toml`, `docs/data-schema.md`, `docs/architecture.md`,
+  roadmap, README. Sample alert file, sample report and demo regenerated (config line, Session card).
+
 ### 2026-12-09 — Stage 7b, part B: settings lock
 - Settings lock (D38, D41): after a restart on the same trading day, a rule whose changes are all stricter takes
   them at once; a rule with any looser change keeps the settings in force until the next trading day. Outcome bands

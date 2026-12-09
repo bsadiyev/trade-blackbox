@@ -265,4 +265,5 @@ def test_replay_with_config_uses_the_file(logged_day, tmp_path, capsys):
 
 def test_paths_are_not_in_the_lock_record(tmp_path):
     _, record = lock_for_day(parse({}), Path(tmp_path) / "none.jsonl")
-    assert set(record["effective"]) == {"source", "outcome", "rules"}  # no .wav paths
+    assert set(record["effective"]) == {"source", "outcome", "rules", "telegram"}  # no .wav paths
+    assert set(record["effective"]["telegram"]) == {"summary", "second_recipient"}  # no chat ids

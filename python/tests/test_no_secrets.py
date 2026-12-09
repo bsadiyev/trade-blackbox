@@ -12,6 +12,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KEY_PATTERN = re.compile(r"fp_(?:live|test)_[A-Za-z0-9]{16,}")
+# Telegram bot token (stage 8): the bot number, a colon, 35 characters.
+BOT_TOKEN_PATTERN = re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{35}\b")
 
 
 def _tracked_files() -> list[Path]:
@@ -32,3 +34,14 @@ def test_no_api_keys_in_tracked_files():
         if KEY_PATTERN.search(text):
             offenders.append(str(path.relative_to(REPO_ROOT)))
     assert offenders == [], f"API-key-shaped strings found in: {offenders}"
+
+
+def test_no_telegram_tokens_in_tracked_files():
+    offenders = []
+    for path in _tracked_files():
+        if not path.is_file():
+            continue
+        text = path.read_bytes().decode("utf-8", errors="ignore")
+        if BOT_TOKEN_PATTERN.search(text):
+            offenders.append(str(path.relative_to(REPO_ROOT)))
+    assert offenders == [], f"Telegram-token-shaped strings found in: {offenders}"

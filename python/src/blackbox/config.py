@@ -7,6 +7,7 @@ and error messages never include it.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -112,3 +113,64 @@ def load_config(environ: Mapping[str, str] | None = None) -> Config:
     data_dir = Path(raw_dir).expanduser() if raw_dir else default_data_dir()
 
     return Config(env=env, api_key=key, data_dir=data_dir)
+
+
+# --------------------------------------------------------------------------- Telegram (stage 8)
+
+_TOKEN = re.compile(r"^(\d{3,15}):[A-Za-z0-9_-]{30,}$")
+_CHAT_ID = re.compile(r"^-?\d{1,20}$")
+
+
+def mask_token(token: str) -> str:
+    """Only the bot number before the colon, e.g. ``123456:***``. Never the secret part."""
+    m = _TOKEN.match(token)
+    return f"{m.group(1)}:***" if m else "***"
+
+
+@dataclass(frozen=True)
+class TelegramConfig:
+    """Bot token and chat ids from `.env`. The token is a secret like the API key; chat ids are
+    personal data. `__repr__` shows neither."""
+
+    token: str = field(repr=False)
+    chat_id: str = field(default="", repr=False)
+    second_chat_id: str = field(default="", repr=False)
+
+    def masked_token(self) -> str:
+        return mask_token(self.token)
+
+    def __repr__(self) -> str:
+        return (
+            f"TelegramConfig(token={self.masked_token()!r}, chat_id={bool(self.chat_id)}, "
+            f"second_chat_id={bool(self.second_chat_id)})"
+        )
+
+    __str__ = __repr__
+
+
+def load_telegram_config(environ: Mapping[str, str] | None = None) -> TelegramConfig | None:
+    """Telegram settings, or None when `TG_BOT_TOKEN` is not set (Telegram is off).
+
+    Like `load_config`, ``environ=None`` reads the process environment after `.env`.
+    Raises ConfigError for a malformed value; the message never contains the token.
+    """
+    if environ is None:
+        load_dotenv(find_dotenv(usecwd=True), override=False)
+        environ = os.environ
+    token = environ.get("TG_BOT_TOKEN", "").strip()
+    if not token:
+        return None
+    if not _TOKEN.match(token):
+        raise ConfigError(
+            "TG_BOT_TOKEN does not look like a bot token from @BotFather (digits, a colon, "
+            "then letters, digits, - or _)"
+        )
+    ids = {}
+    for name in ("TG_CHAT_ID", "TG_SECOND_CHAT_ID"):
+        value = environ.get(name, "").strip()
+        if value and not _CHAT_ID.match(value):
+            raise ConfigError(
+                f"{name} must be a number (see `python -m blackbox telegram chat-id`)"
+            )
+        ids[name] = value
+    return TelegramConfig(token, ids["TG_CHAT_ID"], ids["TG_SECOND_CHAT_ID"])

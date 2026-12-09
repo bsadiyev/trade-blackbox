@@ -13,9 +13,16 @@ FORBIDDEN = [
 ]
 
 
+# Telegram (stage 8, D42) sends messages with POST to the Bot API, never to the firm: checked on its
+# own in `test_telegram_posts_only_to_the_bot_api`.
+TELEGRAM = "telegram.py"
+
+
 def test_no_write_calls_in_source():
     offenders = []
     for path in sorted(SRC.glob("*.py")):
+        if path.name == TELEGRAM:
+            continue
         text = path.read_text(encoding="utf-8")
         for pattern in FORBIDDEN:
             for match in pattern.finditer(text):
@@ -34,3 +41,18 @@ def test_market_stream_uses_the_key_only_in_the_auth_header():
         "api_key: str,",
         'self._headers = {"Authorization": f"Bearer {api_key}"}',
     ]
+
+
+def test_telegram_posts_only_to_the_bot_api():
+    from blackbox import telegram
+
+    text = (SRC / TELEGRAM).read_text(encoding="utf-8")
+    assert telegram.API_URL == "https://api.telegram.org"
+    assert "myfundedperp" not in text.lower()
+    posts = re.findall(r"\.post\(", text)
+    assert posts == [".post("]  # the one call in Bot._call
+    assert "httpx.Client(base_url=API_URL" in text
+    called = set(re.findall(r'_call\(\s*"(\w+)"', text))
+    assert called == {"sendMessage", "getMe", "getUpdates"}
+    for pattern in FORBIDDEN[1:]:
+        assert not pattern.search(text)

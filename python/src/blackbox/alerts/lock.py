@@ -9,7 +9,8 @@ from the log. A start with `--no-alerts` writes `alerts_off`.
 A rule moves as a whole: if every changed setting of it is stricter, the new rule applies now;
 if any one loosens, the rule keeps the locked settings until the next trading day. A rule turned
 on, or added, is stricter; turned off, or removed, is looser. Outcome bands have no order: any
-change waits. Sounds are not rules and always apply.
+change waits. Sounds are not rules and always apply. In `[telegram]` (stage 8, D42) the second
+recipient is locked like a rule setting; the trader's own summary always applies.
 """
 
 from __future__ import annotations
@@ -21,23 +22,32 @@ from typing import Any
 from ..rebuild import read_log
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec
 from .params import Param, SettingsError, compare
-from .settings import Settings, parse
+from .settings import TELEGRAM_PARAMS, Settings, parse
 
 LOCK_META = "alert_settings"
 OFF_META = "alerts_off"
 
 
 def _change(
-    rule: str | None, param: str | None, old: Any, new: Any, direction: str, applied: bool
+    rule: str | None,
+    param: str | None,
+    old: Any,
+    new: Any,
+    direction: str,
+    applied: bool,
+    section: str | None = None,
 ) -> dict[str, Any]:
-    return {
-        "rule": rule,  # None = the outcome bands
+    change = {
+        "rule": rule,  # None = the outcome bands, or the section below
         "param": param,  # None = the whole rule (added or removed)
         "old": old,
         "new": new,
         "direction": direction,
         "applied": applied,
     }
+    if section is not None:
+        change["section"] = section  # "telegram" (stage 8)
+    return change
 
 
 def _diffs(params: Iterable[Param], old: dict, new: dict) -> list[tuple[Param, Any, Any]]:
@@ -90,7 +100,20 @@ def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str
         for (p, a, b), d in zip(diffs, directions, strict=True):
             changes.append(_change(name, p.name, a, b, d, applied))
 
-    effective = Settings(outcome, rules, new.source, new.sound)
+    telegram = dict(new.telegram)
+    for p in TELEGRAM_PARAMS:
+        if p.tighter is None:
+            continue  # the trader's own messages: always as set now
+        old, value = locked.telegram.get(p.name, p.default), new.telegram.get(p.name, p.default)
+        direction = compare(p, old, value)
+        if direction == "same":
+            continue
+        applied = direction == "tighter"
+        if not applied:
+            telegram[p.name] = old
+        changes.append(_change(None, p.name, old, value, direction, applied, section="telegram"))
+
+    effective = Settings(outcome, rules, new.source, new.sound, telegram)
     return effective, changes
 
 
@@ -102,7 +125,10 @@ def settings_from_record(effective: dict[str, Any]) -> Settings | None:
             name: {"template": r["template"], **r["params"]}
             for name, r in effective.get("rules", {}).items()
         }
-        return parse({"outcome": effective.get("outcome", {}), "rules": rules}, "locked")
+        data = {"outcome": effective.get("outcome", {}), "rules": rules}
+        if "telegram" in effective:  # records before stage 8 have none: nothing to lock there
+            data["telegram"] = effective["telegram"]
+        return parse(data, "locked")
     except (SettingsError, KeyError, TypeError, AttributeError):
         return None
 
@@ -133,7 +159,7 @@ def lock_for_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any
 
 def describe_change(c: dict[str, Any]) -> str:
     """One line for the console and the report."""
-    what = c["rule"] or "outcome"
+    what = c["rule"] or c.get("section") or "outcome"
     if c["param"]:
         what += f".{c['param']}"
     if c["param"] is None and c["rule"]:

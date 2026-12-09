@@ -21,8 +21,9 @@ a test fails if they drift from what the dashboard shows and `rebuild` writes.
 (MAE / MFE in USD and R, risk at the stop after adds, time without a stop) and warns while it happens:
 fast re-entry after a loss, a losing streak, no stop, size added after the entry, your own daily limits.
 Console line, Windows sound, local dashboard. Checked on MyFundedPerps sandbox sessions.
-Next: habits on the profit side and across accounts (size against your base, giveback from the day's peak,
-bursts, same-side chains), Telegram, a Windows installer, a beta with a few traders.
+Built, sandbox check pending: habits on the profit side and across accounts (size against your base, giveback
+from the day's peak, bursts, same-side chains), a settings lock, and Telegram with your own bot (alerts, the day
+summary, an optional second recipient). Next: a Windows installer, a beta with a few traders.
 
 ## Why this exists
 
@@ -74,7 +75,7 @@ through how they execute.
   in USD and in R, the real risk after adds and stop moves, how long a position had no stop.
 - **Get a warning while it is happening.** Re-entry right after a loss, a losing streak,
   a position without a stop, size added after the entry, a limit you set yourself.
-  A console line, a Windows sound and the dashboard today; Telegram next.
+  A console line, a Windows sound, the dashboard and, with your own bot, Telegram.
 
 ## Status
 
@@ -82,7 +83,7 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0 released** (recorder: `record` and `rebuild`, tested on sandbox sessions). **v0.2 in development**: dashboard, alert engine and live alerts done, checked on the sandbox 2026-12-09; patterns beyond the loss branch next, then Telegram. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0 released** (recorder: `record` and `rebuild`, tested on sandbox sessions). **v0.2 in development**: dashboard, alert engine and live alerts done, checked on the sandbox 2026-12-09; patterns beyond the loss branch, the settings lock and Telegram built, sandbox check next. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API:
 the recorder, the dashboard and live alerts so far.

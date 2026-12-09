@@ -47,6 +47,7 @@ async def record(
     sleep: Sleep = asyncio.sleep,
     alerts: LiveAlerts | None = None,
     alerts_off: bool = False,
+    telegram_meta: dict | None = None,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code."""
     log = RawLog(data_dir)
@@ -78,6 +79,8 @@ async def record(
         )
     elif alerts_off:
         log.meta("alerts_off")
+    if telegram_meta is not None:  # stage 8 (D42): who gets messages; never a token or chat id
+        log.meta("telegram", **telegram_meta)
     status(f"recording to {log.path}")
 
     accounts_task = asyncio.create_task(rest.startup_accounts(), name="rest-accounts")
