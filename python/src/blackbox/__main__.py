@@ -7,7 +7,9 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
+from collections.abc import Mapping
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -60,11 +62,12 @@ def _market_arg(text: str) -> Market:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-def _alert_settings(config_arg: str | None):
-    """Settings from `--config` or ./alerts.toml (defaults without it). None after an error."""
+def _alert_settings(config_arg: str | None, default: Path | None = None):
+    """Settings from `--config`, else `default` (./alerts.toml unless given; defaults when the file
+    is missing). None after an error."""
     from .alerts import DEFAULT_FILE, SettingsError, load
 
-    config = Path(config_arg) if config_arg else Path.cwd() / DEFAULT_FILE
+    config = Path(config_arg) if config_arg else (default or Path.cwd() / DEFAULT_FILE)
     if config_arg and not config.is_file():
         print(f"settings not found: {config}", file=sys.stderr)
         return None
@@ -75,14 +78,14 @@ def _alert_settings(config_arg: str | None):
         return None
 
 
-def _live_alerts(config_arg: str | None, data_dir: Path, status):
+def _live_alerts(config_arg: str | None, data_dir: Path, status, default: Path | None = None):
     from .alerts.live import LiveAlerts
     from .alerts.lock import describe_change, lock_for_day
     from .alerts.sound import Sound, winsound_player
     from .days import trading_day
     from .rawlog import now_ms
 
-    settings = _alert_settings(config_arg)
+    settings = _alert_settings(config_arg, default)
     if settings is None:
         return None
     day = trading_day(now_ms()).isoformat()
@@ -104,9 +107,15 @@ def _record(
     dashboard_port: int | None = None,
     alerts: bool = True,
     alerts_config: str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+    alerts_default: Path | None = None,
+    stop: threading.Event | None = None,
 ) -> int:
+    """`record` from the command line, or from the app (stage 9): there `environ` holds the
+    settings from the app's own store, `alerts_default` its alerts.toml, and `stop` ends the run."""
     try:
-        cfg = load_config()
+        cfg = load_config(environ)
     except ConfigError as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
@@ -115,23 +124,24 @@ def _record(
         print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
 
     try:
-        tg_cfg = load_telegram_config()
+        tg_cfg = load_telegram_config(environ)
     except ConfigError as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
 
     print(f"Trade Blackbox {__version__} record: {cfg.env}, key {cfg.masked_key()}")
-    print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. Stop with Ctrl+C.")
+    how = "Stop with Ctrl+C." if stop is None else "Stop it on the app page."
+    print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. {how}")
     live = None
     if alerts:
-        live = _live_alerts(alerts_config, cfg.data_dir, status)
+        live = _live_alerts(alerts_config, cfg.data_dir, status, alerts_default)
         if live is None:
             print("Fix the file or start with --no-alerts.", file=sys.stderr)
             return 2
         tg_settings = live.settings.telegram
     else:
         print("alerts: off (--no-alerts)")
-        tg_settings = _telegram_settings(alerts_config, cfg.data_dir)
+        tg_settings = _telegram_settings(alerts_config, cfg.data_dir, alerts_default)
     telegram = _telegram(tg_cfg, tg_settings, status)
     if live is not None:
         live.telegram = telegram
@@ -161,7 +171,7 @@ def _record(
     )
     start_ms = int(time.time() * 1000)
     try:
-        code = asyncio.run(coro)
+        code = asyncio.run(coro if stop is None else _until_stopped(coro, stop))
     except KeyboardInterrupt:
         code = 0
     stop_ms = int(time.time() * 1000)
@@ -178,7 +188,22 @@ def _record(
     return code
 
 
-def _telegram_settings(config_arg: str | None, data_dir: Path) -> dict:
+async def _until_stopped(coro, stop: threading.Event) -> int:
+    """Run `record` until it ends or `stop` is set; a stop works like Ctrl+C (reason
+    `interrupted`)."""
+    task = asyncio.ensure_future(coro)
+    while not task.done():
+        await asyncio.wait({task}, timeout=0.25)
+        if stop.is_set() and not task.done():
+            task.cancel()
+            break
+    try:
+        return await task
+    except asyncio.CancelledError:
+        return 0
+
+
+def _telegram_settings(config_arg: str | None, data_dir: Path, default: Path | None = None) -> dict:
     """`[telegram]` in force today when `record` runs with --no-alerts: the file under the settings
     lock (D38); with a broken file, the day's locked settings, else the defaults."""
     from .alerts.lock import last_lock, lock_for_day, settings_from_record
@@ -186,7 +211,7 @@ def _telegram_settings(config_arg: str | None, data_dir: Path) -> dict:
     from .rebuild import read_log
 
     log_path = data_dir / f"events_{trading_day(int(time.time() * 1000)).isoformat()}.jsonl"
-    new = _alert_settings(config_arg)
+    new = _alert_settings(config_arg, default)
     if new is not None:
         return lock_for_day(new, log_path)[0].telegram
     logged = last_lock(read_log(log_path)) if log_path.is_file() else None
@@ -513,6 +538,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate the configuration; makes no network calls")
+    app = sub.add_parser(
+        "app",
+        help="the recorder with a local page in the browser: setup, start and stop, reports",
+    )
+    app.add_argument(
+        "--port", type=int, default=None, help="first local port to try (default 8760)"
+    )
+    app.add_argument("--no-browser", action="store_true", help="do not open the browser")
     rec = sub.add_parser(
         "record", help="write account stream and market data frames to the raw log until Ctrl+C"
     )
@@ -596,6 +629,10 @@ def main(argv: list[str] | None = None) -> int:
         return _anonymize(args.source, args.target)
     if args.command == "check":
         return _check()
+    if args.command == "app":
+        from .app import APP_PORT, run_app
+
+        return run_app(args.port or APP_PORT, open_browser=not args.no_browser)
     if args.command == "record":
         return _record(
             args.market, not args.no_rebuild, args.dashboard, not args.no_alerts, args.config

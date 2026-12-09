@@ -56,3 +56,21 @@ def test_telegram_posts_only_to_the_bot_api():
     assert called == {"sendMessage", "getMe", "getUpdates"}
     for pattern in FORBIDDEN[1:]:
         assert not pattern.search(text)
+
+
+def test_app_calls_the_firm_only_with_get_accounts_and_markets():
+    # The app page (stage 9, D43, D44) makes two read-only calls: GET /accounts (key check) and
+    # GET /markets (market picker), both through `_firm_get`, which refuses any other path.
+    from blackbox import app
+
+    text = (SRC / "app.py").read_text(encoding="utf-8")
+    calls = re.findall(r"client\.(\w+)\((.*)\)$", text, re.M)
+    assert calls == [
+        ("get", "base + path, params=params"),
+        ("get", 'base[: -len("/v1")] + path, params=params'),
+    ]
+    assert app.FIRM_PATHS == ("/accounts", "/markets")
+    used = set(re.findall(r'_firm_get\(environ, "([^"]+)"', text))
+    assert used == {"/accounts", "/markets"}
+    for pattern in FORBIDDEN:
+        assert not pattern.search(text)

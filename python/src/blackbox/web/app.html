@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox</title>
+<!-- The app page (stage 9, D43): setup on the first start, then start / stop recording, the live dashboard
+     and the day reports. Same casing and colours as the dashboard (D32, D35). No external requests.
+     Every text from the server is set with textContent, never as HTML. -->
+<style>
+  :root {
+    --bg: #0a0c0f; --panel: #11151a; --line: #1f262e; --row: #1a2027;
+    --text: #e9edf1; --dim: #8f99a5; --win: #3fd68b; --set: #4cc3ff; --pause: #ffb02e;
+    --violation: #ff5a4f; --brand: #ff5f15;
+    --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --mono: "Cascadia Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
+  .casing { background: var(--brand); color: #111; }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 11px clamp(14px, 4vw, 40px);
+         display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+  .brand { font: 700 22px/1 var(--casing); letter-spacing: .08em; text-transform: uppercase; }
+  .rec { display: inline-flex; align-items: center; gap: 7px; background: #111; color: #e9edf1; border-radius: 3px;
+         padding: 7px 10px; font: 700 12px/1 var(--casing); letter-spacing: .16em; }
+  .rec i { width: 9px; height: 9px; border-radius: 50%; background: #5c6169; }
+  .rec.on i { background: #ff5a4f; animation: blink 1.6s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .rec.on i { animation: none; } }
+  .bar .push { margin-left: auto; font-size: 13px; font-weight: 600; }
+  .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111 10px 20px); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px clamp(14px, 4vw, 40px) 40px;
+          display: flex; flex-direction: column; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  h2 { margin: 0 0 12px; font: 700 15px/1.2 var(--casing); letter-spacing: .12em; text-transform: uppercase; }
+  h3 { margin: 18px 0 8px; font-size: 14px; }
+  .dim { color: var(--dim); } .small { font-size: 13px; color: var(--dim); }
+  .ok { color: var(--win); } .bad { color: var(--violation); } .warn { color: var(--pause); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--dim); }
+  input[type=text], input[type=password] {
+    width: 100%; max-width: 560px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: 14px var(--mono); }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
+  button { font: 600 14px var(--sans); color: var(--text); background: var(--row); border: 1px solid var(--line);
+           border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button.primary { background: var(--brand); color: #111; border-color: var(--brand); }
+  button:disabled { opacity: .45; cursor: default; }
+  a { color: var(--set); }
+  .msg { min-height: 1.4em; margin-top: 8px; font-size: 14px; }
+  pre { margin: 0; max-height: 320px; overflow: auto; background: var(--bg); border: 1px solid var(--line);
+        border-radius: 6px; padding: 10px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; }
+  .picker { max-height: 260px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px;
+            padding: 6px 10px; max-width: 560px; }
+  .picker label, label.inline { display: flex; gap: 8px; align-items: center; margin: 4px 0; color: var(--text); font-size: 14px; }
+  .picker label.off { color: var(--dim); }
+  .picker code { font-family: var(--mono); }
+  .chats div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
+  .reports a { display: inline-block; margin: 0 14px 6px 0; font-family: var(--mono); }
+  .env label { display: inline-flex; gap: 6px; margin: 0 18px 0 0; color: var(--text); font-size: 14px; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="casing">
+  <div class="bar">
+    <span class="brand">Trade Blackbox</span>
+    <span class="rec" id="rec"><i></i><span id="recText">IDLE</span></span>
+    <span class="push" id="envText"></span>
+  </div>
+</header>
+<div class="stripes"></div>
+<main class="wrap">
+
+  <section class="card" id="welcome" hidden>
+    <h2>Welcome</h2>
+    <p>Trade Blackbox records your account stream into files on this PC and warns you while a habit repeats.
+       It is read-only: it never places, changes or cancels orders. A read-only API key is enough.</p>
+    <p class="small">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
+       and never shown again in full.</p>
+  </section>
+
+  <section class="card" id="recordCard" hidden>
+    <h2>Recording</h2>
+    <div class="row">
+      <button class="primary" id="startBtn" type="button">Start recording</button>
+      <button id="stopBtn" type="button">Stop</button>
+      <a href="/dashboard/" target="_blank" rel="noopener">Open the live dashboard</a>
+    </div>
+    <p class="small" id="recInfo"></p>
+    <div class="msg" id="recMsg" role="status"></div>
+    <details>
+      <summary>Program messages</summary>
+      <pre id="console"></pre>
+    </details>
+  </section>
+
+  <section class="card" id="reportsCard" hidden>
+    <h2>Day reports</h2>
+    <div class="reports" id="reports"></div>
+    <p class="small">A report is written when recording stops. Files are in <span id="dataDirText"></span>.</p>
+  </section>
+
+  <section class="card" id="setupCard">
+    <h2>Settings</h2>
+    <form id="setup" autocomplete="off">
+      <div id="dotenvBox" hidden>
+        <p class="small">Found <code id="dotenvPath"></code>: the settings the commands use. Take the key, the data
+           folder and Telegram from it, without typing them again (markets stay as set here). The alert rules
+           (<code>alerts.toml</code> in the same folder) are copied too, unless the app already has its own.</p>
+        <div class="row"><button type="button" id="importEnv">Import from .env</button></div>
+      </div>
+      <h3>MyFundedPerps</h3>
+      <div class="env">
+        <label><input type="radio" name="env" value="sandbox" checked> Sandbox</label>
+        <label><input type="radio" name="env" value="live"> Live</label>
+      </div>
+      <label for="apiKey">API key (read-only key is enough)</label>
+      <input type="password" id="apiKey" spellcheck="false">
+      <div class="small" id="keyHint"></div>
+      <div class="row" style="margin-top:8px"><button type="button" id="checkKey">Check the saved key</button></div>
+
+      <label for="markets">Markets for price ticks, comma-separated (provider:SYMBOL)</label>
+      <input type="text" id="markets" spellcheck="false" placeholder="composite:XYZ100">
+      <div class="small">The markets you trade, as the API names them: NAS100 (Composite) is
+        <code>composite:XYZ100</code>, BTC on Binance is <code>binance:BTCUSDT</code>.
+        Prices for MAE / MFE come from these. Several markets are fine.</div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="loadMarkets">Pick from the MyFundedPerps list</button>
+      </div>
+      <div id="picker" hidden>
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="marketSearch" spellcheck="false" placeholder="search: XYZ100, BTC, ETH" aria-label="Search markets">
+          <label class="inline"><input type="checkbox" id="allVenues"> all venues</label>
+        </div>
+        <div class="picker" id="marketList" role="group" aria-label="Markets"></div>
+        <div class="small" id="pickerNote"></div>
+      </div>
+
+      <label for="dataDir">Data folder (raw logs, trades, reports)</label>
+      <input type="text" id="dataDir" spellcheck="false">
+
+      <h3>Telegram (optional)</h3>
+      <p class="small">Use a bot you already have, or create one with @BotFather (/newbot). Paste its token,
+         save, send /start to the bot, then press "Find chats". Keep the token to yourself: anyone with it can
+         write as your bot.</p>
+      <label for="tgToken">Bot token</label>
+      <input type="password" id="tgToken" spellcheck="false">
+      <div class="small" id="tgHint"></div>
+      <label for="tgChat">Your chat id</label>
+      <input type="text" id="tgChat" spellcheck="false">
+      <label for="tgSecond">Second recipient's chat id (gets limit alerts and the day summary when
+        <code>second_recipient</code> is on in the alert settings)</label>
+      <input type="text" id="tgSecond" spellcheck="false">
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="findChats">Find chats</button>
+        <button type="button" id="testTg">Send a test message</button>
+        <button type="button" id="clearTg">Remove Telegram</button>
+      </div>
+      <div class="chats" id="chats"></div>
+
+      <div class="row" style="margin-top:18px"><button class="primary" type="submit" id="saveBtn">Save settings</button></div>
+      <div class="msg" id="setupMsg" role="status"></div>
+    </form>
+    <p class="small">Alert rules: <span id="alertsFile"></span>. A page for them comes in the next version.</p>
+  </section>
+
+  <section class="row small">
+    <span>Read-only: never places, changes or cancels orders.</span>
+    <span id="homeText"></span>
+    <button type="button" id="quitBtn" style="margin-left:auto">Close the app</button>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let state = null;
+let formFilled = false;
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
+      body: JSON.stringify(body || {}),
+    });
+    const data = await r.json();
+    return data;
+  } catch (e) {
+    return {ok: false, message: "the program does not answer: is its window still open?"};
+  }
+}
+
+function say(el, ok, text) {
+  el.textContent = text || "";
+  el.className = "msg " + (ok ? "ok" : "bad");
+}
+
+function fillForm(s) {
+  document.querySelector(`input[name=env][value=${s.settings.env === "live" ? "live" : "sandbox"}]`).checked = true;
+  $("markets").value = s.settings.markets.join(", ");
+  $("dataDir").value = s.settings.data_dir;
+  $("tgChat").value = s.settings.tg_chat_id;
+  $("tgSecond").value = s.settings.tg_second_chat_id;
+  formFilled = true;
+}
+
+function render(s) {
+  state = s;
+  if (!formFilled) fillForm(s);
+  const rec = s.recording.state;
+  $("rec").classList.toggle("on", rec === "recording");
+  $("recText").textContent = rec === "recording" ? "REC" : rec === "stopping" ? "STOPPING" : "IDLE";
+  $("envText").textContent = (s.settings.env === "live" ? "LIVE" : "SANDBOX") + " · v" + s.version;
+  $("welcome").hidden = s.configured;
+  $("recordCard").hidden = !s.configured;
+  $("reportsCard").hidden = !s.configured;
+  $("protection").textContent = "encryption: " + s.protection;
+  $("startBtn").disabled = rec !== "idle";
+  $("stopBtn").disabled = rec !== "recording";
+  $("saveBtn").disabled = rec !== "idle";
+  let info = "";
+  if (rec !== "idle" && s.recording.since_ms) {
+    info = "Since " + new Date(s.recording.since_ms).toLocaleTimeString() + ". Markets: " +
+           (s.recording.markets.join(", ") || "none") + ".";
+    if (rec === "stopping") info += " Stopping: rebuilding the day and sending the summary.";
+  } else if (s.recording.last_exit !== null) {
+    info = s.recording.last_exit === 0 ? "Last run ended normally." :
+           "Last run ended with code " + s.recording.last_exit + ": see the program messages.";
+  }
+  $("recInfo").textContent = info;
+  const con = $("console");
+  const atBottom = con.scrollTop + con.clientHeight >= con.scrollHeight - 4;
+  con.textContent = s.console.join("\n");
+  if (atBottom) con.scrollTop = con.scrollHeight;
+
+  $("keyHint").textContent = s.key.error ? "Saved key cannot be read: " + s.key.error :
+    s.key.saved ? "Saved: " + s.key.masked + ". Leave empty to keep it." : "No key saved yet.";
+  $("keyHint").className = "small" + (s.key.error ? " bad" : "");
+  $("tgHint").textContent = s.telegram.error ? "Saved token cannot be read: " + s.telegram.error :
+    s.telegram.saved ? "Saved: " + s.telegram.masked + ". Leave empty to keep it." : "Telegram is off.";
+  $("dotenvBox").hidden = !s.dotenv || s.recording.state !== "idle";
+  $("dotenvPath").textContent = s.dotenv || "";
+  $("alertsFile").textContent = s.alerts_file + (s.alerts_file_exists ? "" : " (not created: default rules apply)");
+  $("dataDirText").textContent = s.settings.data_dir;
+  $("homeText").textContent = "Settings folder: " + s.home;
+
+  const reports = $("reports");
+  reports.replaceChildren();
+  if (!s.reports.length) {
+    const span = document.createElement("span");
+    span.className = "dim";
+    span.textContent = "No reports yet.";
+    reports.append(span);
+  }
+  for (const name of s.reports) {
+    const a = document.createElement("a");
+    a.href = "/reports/" + encodeURIComponent(name);
+    a.target = "_blank"; a.rel = "noopener";
+    a.textContent = name.slice(7, 17);
+    reports.append(a);
+  }
+  if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/state", {cache: "no-store"});
+    if (r.status === 403) { document.body.textContent = "Open the page with the link in the program window."; return; }
+    render(await r.json());
+  } catch (e) {
+    $("recText").textContent = "NO CONNECTION";
+  }
+}
+
+$("setup").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const body = {
+    env: document.querySelector("input[name=env]:checked").value,
+    markets: $("markets").value.split(",").map((m) => m.trim()).filter(Boolean),
+    data_dir: $("dataDir").value.trim(),
+    tg_chat_id: $("tgChat").value.trim(),
+    tg_second_chat_id: $("tgSecond").value.trim(),
+  };
+  if ($("apiKey").value.trim()) body.api_key = $("apiKey").value.trim();
+  if ($("tgToken").value.trim()) body.tg_token = $("tgToken").value.trim();
+  const r = await post("/api/setup", body);
+  say($("setupMsg"), r.ok, r.ok ? "Saved." : r.message);
+  if (r.ok) { $("apiKey").value = ""; $("tgToken").value = ""; formFilled = false; }
+  refresh();
+});
+
+$("importEnv").addEventListener("click", async () => {
+  const r = await post("/api/import-env");
+  say($("setupMsg"), r.ok, r.message);
+  formFilled = false;
+  refresh();
+});
+
+let markets = [];
+
+function chosen() {
+  return $("markets").value.split(",").map((m) => m.trim()).filter(Boolean);
+}
+
+function setChosen(list) {
+  $("markets").value = list.join(", ");
+}
+
+function drawMarkets() {
+  const box = $("marketList");
+  box.replaceChildren();
+  const q = $("marketSearch").value.trim().toLowerCase();
+  const all = $("allVenues").checked;
+  const picked = new Set(chosen());
+  let shown = 0;
+  for (const m of markets) {
+    const match = !q || m.symbol.toLowerCase().includes(q) || m.market.toLowerCase().includes(q);
+    if (!match || (!all && !m.default_venue && !picked.has(m.market))) continue;
+    if (++shown > 200) break;
+    const label = document.createElement("label");
+    const box1 = document.createElement("input");
+    box1.type = "checkbox";
+    box1.checked = picked.has(m.market);
+    box1.disabled = !m.supported;
+    box1.addEventListener("change", () => {
+      const list = chosen().filter((x) => x !== m.market);
+      if (box1.checked) list.push(m.market);
+      setChosen(list);
+    });
+    const name = document.createElement("span");
+    name.textContent = m.symbol + " ";
+    const code = document.createElement("code");
+    code.textContent = m.market;
+    const venue = document.createElement("span");
+    venue.className = "dim";
+    venue.textContent = m.supported ? (m.default_venue ? "" : " (other venue)") : " (not supported yet)";
+    if (!m.supported) label.className = "off";
+    label.append(box1, name, code, venue);
+    box.append(label);
+  }
+  $("pickerNote").textContent = shown ? "Ticks the boxes into the field above; press Save settings to keep them." :
+    "No market matches.";
+}
+
+$("loadMarkets").addEventListener("click", async () => {
+  say($("setupMsg"), true, "Loading the market list...");
+  const r = await post("/api/markets");
+  if (!r.ok) { say($("setupMsg"), false, r.message + " (save a working key first)"); return; }
+  markets = r.data.markets;
+  say($("setupMsg"), true, markets.length + " markets from " + r.data.env + ".");
+  $("picker").hidden = false;
+  drawMarkets();
+});
+$("marketSearch").addEventListener("input", drawMarkets);
+$("allVenues").addEventListener("change", drawMarkets);
+$("markets").addEventListener("input", () => { if (markets.length) drawMarkets(); });
+
+$("checkKey").addEventListener("click", async () => {
+  say($("setupMsg"), true, "Checking...");
+  const r = await post("/api/key/check");
+  say($("setupMsg"), r.ok, r.message);
+});
+
+$("findChats").addEventListener("click", async () => {
+  const box = $("chats");
+  box.replaceChildren();
+  const r = await post("/api/telegram/chats");
+  if (!r.ok) { say($("setupMsg"), false, r.message); return; }
+  const chats = r.data.chats;
+  if (!chats.length) {
+    say($("setupMsg"), false, "No messages yet. Open @" + r.data.bot + " in Telegram, send /start, press Find chats again.");
+    return;
+  }
+  say($("setupMsg"), true, "Chats that wrote to @" + r.data.bot + ":");
+  for (const c of chats) {
+    const row = document.createElement("div");
+    const label = document.createElement("span");
+    label.textContent = c.id + "  " + c.type + "  " + c.name + (c.username ? " @" + c.username : "");
+    const mine = document.createElement("button");
+    mine.type = "button"; mine.textContent = "Use as mine";
+    mine.addEventListener("click", () => { $("tgChat").value = c.id; });
+    const second = document.createElement("button");
+    second.type = "button"; second.textContent = "Use as second recipient";
+    second.addEventListener("click", () => { $("tgSecond").value = c.id; });
+    row.append(label, mine, second);
+    box.append(row);
+  }
+});
+
+$("testTg").addEventListener("click", async () => {
+  const r = await post("/api/telegram/test");
+  say($("setupMsg"), r.ok, r.message + (r.ok ? "" : " (save the settings first)"));
+});
+
+$("clearTg").addEventListener("click", async () => {
+  if (!confirm("Remove the bot token and the chat ids from this PC?")) return;
+  const r = await post("/api/setup", {clear_telegram: true});
+  say($("setupMsg"), r.ok, r.ok ? "Telegram removed." : r.message);
+  formFilled = false;
+  refresh();
+});
+
+$("startBtn").addEventListener("click", async () => {
+  const r = await post("/api/record/start");
+  say($("recMsg"), r.ok, r.ok ? "Recording started." : r.message);
+  refresh();
+});
+
+$("stopBtn").addEventListener("click", async () => {
+  const r = await post("/api/record/stop");
+  say($("recMsg"), r.ok, r.ok ? "Stopping..." : r.message);
+  refresh();
+});
+
+$("quitBtn").addEventListener("click", async () => {
+  const rec = state && state.recording.state !== "idle";
+  if (!confirm(rec ? "Recording is running. Stop it and close the app?" : "Close the app?")) return;
+  await post("/api/quit");
+  document.body.textContent = "Trade Blackbox is closing. You can close this tab.";
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

@@ -191,6 +191,41 @@ python -m blackbox dashboard
 - `rebuild` writes the same page as a file, `report_<day>.html`, next to the CSV files. It opens without the
   program and has no account ids.
 
+### App (setup and recording in the browser)
+
+The same recorder with a page in the browser instead of commands and `.env` (stage 9a, D43). In stage 9c this
+becomes the Windows program; until then it runs from Python, in the activated virtual environment:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m blackbox app
+```
+- The console prints `page: http://127.0.0.1:8760/?t=...` and opens it. Keep the console window open while you
+  trade. The link works for this run only; a second start opens the running instance.
+- First start: the setup page. Choose sandbox or live, paste the read-only API key, add the markets you trade
+  (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. With a saved key,
+  "Pick from the MyFundedPerps list" loads the firm's market list: search, tick the markets you trade (several are
+  fine), save. Each market adds its ticks to the raw log (NAS100: about 47 000 lines an hour). "Check the saved key" makes one `GET /accounts` and shows only
+  whether the key was accepted.
+- Already set up for the commands? If the app is started in the folder with your `.env`, the page offers
+  "Import from .env": it takes the key, the data folder and the Telegram settings through the same checks as the
+  form and shows only what it took, never the values. Markets are entered on the page. `alerts.toml` from the same
+  folder is copied to the app's folder when the app has none yet; after that the app keeps its own copy (edit
+  `%APPDATA%\TradeBlackbox\alerts.toml`; the console line `alerts: N rules from ...` says which file is in use).
+- Telegram on the page: use the bot you already have (or create one with @BotFather) and paste its token, save, send `/start` to the bot, press "Find chats",
+  pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
+- Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
+  "Open the live dashboard", day reports. Settings cannot change while recording.
+- Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
+  data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
+  your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.
+  To remove everything, close the app and delete that folder.
+- The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
+  `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`; a page for them comes in stage 9b).
+- `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" on
+  the page or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
+  `python -m blackbox rebuild` later).
+
 ### Make a test fixture (sandbox logs only)
 
 ```powershell

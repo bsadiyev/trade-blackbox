@@ -1,0 +1,741 @@
+"""`blackbox app` (stage 9): the recorder with a local page in the browser instead of a console.
+
+The first start opens a setup page (key, markets, data folder, Telegram); after that the page starts
+and stops recording, shows the live dashboard and the day reports. Settings are kept by `appstore`.
+
+The page is served on 127.0.0.1 only and is guarded against other sites in the same browser (D43):
+- a random token per run; the browser is opened at ``/?t=<token>``, which sets an HttpOnly,
+  SameSite=Strict cookie and redirects to a URL without the token;
+- every request needs that cookie and a ``Host`` of 127.0.0.1 or localhost on this port (DNS
+  rebinding); every POST needs a JSON body, the ``X-Blackbox`` header and, when the browser sends
+  one, an ``Origin`` of this page.
+The API key and the bot token are write-only here: no response ever carries them, only masks.
+"""
+
+from __future__ import annotations
+
+import collections
+import hmac
+import json
+import re
+import secrets
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+from dotenv import dotenv_values, find_dotenv
+
+from . import __version__
+from .appstore import AppSettings, AppStore, SecretError, app_home, protection_name
+from .config import (
+    ENVIRONMENTS,
+    ConfigError,
+    load_config,
+    load_telegram_config,
+    mask_key,
+    mask_token,
+)
+from .dashboard import LiveView, page
+from .market_stream import parse_market
+
+APP_PORT = 8760
+PORT_TRIES = 10
+URL_FILE = "app.url"  # the running instance's start link, so a second start opens it
+REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
+CONSOLE_LINES = 300
+MAX_BODY = 64 * 1024
+
+CSP = (
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'none'"
+)
+
+
+# --------------------------------------------------------------------------- console capture
+
+
+class Console:
+    """Keeps the last lines printed by any thread, for the page; still prints to the console."""
+
+    def __init__(self, size: int = CONSOLE_LINES) -> None:
+        self.lines: collections.deque[str] = collections.deque(maxlen=size)
+        self.lock = threading.Lock()
+        self._partial = ""
+
+    def feed(self, text: str) -> None:
+        with self.lock:
+            self._partial += text
+            *done, self._partial = self._partial.split("\n")
+            self.lines.extend(line.rstrip("\r") for line in done)
+
+    def tail(self) -> list[str]:
+        with self.lock:
+            return list(self.lines)
+
+
+class _Tee:
+    def __init__(self, inner, console: Console) -> None:
+        self.inner = inner
+        self.console = console
+
+    def write(self, text: str) -> int:
+        if self.inner is not None:
+            self.inner.write(text)
+        self.console.feed(text)
+        return len(text)
+
+    def flush(self) -> None:
+        if self.inner is not None:
+            self.inner.flush()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+
+# --------------------------------------------------------------------------- recorder thread
+
+
+class Recorder:
+    """One `record` run at a time, in a background thread of this process."""
+
+    def __init__(self, store: AppStore, run=None) -> None:
+        self.store = store
+        self._run = run or _run_record
+        self.lock = threading.Lock()
+        self.thread: threading.Thread | None = None
+        self.stop_event = threading.Event()
+        self.since_ms: int | None = None
+        self.markets: list[str] = []
+        self.last_exit: int | None = None
+
+    @property
+    def state(self) -> str:
+        with self.lock:
+            if self.thread is None or not self.thread.is_alive():
+                return "idle"
+            return "stopping" if self.stop_event.is_set() else "recording"
+
+    def start(self) -> str | None:
+        """Start a run; returns a reason when it cannot start."""
+        with self.lock:
+            if self.thread is not None and self.thread.is_alive():
+                return "already recording"
+            problems = self.store.problems()
+            if problems:
+                return "; ".join(problems)
+            settings = self.store.settings()
+            environ = self.store.environ()
+            self.stop_event = threading.Event()
+            self.markets = list(settings.markets)
+            self.since_ms = int(time.time() * 1000)
+            self.last_exit = None
+            stop = self.stop_event
+
+            def target() -> None:
+                code = 1
+                try:
+                    code = self._run(settings.markets, environ, self.store.alerts_path, stop)
+                except Exception as exc:  # report, never print the text: it could carry a URL
+                    print(f"record failed: {type(exc).__name__}", file=sys.stderr, flush=True)
+                finally:
+                    self.last_exit = code
+
+            self.thread = threading.Thread(target=target, name="record", daemon=True)
+            self.thread.start()
+            return None
+
+    def stop(self, wait: float | None = None) -> None:
+        with self.lock:
+            thread = self.thread
+            self.stop_event.set()
+        if thread is not None and wait:
+            thread.join(wait)
+
+
+def _run_record(markets: list[str], environ: dict, alerts_path: Path, stop) -> int:
+    from .__main__ import _record
+
+    return _record(
+        [parse_market(m) for m in markets],
+        environ=environ,
+        alerts_default=alerts_path,
+        stop=stop,
+    )
+
+
+# --------------------------------------------------------------------------- actions
+
+
+# The only calls the app makes to the firm: both GET, both read-only (D43, D44).
+FIRM_PATHS = ("/accounts", "/markets")
+
+
+def _firm_get(
+    environ: dict[str, str], path: str, params: dict[str, str] | None = None, timeout: float = 10.0
+) -> tuple[httpx.Response | None, str, str]:
+    """GET one allowed path with the stored key: ``(response or None, environment, error)``."""
+    if path not in FIRM_PATHS:
+        raise ValueError(f"path {path!r} is not allowed")
+    try:
+        cfg = load_config(environ)
+    except ConfigError as exc:
+        return None, "", str(exc)
+    base = cfg.rest_url
+    headers = {"Authorization": f"Bearer {cfg.api_key}"}
+    try:
+        with httpx.Client(headers=headers, timeout=timeout) as client:
+            resp = client.get(base + path, params=params)
+            if resp.status_code == 404 and base.endswith("/v1"):  # api-notes, open question 1
+                resp = client.get(base[: -len("/v1")] + path, params=params)
+    except httpx.HTTPError as exc:
+        return None, cfg.env, f"no answer from {cfg.env} ({type(exc).__name__})"
+    return resp, cfg.env, ""
+
+
+def _refused(env: str, resp: httpx.Response) -> str:
+    if resp.status_code in (401, 403):
+        return f"key refused by {env} (HTTP {resp.status_code})"
+    return f"unexpected answer from {env}: HTTP {resp.status_code}"
+
+
+def check_key(environ: dict[str, str]) -> tuple[bool, str]:
+    """GET /accounts with the stored key: a read-only call that says whether the key works.
+
+    Only the HTTP status is reported: nothing from the body, no account ids.
+    """
+    resp, env, error = _firm_get(environ, "/accounts")
+    if resp is None:
+        return False, error
+    if resp.status_code == 200:
+        return True, f"key accepted by {env} (HTTP 200)"
+    return False, _refused(env, resp)
+
+
+def list_markets(environ: dict[str, str]) -> tuple[bool, Any]:
+    """GET /markets?venues=all: the tradable markets, for the market picker (D44).
+
+    Fields as seen in sandbox frames (api-notes, "Markets, Composite and NAS100"): `provider`,
+    `symbol`, `coin`, `default_venue` in `{"data": [...]}`. Only these are passed on. A market is
+    offered as ``provider:coin``, the form `record --market` takes; a coin that form cannot carry
+    (``xyz:XYZ100`` on Hyperliquid) is listed as unsupported rather than guessed.
+    """
+    resp, env, error = _firm_get(environ, "/markets", {"venues": "all"})
+    if resp is None:
+        return False, error
+    if resp.status_code != 200:
+        return False, _refused(env, resp)
+    try:
+        data = resp.json()["data"]
+    except (ValueError, KeyError, TypeError):
+        return False, f"unexpected market list from {env}"
+    markets, seen = [], set()
+    for m in data if isinstance(data, list) else []:
+        if not isinstance(m, dict):
+            continue
+        provider, coin = m.get("provider"), m.get("coin")
+        symbol = m.get("symbol") or coin
+        if not (isinstance(provider, str) and isinstance(coin, str) and isinstance(symbol, str)):
+            continue
+        text = f"{provider}:{coin}"
+        if text in seen:
+            continue
+        seen.add(text)
+        try:
+            parse_market(text)
+            supported = True
+        except ValueError:
+            supported = False
+        markets.append(
+            {
+                "market": text,
+                "provider": provider,
+                "symbol": symbol,
+                "default_venue": m.get("default_venue") is True,
+                "supported": supported,
+            }
+        )
+    markets.sort(key=lambda m: (m["symbol"].upper(), not m["default_venue"], m["provider"]))
+    return True, {"env": env, "markets": markets}
+
+
+def telegram_chats(environ: dict[str, str]) -> tuple[bool, Any]:
+    from .telegram import Bot, TelegramError
+
+    try:
+        tg = load_telegram_config(environ)
+    except ConfigError as exc:
+        return False, str(exc)
+    if tg is None:
+        return False, "save the bot token first"
+    bot = Bot(tg.token)
+    try:
+        name = bot.username()
+        chats = bot.chats()
+    except TelegramError as exc:
+        return False, str(exc)
+    finally:
+        bot.close()
+    return True, {"bot": name, "chats": chats}
+
+
+def telegram_test(environ: dict[str, str]) -> tuple[bool, str]:
+    from .telegram import Bot, TelegramError
+
+    try:
+        tg = load_telegram_config(environ)
+    except ConfigError as exc:
+        return False, str(exc)
+    if tg is None:
+        return False, "save the bot token first"
+    targets = [(tg.chat_id, "you"), (tg.second_chat_id, "the second recipient")]
+    if not any(chat for chat, _ in targets):
+        return False, "set your chat id first"
+    bot = Bot(tg.token)
+    sent, failed = [], []
+    try:
+        for chat, who in targets:
+            if not chat:
+                continue
+            try:
+                bot.send(chat, f"Trade Blackbox: test message for {who}. Telegram works.")
+                sent.append(who)
+            except TelegramError as exc:
+                failed.append(f"{who}: {exc}")
+    finally:
+        bot.close()
+    if failed:
+        return False, "; ".join(failed)
+    return True, "test message sent to " + " and ".join(sent)
+
+
+# --------------------------------------------------------------------------- the app
+
+
+class App:
+    def __init__(self, store: AppStore, console: Console, recorder: Recorder | None = None) -> None:
+        self.store = store
+        self.console = console
+        self.recorder = recorder or Recorder(store)
+        self.token = secrets.token_urlsafe(32)
+        self.port = 0
+        self._live: LiveView | None = None
+        self.quit_event = threading.Event()
+
+    @property
+    def cookie_name(self) -> str:
+        return f"blackbox_{self.port}"  # cookies are shared across ports on one host
+
+    def live(self) -> LiveView:
+        data_dir = self.store.settings().data_path()
+        if self._live is None or self._live.data_dir != data_dir:
+            self._live = LiveView(data_dir)
+        return self._live
+
+    def state(self) -> dict[str, Any]:
+        s = self.store.settings()
+        key_error = token_error = None
+        try:
+            key = self.store.secret("FP_API_KEY")
+        except SecretError as exc:
+            key, key_error = "", str(exc)
+        try:
+            token = self.store.secret("TG_BOT_TOKEN")
+        except SecretError as exc:
+            token, token_error = "", str(exc)
+        data_dir = s.data_path()
+        reports = []
+        if data_dir.is_dir():
+            names = [
+                p.name for p in data_dir.glob("report_*.html") if REPORT_NAME.fullmatch(p.name)
+            ]
+            reports = sorted(names, reverse=True)[:14]
+        rec = self.recorder
+        return {
+            "version": __version__,
+            "configured": bool(key) and not self.store.problems(),
+            "problems": self.store.problems() if key or key_error else [],
+            "home": str(self.store.home),
+            "protection": protection_name(),
+            "settings": {
+                "env": s.env,
+                "markets": s.markets,
+                "data_dir": str(data_dir),
+                "tg_chat_id": s.tg_chat_id,
+                "tg_second_chat_id": s.tg_second_chat_id,
+            },
+            "key": {"saved": bool(key), "masked": mask_key(key) if key else "", "error": key_error},
+            "telegram": {
+                "saved": bool(token),
+                "masked": mask_token(token) if token else "",
+                "error": token_error,
+            },
+            "dotenv": find_dotenv(usecwd=True) or None,
+            "alerts_file": str(self.store.alerts_path),
+            "alerts_file_exists": self.store.alerts_path.is_file(),
+            "recording": {
+                "state": rec.state,
+                "since_ms": rec.since_ms,
+                "markets": rec.markets,
+                "last_exit": rec.last_exit,
+            },
+            "reports": reports,
+            "console": self.console.tail(),
+        }
+
+    def save_setup(self, body: dict[str, Any]) -> tuple[bool, str]:
+        """Validate the whole form first; write nothing unless all of it is valid."""
+        if self.recorder.state != "idle":
+            return False, "stop recording before changing the settings"
+        old = self.store.settings()
+        env = str(body.get("env", old.env)).strip().lower()
+        if env not in ENVIRONMENTS:
+            return False, f"environment must be one of {', '.join(ENVIRONMENTS)}"
+        markets = [m.strip() for m in body.get("markets", old.markets) if str(m).strip()]
+        for text in markets:
+            try:
+                parse_market(text)
+            except ValueError as exc:
+                return False, str(exc)
+        data_dir = str(body.get("data_dir", old.data_dir) or "").strip()
+        new = AppSettings(
+            env=env,
+            markets=markets,
+            data_dir=data_dir,
+            tg_chat_id=str(body.get("tg_chat_id", old.tg_chat_id) or "").strip(),
+            tg_second_chat_id=str(
+                body.get("tg_second_chat_id", old.tg_second_chat_id) or ""
+            ).strip(),
+        )
+        try:
+            key = str(body.get("api_key") or "").strip() or self.store.secret("FP_API_KEY")
+        except SecretError as exc:
+            return False, f"API key: {exc}. Enter the key again."
+        if body.get("clear_telegram"):
+            token = ""
+            new.tg_chat_id = new.tg_second_chat_id = ""
+        else:
+            try:
+                token = str(body.get("tg_token") or "").strip() or self.store.secret("TG_BOT_TOKEN")
+            except SecretError as exc:
+                return False, f"Telegram token: {exc}. Enter the token again."
+        environ = {
+            "FP_ENV": new.env,
+            "FP_API_KEY": key,
+            "FP_DATA_DIR": str(new.data_path()),
+            "TG_BOT_TOKEN": token,
+            "TG_CHAT_ID": new.tg_chat_id,
+            "TG_SECOND_CHAT_ID": new.tg_second_chat_id,
+        }
+        try:
+            load_config(environ)
+            load_telegram_config(environ)
+        except ConfigError as exc:
+            return False, str(exc)
+        try:
+            new.data_path().mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return False, f"data folder cannot be created ({type(exc).__name__})"
+        self.store.save_settings(new)
+        self.store.set_secret("FP_API_KEY", key)
+        self.store.set_secret("TG_BOT_TOKEN", token)
+        return True, "saved"
+
+    def import_dotenv(self) -> tuple[bool, str]:
+        """Take the key, data folder and Telegram settings from a `.env` file (the one the commands
+        use: this folder or a parent), through the same checks as the form. Values never reach the
+        page or the message, only the names of what was taken."""
+        path = find_dotenv(usecwd=True)
+        if not path:
+            return False, f"no .env file found in {Path.cwd()} or its parent folders"
+        values = {k: (v or "").strip() for k, v in dotenv_values(path).items()}
+        fields = {
+            "FP_ENV": ("env", "environment"),
+            "FP_API_KEY": ("api_key", "API key"),
+            "FP_DATA_DIR": ("data_dir", "data folder"),
+            "TG_BOT_TOKEN": ("tg_token", "bot token"),
+            "TG_CHAT_ID": ("tg_chat_id", "your chat id"),
+            "TG_SECOND_CHAT_ID": ("tg_second_chat_id", "second chat id"),
+        }
+        body, taken = {}, []
+        for name, (field_name, label) in fields.items():
+            if values.get(name):
+                body[field_name] = values[name]
+                taken.append(label)
+        if not taken:
+            return False, f"{path} has none of the settings the app uses"
+        ok, message = self.save_setup(body)
+        if not ok:
+            return False, f"not imported from {path}: {message}"
+        note = self._import_alerts(Path(path).parent)
+        return True, f"imported from {path}: {', '.join(taken)}" + (f". {note}" if note else "")
+
+    def _import_alerts(self, folder: Path) -> str:
+        """Copy `alerts.toml` from beside the `.env` when the app has none yet. An existing app file
+        is never overwritten; a file that does not load is not copied. The settings lock applies
+        to the copied rules as to any change (D38)."""
+        from .alerts import DEFAULT_FILE, SettingsError, load
+
+        source = folder / DEFAULT_FILE
+        if not source.is_file():
+            return ""
+        target = self.store.alerts_path
+        if target.exists():
+            return f"alert rules: kept the app's own {target.name}, {source} not copied"
+        try:
+            load(source)
+        except SettingsError as exc:
+            return f"alert rules not copied: {source}: {exc}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+        return f"alert rules copied from {source}"
+
+    def environ(self) -> dict[str, str] | str:
+        try:
+            return self.store.environ()
+        except SecretError as exc:
+            return str(exc)
+
+    def action(self, route: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if route == "/api/setup":
+            ok, msg = self.save_setup(body)
+            return (200 if ok else 400), {"ok": ok, "message": msg}
+        if route == "/api/record/start":
+            reason = self.recorder.start()
+            return (200 if reason is None else 409), {"ok": reason is None, "message": reason or ""}
+        if route == "/api/record/stop":
+            self.recorder.stop()
+            return 200, {"ok": True, "message": "stopping"}
+        if route == "/api/import-env":
+            ok, msg = self.import_dotenv()
+            return (200 if ok else 400), {"ok": ok, "message": msg}
+        if route == "/api/quit":
+            self.quit_event.set()
+            return 200, {"ok": True, "message": "closing"}
+        environ = self.environ()
+        if isinstance(environ, str):
+            return 400, {"ok": False, "message": environ}
+        if route == "/api/key/check":
+            ok, msg = check_key(environ)
+            return 200, {"ok": ok, "message": msg}
+        if route == "/api/markets":
+            ok, data = list_markets(environ)
+            return 200, {"ok": ok, "message": "" if ok else data, "data": data if ok else None}
+        if route == "/api/telegram/chats":
+            ok, data = telegram_chats(environ)
+            return 200, {"ok": ok, "message": "" if ok else data, "data": data if ok else None}
+        if route == "/api/telegram/test":
+            ok, msg = telegram_test(environ)
+            return 200, {"ok": ok, "message": msg}
+        return 404, {"ok": False, "message": "not found"}
+
+
+def app_page() -> str:
+    return resources.files("blackbox").joinpath("web/app.html").read_text("utf-8")
+
+
+def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "TradeBlackbox"
+        sys_version = ""
+
+        # ---- guards
+        def _host_ok(self) -> bool:
+            host = (self.headers.get("Host") or "").lower()
+            return host in (f"127.0.0.1:{app.port}", f"localhost:{app.port}")
+
+        def _cookie_ok(self) -> bool:
+            raw = self.headers.get("Cookie") or ""
+            for part in raw.split(";"):
+                name, _, value = part.strip().partition("=")
+                if name == app.cookie_name and hmac.compare_digest(value, app.token):
+                    return True
+            return False
+
+        def _origin_ok(self) -> bool:
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return True
+            return origin.lower() in (
+                f"http://127.0.0.1:{app.port}",
+                f"http://localhost:{app.port}",
+            )
+
+        # ---- GET
+        def do_GET(self) -> None:  # noqa: N802 (http.server API)
+            if not self._host_ok():
+                return self._text(403, "Forbidden: wrong host.")
+            url = urlsplit(self.path)
+            route = url.path
+            if route == "/" and not self._cookie_ok():
+                given = parse_qs(url.query).get("t", [""])[0]
+                if given and hmac.compare_digest(given, app.token):
+                    self.send_response(303)
+                    self.send_header(
+                        "Set-Cookie",
+                        f"{app.cookie_name}={app.token}; HttpOnly; SameSite=Strict; Path=/",
+                    )
+                    self.send_header("Location", "/")
+                    self.send_header("Content-Length", "0")
+                    self._common_headers()
+                    self.end_headers()
+                    return None
+                return self._text(
+                    403,
+                    "Open Trade Blackbox with the link in its program window, or start the "
+                    "program again: it opens the page for you.",
+                )
+            if not self._cookie_ok():
+                return self._text(403, "Forbidden: open the page with the link from the program.")
+            if route == "/":
+                return self._send(200, "text/html; charset=utf-8", app_page().encode("utf-8"))
+            if route == "/api/state":
+                return self._json(200, app.state())
+            if route == "/dashboard/":
+                return self._send(200, "text/html; charset=utf-8", page(None).encode("utf-8"))
+            if route == "/dashboard/api/view":
+                return self._json(200, app.live().current())
+            if route.startswith("/reports/"):
+                name = route[len("/reports/") :]
+                path = app.store.settings().data_path() / name
+                if REPORT_NAME.fullmatch(name) and path.is_file():
+                    return self._send(200, "text/html; charset=utf-8", path.read_bytes())
+            return self._text(404, "Not found.")
+
+        # ---- POST
+        def do_POST(self) -> None:  # noqa: N802 (http.server API)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= MAX_BODY:
+                self.close_connection = True
+                return self._json(413, {"ok": False, "message": "body too large"})
+            raw = self.rfile.read(length)  # read before any refusal: the client sees the answer
+            if not (self._host_ok() and self._cookie_ok() and self._origin_ok()):
+                return self._json(403, {"ok": False, "message": "forbidden"})
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json" or self.headers.get("X-Blackbox") != "1":
+                return self._json(403, {"ok": False, "message": "forbidden"})
+            try:
+                body = json.loads(raw or b"{}")
+            except ValueError:
+                return self._json(400, {"ok": False, "message": "body is not JSON"})
+            if not isinstance(body, dict):
+                return self._json(400, {"ok": False, "message": "body must be an object"})
+            status, answer = app.action(urlsplit(self.path).path, body)
+            return self._json(status, answer)
+
+        # ---- responses
+        def _common_headers(self) -> None:
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+
+        def _send(self, status: int, ctype: str, body: bytes) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self._common_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, status: int, data: Any) -> None:
+            body = json.dumps(data, allow_nan=False).encode("utf-8")
+            self._send(status, "application/json", body)
+
+        def _text(self, status: int, text: str) -> None:
+            self._send(status, "text/plain; charset=utf-8", text.encode("utf-8"))
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            pass  # no request log in the console: start links carry the token
+
+    return Handler
+
+
+def make_server(app: App, port: int) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    app.port = server.server_address[1]
+    return server
+
+
+def _bind(app: App, first_port: int) -> ThreadingHTTPServer | None:
+    for port in range(first_port, first_port + PORT_TRIES):
+        try:
+            return make_server(app, port)
+        except OSError:
+            continue
+    return None
+
+
+def run_app(port: int = APP_PORT, open_browser: bool = True) -> int:
+    store = AppStore(app_home())
+    url_file = store.home / URL_FILE
+    running = _running_instance(url_file)
+    if running is not None:
+        print("Trade Blackbox is already running; opening its page.")
+        if open_browser:
+            webbrowser.open(running)
+        return 0
+
+    console = Console()
+    sys.stdout = _Tee(sys.stdout, console)
+    sys.stderr = _Tee(sys.stderr, console)
+    app = App(store, console)
+    server = _bind(app, port)
+    if server is None:
+        print(f"no free port in {port}-{port + PORT_TRIES - 1}", file=sys.stderr)
+        return 2
+    start_url = f"http://127.0.0.1:{app.port}/?t={app.token}"
+    store.home.mkdir(parents=True, exist_ok=True)
+    from .appstore import _write_private
+
+    _write_private(url_file, start_url + "\n")
+    print(f"Trade Blackbox {__version__}: read-only recorder and behavior alerts.")
+    print(f"settings: {store.home}")
+    print(f"page: {start_url}")
+    print("Keep this window open while you trade. Close the app from its page, or press Ctrl+C.")
+    threading.Thread(target=server.serve_forever, name="app-server", daemon=True).start()
+    if open_browser:
+        webbrowser.open(start_url)
+    try:
+        while not app.quit_event.wait(0.5):
+            pass
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if app.recorder.state != "idle":
+            print("stopping the recorder: rebuild and day summary...", flush=True)
+            app.recorder.stop(wait=120)
+        server.shutdown()
+        server.server_close()
+        url_file.unlink(missing_ok=True)
+        print("Trade Blackbox closed.")
+    return 0
+
+
+def _running_instance(url_file: Path) -> str | None:
+    """The start link of an instance that still answers on its port, else None."""
+    try:
+        url = url_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    parts = urlsplit(url)
+    if parts.hostname != "127.0.0.1" or not parts.port:
+        return None
+    try:
+        resp = httpx.get(f"http://127.0.0.1:{parts.port}/api/state", timeout=1.0)
+    except httpx.HTTPError:
+        return None
+    if not resp.headers.get("Server", "").startswith("TradeBlackbox"):
+        return None  # another program took the port
+    return url
