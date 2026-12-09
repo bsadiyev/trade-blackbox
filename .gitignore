@@ -25,6 +25,9 @@ state_*.txt
 !.env.example
 *.key
 
+# --- Personal alert settings (alerts.example.toml is the template)
+alerts.toml
+
 # --- Claude Code: personal settings stay local
 .claude/settings.local.json
 CLAUDE.local.md

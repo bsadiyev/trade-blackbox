@@ -26,7 +26,7 @@ import bisect
 import csv
 import gzip
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -234,8 +234,32 @@ class Result:
     skipped_replays: int = 0
 
 
+@dataclass
+class TradeEvent:
+    """One change to a trade, in the order the rebuild applied it (input of the alert engine).
+
+    `kind`: "entry", "add", "reduce", "exit" or "stop" (stop state observed after a batch).
+    `has_stop`: an active stop covers the position after the batch (for exits: before the exit).
+    `reversal`: the exit and the next entry came from one order.
+    `gap`: the exit was seen only as a gap (D26).
+    """
+
+    kind: str
+    time: float
+    trade: Trade
+    fill: FillRow | None = None
+    has_stop: bool = False
+    reversal: bool = False
+    gap: bool = False
+
+
+Listener = Callable[[TradeEvent], None]
+
+
 class _Builder:
-    def __init__(self) -> None:
+    def __init__(self, listener: Listener | None = None) -> None:
+        self.listener = listener
+        self.events: list[TradeEvent] = []  # queued until the end of the batch
         self.fills: list[FillRow] = []
         self.trades: list[Trade] = []
         self.open: dict[tuple[str, str], Trade] = {}
@@ -286,6 +310,7 @@ class _Builder:
 
     def finish(self) -> Result:
         self.flush()
+        self.listener = None  # REST exits applied below come after the stream: no events
         for key, trade in self.gap_trades:
             self._rest_exit(key, trade)
         for trade in self.open.values():
@@ -317,6 +342,8 @@ class _Builder:
         trade.size = 0.0
         self.open.pop(key, None)
         self.gap_trades.append((key, trade))
+        t = gap_to if gap_to is not None else trade.gap_from
+        self._event("exit", t if t is not None else trade.entry_time, trade, gap=True)
 
     def _rest_exit(self, key, trade: Trade) -> None:
         """Apply REST fills the stream never delivered, settled inside the trade's gap."""
@@ -422,8 +449,21 @@ class _Builder:
             if trade is not None:
                 trade.advance(t)
                 trade.observe(t, self._active_stops(key, trade.direction))
+                self._event("stop", t, trade)
         self.batch = []
         self.batch_time = None
+        if self.listener is not None:
+            events, self.events = self.events, []
+            fills_first = sorted(events, key=lambda e: e.kind == "stop")  # stable
+            for ev in fills_first:
+                if ev.kind != "exit":
+                    ev.has_stop = ev.trade.last_has_stop
+                self.listener(ev)
+
+    def _event(self, kind: str, t: float, trade: Trade, row: FillRow | None = None, **kw) -> None:
+        if self.listener is not None:
+            has_stop = trade.last_has_stop if kind == "exit" else False
+            self.events.append(TradeEvent(kind, t, trade, row, has_stop, **kw))
 
     def _fill(self, frame: dict, touched: dict) -> None:
         f = frame.get("fill")
@@ -477,7 +517,8 @@ class _Builder:
             if trade is not None:  # still open here, yet the firm says flat: its exit was missed
                 self._gap_close(key, trade, trade.last_t, row.time_ms)
             row.kind = "ENTRY"
-            self._open_trade(key, row, after, known_entry=True)
+            new = self._open_trade(key, row, after, known_entry=True)
+            self._event("entry", row.time_ms, new, row)
             return
         if trade is None:  # position opened before this log: entry unknown
             trade = self._open_trade(key, row, before, known_entry=False)
@@ -485,23 +526,28 @@ class _Builder:
         if same_side and abs(after) > abs(before) + EPS:
             row.kind = "ADD"
             self._add(trade, row, abs(after) - abs(before), abs(before))
+            self._event("add", row.time_ms, trade, row)
         elif same_side:
             row.kind = "REDUCE"
             self._reduce(
                 trade, row, abs(before) - abs(after), abs(before), row.fee, row.realized_pnl
             )
             trade.reduce_orders.add(row.order_id)
+            self._event("reduce", row.time_ms, trade, row)
         elif after == 0.0:
             row.kind = "EXIT"
             self._reduce(trade, row, abs(before), abs(before), row.fee, row.realized_pnl)
             self._close(key, trade, row, order_type)
+            self._event("exit", row.time_ms, trade, row)
         else:
             row.kind = "REVERSE"
             closing, opening = abs(before), abs(after)
             fee_close = row.fee * closing / row.size
             self._reduce(trade, row, closing, closing, fee_close, row.realized_pnl)
             self._close(key, trade, row, order_type)
-            self._open_trade(key, row, after, known_entry=True, qty=opening)  # opening fee share
+            self._event("exit", row.time_ms, trade, row, reversal=True)
+            new = self._open_trade(key, row, after, known_entry=True, qty=opening)  # fee share
+            self._event("entry", row.time_ms, new, row, reversal=True)
         row.trade_no = trade.no
 
     def _open_trade(self, key, row, signed_size, *, known_entry, qty=None) -> Trade:

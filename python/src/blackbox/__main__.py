@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import sys
 import time
@@ -192,6 +193,71 @@ def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
     return 0
 
 
+def _log_path(data_dir: Path, day: str | None, file: str | None) -> tuple[Path, str] | None:
+    if file:
+        log_path = Path(file)
+        name = log_path.name.split(".")[0]
+        return log_path, name.removeprefix("events_")
+    day_text = day or trading_day(int(time.time() * 1000)).isoformat()
+    try:
+        date.fromisoformat(day_text)
+    except ValueError:
+        print(f"--day must be YYYY-MM-DD, got {day_text!r}", file=sys.stderr)
+        return None
+    return data_dir / f"events_{day_text}.jsonl", day_text
+
+
+def _alerts(args: argparse.Namespace) -> int:
+    """Rules listing or replay of a recorded day. Local files only: no key, no network."""
+    from .alerts import DEFAULT_FILE, SettingsError, describe, load, replay, write_alerts
+    from .rebuild import read_log
+
+    if args.list_rules:
+        for t in describe():
+            kind = "pattern" if t["behavior_pattern"] else "own rule template"
+            print(f"{t['template']} ({kind}): {t['title']}")
+            print(f"    {t['description']}")
+            for p in t["params"]:
+                print(
+                    f"    {p['name']} = {json.dumps(p['default'])}  # {p['allowed']}. {p['help']}"
+                )
+            print()
+        return 0
+    if not args.replay:
+        print("nothing to do: use --replay or --list-rules", file=sys.stderr)
+        return 2
+    config = Path(args.config) if args.config else Path.cwd() / DEFAULT_FILE
+    if args.config and not config.is_file():
+        print(f"settings not found: {config}", file=sys.stderr)
+        return 2
+    try:
+        settings = load(config)
+    except SettingsError as exc:
+        print(f"alert settings error: {exc}", file=sys.stderr)
+        return 2
+    data_dir = _local_data_dir()
+    found = _log_path(data_dir, args.day, args.file)
+    if found is None:
+        return 2
+    log_path, day_text = found
+    if not log_path.is_file():
+        print(f"log not found: {log_path}", file=sys.stderr)
+        return 2
+    alerts = replay(read_log(log_path), settings)
+    out_dir = Path(args.out) if args.out else data_dir
+    out_path = out_dir / f"alerts_{day_text}.jsonl"
+    write_alerts(out_path, settings, alerts)
+    print(f"read {log_path}")
+    print(f"settings: {settings.source}")
+    for a in alerts:
+        row = a.as_dict()
+        trade = f" trade {a.trade_no}" if a.trade_no is not None else ""
+        clock = row["time_utc"][11:19]
+        print(f"{clock} UTC  account {a.account}{trade}  {a.severity:<7} {a.code}: {a.message}")
+    print(f"alerts: {len(alerts)} -> {out_path}")
+    return 0
+
+
 def _anonymize(src: str, dst: str) -> int:
     from pathlib import Path
 
@@ -257,6 +323,20 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--file", metavar="PATH", help="raw log file (.jsonl or .jsonl.gz)")
     reb.add_argument("--out", metavar="DIR", help="output folder (default: the data folder)")
 
+    alr = sub.add_parser(
+        "alerts",
+        help="run the alert rules over a recorded day into alerts_<day>.jsonl; list the rules",
+    )
+    alr.add_argument("--replay", action="store_true", help="run the rules over a raw log")
+    alr.add_argument("--list-rules", action="store_true", help="print every rule and its settings")
+    alr_src = alr.add_mutually_exclusive_group()
+    alr_src.add_argument("--day", metavar="YYYY-MM-DD", help="trading day (default: today)")
+    alr_src.add_argument("--file", metavar="PATH", help="raw log file (.jsonl or .jsonl.gz)")
+    alr.add_argument(
+        "--config", metavar="PATH", help="alert settings (default: ./alerts.toml if present)"
+    )
+    alr.add_argument("--out", metavar="DIR", help="output folder (default: the data folder)")
+
     anon = sub.add_parser(
         "anonymize", help="turn a sandbox raw log into an anonymized .jsonl.gz test fixture"
     )
@@ -274,6 +354,8 @@ def main(argv: list[str] | None = None) -> int:
         return _dashboard(args.day, args.port, not args.no_browser)
     if args.command == "rebuild":
         return _rebuild(args.day, args.file, args.out)
+    if args.command == "alerts":
+        return _alerts(args)
     parser.error(f"unknown command {args.command!r}")
     return 2
 

@@ -70,7 +70,7 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0, recorder**: `record` and `rebuild`, tested on sandbox sessions. In progress for v0.2: local dashboard (done), behavior alerts. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.1.0, recorder**: `record` and `rebuild`, tested on sandbox sessions. In progress for v0.2: local dashboard (done), alert engine over recorded days (done), live alerts. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API,
 starting with the recorder.
@@ -125,6 +125,11 @@ A complete example on synthetic data (raw log, fills, trades, HTML report): [exa
 **Dashboard.** `python -m blackbox dashboard` (or `record --dashboard`) opens a local page that follows the session
 live: open position and time without a stop, result per trade in R, MAE against result, the trades table.
 `rebuild` saves the same page as `report_<day>.html`. Demo on synthetic data: [bsadiyev.github.io/trade-blackbox/demo/](https://bsadiyev.github.io/trade-blackbox/demo/).
+
+**Alerts.** `python -m blackbox alerts --replay --day YYYY-MM-DD` runs the behavior patterns ported from
+BehaviorAlerter (fast re-entry after a loss, losing streak, no stop, size increase, state counter, session deadline)
+and your own rules (daily limits, stop within N seconds, no adding to a loser, trading hours) over a recorded day.
+Settings: `alerts.toml`, template [alerts.example.toml](alerts.example.toml). Live alerts in `record` come next.
 
 The key stays in `.env` on your machine (ignored by git) and is never printed or logged. The output files contain
 your account ids: do not commit or share them as they are.

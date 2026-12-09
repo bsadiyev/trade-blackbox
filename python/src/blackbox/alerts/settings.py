@@ -1,0 +1,131 @@
+"""Load `alerts.toml`: outcome bands and rule instances, checked against each rule's schema.
+
+Layout:
+
+    [outcome]               # loss / scratch / win (D30, D33)
+    r_band = 0.1
+
+    [rules.fast_reentry]    # a behavior pattern: the table name is the template
+    window_sec = 90
+
+    [rules.five_trades]     # an own rule: any name, `template` says which
+    template = "daily_limit"
+    count = "trades"
+    max = 5
+
+Without the file every behavior pattern runs with its defaults and there are no own rules.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from . import rules as _rules  # noqa: F401  (registers the templates)
+from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
+from .params import SettingsError, validate
+
+DEFAULT_FILE = "alerts.toml"
+
+
+@dataclass
+class Settings:
+    outcome: dict[str, Any]
+    rules: list[RuleSpec] = field(default_factory=list)
+    source: str = "defaults"
+
+    def config_record(self) -> dict[str, Any]:
+        """First line of `alerts_<day>.jsonl`: the effective settings the alerts were made with."""
+        return {
+            "type": "config",
+            "source": self.source,
+            "outcome": self.outcome,
+            "rules": {
+                s.name: {"template": s.template, "params_id": s.params_id, "params": s.settings}
+                for s in self.rules
+            },
+        }
+
+
+def parse(data: dict, source: str = "alerts.toml") -> Settings:
+    errors: list[str] = []
+    for key in data:
+        if key not in ("outcome", "rules"):
+            errors.append(f"{key}: unknown section (known: outcome, rules)")
+    outcome_table = data.get("outcome", {})
+    if not isinstance(outcome_table, dict):
+        errors.append("outcome: expected a table")
+        outcome_table = {}
+    outcome = validate(OUTCOME_PARAMS, outcome_table, "outcome", errors)
+
+    rules_table = data.get("rules", {})
+    if not isinstance(rules_table, dict):
+        errors.append("rules: expected a table of [rules.<name>] tables")
+        rules_table = {}
+    tables: dict[str, dict] = {
+        cls.template: {} for cls in TEMPLATES.values() if cls.builtin
+    }  # behavior patterns run by default
+    for name, table in rules_table.items():
+        if not isinstance(table, dict):
+            errors.append(f"rules.{name}: expected a table")
+            continue
+        tables[name] = table
+
+    specs = []
+    for name, table in tables.items():
+        where = f"rules.{name}"
+        table = dict(table)
+        template = table.pop("template", name)
+        cls = TEMPLATES.get(template)
+        if cls is None:
+            known = ", ".join(sorted(TEMPLATES))
+            errors.append(f"{where}: unknown template {template!r} (known: {known})")
+            continue
+        if cls.builtin and name != template:
+            errors.append(f"{where}: {template} is a behavior pattern; use [rules.{template}]")
+            continue
+        settings = validate(cls.schema(), table, where, errors)
+        specs.append(RuleSpec(name, template, settings, params_id(template, settings)))
+    if errors:
+        raise SettingsError(f"{source}:\n  " + "\n  ".join(errors))
+    return Settings(outcome, specs, source)
+
+
+def load(path: Path | None) -> Settings:
+    """`path` None or missing file = defaults. A broken file is an error, never ignored."""
+    if path is None or not path.is_file():
+        return parse({}, "defaults")
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError(f"{path}: not valid TOML: {exc}") from exc
+    return parse(data, str(path))
+
+
+def describe() -> list[dict[str, Any]]:
+    """Every template with its settings: the source for docs and the stage 9 settings form."""
+    out = []
+    for cls in TEMPLATES.values():
+        out.append(
+            {
+                "template": cls.template,
+                "title": cls.title,
+                "description": cls.description,
+                "behavior_pattern": cls.builtin,
+                "codes": list(cls.codes),
+                "params": [
+                    {
+                        "name": p.name,
+                        "kind": p.kind,
+                        "default": p.default,
+                        "allowed": p.describe(),
+                        "help": p.help,
+                    }
+                    for p in cls.schema()
+                ],
+            }
+        )
+    return out

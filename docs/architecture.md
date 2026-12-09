@@ -15,10 +15,11 @@ One Python process on the trader's machine. Read-only.
    backfill fills,                               │
    account risk & rules                          ├──► fills_<day>.csv
                                                  ├──► trades_<day>.csv
-                                                 └──► report_<day>.html
-                                                 │
+                                                 ├──► report_<day>.html
+                                                 └──► trade events ──► alert engine ──► alerts_<day>.jsonl
+                                                                       (alerts.toml)    sound, Telegram (v0.2)
+
                                             dashboard (v0.2) ──► browser, 127.0.0.1 only
-                                            behavior guard (v0.2) ──► sound, Telegram
 ```
 
 ## Components
@@ -74,8 +75,29 @@ One Python process on the trader's machine. Read-only.
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
   The page polls every 2 s and makes no other requests.
 
-### behavior guard (v0.2)
-- Consumes the same event flow live. Alerts only; never blocks, closes or cancels.
+### alert engine (v0.2, stage 6, `alerts/`, D33)
+- Alerts only; never blocks, closes or cancels anything.
+- Input: `TradeEvent`s from the same `rebuild` builder that writes the CSV (`entry`, `add`, `reduce`, `exit`,
+  `stop`), emitted at the end of each batch, so a stop sent with the entry is already seen. `AlertSession` feeds
+  raw-log records to the builder and keeps a clock in server time from the account stream (a heartbeat every
+  15 s). Replay of a finished log and the live run (stage 7) go through the same path.
+- `Context` (`engine.py`): the shared state of one account's trading day: first fill, entries, closed trades
+  with their outcome (loss / scratch / win), losing streak, closed result in USD and R, open trades and their
+  stop state. Only the engine writes it; every rule reads it. A new trading day starts a new context and new
+  rule instances.
+- Rules (`rules.py`): one class each, registered with `@register`. A rule declares its `template`, `codes` and
+  `params` and overrides what it needs: `on_event` (a trade event), `next_due` / `on_due` (a timer in server
+  time; a timed alert carries its due time), `on_alert` (another rule's alert, e.g. the state counter).
+  Behavior patterns (`builtin = True`) run by default under their own name; own-rule templates run only where
+  `alerts.toml` names them, any number of times with different settings.
+- Settings (`settings.py`, `params.py`): every parameter is declared once with its type, default and limits.
+  The same declaration validates `alerts.toml` (all errors reported at once, with the setting's path), fills in
+  defaults, prints `alerts --list-rules`, and will build the settings form of stage 9. Every rule also has
+  `enabled`, `severity` and `channels`. `params_id` tags each alert with the version of its rule's settings.
+- **Adding a rule**: write a `Rule` subclass in `rules.py` with `@register`, its `params` and hooks; add its codes
+  to `docs/data-schema.md` and a test. Nothing else changes.
+- Planned on this base: the session deadline extension earned by the day's closed result (the context already
+  holds it in USD and R); channels (stage 7, 8); rules-aware thresholds from the account (v0.4).
 
 ## Pricing policy for excursions
 

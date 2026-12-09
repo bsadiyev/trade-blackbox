@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-09 — Alert engine (v0.2, stage 6)
+- New `blackbox.alerts` package: an alert engine over the trade events of the rebuild model. Behavior patterns
+  ported from BehaviorAlerter build 15 with its defaults: fast re-entry after a loss, losing streak with countdown
+  and entry inside it, position without a stop, size increase after the entry window, state counter, session
+  deadline. Own-rule templates: `daily_limit` (trades, losses, USD loss, R loss), `stop_within`,
+  `no_add_to_loser`, `trading_hours`.
+- Loss / scratch / win: ±0.1 R with a stop at entry; without one, gross within 1 × the trade's fees by default,
+  or a fixed USD band.
+- `alerts.toml` (template `alerts.example.toml`): every rule's settings declared once with type, default and
+  limits; every error reported with its path. `python -m blackbox alerts --replay` writes `alerts_<day>.jsonl`
+  (no ids); `--list-rules` prints the rules and their settings.
+- `rebuild`: the builder can emit trade events to a listener; CSV output is unchanged.
+- Decision D33; docs: architecture, data schema (`alerts_<day>.jsonl`), runbook, roadmap, README.
+
 ### 2026-12-09 — Demo page: orange casing from the updated mockup
 - Demo page follows the updated glass cockpit mockup: an orange casing bar with hazard stripes on top (brand,
   REC chip, clock, account, 1 R) in place of the thin orange line; the theme switch sits on the casing.
