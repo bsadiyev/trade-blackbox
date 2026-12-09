@@ -30,6 +30,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from dotenv import dotenv_values, find_dotenv
 
 from . import __version__
 from .appstore import AppSettings, AppStore, SecretError, app_home, protection_name
@@ -309,6 +310,7 @@ class App:
                 "masked": mask_token(token) if token else "",
                 "error": token_error,
             },
+            "dotenv": find_dotenv(usecwd=True) or None,
             "alerts_file": str(self.store.alerts_path),
             "alerts_file_exists": self.store.alerts_path.is_file(),
             "recording": {
@@ -379,6 +381,34 @@ class App:
         self.store.set_secret("TG_BOT_TOKEN", token)
         return True, "saved"
 
+    def import_dotenv(self) -> tuple[bool, str]:
+        """Take the key, data folder and Telegram settings from a `.env` file (the one the commands
+        use: this folder or a parent), through the same checks as the form. Values never reach the
+        page or the message, only the names of what was taken."""
+        path = find_dotenv(usecwd=True)
+        if not path:
+            return False, f"no .env file found in {Path.cwd()} or its parent folders"
+        values = {k: (v or "").strip() for k, v in dotenv_values(path).items()}
+        fields = {
+            "FP_ENV": ("env", "environment"),
+            "FP_API_KEY": ("api_key", "API key"),
+            "FP_DATA_DIR": ("data_dir", "data folder"),
+            "TG_BOT_TOKEN": ("tg_token", "bot token"),
+            "TG_CHAT_ID": ("tg_chat_id", "your chat id"),
+            "TG_SECOND_CHAT_ID": ("tg_second_chat_id", "second chat id"),
+        }
+        body, taken = {}, []
+        for name, (field_name, label) in fields.items():
+            if values.get(name):
+                body[field_name] = values[name]
+                taken.append(label)
+        if not taken:
+            return False, f"{path} has none of the settings the app uses"
+        ok, message = self.save_setup(body)
+        if not ok:
+            return False, f"not imported from {path}: {message}"
+        return True, f"imported from {path}: {', '.join(taken)}"
+
     def environ(self) -> dict[str, str] | str:
         try:
             return self.store.environ()
@@ -395,6 +425,9 @@ class App:
         if route == "/api/record/stop":
             self.recorder.stop()
             return 200, {"ok": True, "message": "stopping"}
+        if route == "/api/import-env":
+            ok, msg = self.import_dotenv()
+            return (200 if ok else 400), {"ok": ok, "message": msg}
         if route == "/api/quit":
             self.quit_event.set()
             return 200, {"ok": True, "message": "closing"}

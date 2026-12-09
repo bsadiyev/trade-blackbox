@@ -328,3 +328,42 @@ def test_check_key_reports_status_only(monkeypatch, tmp_path):
         lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(401)), **kw),
     )
     assert check_key(environ) == (False, "key refused by sandbox (HTTP 401)")
+
+
+def test_import_from_dotenv_takes_settings_without_echoing_them(served, monkeypatch):
+    app, client, _, tmp_path = served
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / ".env").write_text(
+        f"FP_ENV=sandbox\nFP_API_KEY={TEST_KEY}\nFP_DATA_DIR={tmp_path / 'data'}\n"
+        f"TG_BOT_TOKEN={TEST_TOKEN}\nTG_CHAT_ID=42\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(work)
+    state = client.get("/api/state", headers=_cookie(app)).json()
+    assert state["dotenv"] == str(work / ".env")
+
+    r = _post(app, client, "/api/import-env")
+    assert r.status_code == 200 and r.json()["ok"] is True
+    msg = r.json()["message"]
+    assert "API key, data folder, bot token, your chat id" in msg
+    assert TEST_KEY not in r.text and TEST_TOKEN not in r.text
+    assert app.store.secret("FP_API_KEY") == TEST_KEY
+    assert app.store.secret("TG_BOT_TOKEN") == TEST_TOKEN
+    assert app.store.settings().tg_chat_id == "42"
+
+
+def test_import_from_dotenv_refuses_bad_or_missing_files(served, monkeypatch):
+    app, client, _, tmp_path = served
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / ".env").write_text("FP_ENV=live\nFP_API_KEY=" + TEST_KEY + "\n", encoding="utf-8")
+    monkeypatch.chdir(work)
+    r = _post(app, client, "/api/import-env")
+    assert r.status_code == 400 and "fp_live_" in r.json()["message"]
+    assert TEST_KEY not in r.text
+    assert not (app.store.home / "secrets.json").exists()
+
+    monkeypatch.setattr(appmod, "find_dotenv", lambda usecwd: "")
+    r = _post(app, client, "/api/import-env")
+    assert r.status_code == 400 and "no .env file found" in r.json()["message"]

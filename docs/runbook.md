@@ -205,7 +205,10 @@ python -m blackbox app
 - First start: the setup page. Choose sandbox or live, paste the read-only API key, add the markets you trade
   (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. "Check the saved key" makes one `GET /accounts` and shows only
   whether the key was accepted.
-- Telegram on the page: paste the bot token from @BotFather, save, send `/start` to the bot, press "Find chats",
+- Already set up for the commands? If the app is started in the folder with your `.env`, the page offers
+  "Import from .env": it takes the key, the data folder and the Telegram settings through the same checks as the
+  form and shows only what it took, never the values. Markets are entered on the page.
+- Telegram on the page: use the bot you already have (or create one with @BotFather) and paste its token, save, send `/start` to the bot, press "Find chats",
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
 - Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
   "Open the live dashboard", day reports. Settings cannot change while recording.

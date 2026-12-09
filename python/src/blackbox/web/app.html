@@ -103,6 +103,11 @@
   <section class="card" id="setupCard">
     <h2>Settings</h2>
     <form id="setup" autocomplete="off">
+      <div id="dotenvBox" hidden>
+        <p class="small">Found <code id="dotenvPath"></code>: the settings the commands use. Take the key, the data
+           folder and Telegram from it, without typing them again (markets stay as set here).</p>
+        <div class="row"><button type="button" id="importEnv">Import from .env</button></div>
+      </div>
       <h3>MyFundedPerps</h3>
       <div class="env">
         <label><input type="radio" name="env" value="sandbox" checked> Sandbox</label>
@@ -123,8 +128,9 @@
       <input type="text" id="dataDir" spellcheck="false">
 
       <h3>Telegram (optional)</h3>
-      <p class="small">Create your own bot with @BotFather, paste its token, save, send /start to the bot,
-         then press "Find chats".</p>
+      <p class="small">Use a bot you already have, or create one with @BotFather (/newbot). Paste its token,
+         save, send /start to the bot, then press "Find chats". Keep the token to yourself: anyone with it can
+         write as your bot.</p>
       <label for="tgToken">Bot token</label>
       <input type="password" id="tgToken" spellcheck="false">
       <div class="small" id="tgHint"></div>
@@ -221,6 +227,8 @@ function render(s) {
   $("keyHint").className = "small" + (s.key.error ? " bad" : "");
   $("tgHint").textContent = s.telegram.error ? "Saved token cannot be read: " + s.telegram.error :
     s.telegram.saved ? "Saved: " + s.telegram.masked + ". Leave empty to keep it." : "Telegram is off.";
+  $("dotenvBox").hidden = !s.dotenv || s.recording.state !== "idle";
+  $("dotenvPath").textContent = s.dotenv || "";
   $("alertsFile").textContent = s.alerts_file + (s.alerts_file_exists ? "" : " (not created: default rules apply)");
   $("dataDirText").textContent = s.settings.data_dir;
   $("homeText").textContent = "Settings folder: " + s.home;
@@ -267,6 +275,13 @@ $("setup").addEventListener("submit", async (ev) => {
   const r = await post("/api/setup", body);
   say($("setupMsg"), r.ok, r.ok ? "Saved." : r.message);
   if (r.ok) { $("apiKey").value = ""; $("tgToken").value = ""; formFilled = false; }
+  refresh();
+});
+
+$("importEnv").addEventListener("click", async () => {
+  const r = await post("/api/import-env");
+  say($("setupMsg"), r.ok, r.message);
+  formFilled = false;
   refresh();
 });
 

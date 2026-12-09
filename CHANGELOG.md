@@ -17,6 +17,9 @@ Every entry carries the date the change was made.
 - The page is served on 127.0.0.1 only and needs a random per-run token (passed once in the start link, then an
   HttpOnly SameSite=Strict cookie), a local `Host`, and for every action a JSON body with the `X-Blackbox` header
   and no foreign `Origin`. A second start opens the running instance instead of starting another.
+- "Import from .env" on the setup page when a `.env` is found (this folder or a parent): key, data folder and
+  Telegram settings move over through the form's checks; the page shows only which settings were taken.
+  The Telegram hint says an existing bot works; a bot per trader stays the rule (D42), a shared bot needs a server.
 - `record` can now run inside the app: settings from the app store, its `alerts.toml`, a stop from the page that
   works like Ctrl+C (`interrupted`, rebuild and day summary as usual).
 - Tests: the store and DPAPI round trip, the page guards (token, cookie, host, origin, header), setup validation
