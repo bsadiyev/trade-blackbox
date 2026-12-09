@@ -8,7 +8,7 @@
 # Every rule also takes:
 #   enabled  = true | false
 #   severity = "info" | "pause" | "violation" | "limit"   (how loud the main alert is)
-#   channels = ["console", "sound", "dashboard", "telegram"]   (telegram: stage 8)
+#   channels = ["console", "sound", "dashboard", "telegram"]   (telegram needs TG_BOT_TOKEN and TG_CHAT_ID in .env)
 
 # Loss / scratch / win of a closed trade. A scratch neither starts nor breaks a losing streak.
 [outcome]
@@ -110,3 +110,11 @@ info = ""
 pause = ""
 violation = ""
 limit = ""
+
+# ---------------------------------------------------------------- Telegram (record)
+
+# The bot token and chat ids live in .env, never here. Without TG_BOT_TOKEN Telegram is off.
+[telegram]
+summary = true             # the day summary to you when `record` stops
+second_recipient = false   # `limit` alerts and the day summary to TG_SECOND_CHAT_ID as well;
+                           # turning it off takes effect on the next trading day (settings lock)

@@ -140,6 +140,41 @@ python -m blackbox alerts --replay --day 2026-12-02
 - If the alert engine fails, the console shows `alerts stopped: ...` and recording continues;
   `python -m blackbox alerts --replay` rebuilds the alerts from the log later.
 
+### Telegram
+
+Alerts and the day summary in Telegram (stage 8, D42). Optional: without `TG_BOT_TOKEN` it is off.
+
+1. In Telegram open **@BotFather**, send `/newbot`, choose a name and a username ending in `bot`.
+   It answers with a token. Put it in `.env` as `TG_BOT_TOKEN=...`. The token is a secret like the API key:
+   never paste it anywhere else. If it leaks, send `/revoke` to @BotFather and put the new one in `.env`.
+2. Open your bot in Telegram and send `/start` (a bot cannot write first).
+3. Find your chat id and put it in `.env` as `TG_CHAT_ID=...`:
+   ```powershell
+   python -m blackbox telegram chat-id
+   ```
+4. Send a test message:
+   ```powershell
+   python -m blackbox telegram test
+   ```
+5. `python -m blackbox check` shows `telegram : bot 123456789:***, chat id set, ...` (never the token).
+
+What arrives:
+
+- Each alert of a rule with `"telegram"` in `channels` (all rules by default), for example
+  `⏸ PAUSE · fast_reentry` / `Entry 20 s after a loss` / `BTCUSDT, trade 4`. No account ids. Alerts found while
+  `record` replays the day after a restart are not sent again.
+- When `record` stops: the day summary (as printed in the console), with settings changes during the day and starts
+  without alerts. `summary = false` under `[telegram]` in `alerts.toml` turns it off.
+- At most one message per second; when many alerts come at once, those beyond a short queue are not sent to
+  Telegram (the console says how many). `alerts_<day>.jsonl` always has all of them. Telegram errors never stop
+  recording or the other alerts.
+
+Second recipient (optional, D38): a person you choose (a mentor, a trading partner) gets `limit` alerts and the day
+summary, nothing else. They open the bot and send `/start`; `telegram chat-id` then lists their id: put it in `.env`
+as `TG_SECOND_CHAT_ID=...` and set `second_recipient = true` under `[telegram]` in `alerts.toml`. Turning it on
+works at once; turning it off, like any looser setting, waits until the next trading day. If it is on but the chat
+id or the token is missing at a start, `record` says so and the report lists it under Session.
+
 ### Dashboard
 
 ```powershell
@@ -208,3 +243,7 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | `git pull` / `git push` to GitHub hangs or times out | GitHub unreachable on this network | Connect through a VPN and retry |
 | Server `time` in the log is ~14 s ahead of the PC's receive time | Windows clock behind | Harmless: rebuild uses server time. To fix: Settings → Time & language → Date & time → Sync now |
 | `ZoneInfoNotFoundError` | `tzdata` missing | `pip install -e .\python` again |
+| `telegram ... HTTP 401 ... check TG_BOT_TOKEN` | Wrong or revoked bot token | Copy the token from @BotFather again (`/token` or `/revoke`) |
+| `telegram chat-id` prints `No messages yet` | Nobody sent `/start` to the bot in the last 24 hours | Send `/start` to the bot, run it again |
+| `telegram ... HTTP 400 Bad Request: chat not found` | Wrong chat id, or that person never sent `/start` | Check `TG_CHAT_ID` / `TG_SECOND_CHAT_ID` with `telegram chat-id` |
+| `telegram ... HTTP 403 ... blocked by the user` | The recipient blocked the bot | They unblock it in Telegram |

@@ -17,7 +17,7 @@ One Python process on the trader's machine. Read-only.
                                                  ├──► trades_<day>.csv
                                                  ├──► report_<day>.html
                                                  └──► trade events ──► alert engine ──► alerts_<day>.jsonl
-                                                                       (alerts.toml)    console, sound, dashboard; Telegram (stage 8)
+                                                                       (alerts.toml)    console, sound, dashboard, Telegram
 
                                             dashboard (v0.2) ──► browser, 127.0.0.1 only
 ```
@@ -103,7 +103,7 @@ One Python process on the trader's machine. Read-only.
 - **Adding a rule**: write a `Rule` subclass in `rules.py` with `@register`, its `params` and hooks; add its codes
   to `docs/data-schema.md` and a test. Nothing else changes.
 - Planned on this base: the session deadline extension earned by the day's closed result (the context already
-  holds it in USD and R); Telegram (stage 8); rules-aware thresholds from the account (v0.4).
+  holds it in USD and R); rules-aware thresholds from the account (v0.4).
 
 ### live alerts (v0.2, stage 7, `alerts/live.py`, `alerts/sound.py`, D34)
 - `RawLog.listener` receives every record right after its line is written; `LiveAlerts.on_record` feeds it to
@@ -115,6 +115,20 @@ One Python process on the trader's machine. Read-only.
   thread, `winsound`), dashboard (the page reads the file through `read_feed`).
 - Any exception in the engine sets `failed`, prints one line and stops the alerts; the log goes on.
 
+### Telegram (v0.2, stage 8, `telegram.py`, D42)
+- `Bot`: synchronous `httpx` client for three Bot API methods only (`sendMessage`, `getMe`, `getUpdates`) on
+  `api.telegram.org`; a test checks that it posts nowhere else. The token sits in the URL path, so errors keep only
+  the exception class or the HTTP status and Telegram's description, and httpx's INFO log is silenced.
+- `Outbox`: a worker thread with a queue of 20 messages, one message per second per chat, one retry after a 429
+  (wait capped at 30 s). `put` never blocks; overflow is dropped and counted. Closed after `record` stops.
+- `Telegram`: who gets what. `LiveAlerts` hands it every alert after the catch-up; the trader gets alerts of rules
+  with `"telegram"` in `channels`, the second recipient gets `limit` alerts. After `record` and the rebuild,
+  `_telegram_summaries` sends the day summary (`summary_lines` plus `session_notes` from the log's `meta` records)
+  on the main thread.
+- Secrets: `TG_BOT_TOKEN`, `TG_CHAT_ID`, `TG_SECOND_CHAT_ID` from `.env` (`TelegramConfig`, masked `repr`).
+  `[telegram]` in `alerts.toml` holds only `summary` and `second_recipient`; the raw log gets a `telegram` meta
+  record with booleans, never a token or a chat id.
+
 ## Pricing policy for excursions
 
 - All venues: the `mark` price from the `ticks` channel (D23, supersedes D5). The channel sends no `mid`
@@ -123,6 +137,6 @@ One Python process on the trader's machine. Read-only.
 
 ## Runtime
 
-- Python 3.12+, `asyncio`, `websockets` for both sockets, `httpx` for REST.
+- Python 3.12+, `asyncio`, `websockets` for both sockets, `httpx` for REST and the Telegram Bot API.
 - Configuration from environment / `.env` (`python/src/blackbox/config.py`).
 - Data directory default: `Documents/TradeBlackbox` in the user's home; override with `FP_DATA_DIR`.

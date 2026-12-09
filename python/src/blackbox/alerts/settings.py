@@ -16,6 +16,10 @@ Layout:
     [sound]                 # stage 7: a .wav per severity; "" = the Windows system sound
     pause = "C:/sounds/pause.wav"
 
+    [telegram]              # stage 8 (D42); the token and chat ids live in .env
+    summary = true
+    second_recipient = false
+
 Without the file every behavior pattern runs with its defaults and there are no own rules.
 """
 
@@ -31,12 +35,32 @@ from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
 from .params import Param, SettingsError, validate
 
 DEFAULT_FILE = "alerts.toml"
+SECTIONS = ("outcome", "rules", "sound", "telegram")
 
 SOUND_PARAMS = (
     Param("info", "wav", "", "Sound of info alerts."),
     Param("pause", "wav", "", "Sound of pause alerts."),
     Param("violation", "wav", "", "Sound of violation alerts."),
     Param("limit", "wav", "", "Sound of limit alerts."),
+)
+
+# Stage 8 (D42). `summary` is the trader's own message and always applies, like the sounds;
+# `second_recipient` is under the settings lock (D38): on at once, off from the next trading day.
+TELEGRAM_PARAMS = (
+    Param(
+        "summary",
+        "bool",
+        True,
+        "Send the day summary to TG_CHAT_ID when `record` stops.",
+    ),
+    Param(
+        "second_recipient",
+        "bool",
+        False,
+        "Send `limit` alerts and the day summary to TG_SECOND_CHAT_ID, a person the trader chose "
+        "(D38). Turning it off takes effect on the next trading day.",
+        tighter="higher",
+    ),
 )
 
 
@@ -46,6 +70,9 @@ class Settings:
     rules: list[RuleSpec] = field(default_factory=list)
     source: str = "defaults"
     sound: dict[str, str] = field(default_factory=lambda: {p.name: "" for p in SOUND_PARAMS})
+    telegram: dict[str, Any] = field(
+        default_factory=lambda: {p.name: p.default for p in TELEGRAM_PARAMS}
+    )
 
     def config_record(self) -> dict[str, Any]:
         """First line of `alerts_<day>.jsonl`: the effective settings the alerts were made with."""
@@ -57,14 +84,15 @@ class Settings:
                 s.name: {"template": s.template, "params_id": s.params_id, "params": s.settings}
                 for s in self.rules
             },
+            "telegram": dict(self.telegram),
         }
 
 
 def parse(data: dict, source: str = "alerts.toml") -> Settings:
     errors: list[str] = []
     for key in data:
-        if key not in ("outcome", "rules", "sound"):
-            errors.append(f"{key}: unknown section (known: outcome, rules, sound)")
+        if key not in SECTIONS:
+            errors.append(f"{key}: unknown section (known: {', '.join(SECTIONS)})")
     outcome_table = data.get("outcome", {})
     if not isinstance(outcome_table, dict):
         errors.append("outcome: expected a table")
@@ -75,6 +103,11 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
         errors.append("sound: expected a table")
         sound_table = {}
     sound = validate(SOUND_PARAMS, sound_table, "sound", errors)
+    telegram_table = data.get("telegram", {})
+    if not isinstance(telegram_table, dict):
+        errors.append("telegram: expected a table")
+        telegram_table = {}
+    telegram = validate(TELEGRAM_PARAMS, telegram_table, "telegram", errors)
 
     rules_table = data.get("rules", {})
     if not isinstance(rules_table, dict):
@@ -106,7 +139,7 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
         specs.append(RuleSpec(name, template, settings, params_id(template, settings)))
     if errors:
         raise SettingsError(f"{source}:\n  " + "\n  ".join(errors))
-    return Settings(outcome, specs, source, sound)
+    return Settings(outcome, specs, source, sound, telegram)
 
 
 def load(path: Path | None) -> Settings:

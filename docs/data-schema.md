@@ -51,11 +51,13 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known) | Right before a resume connect; the same values go into the URL |
 | `subscribe` | `stream`, `message` (the `sub` message sent) | After each subscribe on the market socket |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one |
-| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`, as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file |
+| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
+| `telegram` | `trader` (TG_CHAT_ID set and a token), `summary`, `second_recipient` (the `[telegram]` settings in force), `second_reachable` (second recipient on, with a chat id and a token). Never a token or a chat id | Every `record` start (stage 8, D42) |
 | `unsubscribe`, `backfill` | — | Reserved for later stages |
 
-A change in `alert_settings.changes`: `rule` (null for the outcome bands), `param` (null when a whole rule was
+A change in `alert_settings.changes`: `rule` (null for the outcome bands and for `[telegram]`; then `section` is
+`"telegram"`), `param` (null when a whole rule was
 added or removed; `template` when an own rule changed its template), `old`, `new`, `direction` (`tighter` or
 `looser`), `applied` (true: in force from this start; false: the locked value stays until the next trading day).
 The settings lock reads the last `alert_settings` of the day's log; `alerts --replay` without `--config` uses its
@@ -147,7 +149,8 @@ The first line holds the settings the alerts were made with:
 
 ```json
 {"type": "config", "source": "alerts.toml", "outcome": {"r_band": 0.1, "scratch_mode": "fees", ...},
- "rules": {"fast_reentry": {"template": "fast_reentry", "params_id": "add56479", "params": {...}}, ...}}
+ "rules": {"fast_reentry": {"template": "fast_reentry", "params_id": "add56479", "params": {...}}, ...},
+ "telegram": {"summary": true, "second_recipient": false}}
 ```
 
 Then one line per alert, in time order:

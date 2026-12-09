@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import __version__
-from .config import ConfigError, load_config
+from .config import ConfigError, load_config, load_telegram_config
 from .dashboard import DEFAULT_PORT
 from .days import trading_day
 from .market_stream import Market, parse_market
@@ -35,8 +35,22 @@ def _check() -> int:
     print(f"market data  : {cfg.market_data_url}")
     print(f"data folder  : {cfg.data_dir}")
     print(f"trading day  : {trading_day(now_ms).isoformat()} (New York)")
+    try:
+        tg = load_telegram_config()
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    print(f"telegram     : {_telegram_line(tg)}")
     print("OK: configuration is valid. No network calls were made.")
     return 0
+
+
+def _telegram_line(tg) -> str:
+    if tg is None:
+        return "off (TG_BOT_TOKEN not set)"
+    chat = "chat id set" if tg.chat_id else "TG_CHAT_ID not set"
+    second = "second chat id set" if tg.second_chat_id else "no second chat id"
+    return f"bot {tg.masked_token()}, {chat}, {second}"
 
 
 def _market_arg(text: str) -> Market:
@@ -100,6 +114,12 @@ def _record(
     def status(msg: str) -> None:
         print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
 
+    try:
+        tg_cfg = load_telegram_config()
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+
     print(f"Trade Blackbox {__version__} record: {cfg.env}, key {cfg.masked_key()}")
     print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. Stop with Ctrl+C.")
     live = None
@@ -108,8 +128,19 @@ def _record(
         if live is None:
             print("Fix the file or start with --no-alerts.", file=sys.stderr)
             return 2
+        tg_settings = live.settings.telegram
     else:
         print("alerts: off (--no-alerts)")
+        tg_settings = _telegram_settings(alerts_config, cfg.data_dir)
+    telegram = _telegram(tg_cfg, tg_settings, status)
+    if live is not None:
+        live.telegram = telegram
+    telegram_meta = {
+        "trader": telegram is not None and bool(telegram.chat_id),
+        "summary": bool(tg_settings["summary"]),
+        "second_recipient": bool(tg_settings["second_recipient"]),
+        "second_reachable": telegram is not None and telegram.second_reachable,
+    }
     if dashboard_port is not None:
         _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
     endpoints = Endpoints(
@@ -126,15 +157,154 @@ def _record(
         status=status,
         alerts=live,
         alerts_off=not alerts,
+        telegram_meta=telegram_meta,
     )
     start_ms = int(time.time() * 1000)
     try:
         code = asyncio.run(coro)
     except KeyboardInterrupt:
         code = 0
+    stop_ms = int(time.time() * 1000)
+    if telegram is not None:
+        telegram.outbox.close()
     if rebuild_after:
-        _rebuild_after_record(cfg.data_dir, start_ms, int(time.time() * 1000))
+        _rebuild_after_record(cfg.data_dir, start_ms, stop_ms)
+    if telegram is not None:
+        _telegram_summaries(cfg.data_dir, start_ms, stop_ms, telegram)
+        telegram.outbox.bot.close()
     return code
+
+
+def _telegram_settings(config_arg: str | None, data_dir: Path) -> dict:
+    """`[telegram]` in force today when `record` runs with --no-alerts: the file under the settings
+    lock (D38); with a broken file, the day's locked settings, else the defaults."""
+    from .alerts.lock import last_lock, lock_for_day, settings_from_record
+    from .alerts.settings import TELEGRAM_PARAMS
+    from .rebuild import read_log
+
+    log_path = data_dir / f"events_{trading_day(int(time.time() * 1000)).isoformat()}.jsonl"
+    new = _alert_settings(config_arg)
+    if new is not None:
+        return lock_for_day(new, log_path)[0].telegram
+    logged = last_lock(read_log(log_path)) if log_path.is_file() else None
+    locked = settings_from_record(logged["effective"]) if logged else None
+    if locked is not None:
+        return locked.telegram
+    return {p.name: p.default for p in TELEGRAM_PARAMS}
+
+
+def _telegram(tg_cfg, tg_settings: dict, status):
+    """The Telegram sender for this run, or None when TG_BOT_TOKEN is not set (stage 8, D42)."""
+    from .telegram import Bot, Outbox, Telegram
+
+    second_on = bool(tg_settings["second_recipient"])
+    if tg_cfg is None:
+        print("telegram: off (TG_BOT_TOKEN not set)")
+        if second_on:
+            print("telegram: second recipient is on in alerts.toml but cannot be reached")
+        return None
+    telegram = Telegram(
+        outbox=Outbox(Bot(tg_cfg.token), status=status),
+        chat_id=tg_cfg.chat_id,
+        second_chat_id=tg_cfg.second_chat_id,
+        summary=bool(tg_settings["summary"]),
+        second_on=second_on,
+    )
+    you = "alerts" + (", day summary" if telegram.summary else "") if tg_cfg.chat_id else None
+    if you is None:
+        print("telegram: TG_CHAT_ID not set; run `python -m blackbox telegram chat-id`")
+    second = "off"
+    if second_on:
+        second = "limit alerts, day summary" if telegram.second_reachable else "NOT reachable"
+    print(f"telegram: you: {you or 'nothing'}; second recipient: {second}")
+    if second_on and not telegram.second_reachable:
+        print("telegram: second recipient is on, but TG_SECOND_CHAT_ID is not set")
+    return telegram
+
+
+def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -> None:
+    """Day summary of every trading day the run touched, to Telegram. Never fails `record`."""
+    from .rebuild import read_log, rebuild, trade_row
+    from .summary import summary_lines
+    from .telegram import session_notes
+
+    if not (telegram.summary and telegram.chat_id) and not telegram.second_reachable:
+        return
+    day = trading_day(start_ms)
+    while day <= trading_day(stop_ms):
+        log_path = data_dir / f"events_{day.isoformat()}.jsonl"
+        if log_path.is_file():
+            try:
+                records = list(read_log(log_path))
+                result = rebuild(records)
+                lines = summary_lines(day.isoformat(), (trade_row(t) for t in result.trades))
+                before = telegram.outbox.sent
+                telegram.day_summary(lines, session_notes(records))
+                sent = telegram.outbox.sent - before
+                print(f"telegram: day summary {day} sent to {sent} recipient(s)")
+            except Exception as exc:  # never print the text: it could carry a URL
+                print(f"telegram: day summary {day} not sent ({type(exc).__name__})")
+        day += timedelta(days=1)
+
+
+def _telegram_cmd(action: str) -> int:
+    """`telegram chat-id` and `telegram test`. Needs TG_BOT_TOKEN only; no MyFundedPerps calls."""
+    from .telegram import Bot, TelegramError
+
+    try:
+        tg = load_telegram_config()
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    if tg is None:
+        print(
+            "TG_BOT_TOKEN is not set: create a bot with @BotFather, put its token in .env "
+            "(see docs/runbook.md)",
+            file=sys.stderr,
+        )
+        return 2
+    bot = Bot(tg.token)
+    try:
+        name = bot.username()
+        print(f"bot @{name} ({tg.masked_token()})")
+        if action == "chat-id":
+            chats = bot.chats()
+            if not chats:
+                print(f"No messages yet. Open @{name} in Telegram, send /start, run this again.")
+                print("Each recipient (you, and a second recipient if you use one) sends /start.")
+                return 1
+            print("Chats that wrote to the bot (put the right id in .env):")
+            for c in chats:
+                user = f" @{c['username']}" if c["username"] else ""
+                print(f"  {c['id']}  {c['type']}  {c['name']}{user}")
+            print("TG_CHAT_ID = your own id; TG_SECOND_CHAT_ID = the second recipient's id.")
+            return 0
+        targets = [
+            ("TG_CHAT_ID", tg.chat_id, "you"),
+            ("TG_SECOND_CHAT_ID", tg.second_chat_id, "the second recipient"),
+        ]
+        if not any(chat for _, chat, _ in targets):
+            print(
+                "TG_CHAT_ID is not set: run `python -m blackbox telegram chat-id`", file=sys.stderr
+            )
+            return 2
+        failed = 0
+        for var, chat, who in targets:
+            if not chat:
+                print(f"{var}: not set, skipped")
+                continue
+            try:
+                bot.send(chat, f"Trade Blackbox: test message for {who}. Telegram works.")
+                print(f"{var}: test message sent")
+            except TelegramError as exc:
+                failed += 1
+                print(f"{var}: not sent: {exc}", file=sys.stderr)
+        return 1 if failed else 0
+    except TelegramError as exc:
+        print(f"telegram: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        bot.close()
 
 
 def _rebuild_after_record(data_dir: Path, start_ms: int, stop_ms: int) -> None:
@@ -402,6 +572,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     alr.add_argument("--out", metavar="DIR", help="output folder (default: the data folder)")
 
+    tgp = sub.add_parser(
+        "telegram", help="set up Telegram: find your chat id, send a test message (stage 8)"
+    )
+    tgp.add_argument(
+        "action",
+        choices=("chat-id", "test"),
+        help="chat-id: list chats that sent /start to the bot; test: send a test message",
+    )
+
     anon = sub.add_parser(
         "anonymize", help="turn a sandbox raw log into an anonymized .jsonl.gz test fixture"
     )
@@ -423,6 +602,8 @@ def main(argv: list[str] | None = None) -> int:
         return _rebuild(args.day, args.file, args.out)
     if args.command == "alerts":
         return _alerts(args)
+    if args.command == "telegram":
+        return _telegram_cmd(args.action)
     parser.error(f"unknown command {args.command!r}")
     return 2
 

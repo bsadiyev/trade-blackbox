@@ -20,13 +20,16 @@ import json
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from .engine import Alert, AlertSession
 from .settings import Settings
 from .sound import Sound
+
+if TYPE_CHECKING:
+    from ..telegram import Telegram
 
 QUIET_MS = 500
 MARGIN_MS = 1000
@@ -52,12 +55,14 @@ class LiveAlerts:
         sound: Sound | None = None,
         clock: Callable[[], int] = now_ms,
         lock_record: dict[str, Any] | None = None,
+        telegram: Telegram | None = None,
     ) -> None:
         self.settings = settings
         self.lock_record = lock_record  # `alert_settings` meta record that `record` writes (D38)
         self.data_dir = Path(data_dir)
         self.status = status
         self.sound = sound
+        self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
         self.channels = {s.name: set(s.settings["channels"]) for s in settings.rules}
         self.session = AlertSession(settings.outcome, settings.rules, sink=self._sink)
@@ -145,6 +150,8 @@ class LiveAlerts:
             self.status(console_line(alert))
         if "sound" in channels and self.sound is not None:
             self.sound.play(alert.severity)
+        if self.telegram is not None:
+            self.telegram.alert(alert, to_trader="telegram" in channels)
 
     def _file(self, day: str) -> TextIO:
         """First use in this run rewrites the file: the catch-up replays the day from its start."""
