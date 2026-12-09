@@ -54,7 +54,7 @@ jobs:
           python -m pip uninstall -y pyinstaller
           python -m pip install -v --no-cache-dir --no-binary pyinstaller \
             "$(grep -E '^pyinstaller==' packaging/requirements-build.txt)" 2>&1 | tee pip-bootloader.log
-          if ! grep -q "'build' finished successfully" pip-bootloader.log; then
+          if ! grep -q "'install_release' finished successfully" pip-bootloader.log; then
             echo "the bootloader was not compiled from source"; exit 1
           fi
           python - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
