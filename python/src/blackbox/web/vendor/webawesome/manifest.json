@@ -1,0 +1,37 @@
+{
+  "package": "@awesome.me/webawesome",
+  "version": "3.16.0",
+  "license": "MIT",
+  "esbuild": "0.24.2",
+  "bundled": [
+    "@awesome.me/webawesome",
+    "@floating-ui/core",
+    "@floating-ui/dom",
+    "@floating-ui/utils",
+    "@lit/reactive-element",
+    "@shoelace-style/localize",
+    "composed-offset-position",
+    "lit",
+    "lit-element",
+    "lit-html",
+    "nanoid"
+  ],
+  "icon_url_base": "/assets/webawesome/icons/",
+  "files": {
+    "icons/regular-circle-question.svg": "45845179a4a5c059f5a4e39fd9875205910c32ad461e29045782635d7a5b0736",
+    "icons/regular-circle-xmark.svg": "ded719d8fe2bc2784c8e6d7d576163d0a23825633ace88d6e8af347732e93b02",
+    "icons/regular-eye-slash.svg": "f60778b3a7492f3d03a105d0cb29d1b8317885302ee22c53e53bd0bcc78dbeab",
+    "icons/regular-eye.svg": "761ca689e2600b597efff74c913e646b4ba2922323219b102895698191e4cfe2",
+    "icons/solid-check.svg": "0cbe21725a5f312a97ce69ee000fcfc3fdb16d656da1b2ea2d0ea800d0e34162",
+    "icons/solid-chevron-down.svg": "452b0423ad5c3c568d7bc684684476c94126e3f3950947eb547980e11867025d",
+    "icons/solid-chevron-left.svg": "df4b70f45cd9fe73a85c43d11108026b8db93ef988473886e4c27a8733588c1a",
+    "icons/solid-chevron-right.svg": "8e514a1f4e8b91c09ae3715c4622a2c1192b36a46d2ee4a34784e6eb13ad9014",
+    "icons/solid-indeterminate.svg": "7c416656d7de1e66fb86394bd8017358fd140c373add7c1fb487e1a0f9583876",
+    "icons/solid-minus.svg": "a503523a144ad0ff344c7a4b89b8b09c4921d7b58c3d5170361ca00c30022503",
+    "icons/solid-plus.svg": "da215798ea6394ca41bf606fef7cd8855f95e34d3da8693215498b6f7b506deb",
+    "icons/solid-xmark.svg": "2a54e7e7cb2e53a0ec139af81241af162c6e908dbba5694bb201a3dddc5836ac",
+    "LICENSES.md": "58309fdb399cc8f6debc38b83b6051756862fb7facb381762ba3665757b006a3",
+    "webawesome.css": "f18863dfca4667e09bed0cb822a11ce49d5638597d9fe40fa54c3682c0085091",
+    "webawesome.js": "6dd83ab71251665bca7be18a322e7ef3abe792d0bef4a6ed64a358fde00f36f2"
+  }
+}

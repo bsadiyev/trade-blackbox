@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .alerts.live import read_alert_file
+from .assets import asset
 from .days import trading_day
 from .rebuild import read_log
 from .view import day_view
@@ -119,6 +120,8 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
             elif route == "/api/view":
                 body = json.dumps(live.current(), allow_nan=False).encode("utf-8")
                 self._send(200, "application/json", body)
+            elif (found := asset(route)) is not None:
+                self._send(200, *found)
             else:
                 self._send(404, "text/plain; charset=utf-8", b"not found")
 

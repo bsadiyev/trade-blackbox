@@ -2,3 +2,5 @@
 examples/sample/* -text
 # The GitHub Pages demo is compared byte for byte with the sample report.
 docs/demo/* -text
+# The vendored Web Awesome build is checked byte for byte against its manifest (D52): keep it as built.
+python/src/blackbox/web/vendor/** -text

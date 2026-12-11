@@ -1,0 +1,14 @@
+{
+  "name": "trade-blackbox-webawesome-build",
+  "private": true,
+  "description": "Builds the vendored Web Awesome files in src/blackbox/web/vendor/webawesome. Not a runtime dependency.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@awesome.me/webawesome": "3.16.0",
+    "esbuild": "0.24.2"
+  }
+}

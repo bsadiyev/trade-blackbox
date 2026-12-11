@@ -26,6 +26,7 @@ MODULES = (
     "blackbox.anonymize",
     "blackbox.app",
     "blackbox.appstore",
+    "blackbox.assets",
     "blackbox.config",
     "blackbox.dashboard",
     "blackbox.days",
@@ -58,6 +59,12 @@ def _pages() -> str:
             raise RuntimeError(f"{page} is not the expected page")
         sizes.append(f"{page} {len(text) // 1024} KB")
     return ", ".join(sizes)
+
+
+def _assets() -> str:
+    from .assets import verify
+
+    return verify()
 
 
 def _time_zone() -> str:
@@ -101,6 +108,7 @@ def _sound() -> str:
 CHECKS: tuple[tuple[str, Callable[[], str]], ...] = (
     ("modules", _modules),
     ("pages", _pages),
+    ("assets", _assets),
     ("time zone", _time_zone),
     ("TLS", _tls),
     ("secrets", _secrets),

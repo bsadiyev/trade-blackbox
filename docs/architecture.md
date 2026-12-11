@@ -81,6 +81,19 @@ One Python process on the trader's machine. Read-only.
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
   The page polls every 2 s and makes no other requests.
 
+### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
+- Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one
+  stylesheet, the system icons as files, `LICENSES.md` and `manifest.json` (versions, SHA-256 of every file). The
+  recipe is `python/packaging/webawesome` (pinned versions, `entry.js`, `build.mjs`); nothing is installed or
+  downloaded at runtime.
+- `web/theme.css` is our base style over the kit's tokens (`.wa-dark.tb-theme` live, `.wa-light.tb-theme` for
+  light pages); `.tb-limit` re-colours a component to the limit level; `.m` sets numbers in the monospaced stack.
+- `assets.asset(route)` maps `/assets/theme.css` and `/assets/webawesome/<file>` to package resources through a
+  fixed table built from the manifest; any other path is not served. The app page server (behind its cookie) and
+  `blackbox dashboard` both use it. `assets.verify()` checks the files against the manifest for the self-test.
+- Web Awesome's icon libraries resolve to `/assets/webawesome/icons/`, so components never fetch a data: URL (blocked
+  by the CSP) or the Font Awesome CDN. The day report stays self-contained and does not use the kit.
+
 ### alert engine (v0.2, stage 6, `alerts/`, D33)
 - Alerts only; never blocks, closes or cancels anything.
 - Input: `TradeEvent`s from the same `rebuild` builder that writes the CSV (`entry`, `add`, `reduce`, `exit`,
@@ -138,7 +151,8 @@ One Python process on the trader's machine. Read-only.
   SameSite=Strict cookie; local `Host`; POST actions need JSON, `X-Blackbox: 1` and no foreign `Origin`.
   Routes: `/` (setup and control page), `/api/state` (masks only, never a secret), `/api/setup`,
   `/api/record/start|stop`, `/api/key/check`, `/api/markets` (D44), `/api/import-env`, `/api/rules` and `/api/rules/preview|save` (D45), `/api/telegram/chats|test`, `/api/quit`, `/dashboard/` (the live
-  dashboard of stage 5), `/reports/report_<day>.html`.
+  dashboard of stage 5), `/reports/report_<day>.html`, `/assets/...` (page assets, D52). CSP: `default-src 'none'`,
+  inline scripts and styles plus files from `'self'`, requests to `'self'` only.
 - `Recorder`: one `record` run in a thread of the app process (`__main__._record` with `environ`, `alerts_default`
   and a `stop` event; `_until_stopped` cancels the run like Ctrl+C). `Console` keeps the last printed lines for the
   page.

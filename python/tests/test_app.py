@@ -168,7 +168,7 @@ def test_start_link_sets_a_strict_cookie_and_drops_the_token(served):
 
 def test_every_route_needs_the_cookie_and_the_local_host(served):
     app, client, _, _ = served
-    for path in ("/api/state", "/dashboard/", "/dashboard/api/view"):
+    for path in ("/api/state", "/dashboard/", "/dashboard/api/view", "/assets/theme.css"):
         assert client.get(path).status_code == 403
         assert client.get(path, headers=_cookie(app)).status_code == 200
     # DNS rebinding: a foreign host name pointing at 127.0.0.1
@@ -568,3 +568,15 @@ def test_rules_state_lists_changes_held_back_until_the_next_day(served):
     assert _post(app, client, "/api/rules/save", {"settings": form}).json()["ok"] is True
     [held] = client.get("/api/rules", headers=_cookie(app)).json()["pending"]
     assert held["rule"] == "max_trades" and held["old"] == 2 and held["new"] == 15
+
+
+def test_assets_are_served_with_their_types_and_the_page_headers(served):
+    app, client, _, _ = served
+    js = client.get("/assets/webawesome/webawesome.js", headers=_cookie(app))
+    assert js.status_code == 200 and js.headers["Content-Type"] == "text/javascript; charset=utf-8"
+    assert js.headers["X-Content-Type-Options"] == "nosniff"
+    assert "script-src 'self'" in js.headers["Content-Security-Policy"]
+    icon = client.get("/assets/webawesome/icons/solid-plus.svg", headers=_cookie(app))
+    assert icon.status_code == 200 and icon.headers["Content-Type"] == "image/svg+xml"
+    for path in ("/assets/webawesome/manifest.json", "/assets/../app.py", "/assets/nothing.js"):
+        assert client.get(path, headers=_cookie(app)).status_code == 404

@@ -34,6 +34,7 @@ from dotenv import dotenv_values, find_dotenv
 
 from . import __version__
 from .appstore import AppSettings, AppStore, SecretError, app_home, protection_name
+from .assets import PREFIX, asset
 from .config import (
     ENVIRONMENTS,
     ConfigError,
@@ -53,8 +54,10 @@ REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
 CONSOLE_LINES = 300
 MAX_BODY = 64 * 1024
 
+# 'self' for scripts and styles: the vendored Web Awesome files and the theme under /assets/ (D52).
+# connect-src 'self' also covers the icon files Web Awesome fetches.
 CSP = (
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
     "form-action 'none'"
 )
@@ -677,6 +680,10 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._send(200, "text/html; charset=utf-8", page(None).encode("utf-8"))
             if route == "/dashboard/api/view":
                 return self._json(200, app.live().current())
+            if route.startswith(PREFIX):
+                found = asset(route)
+                if found is not None:
+                    return self._send(200, *found)
             if route.startswith("/reports/"):
                 name = route[len("/reports/") :]
                 path = app.store.settings().data_path() / name
