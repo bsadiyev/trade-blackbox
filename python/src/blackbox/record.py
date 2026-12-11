@@ -10,12 +10,13 @@ import asyncio
 import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import __version__
 from .account_stream import AccountStream, FatalStreamError
-from .days import trading_day
+from .days import trading_day, trading_day_start_ms
 from .market_stream import Market, MarketStream
 from .rawlog import RawLog
 from .reconnect import Sleep
@@ -24,6 +25,9 @@ from .risk_poll import RiskPoller
 
 if TYPE_CHECKING:
     from .alerts.live import LiveAlerts
+
+MARKETS_RETRY_SEC = 300
+MARKETS_AFTER_MIDNIGHT_MS = 5_000
 
 EXIT_OK = 0
 EXIT_KEY_REFUSED = 3
@@ -95,6 +99,25 @@ async def record(
             if fills_again is None:
                 return
             account_ids, fills_again = fills_again, None
+
+    async def markets_every_day() -> None:
+        # The market list (size steps, minimums) at start and again on each new trading day, so
+        # every day's log carries the numbers the size hint uses (D54). A failed read is retried.
+        with contextlib.suppress(Exception):
+            await accounts_task  # the base URL may change there (api-notes, question 1)
+        while True:
+            count = await rest.markets()
+            now = log.clock()
+            if count is None:
+                status(f"markets: not read, the size hint waits; again in {MARKETS_RETRY_SEC} s")
+                await asyncio.sleep(MARKETS_RETRY_SEC)
+                continue
+            status(f"markets: {count} read for the size hint")
+            tomorrow = trading_day(now) + timedelta(days=1)
+            wait_ms = trading_day_start_ms(tomorrow) + MARKETS_AFTER_MIDNIGHT_MS - now
+            await asyncio.sleep(max(wait_ms, 1_000) / 1000)
+
+    tasks.append(asyncio.create_task(markets_every_day(), name="rest-markets"))
 
     def on_snapshot_end(account_ids: list[str]) -> None:
         # Every new stream (start-up, or after a gap the server could not replay) reads the first

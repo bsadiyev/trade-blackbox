@@ -280,12 +280,14 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
 
 def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     """What the dashboard shows of the settings in the config line: the outcome bands, the trade
-    limit of the day and the stop deadline, when the trader set them (D35)."""
+    limit of the day, the stop deadline and the base risk (the size hint's risk, D54), when the
+    trader set them (D35); the plan chips of the session screen (D53)."""
     config: dict = {}
     for row in rows:
         if row.get("type") == "config":
             config = row
     limits, stops = [], []
+    base = None
     for r in (config.get("rules") or {}).values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
@@ -294,6 +296,10 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             limits.append(params.get("max"))
         elif r.get("template") == "stop_within":
             stops.append(params.get("seconds"))
+        elif r.get("template") == "size_vs_base" and isinstance(
+            params.get("base_usd"), int | float
+        ):
+            base = params["base_usd"] if params["base_usd"] > 0 else None
     nums = (int, float)
     limits = [x for x in limits if isinstance(x, nums)]
     stops = [x for x in stops if isinstance(x, nums)]
@@ -301,6 +307,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
+        "base_risk_usd": base,
         "plan": plan_chips(config.get("rules") or {}),
     }
 

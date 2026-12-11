@@ -357,6 +357,7 @@ def test_rules_view_reads_the_trader_limits():
         "outcome": None,
         "trade_limit": None,
         "stop_within_sec": None,
+        "base_risk_usd": None,
         "plan": [],
     }
 

@@ -70,7 +70,10 @@ async def handshake(ws, accounts=("acc_1",), stream_id="str_1") -> int:
 
 
 def rest_ok(accounts=("acc_1",)) -> dict[str, tuple[int, bytes]]:
-    routes = {"/v1/accounts": (200, b'{"items": [], "balance": 1.10}')}
+    routes = {
+        "/v1/accounts": (200, b'{"items": [], "balance": 1.10}'),
+        "/v1/markets?venues=all": (200, b'{"data": []}'),
+    }
     for acc in accounts:
         routes[f"/v1/fills?account_id={acc}&limit=100"] = (200, b'{"items":[],"has_more":false}')
         routes[f"/v1/accounts/{acc}"] = (200, b'{"id":"' + acc.encode() + b'","risk":{}}')
@@ -134,7 +137,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
                 )
                 await wait_for(
                     lambda: (
-                        len(rest.requests) == 5
+                        len(rest.requests) == 6
                         and any(ln["src"] == "market" for ln in read_log(tmp_path))
                         and any(
                             ln["src"] == "account" and ln["frame"].get("seq") == 4
@@ -143,7 +146,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
                     )
                 )
                 await wait_for(
-                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 5
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 6
                 )
                 await stop(task)
         return account, market, rest, statuses
@@ -158,7 +161,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
     assert metas(lines)[-1] == {"type": "stop", "reason": "interrupted"}
 
     # REST: GET only, accounts first; per snapshot account the first fills page and one risk read.
-    assert [r["method"] for r in rest.requests] == ["GET"] * 5
+    assert [r["method"] for r in rest.requests] == ["GET"] * 6
     paths = [r["path"] for r in rest.requests]
     assert paths.index("/v1/accounts") < min(i for i, p in enumerate(paths) if "fills" in p)
     assert sorted(paths) == [
@@ -167,7 +170,9 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
         "/v1/accounts/acc_2",
         "/v1/fills?account_id=acc_1&limit=100",
         "/v1/fills?account_id=acc_2&limit=100",
+        "/v1/markets?venues=all",  # the size hint's market list (D54), after the accounts read
     ]
+    assert paths.index("/v1/accounts") < paths.index("/v1/markets?venues=all")
     # The console never shows account ids.
     assert not any("acc_1" in s or "acc_2" in s for s in statuses)
     assert all(r["headers"]["authorization"] == f"Bearer {FAKE_KEY}" for r in rest.requests)
@@ -487,11 +492,11 @@ def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):
                             for ln in read_log(tmp_path)
                             if ln["src"] == "account"
                         )
-                        and len(rest.requests) == 4
+                        and len(rest.requests) == 5
                     )
                 )
                 await wait_for(
-                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 4
+                    lambda: len([ln for ln in read_log(tmp_path) if ln["src"] == "rest"]) == 5
                 )
                 await stop(task)
                 return rest
@@ -500,6 +505,10 @@ def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):
     # The risk snapshot read runs alongside; its 404 (no route) must not stop anything either.
     risk = [r for r in rest.requests if r["path"].endswith("/accounts/acc_1")]
     assert len(risk) == 1
+    # The market list is read after the fallback, on the base URL that answered; its 404 waits.
+    markets = [r for r in rest.requests if "markets" in r["path"]]
+    assert [r["path"] for r in markets] == ["/markets?venues=all"]
+    risk += markets
     assert [r["path"] for r in rest.requests if r not in risk] == [
         "/v1/accounts",
         "/accounts",
@@ -509,7 +518,9 @@ def test_rest_404_fallback_and_errors_do_not_stop_recording(tmp_path):
     frames = [
         ln["frame"]
         for ln in read_log(tmp_path)
-        if ln["src"] == "rest" and not ln["frame"]["path"].endswith("/accounts/acc_1")
+        if ln["src"] == "rest"
+        and not ln["frame"]["path"].endswith("/accounts/acc_1")
+        and "markets" not in ln["frame"]["path"]
     ]
     assert [f["status"] for f in frames] == [404, 200, 500]
     assert frames[2]["body"] == "oops"
