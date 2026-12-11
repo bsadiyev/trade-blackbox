@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-11 — Size units confirmed
+- Open question 14 closed on the sandbox (`docs/api-notes.md`, "Seen in sandbox — size units"): `contract_size = 1`
+  on all 107 markets, `size` is the amount of the asset, and the web terminal takes the size in USD, converted to
+  the asset and rounded down to `size_step`. Roadmap 10a and `docs/testing.md` updated.
+
 ### 2026-12-11 — Stage 10a part A: base style and Web Awesome
 - The session screen mock-ups are approved (four states, 8 and 16 accounts). Base style and UI kit chosen (D52):
   Web Awesome 3.16 (MIT, free components) with our theme, after the same screens were drawn with Carbon web

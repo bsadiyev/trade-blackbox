@@ -99,7 +99,7 @@ One scenario per release; each stage adds its steps to this list when it is buil
 | Release | What to check |
 |---|---|
 | 0.2.0 | Stage 7b: `size_vs_base`, `peak_giveback`, `tilt_burst`, `same_side_chain`, `warmup`, the day context across accounts, the settings lock (a loosened rule waits for the next trading day). Stage 8: alerts and the day summary in Telegram, the second recipient |
-| next run | Size units (`api-notes.md`, question 14): `GET /v1/markets` recorded; one order sized in the terminal's contracts, its fill's `size` noted next to the number of contracts entered |
+| 2026-12-11 | Size units (`api-notes.md`, question 14): done. `GET /v1/markets` recorded, `contract_size = 1` on every market; the terminal sizes in USD, the fill's `size` is that amount in the asset rounded down to `size_step` |
 | 0.2.1 | Stage 10a: process mode and its switch, the large signal, the pause screen (countdown, "I'm back", an entry before the press shown as an entry during a pause), the urge button, the size hint against the terminal's size for the same risk and stop |
 | 0.2.2 | Stage 10b: the risk zone, the break on schedule, "after a limit" (an entry the next trading day on another account; switching it off on the limit day does not clear the next day) |
 | 0.2.3 | Stage 10c: the chronology of a day with a pause and a limit, the distribution of day results over the recorded days |
