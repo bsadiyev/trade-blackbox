@@ -55,7 +55,11 @@ lock (D37, D38).
 | 7b. Patterns beyond the loss branch | Rules for habits the stage 6 patterns miss (D37): `size_vs_base` (risk at entry above the trader's base risk × k, on any side of the day; base in `alerts.toml`, later from the check-in), `peak_giveback` (the day's closed result fell more than X% below its peak, once the peak reached a minimum), `tilt_burst` (N entries or a loss of X R within a rolling M minutes), `same_side_chain` (new trades on the same side, each at a worse price, after a stop), `warmup` (an entry within N minutes of the session start). One day context across accounts: a `pause` or `limit` on one account is reported when the trader enters on another. Settings lock (D38): a change that loosens a rule takes effect on the next trading day, a change that tightens it at once; changes and `--no-alerts` during a trading day are logged and shown in the report | Claude builds, owner tests | built (2026-12-09): part A, rules and the day context across accounts (D40, PR #27); part B, the settings lock (D41, PR #28, reached `main` with PR #29). Sandbox check by the owner pending |
 | 8. Telegram | Bot API via `httpx`; token and chat id in `.env`, masked. Optional second recipient chosen by the trader: `limit` alerts and the day summary only, off by default (D38) | Claude builds, owner creates the bot | built (2026-12-09, D42): alerts and the day summary, `telegram chat-id` and `telegram test`, second recipient under the settings lock. Sandbox check by the owner pending |
 | 9. Install without Python | One Windows program; the first start opens a setup page in the browser (key, rules, Telegram), everything after that happens in the browser. Key and data stay on the PC (D31). The settings page follows the settings lock (D38) | Claude builds, owner tests on a clean PC | done (2026-12-10): part A, the app page (`app`: setup, start and stop, dashboard, reports; key encrypted with DPAPI; D43). Part B, the rules page under the settings lock (D45). Part C, the Windows program (D47): `TradeBlackbox.exe` in a versioned folder in a zip, self-test on every build, SHA-256 and build provenance in CI, a draft release per tag, the icon. Checked by the owner on a PC without Python (2026-12-10), with the zip from the CI build: SmartScreen "Run anyway", setup, a sandbox trade recorded and shown on the dashboard |
-| 10. Beta | 3–5 traders on sandbox or live accounts, a channel for feedback, a short survey after two weeks. No telemetry. Runs on the released v0.2.0 (D48): the sandbox scenario for the alerts of stages 7b and 8 is part of it, fixes ship as 0.2.x | owner invites, Claude fixes | next |
+| 10. Beta | The author's beta (D51): the owner is the only tester until the Builders Program brings others. The session screens and the report change during it (10a–10d), each part shipped as a 0.2.x release. Mechanics are checked on the sandbox: the scenario for stages 7b, 8 and 10a–10c (`docs/testing.md`, "Author's beta"). Behavior is measured over weeks from the owner's own logs with the measures listed there. Whether it runs on a live MyFundedPerps account is open: on the sandbox only, the beta shows the mechanics, not behavior. No telemetry | owner tests, Claude builds and fixes | in progress (2026-12-11): plan |
+| 10a. Session screen | A base style (colours of the levels, type, sizes, components, light and dark), then mock-ups of the session screen in four states (calm, pause, violation, limit) for the owner's approval, then the screen built in it. **Process mode**: the state large, the day result small; on by default, a switch in the settings. **One large signal** in place of the feed, the feed below it. **Pause screen**: countdown, one short line ("Pause. Step away from the desk"), one "I'm back" button with no scale; the press is logged, an entry before it shows in the report as an entry during a pause. **Urge button**: one press, logged with its time, no strength scale. Presses go to a local file apart from the raw log, its format set in this stage (`docs/data-schema.md`) | Claude builds, owner approves the mock-ups and tests | next: 0.2.1 |
+| 10b. Day rules | **Risk zone**: an `info` alert when the day result passes the trader's own threshold (a typical good day, entered by hand), worded as a risk, never as congratulations. **Break on schedule**: a rule template, a break of M minutes N minutes after the session start. **After a limit** (setting): off / an alert on any entry on any account during the next trading day / the same plus a message to the second recipient. Off by default; turning it off takes effect after the marked day, not on it. Plain-language text for the second recipient: what happened and what they can do | Claude builds, owner tests | planned: 0.2.2 |
+| 10c. Day chronology | In `report_<day>.html`: the chronology of the day (minute of the first sign, such as a fast re-entry or a size increase, and minute of the stop; the day's peak; the first rule break; entries during a pause; urges against entries within N minutes after them). On a day that ended at a `limit`, a statement of facts with no judgement. The distribution of past day results from the recorded days, with days closed on a small loss before the limit as their own category | Claude builds, owner tests | planned: 0.2.3 |
+| 10d. Style for the other pages | The base style of 10a applied to the setup, rules and app pages; their structure stays | Claude | planned |
 | 11. Release | Tag `v0.2.0`, GitHub Release with the Windows program, update to the Builders Program. Moved before the beta (D48) | Claude + owner | done (2026-12-10): version 0.2.0, CHANGELOG section. Tag, draft release from CI, VirusTotal link and publishing after merge |
 
 GitHub Pages serves the `docs/` folder of `main`: the demo is `docs/demo/index.html`, the live screen in the middle
@@ -67,8 +71,12 @@ alerts are not used as a message channel, because creating one writes to the acc
 
 v0.2.0 released 2026-12-10 (tag, GitHub Release with the Windows program), ahead of the beta (D48).
 
-**Next step (2026-12-10).** After the merge: tag `v0.2.0` on `main`; the owner adds the VirusTotal link to the draft
-release and publishes it. Then stage 10, the beta, on v0.2.0: the plan first; the owner invites the testers.
+**Next step (2026-12-11).** Stage 10a: the base style and the mock-ups of the session screen in four states, for the
+owner's approval; then the screen is built and released as 0.2.1. Stage 10b can be built alongside the mock-ups.
+After 10a–10c, an update to the Builders Program with screenshots of the new screens.
+
+An external beta with other traders comes after the Builders Program, if it brings testers: a channel for feedback
+and a short survey after two weeks, as first planned (D51).
 
 ## Hosted version — after the beta (D49)
 
@@ -97,21 +105,19 @@ rules there. Nothing to install, recording around the clock, alerts by Telegram 
   of notes). Stored locally, apart from the raw log. Red flags are computed from history, not asked: the previous
   trading day ended at a `limit` or at the firm's daily loss limit, two winning days in a row. "No session today"
   is a valid check-in and counts as a kept day.
-- During the session (D39): a **process mode** that shows the state (calm, warning, limit, from the alerts) in
-  place of the day result, which moves to the report; a **pause screen** after a losing streak (countdown, a hint
-  to step away from the screen, return with "I'm back" and irritation 0–10); an **urge button** (one press,
-  strength 0–10); an optional **thesis field** before an entry (direction, level, where the idea is wrong).
-  A trade without a thesis does not count as clean when the field is on.
+- During the session: process mode, the pause screen and the urge button moved to stage 10a (D51), with no scales
+  to fill in during a session. The thesis field before an entry is dropped: a field during the session is a
+  decision the trader should not have to make there.
+- Irritation after a pause, if wanted, is asked once in the check-out, about the day.
 - Review after the session: share of rules kept, result of trades that broke a rule against clean trades,
   one focus for the next session. In the dashboard and in `report_<day>.html`.
-- Review metrics (D39): the distribution of day results, with days closed on a small loss before the firm's limit
-  as their own category; trades that broke a rule and still made money, shown beside the total of all
-  rule-breaking trades; urges logged against entries within N minutes after them.
-- **Chain review** after a day that ended at a `limit`: a form prefilled from the log (the day's peak, the first
-  rule break, sizes, gaps between trades); the trader adds the context, the trigger and the first thought.
+- Review metrics (D39): trades that broke a rule and still made money, shown beside the total of all
+  rule-breaking trades. The distribution of day results and urges against entries moved to stage 10c (D51).
+- **Chain review** after a day that ended at a `limit`: on top of the chronology of stage 10c, the trader adds the
+  context, the trigger and the first thought.
 - No streak counters ("N clean days in a row"): progress is a rolling share over two weeks (D39).
 - What the streams cannot show (chart timeframes, fatigue, irritation, the reason for an entry) comes only from
-  the trader's own input: check-in, urge button, thesis field. Nothing is inferred.
+  the trader's own input: check-in, check-out, the urge button. Nothing is inferred.
 - `history` over all recorded days, with a local cache in `sqlite3` (standard library) so weeks of logs are not
   re-read every time. The raw log stays the source of truth; the cache can be deleted and rebuilt.
 - Honest statistics: every pattern is shown with its sample size, and no conclusion is drawn below a minimum
@@ -128,7 +134,8 @@ rules there. Nothing to install, recording around the clock, alerts by Telegram 
 - Rules-aware thresholds (was v0.3): `risk.daily_loss_room`, `risk.max_drawdown_room`, `requirements.*` from
   `GET /v1/accounts/{id}` and the effective trading policy. Risk expressed as a share of the remaining daily room.
 - Payout zone: a warning when the distance to the payout threshold is smaller than the trader's typical good day,
-  once the threshold is confirmed in recorded frames (`api-notes.md`).
+  once the threshold is confirmed in recorded frames (`api-notes.md`). Until then the risk zone of stage 10b uses
+  a threshold the trader enters.
 - Weekly report: one goal for the week and progress on it.
 
 ## v0.5 — AI coach (opt-in)
