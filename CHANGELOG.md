@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-11 — Beta plan
+- The beta is the author's own until the Builders Program brings other traders (D51). Roadmap stage 10 rewritten;
+  new stages 10a–10d: the session screen (base style, process mode, one large signal, the pause screen, the urge
+  button), day rules (risk zone, break on schedule, "after a limit" setting), the day chronology in the report, the
+  style for the other pages. Each ships as a 0.2.x release.
+- v0.3 in the roadmap: the in-session parts moved to stage 10, the thesis field dropped, the scales during a
+  session removed (D51 supersedes those parts of D39).
+- `docs/testing.md`: the author's beta, the sandbox checks per release and the measures counted from the logs.
+- Stage 10a gets a size hint: risk per trade from the settings / stop distance -> size in the market's steps.
+  Open question 14 in `docs/api-notes.md` (size units, `contract_size`), checked on the next sandbox run.
+
 ## [0.2.0] — 2026-12-10
 
 Dashboard and behavior alerts. A live local dashboard and a day report; behavior patterns from the Quantower

@@ -84,3 +84,42 @@ Same market as scenario 1: `record --market composite:XYZ100`, small size.
 - H can run alongside D1 or D2 to save time: one position, held over the hour, with the outages inside it.
 - D2: close on the phone through mobile data, not Wi-Fi, so the PC stays offline.
 - Finish as in scenario 1: stop, restart for a few seconds for the start-up REST calls, send the log.
+
+## Author's beta
+
+Stage 10 (D51). The owner is the only tester until the Builders Program brings others. Two parts: the mechanics on
+the sandbox, and behavior measured over weeks from the owner's own logs. On the sandbox the money is not the
+trader's own, so the states the alerts are for rarely appear there: behavior is measured only on a live
+MyFundedPerps account. Whether the beta runs on one is open.
+
+### Mechanics on the sandbox
+
+One scenario per release; each stage adds its steps to this list when it is built.
+
+| Release | What to check |
+|---|---|
+| 0.2.0 | Stage 7b: `size_vs_base`, `peak_giveback`, `tilt_burst`, `same_side_chain`, `warmup`, the day context across accounts, the settings lock (a loosened rule waits for the next trading day). Stage 8: alerts and the day summary in Telegram, the second recipient |
+| next run | Size units (`api-notes.md`, question 14): `GET /v1/markets` recorded; one order sized in the terminal's contracts, its fill's `size` noted next to the number of contracts entered |
+| 0.2.1 | Stage 10a: process mode and its switch, the large signal, the pause screen (countdown, "I'm back", an entry before the press shown as an entry during a pause), the urge button, the size hint against the terminal's size for the same risk and stop |
+| 0.2.2 | Stage 10b: the risk zone, the break on schedule, "after a limit" (an entry the next trading day on another account; switching it off on the limit day does not clear the next day) |
+| 0.2.3 | Stage 10c: the chronology of a day with a pause and a limit, the distribution of day results over the recorded days |
+
+### Measures
+
+Counted from the trader's own logs (`events`, `trades`, `alerts`, the presses of 10a); no telemetry. None of them
+is the day result: they measure whether a bad day stops early.
+
+| Measure | From the logs |
+|---|---|
+| Days that reached the daily loss limit | Days with a loss at the firm's limit, against trading days |
+| Bad days closed on a small loss | Days between zero and the limit in the distribution of day results |
+| Time from the first sign to the stop | Minute of the first sign (a fast re-entry, a size increase) against the minute of the last trade |
+| Entries during a pause | Trades between a `pause` alert and the end of its countdown or the "I'm back" press |
+| Re-entries right after a stop | Trades within the `fast_reentry` window after a losing trade, per day |
+| Size increases after a loss and at the day's peak | Risk at entry against the trader's base risk |
+| Time without a stop | Minutes in a position without a stop, per day |
+| Trading after a limit | Trades on any account during the next trading day, when "after a limit" is on |
+| Actions during a session | Settings changes and button presses other than "I'm back" and the urge button |
+
+Results go into `docs/decisions.md` as a new entry when the beta ends: what held, what did not, with the counts
+and the number of days behind them (one trader: a small sample, said so).
