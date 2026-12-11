@@ -112,7 +112,7 @@ class LiveAlerts:
         fh.flush()
         if self.notify_from is not None:
             values = ", ".join(
-                f"{rule}.{param} {_amount(value)}"
+                f"{rule}.{param} {_amount(value) if isinstance(value, (int, float)) else value}"
                 for rule, params in applied.items()
                 for param, value in params.items()
             )
@@ -270,9 +270,16 @@ def _amount(x: float) -> str:
     return f"{x:,.0f}".replace(",", " ") if x == int(x) else f"{x:,.2f}".replace(",", " ")
 
 
+def _hhmm(start: str, minutes: float) -> str:
+    h, m = (int(x) for x in start.split(":"))
+    total = (h * 60 + m + int(minutes)) % 1440
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
 def plan_chips(rules: dict) -> list[dict[str, str]]:
     """What the trader set before the session, for the chips at the foot of the large signal
-    (stage 10a): base risk, the stop rule, the pause after losses, daily limits, the deadline."""
+    (stage 10a; the order of the 10b mock-ups): base risk, the daily limit, the pause after
+    losses, the stop rule, the session, the break, the risk zone, the trade limit."""
     out: list[dict[str, str]] = []
     nums = (int, float)
     by_template: dict[str, list[dict]] = {}
@@ -284,6 +291,23 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         if isinstance(p.get("base_usd"), nums) and p["base_usd"] > 0:
             out.append({"label": "Base risk", "value": f"${_amount(p['base_usd'])}"})
             break
+    limits = {
+        k: [p["max"] for p in by_template.get("daily_limit", [])
+            if p.get("count") == k and isinstance(p.get("max"), nums)]
+        for k in ("loss_r", "loss_usd", "trades", "losses")
+    }  # fmt: skip
+    for v in limits["loss_r"]:
+        out.append({"label": "Daily limit", "value": f"{_amount(v)} R"})
+    for v in limits["loss_usd"]:
+        out.append({"label": "Daily limit", "value": f"${_amount(v)}"})
+    for p in by_template.get("loss_streak", [])[:1]:
+        if isinstance(p.get("losses"), nums) and isinstance(p.get("countdown_sec"), nums):
+            out.append(
+                {
+                    "label": f"Pause after {p['losses']:g} losses",
+                    "value": _clock(p["countdown_sec"]),
+                }
+            )
     stops = [
         p["seconds"]
         for p in by_template.get("stop_within", [])
@@ -299,34 +323,37 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         ]
         if naked:
             out.append({"label": "No stop alert at", "value": _clock(min(naked))})
-    for p in by_template.get("loss_streak", [])[:1]:
-        if isinstance(p.get("losses"), nums) and isinstance(p.get("countdown_sec"), nums):
-            out.append(
-                {
-                    "label": f"Pause after {p['losses']:g} losses",
-                    "value": _clock(p["countdown_sec"]),
-                }
-            )
-    units = {"trades": "{} trades", "losses": "{} losses", "loss_usd": "${}", "loss_r": "{} R"}
-    for p in by_template.get("daily_limit", []):
-        if isinstance(p.get("max"), nums) and p.get("count") in units:
-            out.append(
-                {"label": "Daily limit", "value": units[p["count"]].format(_amount(p["max"]))}
-            )
+    timed = [
+        p for t in ("session_deadline", "scheduled_break", "warmup")
+        for p in by_template.get(t, []) if p.get("mode") == "time"
+    ]  # fmt: skip
+    start = timed[0].get("start") if timed and isinstance(timed[0].get("start"), str) else None
     for p in by_template.get("session_deadline", [])[:1]:
         if isinstance(p.get("minutes"), nums):
-            out.append(
-                {"label": "Session after the first fill", "value": _clock(p["minutes"] * 60)}
-            )
+            if p.get("mode") == "time" and isinstance(p.get("start"), str):
+                value = f"{p['start']}–{_hhmm(p['start'], p['minutes'])}"
+            else:
+                value = f"{p['minutes']:g} min"
+            out.append({"label": "Session", "value": value})
+            break
+    else:
+        if start:
+            out.append({"label": "Session", "value": f"from {start}"})
     for p in by_template.get("scheduled_break", [])[:1]:  # stage 10b
         after, minutes = p.get("after_min"), p.get("minutes")
-        if isinstance(after, nums) and after > 0 and isinstance(minutes, nums):
-            out.append({"label": f"Break after {_clock(after * 60)}", "value": f"{minutes:g} min"})
+        if isinstance(after, nums) and isinstance(minutes, nums):
+            if p.get("mode") == "time" and isinstance(p.get("start"), str):
+                begin = _hhmm(p["start"], after)
+                out.append({"label": "Break", "value": f"{begin}–{_hhmm(begin, minutes)}"})
+            else:
+                out.append({"label": f"Break after {after:g} min", "value": f"{minutes:g} min"})
     for p in by_template.get("risk_zone", [])[:1]:
-        threshold = p.get("threshold")
-        if isinstance(threshold, nums) and threshold > 0:
-            value = f"{threshold:g} R" if p.get("unit") == "r" else f"${_amount(threshold)}"
-            out.append({"label": "Risk zone from", "value": value})
+        if isinstance(p.get("threshold"), nums):
+            out.append({"label": "Risk zone", "value": f"${_amount(p['threshold'])}"})
+    for v in limits["trades"]:
+        out.append({"label": "Trade limit", "value": _amount(v)})
+    for v in limits["losses"]:
+        out.append({"label": "Losing-trade limit", "value": _amount(v)})
     return out
 
 

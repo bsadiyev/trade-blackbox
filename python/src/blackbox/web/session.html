@@ -156,9 +156,21 @@ function casing() {
 
 // ---- the large signal
 function plan(chips) {
-  if (!chips || !chips.length) return "";
-  return `<div class="tb-plan"><span>Set before the session</span>${chips.map(c =>
-    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>`;
+  // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
+  const tighten = view.plan_page && !embedded
+    ? '<wa-button variant="brand" appearance="plain" pill size="small" href="../plan/">Tighten today\'s plan</wa-button>' : "";
+  if ((!chips || !chips.length) && !tighten) return "";
+  return `<div class="tb-plan"><span>Set before the session</span>${(chips || []).map(c =>
+    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}${tighten}</div>`;
+}
+// the risk zone (stage 10b): once reached, a fact for the rest of the day
+const INFO = '<circle class="o" cx="6" cy="6" r="5"/><path class="o" d="M6 5.2v3.6M6 3.2v.2"/>';
+function zone(sig) {
+  const z = sig.zone;
+  if (!z) return "";
+  const at = z.at_ms != null ? ` at <span class="m">${clockAt(z.at_ms)}</span>` : "";
+  const money = z.threshold != null ? ` (<span class="m">${usd(z.threshold, z.threshold < 100)}</span>)` : "";
+  return `<div class="tb-zone"><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true">${INFO}</svg><span>Past your typical good day${money}${at}. Risk zone.</span></div>`;
 }
 function dayLine(sig, s) {
   return s.process_mode ? `<div class="tb-day">${esc(sig.day)}</div>` : "";
@@ -178,11 +190,14 @@ function signal() {
     const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
     const over = left <= 0;
     const pct = over ? 0 : Math.max(0, Math.min(100, left / total * 100));
+    const brk = sig.pause.kind === "break";
     const note = embedded ? "Demo: presses are not logged here."
+      : brk ? (over ? "The countdown is over. The break holds until you press it; an entry before that is tagged “entry during a break”."
+                    : "Active when the countdown ends. The break holds until you press it; an entry before that is tagged “entry during a break”.")
       : over ? "The countdown is over. An entry before this press shows in the report as an entry during a pause."
       : "Active when the countdown ends. An entry before the press shows in the report as an entry during a pause.";
     el.innerHTML = `<wa-progress-ring class="tb-ring" value="${pct.toFixed(1)}" label="${esc(dur(left))} left"><span class="m" id="ringText">${dur(left)}</span></wa-progress-ring>
-      <div class="tb-copy">${label}<div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}
+      <div class="tb-copy">${label}<div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${zone(sig)}
         <div class="tb-act"><wa-button id="back" variant="neutral" appearance="${over ? "accent" : "filled"}" pill size="large"${over && !embedded ? "" : " disabled"}>I'm back</wa-button><span class="tb-note">${esc(note)}</span></div>
         <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div>`;
     $("back").addEventListener("click", () => press("back"));
@@ -193,7 +208,7 @@ function signal() {
       ? `<div class="tb-clockbox"><div class="timer tb-timer" id="timer">${dur(sig.timer_sec + elapsed())}</div><span>${esc(sig.timer_note)}</span></div>`
       : sig.since_ms != null ? `<div class="tb-clockbox"><span class="tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></span></div>` : "";
     el.innerHTML = `<div class="tb-head" style="gap:24px"><div class="tb-head" style="flex:1;min-width:0">${shape("violation", true)}
-      <div class="tb-copy">${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}</div></div>${timer}</div>${foot}`;
+      <div class="tb-copy">${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${zone(sig)}</div></div>${timer}</div>${foot}`;
     return;
   }
   if (sig.level === "limit") {
@@ -205,14 +220,14 @@ function signal() {
   if (sig.level === "pause") {  // a pause alert with no countdown, held for a minute
     const at = sig.since_ms != null ? `<div class="tb-sub tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></div>` : "";
     el.innerHTML = `<div style="display:flex;align-items:flex-start;gap:20px">${shape("pause", true)}<div class="tb-copy">${label}
-      <div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}
+      <div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}${zone(sig)}
       <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div></div>`;
     return;
   }
   const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
     f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
   el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
-      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div></div></div>${dayLarge(sig, s)}${subs(sig)}
+      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
     ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${foot}`;
 }
 
@@ -221,7 +236,10 @@ function accounts() {
   const s = view.session, tiles = s.accounts;
   const n = tiles.length;
   let head = n ? `${n} account${n === 1 ? "" : "s"}` : "Accounts";
-  if (s.attention) {
+  const sig = s.signal;
+  if (sig.level === "pause" && sig.pause && sig.pause.kind === "break") {
+    head += ` · <span class="is-pause">on a break</span>`;
+  } else if (s.attention) {
     const worst = tiles[0].level;
     head += ` · <span class="is-${worst}">${s.attention} need${s.attention === 1 ? "s" : ""} attention</span>`;
   }

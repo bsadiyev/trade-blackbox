@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en" class="wa-dark tb-theme">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox</title>
+<!-- The day plan screen (stage 10b, D55), after the approved mock-ups A1-A5: the trader's numbers for
+     one trading day, equal to the rules or stricter, and three optional state scales. Built in the base
+     style (theme.css) with the vendored Web Awesome. It writes only to a local file: the plan, or
+     "No session today". No outside requests. -->
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
+<style>
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+  .tb-dayplan { max-width: 1440px; margin: 0 auto; box-sizing: border-box; }
+  .tb-dayplan[hidden], .tb-dp-banner[hidden], section[hidden] { display: none; }
+  .tb-pr-val .unit { color: var(--text-soft); }
+  .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
+  .bad { color: var(--violation); font-size: 13px; margin: 0; }
+  .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
+  .msg.is-bad { color: var(--violation); }
+  @media (max-width: 1180px) {
+    .tb-dayplan { padding: 24px 20px 40px; }
+    .tb-pt { --pt-cols: 160px minmax(0, 1fr); }
+    .tb-pr { row-gap: 6px; }
+    .tb-pr.is-head { display: none; }
+    .tb-pr-val { flex-wrap: wrap; white-space: normal; }
+    .tb-scales { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span></header>
+<div class="tb-stripes"></div>
+
+<main class="tb-dayplan" id="form" hidden>
+  <div class="tb-dp-head"><div><h1 class="signal-m">Today's plan</h1><p id="sub"></p></div><div class="tb-dp-day" id="day"></div></div>
+  <div class="tb-dp-banner" id="banner" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span id="bannerText"></span></div>
+  <p class="bad" id="error" hidden></p>
+  <section class="tb-card" aria-label="The plan">
+    <h2 class="tb-sec">The plan · each value equal to its ceiling or stricter</h2>
+    <div class="tb-pt" id="rows"></div>
+  </section>
+  <section class="tb-card" aria-label="State" id="stateCard">
+    <h2 class="tb-sec" style="margin:0">State · optional, one tap per scale, skip any</h2>
+    <p class="tb-scale-rule">Pick the line that fits best; between two, take the lower one. Answer before you open the chart.</p>
+    <div class="tb-scales" id="scales"></div>
+  </section>
+  <div class="tb-dp-actions" id="actions"></div>
+  <div class="msg" id="msg" role="status"></div>
+</main>
+
+<main class="tb-dayplan" id="done" hidden>
+  <section class="tb-card tb-dp-done">
+    <div class="signal-m" style="color:var(--text)" id="doneText"></div>
+    <div class="tb-s">If you start later today, Start opens the day plan again.</div>
+    <div class="tb-s"><a href="/">Back to the app page</a></div>
+  </section>
+</main>
+
+<script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
+const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
+const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+let plan = null, busy = false;
+
+// The three state scales: every line describes something the trader can check, 5 the best.
+const SCALES = [
+  {key: "sleep", legend: "Sleep · last night", ends: "Hours are a guide: if you usually need 8, shift by one.", opts: [
+    "7 h or more, unbroken, woke on my own. Rested.",
+    "7 h or more, mostly unbroken. Feel normal.",
+    "6–7 h. A little tired; fine after an hour up.",
+    "5–6 h, or woke several times. Heavy head.",
+    "Under 5 h, or broken sleep. Tired now."]},
+  {key: "pressure", legend: "Outside pressure · right now", opts: [
+    "Nothing pressing. Attention is free for the plan.",
+    "Small things only. Nothing pulls my attention.",
+    "Background worries. They come up; I can put them aside.",
+    "A clear worry. It came up several times in the last hour.",
+    "Something serious presses: money, health, family, drawdown. Thoughts keep going back."]},
+  {key: "composure", legend: "Composure · right now", opts: [
+    "Even and patient. A day with no trade would be fine.",
+    "Even. Ready to wait for my setup.",
+    "Mostly even, with some pull one way.",
+    "Restless or flat: impatient for the first trade, or no interest at all.",
+    "Off balance: angry, upset, or sure the day can't go wrong. Want to act now."]},
+];
+const state = {};
+
+// ---- numbers
+const group = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const num = x => Number.isInteger(x) ? group(String(x)) : String(x);
+const clock = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+function show(inp, v) {
+  if (inp.format === "clock") return clock(v);
+  if (inp.prefix === "$") return "$" + num(v);
+  return num(v) + (inp.unit === "r" ? " R" : "");
+}
+function parse(inp, raw) {  // -> {value} or {bad: text}
+  raw = String(raw ?? "").trim().replace(",", ".");
+  if (inp.format === "time") {
+    if (!raw) return {value: null};
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(raw);
+    return m ? {value: `${m[1].padStart(2, "0")}:${m[2]}`} : {bad: "A time of day, HH:MM, or empty."};
+  }
+  let v;
+  if (inp.format === "clock") {
+    const m = /^(\d+):([0-5]\d)$/.exec(raw);
+    v = m ? Number(m[1]) * 60 + Number(m[2]) : raw === "" ? NaN : Number(raw);
+  } else v = raw === "" ? NaN : Number(raw);
+  const range = inp.format === "clock" ? `${clock(inp.min)} to ${clock(inp.max)}` : `${num(inp.min)} to ${num(inp.max)}`;
+  if (!Number.isFinite(v) || (inp.kind === "int" && !Number.isInteger(v)) || v < inp.min || v > inp.max)
+    return {bad: `Expected ${inp.kind === "int" && inp.format !== "clock" ? "a whole number" : "a value"} from ${range}.`};
+  return {value: v};
+}
+// "tighter", "looser" or "same" for a value against a reference (D38)
+function direction(inp, ref, v) {
+  if (v === ref) return "same";
+  return (v < ref) === (inp.tighter === "lower") ? "tighter" : "looser";
+}
+
+// ---- rows
+function field(inp, name) {
+  const style = `style="width:${inp.width || 96}px"`;
+  if (inp.format === "time") {
+    return `<wa-input data-id="start" label="${esc(name)}, start" value="${esc(inp.value)}" placeholder="first entry"${inp.disabled ? " disabled" : ""} ${style}></wa-input>`;
+  }
+  if (inp.format === "clock") {
+    return `<wa-input data-id="${esc(inp.id)}" label="${esc(name)}, countdown" value="${esc(clock(inp.value))}" ${style}></wa-input>`;
+  }
+  const start = inp.prefix ? `<span slot="start">${esc(inp.prefix)}</span>` : "";
+  return `<wa-number-input data-id="${esc(inp.id)}" label="${esc(name)}" value="${esc(inp.value)}" min="0" without-steppers ${style}>${start}</wa-number-input>`;
+}
+
+function renderRows() {
+  const head = plan.entered ? "Ceiling · today's plan" : "Ceiling · your settings";
+  let html = `<div class="tb-pr is-head"><span>Rule</span><span>Today</span><span>${head}</span><span></span></div>`;
+  if (!plan.rows.length) html += '<div class="tb-pr"><div class="tb-pr-name">No numbers to plan</div><div class="tb-pr-val">None of your rules in force has a value the plan can set.</div><div></div><div></div></div>';
+  plan.rows.forEach((row, r) => {
+    const val = row.parts.map(p => typeof p === "number" ? field(row.inputs[p], row.name) : `<span class="unit">${esc(p)}</span>`).join("");
+    html += `<div class="tb-pr" role="group" aria-label="${esc(row.name)}" data-row="${r}"><div class="tb-pr-name">${esc(row.name)}</div>
+      <div class="tb-pr-val">${val}</div><div class="tb-pr-ceil">${esc(row.ceiling_text)}</div><div class="tb-pr-note" data-note></div></div>`;
+  });
+  $("rows").innerHTML = html;
+  $("rows").querySelectorAll("wa-input, wa-number-input").forEach(el => el.addEventListener("input", check));
+}
+
+function inputEl(id) { return $("rows").querySelector(`[data-id="${CSS.escape(id)}"]`); }
+function raw(inp) {  // the typed value; before Web Awesome upgrades the field, the value from the server
+  const box = inputEl(inp.id);
+  if (box && box.value != null) return box.value;
+  return inp.format === "clock" ? clock(inp.value) : inp.value;
+}
+
+// read every value, mark the rows above their ceiling, write the notes; true when Start may go
+function check() {
+  if (!plan) return false;
+  let fine = true;
+  const values = {};
+  plan.rows.forEach((row, r) => {
+    const el = $("rows").querySelector(`[data-row="${r}"]`);
+    const note = el.querySelector("[data-note]");
+    let problem = "", stricter = "";
+    for (const inp of row.inputs) {
+      const got = parse(inp, raw(inp));
+      if (got.bad) { problem = got.bad; continue; }
+      values[inp.id] = got.value;
+      if (inp.format === "time") continue;
+      if (direction(inp, inp.ceiling, got.value) === "looser") {
+        problem = plan.entered
+          ? "Looser than today's plan. Looser values wait for the next trading day."
+          : "Above your rule. Change it in settings; it takes effect tomorrow.";
+      } else if (row.inputs.length === 1) {
+        if (inp.prev != null && direction(inp, inp.prev, got.value) === "tighter") {
+          const whose = plan.source === "yesterday" ? "yesterday's" : "the last plan's";
+          stricter = `Stricter than ${whose} ${show(inp, inp.prev)}.`;
+        } else if (direction(inp, inp.ceiling, got.value) === "tighter") {
+          stricter = `Stricter than ${show(inp, inp.ceiling)}.`;
+        }
+      }
+    }
+    el.classList.toggle("is-over", !!problem);
+    if (problem) {
+      fine = false;
+      note.className = "tb-pr-msg";
+      note.innerHTML = `${LOCK}<span>${esc(problem)}</span>`;
+      return;
+    }
+    note.className = "tb-pr-note";
+    note.innerHTML = rowNote(row, values) || esc(stricter || row.note);
+  });
+  actions(fine);
+  return fine;
+}
+
+const hhmm = (start, minutes) => {
+  const [h, m] = start.split(":").map(Number);
+  const t = ((h * 60 + m + minutes) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+};
+function rowNote(row, values) {
+  const start = values.start;
+  if (row.key === "session") {
+    const length = row.inputs[1] ? values[row.inputs[1].id] : null;
+    const until = start && length != null ? `Until <span class="m">${hhmm(start, length)}</span>. ` : "";
+    if (plan.entered) return until + (start ? "The start can't move after the first entry." : "The session counts from the first entry.");
+    return until + "No start time: the session, its break and warm-up count from the first entry.";
+  }
+  if (row.key === "break") {
+    const after = values[row.inputs[0].id], length = values[row.inputs[1].id];
+    if (start) { const b = hhmm(start, after); return `<span class="m">${b}–${hhmm(b, length)}</span>, then until “I'm back”.`; }
+    return `${num(after)} min after the first entry, then until “I'm back”.`;
+  }
+  return "";
+}
+
+// ---- state scales
+function renderScales() {
+  $("scales").innerHTML = SCALES.map(s => `<fieldset class="tb-scale is-anchored"><legend>${esc(s.legend)}</legend><div class="tb-opts">${
+    s.opts.map((t, i) => `<button type="button" class="tb-opt" data-scale="${s.key}" data-n="${5 - i}" aria-pressed="${state[s.key] === 5 - i}"><span class="n">${5 - i}</span><span>${esc(t)}</span></button>`).join("")
+  }</div>${s.ends ? `<div class="tb-ends">${esc(s.ends)}</div>` : ""}</fieldset>`).join("");
+  $("scales").querySelectorAll(".tb-opt").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.scale, n = Number(b.dataset.n);
+    state[k] = state[k] === n ? null : n;  // a second tap takes the answer back
+    $("scales").querySelectorAll(`[data-scale="${k}"]`).forEach(x => x.setAttribute("aria-pressed", String(state[k] === Number(x.dataset.n))));
+  }));
+}
+
+// ---- actions
+function actions(fine) {
+  const box = $("actions");
+  const back = '<wa-button id="toSession" variant="neutral" appearance="filled" pill size="large" href="/dashboard/">Back to the session</wa-button>';
+  if (!plan.recording) {
+    box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>Start with this plan</wa-button>
+      <wa-button id="none" variant="neutral" appearance="filled" pill size="large">No session today</wa-button>
+      <span class="tb-note">${fine ? "“No session today” is a valid answer and counts as a kept day." : "Start waits until every value is within your settings."}</span>
+      <a href="/">Back to the app page</a>`;
+    $("go").addEventListener("click", () => save(true));
+    $("none").addEventListener("click", noSession);
+  } else {
+    const label = plan.entered ? "Save the stricter plan" : "Save the plan";
+    box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>${label}</wa-button>${back}
+      <span class="tb-note">${fine ? "Saved values apply at once." : "Saving waits until every value is within the ceiling."}</span>`;
+    $("go").addEventListener("click", () => save(false));
+  }
+}
+
+function body(record) {
+  const rules = {};
+  let start = null;
+  for (const row of plan.rows) for (const inp of row.inputs) {
+    const got = parse(inp, raw(inp));
+    if (inp.format === "time") { start = got.value ?? null; continue; }
+    (rules[inp.rule] ||= {})[inp.param] = got.value;
+  }
+  const out = {rules, state: {...state}, record};
+  if (!plan.entered) out.start = start;
+  return out;
+}
+
+async function post(path, data) {
+  try {
+    const r = await fetch(path, {method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"}, body: JSON.stringify(data || {})});
+    return await r.json();
+  } catch (e) {
+    return {ok: false, message: "The program does not answer: is its window still open?"};
+  }
+}
+function say(ok, text) { $("msg").textContent = text || ""; $("msg").className = "msg" + (ok ? "" : " is-bad"); }
+
+async function save(record) {
+  if (busy || !check()) return;
+  busy = true;
+  const r = await post("/api/plan/save", body(record));
+  busy = false;
+  say(r.ok, r.message);
+  if (r.ok && record) location.href = "/dashboard/";
+  else if (r.ok) load();
+}
+
+async function noSession() {
+  if (busy) return;
+  busy = true;
+  const r = await post("/api/plan/no-session", {});
+  busy = false;
+  if (!r.ok) return say(false, r.message);
+  $("form").hidden = true;
+  $("done").hidden = false;
+  $("doneText").innerHTML = `No session today, noted at <span class="m">${clockAt(r.at_ms)}</span>.`;
+}
+
+// ---- the page
+function render() {
+  $("rec").classList.toggle("is-off", !plan.recording);
+  $("day").innerHTML = `${esc(plan.weekday)} <span class="m">${esc(plan.day)}</span>`;
+  const sub = {
+    today: `Saved at ${clockAt(plan.saved_ms)}. Each value can equal your settings or be stricter.`,
+    yesterday: "Prefilled from yesterday's plan. Each value can equal your settings or be stricter.",
+    last: `Prefilled from the plan of ${plan.last_day}. Each value can equal your settings or be stricter.`,
+    settings: "Prefilled from your settings. Each value can equal them or be stricter.",
+  }[plan.source];
+  $("sub").textContent = plan.entered ? "Opened from the session screen." : sub;
+  $("banner").hidden = !plan.entered;
+  $("bannerText").innerHTML = plan.entered
+    ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
+  $("error").hidden = !plan.error;
+  $("error").textContent = plan.error ? `Alert rules file: ${plan.error} (the defaults are the ceiling).` : "";
+  $("stateCard").hidden = plan.entered;
+  for (const s of SCALES) state[s.key] = plan.state[s.key] ?? null;
+  renderRows();
+  renderScales();
+  $("form").hidden = false;
+  customElements.whenDefined("wa-number-input").then(check);
+  check();
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/plan", {cache: "no-store"});
+    if (!r.ok) throw new Error(String(r.status));
+    plan = await r.json();
+    render();
+  } catch (e) {
+    $("form").hidden = false;
+    say(false, "The plan did not load: open this page from the app page.");
+  }
+}
+setInterval(() => { $("clock").textContent = `${clockAt(Date.now())} NY`; }, 1000);
+$("clock").textContent = `${clockAt(Date.now())} NY`;
+load();
+</script>
+</body>
+</html>

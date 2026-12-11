@@ -99,12 +99,16 @@ One Python process on the trader's machine. Read-only.
   off.
 
 ### day plan (v0.2, stage 10b, `alerts/plan.py`, D55)
-- The app page's "Day plan" card reads `GET /api/plan` (the plannable settings of the rules in force under the
-  settings lock, as the ceiling; the latest saved version; whether the day has a fill) and posts `/api/plan/save`.
-  `plan.check` refuses a value looser than the ceiling, or after the first fill looser than the plan in force;
-  `plan.save` appends the version to `plan_<day>.jsonl`. `/api/record/start` answers `need_plan` on the first
-  start of a trading day while the switch is on.
-- `AlertSession` takes plan versions and applies each from its `recv_ms` (`plan.merge` keeps only stricter values;
+- The plan screen (`web/plan.html`, served by the app at `/plan/`) reads `GET /api/plan`: the form rows
+  (`plan.form`: the plannable settings of the rules in force under the settings lock as the ceiling, prefilled from
+  today's plan, else the last plan within the ceiling, else the rules), whether the day has a fill, and "No session
+  today". It posts `/api/plan/save` (with `record` it also starts recording) and `/api/plan/no-session`.
+  `plan.check` refuses a value looser than the ceiling, or after the first fill looser than the plan in force or a
+  moved start; `plan.save` appends the version to `plan_<day>.jsonl`. `/api/record/start` answers `need_plan` on
+  the first start of a trading day while the switch is on, and the app page opens `/plan/`. The session screen
+  links back to it ("Tighten today's plan") when the app serves it.
+- `AlertSession` takes plan versions and applies each from its `recv_ms` (`plan.merge` keeps only stricter values
+  and turns the start time into `mode = "time"` of the deadline, the break and the warm-up;
   `Engine.apply_plan` sets them for that trading day, also on rules already running). `LiveAlerts` reads the file
   every second and writes a `plan` line to `alerts_<day>.jsonl`; `alerts --replay` reads the file beside the log.
 

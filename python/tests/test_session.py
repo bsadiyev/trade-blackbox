@@ -94,7 +94,7 @@ def test_entry_after_the_countdown_and_before_the_press_is_marked():
     pause_list = pauses([streak(T)], [back(T + 200 * S)], 0)
     mark_pause_entries(trades, pause_list, presses_known=True)
     # inside the countdown the rule reports it (entry_in_countdown); after the press it is free
-    assert [t["pause_entry"] for t in trades] == [False, True, False]
+    assert [t["pause_entry"] for t in trades] == [False, "streak", False]
     mark_pause_entries(trades, pauses([streak(T)], None, 0), presses_known=False)
     assert not any(t["pause_entry"] for t in trades)
 

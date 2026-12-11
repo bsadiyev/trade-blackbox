@@ -7,22 +7,31 @@ Every entry carries the date the change was made.
 ## [Unreleased]
 
 ### 2026-12-12 — Stage 10b: day plan, risk zone, break on schedule
-- Day plan (D55): the first "Start recording" of a trading day on the app page asks for the day plan, prefilled
-  from the alert rules: base risk, daily limits, stop within, session length, risk zone, break; sleep, stress and
-  mood on a 1–5 scale, optional. The rules are a ceiling: a looser value is refused by the page and ignored by the
-  engine. Free until the day's first fill, tighten-only after it. Saved to `plan_<day>.jsonl` beside the raw log;
-  `record` applies a new version within a second, to the rules already running; `alerts --replay` reads it too.
-  `alerts_<day>.jsonl` gets a `plan` line, and the session screen's chips show the plan's numbers. A switch on the
-  app page turns the plan off (`/api/display` takes `day_plan`).
-- New behavior pattern `risk_zone` (`info`): once a day, when the closed result reaches the trader's typical good
-  day, in USD or R; worded as a risk. Off while `threshold` = 0.
-- New behavior pattern `scheduled_break` (`pause`): a break of `minutes`, `after_min` after the session start (the
-  first fill or a fixed time). The session screen holds the pause with its countdown and "I'm back"; an entry during
-  the break is a violation (`entry_in_break`). Off while `after_min` = 0.
-- `warmup` and `scheduled_break` share one session-start helper. Roadmap: 10b before the session, 10c after it
-  ("End the day", check-out, "after a limit"), 10d the chronology, 10e the style for the other pages.
-- Docs: D55, `data-schema.md` (plan file, `plan` line, new codes), `testing.md` (0.2.2 scenario), runbook,
-  `alerts.example.toml`. The sample alert file's config line lists the two new rules.
+- Day plan (D55), built to the approved mock-ups: the first "Start recording" of a trading day opens a "Today's
+  plan" screen (`/plan/`, base style). Rows: base risk, daily limits, risk zone, pause after losses, session
+  (optional start, New York time, and length), break; three optional state scales (sleep, outside pressure,
+  composure) with a described line per step. Prefilled from yesterday's plan within today's rules, else the rules.
+  The rules are a ceiling: a value above it keeps Start off, the server refuses it and the engine ignores it. Free
+  until the day's first fill; after it, tighten only and the start stays ("Tighten today's plan" on the session
+  screen). "No session today" is noted in the plan file and starts nothing. Saved to `plan_<day>.jsonl` beside the
+  raw log; `record` applies a new version within a second, to the rules already running; `alerts --replay` reads it
+  too. `alerts_<day>.jsonl` gets a `plan` line, and the chips "Set before the session" show the plan. A switch on
+  the app page turns the plan off (`/api/display` takes `day_plan`).
+- One session start for the deadline, the break and the warm-up: the plan's start time, else the first fill.
+  `session_deadline` gains `mode`, `start` and `timezone`, as `warmup`.
+- New behavior pattern `risk_zone` (`info`, off by default): once a day per account, when the closed result reaches
+  the trader's typical good day in USD; worded as a risk. On the session screen it stays as a line for the rest of
+  the day.
+- New behavior pattern `scheduled_break` (`pause`, off by default): a break of `minutes`, `after_min` after the
+  session start. The session screen shows "Break · on schedule" with its countdown, held until "I'm back"; an entry
+  during the countdown is a violation (`entry_in_break`), one after it and before the press is tagged "entry during
+  a break".
+- Plan chips follow the mock-ups' order and wording (Session 09:30–11:30, Break 10:30–10:40, Risk zone, Trade
+  limit). Roadmap: 10b before the session, 10c after it ("End the day", check-out, "after a limit"), 10d the
+  chronology, 10e the style for the other pages.
+- Docs: D55, `data-schema.md` (plan file, `no_session` line, `plan` line, new codes), `architecture.md`,
+  `testing.md` (0.2.2 scenario), runbook, `alerts.example.toml`. The sample alert file, report and demo are
+  regenerated.
 
 ### 2026-12-11 — README screenshot
 - The README shows the v0.2.1 session screen (`docs/images/session-screen-sandbox.png`), taken from the 2026-12-11

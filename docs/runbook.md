@@ -277,12 +277,15 @@ python -m blackbox app
   "Open the live dashboard", day reports. Settings cannot change while recording.
 - "Process mode" under the dashboard link: on, the session screen shows the state large and the day result small;
   off, the day result large. It applies at once, also while recording.
-- Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Day plan" card, filled in from
-  your alert rules. Change a number to make it stricter for today (a looser one is refused), set sleep, stress and
-  mood if you like, then "Save the plan and start recording". Until the day's first entry the plan can be changed;
-  after it, only tightened, and a saved change applies within a second while recording. The plan is kept in
-  `plan_<day>.jsonl` in the data folder. To start without it, untick "Day plan before the first start of a trading
-  day" under the dashboard link.
+- Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Today's plan" screen, filled in
+  from yesterday's plan (or your alert rules). Change a number to make it stricter for today; a value above your
+  rule keeps "Start with this plan" off until it is fixed. Set the session start (New York time) or leave it empty
+  to count from the first entry; answer the three state scales if you like. "No session today" notes the day and
+  starts nothing; a later Start opens the plan again. Until the day's first entry the plan can be changed; after it,
+  "Tighten today's plan" on the session screen opens it to tighten only, and a saved change applies within a
+  second. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
+  at the first Start" under the dashboard link. The risk zone and the break are off until you turn them on in your
+  alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
   data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.

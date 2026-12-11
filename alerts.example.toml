@@ -38,7 +38,7 @@ entry_window_sec = 5
 threshold = 20
 counts = ["fast_reentry", "entry_in_countdown", "no_stop", "size_increase"]
 
-[rules.session_deadline]  # deadline from the first fill of the trading day
+[rules.session_deadline]  # deadline from the session start: the first fill, or the day plan's start time
 minutes = 120
 
 # ---------------------------------------------------------------- beyond the loss branch (D37)
@@ -72,14 +72,15 @@ timezone = "local"
 
 # Stage 10b (D55): silent until a number is set here or in the day plan.
 
-[rules.risk_zone]       # the day's closed result reached a typical good day: a risk, not a reward
-unit = "usd"            # "usd" or "r"
-threshold = 0.0         # a typical good day in the unit; 0 = off
+[rules.risk_zone]       # an account's closed result reached a typical good day: a risk, not a reward
+enabled = false         # off by default: the threshold is your own number
+threshold = 300.0       # a typical good day, USD per account
 
 [rules.scheduled_break] # a break on the pause screen, a set time after the session start
-after_min = 0           # minutes from the session start; 0 = off
-minutes = 10            # length of the break
-mode = "first_fill"     # session start: "first_fill" or "time"
+enabled = false         # off by default: the break is your own schedule
+after_min = 60          # minutes from the session start
+minutes = 10            # length of the break, then "I'm back"
+mode = "first_fill"     # session start: "first_fill" or "time" (the day plan's start time sets it)
 start = "09:30"         # used when mode = "time"
 timezone = "local"
 

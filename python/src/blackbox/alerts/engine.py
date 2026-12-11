@@ -430,7 +430,7 @@ class AlertSession:
 
         while self.plans and self.plans[0]["recv_ms"] <= upto_recv_ms:
             version = self.plans.pop(0)
-            specs, applied = merge(self.engine.specs, version["rules"])
+            specs, applied = merge(self.engine.specs, version["rules"], version.get("start"))
             self.engine.apply_plan(version["day"], specs)
             if self.on_plan is not None:
                 self.on_plan(version, applied)
