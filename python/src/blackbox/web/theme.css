@@ -1,0 +1,115 @@
+/* Trade Blackbox theme over Web Awesome (decision D52): near-black page, soft raised cards, rounded fields,
+   pill buttons, a white pill for the main action, blue for a value the trader set. Alert levels: amber pause,
+   red violation, magenta limit; violation and limit are never solid fills on large areas. Loss is grey.
+   Put .tb-theme on the same element as .wa-dark (live screen) or .wa-light (report, settings). These rules sit
+   outside Web Awesome's cascade layers, so they win over its defaults and its derived tokens follow them.
+   System fonts only; numbers in the monospaced stack (.m). Contrast of every text pair is at least 4.5:1. */
+
+.tb-theme {
+  --wa-font-family-body: 'Segoe UI', system-ui, -apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --wa-font-family-heading: var(--wa-font-family-body);
+  --wa-font-family-code: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+  --wa-border-radius-scale: 1.6;
+  --wa-form-control-border-radius: 12px;
+  --wa-form-control-height: 44px;
+}
+
+.wa-dark.tb-theme {
+  color-scheme: dark;
+  color: #f2f4f6;
+  background: #08090b;
+  --wa-color-surface-default: #08090b;
+  --wa-color-surface-raised: #14161a;
+  --wa-color-surface-lowered: #1c1f24;
+  --wa-color-surface-border: #262a30;
+  --wa-color-text-normal: #f2f4f6;
+  --wa-color-text-quiet: #a0a8b2;
+  --wa-color-text-link: #5b9dff;
+  --wa-color-focus: #5b9dff;
+  --wa-form-control-background-color: #1c1f24;
+  --wa-form-control-border-color: #727a85;
+  --wa-form-control-placeholder-color: #6c737c;
+
+  /* brand = a value you set yourself (blue) */
+  --wa-color-brand-fill-loud: #5b9dff;   --wa-color-brand-on-loud: #08090b;
+  --wa-color-brand-fill-normal: #122a4d; --wa-color-brand-on-normal: #9cc3ff;
+  --wa-color-brand-fill-quiet: #0f1c33;  --wa-color-brand-on-quiet: #5b9dff;
+  --wa-color-brand-border-loud: #5b9dff; --wa-color-brand-border-normal: #2f5e9e; --wa-color-brand-border-quiet: #1b355a;
+
+  /* neutral: the white pill (accent) and the grey pill (filled) */
+  --wa-color-neutral-fill-loud: #f2f4f6;   --wa-color-neutral-on-loud: #08090b;
+  --wa-color-neutral-fill-normal: #262a30; --wa-color-neutral-on-normal: #f2f4f6;
+  --wa-color-neutral-fill-quiet: #1c1f24;  --wa-color-neutral-on-quiet: #a0a8b2;
+  --wa-color-neutral-border-loud: #a0a8b2; --wa-color-neutral-border-normal: #3b414a; --wa-color-neutral-border-quiet: #262a30;
+
+  /* success = all in order */
+  --wa-color-success-fill-loud: #3fd68b;   --wa-color-success-on-loud: #08090b;
+  --wa-color-success-fill-normal: #12321f; --wa-color-success-on-normal: #8fe9b6;
+  --wa-color-success-fill-quiet: #0d2017;  --wa-color-success-on-quiet: #3fd68b;
+  --wa-color-success-border-loud: #3fd68b; --wa-color-success-border-normal: #2a8a5b; --wa-color-success-border-quiet: #184a30;
+
+  /* warning = Pause */
+  --wa-color-warning-fill-loud: #ffb02e;   --wa-color-warning-on-loud: #08090b;
+  --wa-color-warning-fill-normal: #2e2410; --wa-color-warning-on-normal: #ffb02e;
+  --wa-color-warning-fill-quiet: #1d1608;  --wa-color-warning-on-quiet: #ffb02e;
+  --wa-color-warning-border-loud: #ffb02e; --wa-color-warning-border-normal: #9a6a1c; --wa-color-warning-border-quiet: #4d3810;
+
+  /* danger = Violation */
+  --wa-color-danger-fill-loud: #ff5a4f;   --wa-color-danger-on-loud: #0a0c0f;
+  --wa-color-danger-fill-normal: #3d1614; --wa-color-danger-on-normal: #ffb3ad;
+  --wa-color-danger-fill-quiet: #2a0f0d;  --wa-color-danger-on-quiet: #ff5a4f;
+  --wa-color-danger-border-loud: #ff5a4f; --wa-color-danger-border-normal: #a3392f; --wa-color-danger-border-quiet: #4f1d19;
+}
+
+/* Limit has no Web Awesome variant: a neutral component re-coloured magenta. */
+.wa-dark .tb-limit {
+  --wa-color-neutral-fill-loud: #e07bff;   --wa-color-neutral-on-loud: #0a0c0f;
+  --wa-color-neutral-fill-normal: #3a1f44; --wa-color-neutral-on-normal: #efb8ff;
+  --wa-color-neutral-fill-quiet: #1f1024;  --wa-color-neutral-on-quiet: #e07bff;
+  --wa-color-neutral-border-loud: #e07bff; --wa-color-neutral-border-normal: #8a4a9c; --wa-color-neutral-border-quiet: #5a2a66;
+}
+
+.wa-light.tb-theme {
+  color-scheme: light;
+  color: #111317;
+  background: #f4f5f7;
+  --wa-color-surface-default: #f4f5f7;
+  --wa-color-surface-raised: #ffffff;
+  --wa-color-surface-lowered: #f4f5f7;
+  --wa-color-surface-border: #e3e6ea;
+  --wa-color-text-normal: #111317;
+  --wa-color-text-quiet: #5f6873;
+  --wa-color-text-link: #0b5fd6;
+  --wa-color-focus: #0b5fd6;
+  --wa-form-control-background-color: #f4f5f7;
+  --wa-form-control-border-color: #7a828c;
+  --wa-form-control-placeholder-color: #7a828c;
+  --wa-color-brand-fill-loud: #0b5fd6;   --wa-color-brand-on-loud: #ffffff;
+  --wa-color-brand-fill-normal: #e6efff; --wa-color-brand-on-normal: #0b4fb3;
+  --wa-color-brand-fill-quiet: #f0f5ff;  --wa-color-brand-on-quiet: #0b5fd6;
+  --wa-color-brand-border-loud: #0b5fd6; --wa-color-brand-border-normal: #7aa5e8; --wa-color-brand-border-quiet: #c9dbf7;
+  --wa-color-neutral-fill-loud: #111317;   --wa-color-neutral-on-loud: #ffffff;
+  --wa-color-neutral-fill-normal: #e9ebee; --wa-color-neutral-on-normal: #111317;
+  --wa-color-neutral-fill-quiet: #f1f2f4;  --wa-color-neutral-on-quiet: #5f6873;
+  --wa-color-neutral-border-loud: #5f6873; --wa-color-neutral-border-normal: #c4c9cf; --wa-color-neutral-border-quiet: #e3e6ea;
+  --wa-color-success-fill-loud: #0d7a43;   --wa-color-success-on-loud: #ffffff;
+  --wa-color-success-fill-normal: #e3f6ec; --wa-color-success-on-normal: #0d7a43;
+  --wa-color-success-fill-quiet: #f0faf4;  --wa-color-success-on-quiet: #0d7a43;
+  --wa-color-success-border-loud: #0d7a43; --wa-color-success-border-normal: #7cc7a0; --wa-color-success-border-quiet: #cdebdb;
+  --wa-color-warning-fill-loud: #8a5800;   --wa-color-warning-on-loud: #ffffff;
+  --wa-color-warning-fill-normal: #fff6e3; --wa-color-warning-on-normal: #8a5800;
+  --wa-color-warning-fill-quiet: #fffaf0;  --wa-color-warning-on-quiet: #8a5800;
+  --wa-color-warning-border-loud: #b07200; --wa-color-warning-border-normal: #e0b25c; --wa-color-warning-border-quiet: #f3dfb4;
+  --wa-color-danger-fill-loud: #c62828;    --wa-color-danger-on-loud: #ffffff;
+  --wa-color-danger-fill-normal: #fde7e6;  --wa-color-danger-on-normal: #a51f1f;
+  --wa-color-danger-fill-quiet: #fff4f3;   --wa-color-danger-on-quiet: #c62828;
+  --wa-color-danger-border-loud: #c62828;  --wa-color-danger-border-normal: #e88b85; --wa-color-danger-border-quiet: #f7cfcc;
+}
+.wa-light .tb-limit {
+  --wa-color-neutral-fill-loud: #8e2ba3;   --wa-color-neutral-on-loud: #ffffff;
+  --wa-color-neutral-fill-normal: #f6e6fa; --wa-color-neutral-on-normal: #7d2390;
+  --wa-color-neutral-border-loud: #8e2ba3; --wa-color-neutral-border-normal: #d7a6e3;
+}
+
+/* Numbers: monospaced, tabular */
+.tb-theme .m { font-family: var(--wa-font-family-code); font-variant-numeric: tabular-nums; }

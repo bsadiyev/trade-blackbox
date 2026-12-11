@@ -6,6 +6,22 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-11 — Stage 10a part A: base style and Web Awesome
+- The session screen mock-ups are approved (four states, 8 and 16 accounts). Base style and UI kit chosen (D52):
+  Web Awesome 3.16 (MIT, free components) with our theme, after the same screens were drawn with Carbon web
+  components as well.
+- Web Awesome is vendored as a built file in `web/vendor/webawesome/`: one script (341 KB, 80 KB compressed), one
+  stylesheet (91 KB, 14 KB compressed), 12 system icons, the licenses of the bundled packages and a manifest with
+  SHA-256. The recipe in `python/packaging/webawesome` (pinned versions, esbuild) rebuilds it byte for byte.
+- `web/theme.css`: the base style over the kit's tokens, dark and light; alert levels as tints with a coloured
+  frame, never a solid fill on a large area.
+- `assets.py`: the app page server and `blackbox dashboard` serve `/assets/` from a fixed table; the app page's CSP
+  allows scripts and styles from `'self'`. The kit's icon libraries point at the local icon files: no outside
+  requests.
+- The self-test checks the vendored files against their manifest; the package data and the Windows program carry
+  them. Tests in `test_assets.py`.
+- No page uses the kit yet: the session screen follows in part B. The day report stays self-contained, without it.
+
 ### 2026-12-11 — Beta plan
 - The beta is the author's own until the Builders Program brings other traders (D51). Roadmap stage 10 rewritten;
   new stages 10a–10d: the session screen (base style, process mode, one large signal, the pause screen, the urge

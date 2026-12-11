@@ -25,7 +25,7 @@ dev = [
 blackbox = "blackbox.__main__:main"
 
 [tool.setuptools.package-data]
-blackbox = ["web/*.html"]
+blackbox = ["web/*.html", "web/*.css", "web/vendor/webawesome/*", "web/vendor/webawesome/icons/*.svg"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
