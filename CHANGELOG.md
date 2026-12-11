@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-11
+
+The session screen (stage 10a): one large signal in process mode, the pause screen with "I'm back", the urge
+button, every account at once with entries copied across accounts as one row, and a position size card for the
+base risk. The recorder logs the market list for it. Built in a base style on Web Awesome. Still read-only. The
+whole 0.2.1 scenario was checked on the sandbox.
+
+### 2026-12-11 — Release v0.2.1
+- Package version `0.2.1` (was `0.2.0`).
+- Release text in `.github/release-notes/v0.2.1.md`. README, roadmap and runbook for v0.2.1.
+- Changelog links: `[0.2.0]` and `[0.2.1]` added, `[Unreleased]` compares against `v0.2.1`.
+
 ### 2026-12-11 — Stage 10a part C: size hint
 - The session screen has a size hint (D54): type the stop price from the chart; it shows the distance from the
   price now and the side, the dollar amount to enter in the terminal's size field, and one line with the size in
@@ -489,5 +501,7 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.1
+[0.2.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.0
 [0.1.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.1.0
