@@ -575,6 +575,8 @@ def account_tiles(
             if mine
             else ["no position", ""]
         )  # fmt: skip
+        if naked and len(lines) > 1:
+            lines[1] = ""  # the state already says "No stop", with its timer
         tiles.append({"no": no, "level": level, "state": state, "since_sec": since, "lines": lines})
     weight = {"violation": 0, "limit": 1, "pause": 2}
     tiles.sort(key=lambda t: (weight.get(t["level"], 3), t["no"]))

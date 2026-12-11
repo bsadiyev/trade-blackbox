@@ -18,6 +18,7 @@ from blackbox.dashboard import LiveView, make_server, session_page
 from blackbox.days import trading_day
 from blackbox.presses import press_path, read_presses, record_press
 from blackbox.session import (
+    account_tiles,
     accounts_text,
     alert_rows,
     fmt_r,
@@ -153,6 +154,16 @@ def test_ongoing_no_stop_is_the_violation_with_its_timer():
     assert "Account 7" in sig["sub"][0] and "your rule: a stop within 0:30" in sig["sub"][0]
     # not yet reported by a stop rule: still calm, the tile and the row say "no stop"
     assert signal(v, [], set(), T + 600 * S)["level"] == "ok"
+
+
+def test_tile_says_no_stop_once():
+    v = view_of([position(1, has_stop=False)])
+    sig = signal(v, [], {(1, 1)}, T + 600 * S)
+    [tile] = account_tiles(v, sig, {(1, 1)}, T + 600 * S)
+    assert tile["state"] == "No stop" and tile["lines"] == ["XYZ100 L 0.5", ""]
+    # before a stop rule reports it, the state is "Trading" and the line says "no stop"
+    [tile] = account_tiles(v, signal(v, [], set(), T), set(), T)
+    assert tile["state"] == "Trading" and tile["lines"][1] == "no stop"
 
 
 def test_limit_holds_for_the_rest_of_the_day():
