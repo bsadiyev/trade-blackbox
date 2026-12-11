@@ -19,7 +19,7 @@ Every entry carries the date the change was made.
   allows scripts and styles from `'self'`. The kit's icon libraries point at the local icon files: no outside
   requests.
 - The self-test checks the vendored files against their manifest; the package data and the Windows program carry
-  them. Tests in `test_assets.py`.
+  them. `.gitattributes` keeps them byte for byte on a Windows checkout. Tests in `test_assets.py`.
 - No page uses the kit yet: the session screen follows in part B. The day report stays self-contained, without it.
 
 ### 2026-12-11 — Beta plan
