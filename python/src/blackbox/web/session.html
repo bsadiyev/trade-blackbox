@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en" class="wa-dark tb-theme">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox</title>
+<!-- The session screen (stage 10a, D52, D53): one large signal in process mode, every account at once,
+     entries copied across accounts as one line. Built in the base style (theme.css) with the vendored
+     Web Awesome. Read-only: the only thing it writes is a press, to a local file. No outside requests. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
+<style>
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+  .page { max-width: 1440px; margin: 0 auto; padding: var(--space-l) var(--space-page) 40px;
+          display: flex; flex-direction: column; gap: var(--space-l); }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-l); align-items: stretch; }
+  .side { display: flex; flex-direction: column; gap: var(--space-l); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-l); align-items: start; }
+  .accs { display: flex; flex-direction: column; gap: var(--space-s); }
+  .tb-signal .tb-facts b { display: block; margin-top: 4px; color: var(--text); }
+  .tb-signal.is-pause .tb-copy { flex: 1; }
+  .tb-signal .tb-at { font-size: 13px; }
+  .tb-ring[hidden] { display: none; }
+  .bar-wrap { flex-basis: 100%; padding-left: 50px; margin-top: 6px; }
+  .tb-urge .tb-s { line-height: 1.5; }
+  footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  @media (max-width: 1180px) {
+    .page { padding: var(--space-l) 20px 40px; }
+    .top, .two { grid-template-columns: minmax(0, 1fr); }
+    .tb-accounts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .tb-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tb-signal .tb-head { flex-direction: column; }
+    .tb-signal.is-pause { flex-direction: column; align-items: flex-start; }
+    .bar-wrap { padding-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span></header>
+<div class="tb-stripes"></div>
+<div class="tb-strip" id="strip" hidden></div>
+
+<main class="page">
+  <div class="top">
+    <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
+    <div class="side">
+      <section class="tb-card tb-urge" aria-label="Urge to enter">
+        <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
+        <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
+      </section>
+    </div>
+  </div>
+  <section class="accs" aria-label="Accounts">
+    <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
+    <div class="tb-accounts" id="accounts"></div>
+  </section>
+  <section class="tb-card" id="positions" aria-label="Open positions"></section>
+  <div class="two">
+    <section class="tb-card" id="alerts" aria-label="Alerts today"></section>
+    <section class="tb-card" id="trades" aria-label="Trades today"></section>
+  </div>
+  <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. The day report has every trade in full.</span></footer>
+</main>
+
+<script id="data" type="application/json">__BLACKBOX_DATA__</script>
+<script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const embedded = JSON.parse($("data").textContent);
+let view = null, received = 0, sending = false;
+
+// ---- formatting (the design system's rules: 24-hour New York time with seconds, m:ss countdowns)
+const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
+const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
+function dur(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const two = v => String(v).padStart(2, "0");
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+// the server time now: the view's time plus the time since it arrived (a demo stays at its moment)
+const nowMs = () => view && view.now_ms != null ? view.now_ms + (embedded ? 0 : Date.now() - received) : null;
+const elapsed = () => embedded || !received ? 0 : (Date.now() - received) / 1000;
+
+const SHAPES = {
+  ok: '<circle cx="6" cy="6" r="5"/>',
+  pause: '<path d="M6 1 11.5 11H.5z"/>',
+  violation: '<path d="M6 .5 11.5 6 6 11.5.5 6z"/>',
+  limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
+  flat: '<circle class="o" cx="6" cy="6" r="4.5"/>',
+};
+const shape = (lv, xl) => `<svg class="tb-shape is-${lv}${xl ? " is-xl" : ""}" viewBox="0 0 12 12" aria-hidden="true">${SHAPES[lv] || SHAPES.flat}</svg>`;
+const MARKS = {
+  win: '<svg class="tb-mark is-win" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z"/></svg>',
+  loss: '<svg class="tb-mark is-loss" viewBox="0 0 10 10" aria-label="loss"><path class="o" d="M1 1.5h8L5 9z"/></svg>',
+  scratch: '<svg class="tb-mark is-scratch" viewBox="0 0 10 10" aria-label="scratch"><path class="o" d="M5 1 9 5 5 9 1 5z"/></svg>',
+  open: '<svg class="tb-mark is-open" viewBox="0 0 10 10" aria-label="open"><circle class="o" cx="5" cy="5" r="3.5"/></svg>',
+};
+function tag(level, text) {
+  const t = esc(text);
+  if (level === "pause") return `<wa-badge variant="warning" appearance="filled" pill>${t}</wa-badge>`;
+  if (level === "violation") return `<wa-badge variant="danger" appearance="filled-outlined" pill>${t}</wa-badge>`;
+  if (level === "limit") return `<span class="tb-limit"><wa-badge variant="neutral" appearance="filled-outlined" pill>${t}</wa-badge></span>`;
+  return `<wa-badge variant="neutral" appearance="filled" pill>${t}</wa-badge>`;
+}
+const LEVEL_WORD = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
+
+// ---- casing: REC and the strip that says what is wrong with the recording
+function casing() {
+  const st = view.status, rec = $("rec"), strip = $("strip");
+  $("clock").textContent = `${clockAt(nowMs())} NY`;
+  rec.classList.remove("is-gap", "is-off");
+  strip.hidden = true;
+  strip.className = "tb-strip";
+  if (embedded) return;  // the demo shows a moment, not a recorder
+  const age = st.account_age_sec == null ? null : st.account_age_sec + elapsed();
+  let title = "", text = "";
+  if (st.stopped || age == null) {
+    rec.classList.add("is-off"); strip.classList.add("is-off");
+    title = "Not recording"; text = "Start recording on the app page.";
+  } else if (age >= 45) {
+    rec.classList.add("is-gap"); strip.classList.add("is-gap");
+    title = `Account stream silent · <span class="m">${dur(age)}</span>`;
+    text = "No frame from the firm for this long: the recorder is reconnecting. Fills made meanwhile come back with the new snapshot.";
+  } else if (st.market_down || (st.tick_age_sec != null && st.tick_age_sec + elapsed() >= 30 && view.positions.length)) {
+    rec.classList.add("is-gap"); strip.classList.add("is-gap");
+    title = st.tick_age_sec == null ? "Market data down" : `Market data down · <span class="m">${dur(st.tick_age_sec + elapsed())}</span>`;
+    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap get the tick_gap flag.";
+  } else return;
+  strip.innerHTML = `<b>${title}</b><span>${esc(text)}</span>`;
+  strip.hidden = false;
+}
+
+// ---- the large signal
+function plan(chips) {
+  if (!chips || !chips.length) return "";
+  return `<div class="tb-plan"><span>Set before the session</span>${chips.map(c =>
+    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>`;
+}
+function dayLine(sig, s) {
+  return s.process_mode ? `<div class="tb-day">${esc(sig.day)}</div>` : "";
+}
+function dayLarge(sig, s) {
+  return s.process_mode ? "" : `<div class="tb-dayl">${esc(sig.day)}</div>`;
+}
+const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${esc(x)}</div>`).join("");
+
+function signal() {
+  const s = view.session, sig = s.signal, el = $("signal");
+  el.className = `tb-signal is-${sig.level}`;
+  const label = `<div class="signal-label tb-label">${esc(sig.label)}</div>`;
+  const foot = `<div class="tb-foot">${plan(sig.plan)}${dayLine(sig, s)}</div>`;
+  if (sig.level === "pause" && sig.pause) {
+    const left = (sig.pause.end_ms - nowMs()) / 1000;
+    const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
+    const over = left <= 0;
+    const pct = over ? 0 : Math.max(0, Math.min(100, left / total * 100));
+    const note = embedded ? "Demo: presses are not logged here."
+      : over ? "The countdown is over. An entry before this press shows in the report as an entry during a pause."
+      : "Active when the countdown ends. An entry before the press shows in the report as an entry during a pause.";
+    el.innerHTML = `<wa-progress-ring class="tb-ring" value="${pct.toFixed(1)}" label="${esc(dur(left))} left"><span class="m" id="ringText">${dur(left)}</span></wa-progress-ring>
+      <div class="tb-copy">${label}<div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}
+        <div class="tb-act"><wa-button id="back" variant="neutral" appearance="${over ? "accent" : "filled"}" pill size="large"${over && !embedded ? "" : " disabled"}>I'm back</wa-button><span class="tb-note">${esc(note)}</span></div>
+        <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div>`;
+    $("back").addEventListener("click", () => press("back"));
+    return;
+  }
+  if (sig.level === "violation") {
+    const timer = sig.timer_sec != null
+      ? `<div class="tb-clockbox"><div class="timer tb-timer" id="timer">${dur(sig.timer_sec + elapsed())}</div><span>${esc(sig.timer_note)}</span></div>`
+      : sig.since_ms != null ? `<div class="tb-clockbox"><span class="tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></span></div>` : "";
+    el.innerHTML = `<div class="tb-head" style="gap:24px"><div class="tb-head" style="flex:1;min-width:0">${shape("violation", true)}
+      <div class="tb-copy">${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}</div></div>${timer}</div>${foot}`;
+    return;
+  }
+  if (sig.level === "limit") {
+    const at = sig.at_ms != null ? `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>` : "";
+    el.innerHTML = `<div class="tb-head">${shape("limit", true)}<div class="tb-copy">${label}
+      <div class="signal-xl tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}</div></div>${foot}`;
+    return;
+  }
+  if (sig.level === "pause") {  // a pause alert with no countdown, held for a minute
+    const at = sig.since_ms != null ? `<div class="tb-sub tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></div>` : "";
+    el.innerHTML = `<div style="display:flex;align-items:flex-start;gap:20px">${shape("pause", true)}<div class="tb-copy">${label}
+      <div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}
+      <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div></div>`;
+    return;
+  }
+  const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
+    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+  el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
+      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div></div></div>${dayLarge(sig, s)}${subs(sig)}
+    ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${foot}`;
+}
+
+// ---- accounts, positions, alerts, trades
+function accounts() {
+  const s = view.session, tiles = s.accounts;
+  const n = tiles.length;
+  let head = n ? `${n} account${n === 1 ? "" : "s"}` : "Accounts";
+  if (s.attention) {
+    const worst = tiles[0].level;
+    head += ` · <span class="is-${worst}">${s.attention} need${s.attention === 1 ? "s" : ""} attention</span>`;
+  }
+  $("accHead").innerHTML = head;
+  $("accounts").innerHTML = n ? tiles.map(t => {
+    const frame = ["violation", "pause", "limit"].includes(t.level) ? ` is-${t.level}` : "";
+    const state = t.since_sec != null ? `${esc(t.state)} <span class="m" data-tick="${t.since_sec}">${dur(t.since_sec + elapsed())}</span>` : esc(t.state);
+    return `<div class="tb-acc${frame}"><div class="n">Account ${t.no}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
+      t.lines.map(l => `<div class="p">${l ? esc(l) : "&nbsp;"}</div>`).join("") + "</div>";
+  }).join("") : `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`;
+}
+
+function rangeBar(b, row, i) {
+  const X = r => Math.max(20, Math.min(580, 300 + 280 * r));
+  const sign = (x, d = 2) => (x < 0 ? "−" : x > 0 ? "+" : "") + Math.abs(x).toFixed(d);
+  if (b.r) {
+    let o = '<line class="track" x1="20" y1="24" x2="580" y2="24"/>';
+    if (b.mae != null && b.mfe != null) o += `<rect class="band" x="${X(b.mae).toFixed(1)}" y="21" width="${Math.max(2, X(b.mfe) - X(b.mae)).toFixed(1)}" height="6" rx="3"/>`;
+    if (b.stop != null) o += `<line class="stop" x1="${X(b.stop).toFixed(1)}" y1="12" x2="${X(b.stop).toFixed(1)}" y2="36"/><text class="stop-t mono" x="${(X(b.stop) - 3).toFixed(1)}" y="47"${X(b.stop) > 540 ? ' text-anchor="end"' : ""}>stop ${sign(b.stop, 2)} R</text>`;
+    o += '<line class="entry" x1="300" y1="14" x2="300" y2="34"/><text class="entry-t" x="300" y="47" text-anchor="middle">entry</text>';
+    if (b.now != null) o += `<circle class="now" cx="${X(b.now).toFixed(1)}" cy="24" r="7"/><text class="now-t mono" x="${X(b.now).toFixed(1)}" y="9" text-anchor="middle">now ${sign(b.now)} R</text>`;
+    o += '<text class="end-t mono" x="580" y="47" text-anchor="end">+1 R</text>';
+    const label = `In R: stop ${b.stop != null ? sign(b.stop) : "none"}, now ${b.now != null ? sign(b.now) : "unknown"}`;
+    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="${esc(label)}">${o}</svg>`;
+  }
+  const now = b.now_usd;
+  const nowText = now == null ? "now —" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
+  const cx = now != null && now < 0 ? 290 : 310;
+  if (b.has_stop) {  // a stop came after the entry: no R for this trade
+    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No R: no stop at the entry"><line class="track" x1="20" y1="24" x2="580" y2="24"/>
+      <line class="entry" x1="300" y1="14" x2="300" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text>
+      <text class="entry-t" x="20" y="46">no R · no stop at the entry</text></svg>`;
+  }
+  const id = `hz${i}`;
+  return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No stop: the loss side has no floor">
+    <defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hz" width="4" height="8"/></pattern></defs>
+    <line class="track" x1="300" y1="24" x2="580" y2="24"/><rect x="20" y="21" width="280" height="6" fill="url(#${id})"/>
+    <text class="nostop-t" x="20" y="46">no stop · the loss side has no floor</text><line class="entry" x1="300" y1="14" x2="300" y2="34"/>
+    <circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text></svg>`;
+}
+
+function positions() {
+  const rows = view.session.positions;
+  const accs = new Set(rows.flatMap(r => r.accounts)).size;
+  const head = rows.length
+    ? `Open positions · ${rows.length} entr${rows.length === 1 ? "y" : "ies"} on ${accs} account${accs === 1 ? "" : "s"}`
+    : "Open positions";
+  $("positions").innerHTML = `<h2 class="tb-sec">${head}</h2>` + (rows.length ? rows.map((r, i) => {
+    const open = nowMs() != null ? ` · open <span class="m">${dur((nowMs() - r.entry_ms) / 1000)}</span>` : "";
+    const tags = r.tags.map(t => tag(t.level, t.since_sec != null ? `${t.text} ${dur(t.since_sec + elapsed())}` : t.text)).join("");
+    const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
+    return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
+      <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
+      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div><div class="tb-s">${esc(r.risk)}</div>${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
+      <div class="bar-wrap">${rangeBar(r.bar, r, i)}</div></div>`;
+  }).join("") : '<div class="tb-text">No open positions.</div>');
+}
+
+function alerts() {
+  const rows = view.session.alerts;
+  if (view.alerts == null) {
+    $("alerts").innerHTML = '<h2 class="tb-sec">Alerts today</h2><div class="tb-text">Alerts are off for this day.</div>';
+    return;
+  }
+  $("alerts").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(a =>
+    `<div class="tb-row"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${esc(a.text)}</div>` +
+    `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, LEVEL_WORD[a.level] || "Info")}</div>`).join("")
+    : '<div class="tb-text">No alerts today.</div>');
+}
+
+function trades() {
+  const rows = view.session.trades;
+  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(t => {
+    const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : "open"}`;
+    const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
+    return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
+      <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div>${tags}</div>
+      <div class="m tb-t tb-end">${esc(t.result)}</div></div>`;
+  }).join("") : '<div class="tb-text">No trades yet today.</div>');
+}
+
+function urges() {
+  const u = view.session.urges;
+  $("urges").innerHTML = u.count ? `Today <span class="m">${u.count} · ${clockAt(u.last_ms)}</span>` : "Today 0";
+  const b = $("urge");
+  b.disabled = !!embedded;
+  if (embedded) b.title = "Demo: presses are not logged here.";
+}
+
+function render() {
+  if (!view || !view.session) return;
+  casing(); signal(); accounts(); positions(); alerts(); trades(); urges();
+  $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}` : `Live from events_${view.day}.jsonl`;
+}
+
+// between polls only the clocks move
+function tick() {
+  if (!view || !view.session) return;
+  $("clock").textContent = `${clockAt(nowMs())} NY`;
+  const sig = view.session.signal;
+  if (sig.level === "pause" && sig.pause) {
+    const left = (sig.pause.end_ms - nowMs()) / 1000;
+    const ring = document.querySelector(".tb-ring"), text = $("ringText");
+    if (left <= 0 && $("back") && $("back").disabled && !embedded) return signal();
+    if (ring && text) {
+      const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
+      ring.value = Math.max(0, Math.min(100, left / total * 100));
+      text.textContent = dur(left);
+    }
+  }
+  if ($("timer") && sig.timer_sec != null) $("timer").textContent = dur(sig.timer_sec + elapsed());
+  document.querySelectorAll("[data-since]").forEach(el => { el.textContent = dur((nowMs() - Number(el.dataset.since)) / 1000); });
+  document.querySelectorAll("[data-tick]").forEach(el => { el.textContent = dur(Number(el.dataset.tick) + elapsed()); });
+}
+
+// ---- presses: a note in a local file, nothing else happens
+async function press(kind) {
+  if (embedded || sending) return;
+  sending = true;
+  try {
+    const r = await fetch("api/press", {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
+      body: JSON.stringify({kind}),
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    if (kind === "urge") $("urges").innerHTML = `Logged at <span class="m">${clockAt(nowMs())}</span>`;
+    await poll(false);
+  } catch (e) {
+    $("urges").textContent = "Not logged: the recorder's page did not answer.";
+  } finally { sending = false; }
+}
+$("urge").addEventListener("click", () => press("urge"));
+
+async function poll(again = true) {
+  try {
+    const r = await fetch("api/view", {cache: "no-store"});
+    if (r.ok) { view = await r.json(); received = Date.now(); render(); }
+  } catch (e) {
+    $("rec").classList.add("is-off");
+  }
+  if (again) setTimeout(poll, 2000);
+}
+
+if (embedded) { view = embedded; render(); }
+else poll();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

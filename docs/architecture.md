@@ -81,6 +81,18 @@ One Python process on the trader's machine. Read-only.
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
   The page polls every 2 s and makes no other requests.
 
+### session screen (v0.2, stage 10a, `session.py`, `presses.py`, `web/session.html`, D53)
+- `session.py` adds `view["session"]` to the day view: the large signal (violation still open > limit > pause >
+  an alert held 60 s > calm), the account tiles sorted attention first, open positions and trades with entries
+  copied across accounts (same market and side within 5 s) as one row, the alerts grouped the same way, the plan
+  chips from the alert settings and the urge count. Pauses come from `loss_streak` alerts and the presses.
+- `presses.py` appends the trader's presses to `presses_<day>.jsonl` and reads them back (D53).
+- `web/session.html` is the live page of `blackbox dashboard` and of the app's `/dashboard/`, built with Web
+  Awesome and `theme.css`. It polls `api/view` every 2 s, moves its clocks every second, and posts presses to
+  `api/press` (same host and origin, JSON with `X-Blackbox`). Process mode comes from the app settings.
+- The GitHub Pages demo is the same page with the view embedded and the assets copied beside it; its buttons are
+  off.
+
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one
   stylesheet, the system icons as files, `LICENSES.md` and `manifest.json` (versions, SHA-256 of every file). The

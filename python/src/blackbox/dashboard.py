@@ -1,9 +1,14 @@
-"""Dashboard page: a static HTML report of one day, and a live local page while `record` runs.
+"""Dashboard pages: a static HTML report of one day, and the live session screen while `record`
+runs.
 
-Both use the same page (`web/dashboard.html`) and the same day view (`view.py`). The report embeds
-the view as JSON; the live page polls `api/view` every 2 s.
+Both are built from the same day view (`view.py`). The report (`web/dashboard.html`) embeds the
+view as JSON and stays one self-contained file (D52). The session screen (`web/session.html`,
+stage 10a) uses the base style and the vendored Web Awesome under `/assets/`, and polls `api/view`
+every 2 s; the GitHub Pages demo is the same page with a view embedded and the assets beside it.
 
-The live server binds to 127.0.0.1 only, reads local files only, and needs no API key (D29).
+The live server binds to 127.0.0.1 only, reads local files only, and needs no API key (D29). Its
+one write is a press on the session screen ("I'm back", "Urge to enter"), appended to the day's
+`presses_<day>.jsonl`; nothing is sent anywhere (D53).
 """
 
 from __future__ import annotations
@@ -19,13 +24,16 @@ from pathlib import Path
 from typing import Any
 
 from .alerts.live import read_alert_file
-from .assets import asset
+from .assets import PREFIX, asset
 from .days import trading_day
+from .presses import KINDS, press_path, read_presses, record_press
 from .rebuild import read_log
 from .view import day_view
 
 PLACEHOLDER = "__BLACKBOX_DATA__"
+ASSETS = "__BLACKBOX_ASSETS__"
 DEFAULT_PORT = 8750
+MAX_BODY = 4096
 
 
 def page(view: dict[str, Any] | None) -> str:
@@ -37,12 +45,22 @@ def page(view: dict[str, Any] | None) -> str:
     return template.replace(PLACEHOLDER, data, 1)
 
 
+def session_page(view: dict[str, Any] | None = None, assets: str = PREFIX) -> str:
+    """The session screen. Without a view it polls `api/view`; with one it shows that moment (the
+    demo). `assets`: where the theme and Web Awesome are served, `/assets/` on the local servers."""
+    template = resources.files("blackbox").joinpath("web/session.html").read_text("utf-8")
+    data = json.dumps(view, separators=(",", ":"), allow_nan=False) if view is not None else "null"
+    data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return template.replace(ASSETS, assets).replace(PLACEHOLDER, data, 1)
+
+
 def write_report(log_path: Path, out_dir: Path, day: str) -> Path:
     """The alert feed comes from `alerts_<day>.jsonl` in `out_dir`, else beside the log."""
     alerts = read_alert_file(out_dir / f"alerts_{day}.jsonl")
     if alerts is None:
         alerts = read_alert_file(log_path.parent / f"alerts_{day}.jsonl")
-    view = day_view(read_log(log_path), day, alerts=alerts)
+    presses = read_presses(press_path(log_path.parent, day))
+    view = day_view(read_log(log_path), day, alerts=alerts, presses=presses)
     path = out_dir / f"report_{day}.html"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page(view), encoding="utf-8", newline="\n")
@@ -92,10 +110,12 @@ class LiveView:
         data_dir: Path,
         day: date | None = None,
         clock: Callable[[], int] = lambda: int(time.time() * 1000),
+        process_mode: Callable[[], bool] = lambda: True,
     ) -> None:
         self.data_dir = data_dir
         self.fixed_day = day
         self.clock = clock
+        self.process_mode = process_mode
         self.lock = threading.Lock()
         self.tail: LogTail | None = None
 
@@ -108,7 +128,34 @@ class LiveView:
                 self.tail = LogTail(path)
             self.tail.poll()
             alerts = read_alert_file(self.data_dir / f"alerts_{day.isoformat()}.jsonl")
-            return day_view(self.tail.records, day.isoformat(), pc_now_ms=now, alerts=alerts)
+            presses = read_presses(press_path(self.data_dir, day.isoformat()))
+            return day_view(
+                self.tail.records,
+                day.isoformat(),
+                pc_now_ms=now,
+                alerts=alerts,
+                presses=presses,
+                process_mode=self.process_mode(),
+            )
+
+    def press(self, kind: str) -> dict[str, Any]:
+        """Log a press with the server time the screen shows now.
+
+        Raises ValueError for a bad kind."""
+        if kind not in KINDS:
+            raise ValueError(f"unknown press {kind!r}")
+        server_now = self.current()["now_ms"]
+        return record_press(self.data_dir, kind, self.clock(), server_now)
+
+
+def press_body(raw: bytes) -> str | None:
+    """The press kind from a request body `{"kind": "back"}`, or None when it is not one."""
+    try:
+        body = json.loads(raw or b"{}")
+    except ValueError:
+        return None
+    kind = body.get("kind") if isinstance(body, dict) else None
+    return kind if kind in KINDS else None
 
 
 def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
@@ -116,7 +163,7 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
         def do_GET(self) -> None:  # noqa: N802 (http.server API)
             route = self.path.split("?", 1)[0]
             if route in ("/", "/index.html"):
-                self._send(200, "text/html; charset=utf-8", page(None).encode("utf-8"))
+                self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
             elif route == "/api/view":
                 body = json.dumps(live.current(), allow_nan=False).encode("utf-8")
                 self._send(200, "application/json", body)
@@ -124,6 +171,37 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
                 self._send(200, *found)
             else:
                 self._send(404, "text/plain; charset=utf-8", b"not found")
+
+        def do_POST(self) -> None:  # noqa: N802 (http.server API)
+            """The one write: a press. Same-origin only: the page sends JSON with a custom header,
+            which a page on another site cannot do without a preflight this server never answers."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= MAX_BODY:
+                self.close_connection = True
+                return self._send(413, "text/plain; charset=utf-8", b"body too large")
+            raw = self.rfile.read(length)
+            port = self.server.server_address[1]
+            host = (self.headers.get("Host") or "").lower()
+            origin = (self.headers.get("Origin") or "").lower()
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            allowed = (f"127.0.0.1:{port}", f"localhost:{port}")
+            if (
+                host not in allowed
+                or (origin and origin not in tuple(f"http://{h}" for h in allowed))
+                or ctype != "application/json"
+                or self.headers.get("X-Blackbox") != "1"
+            ):
+                return self._send(403, "text/plain; charset=utf-8", b"forbidden")
+            if self.path.split("?", 1)[0] != "/api/press":
+                return self._send(404, "text/plain; charset=utf-8", b"not found")
+            kind = press_body(raw)
+            if kind is None:
+                return self._send(400, "text/plain; charset=utf-8", b"unknown press")
+            live.press(kind)
+            self._send(200, "application/json", b'{"ok": true}')
 
         def _send(self, status: int, ctype: str, body: bytes) -> None:
             self.send_response(status)

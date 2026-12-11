@@ -88,3 +88,10 @@ def test_demo_live_screen_is_the_live_page_at_that_moment():
     assert ("no_stop", 3) in [(a["code"], a["trade_no"]) for a in view["alerts"]]  # just fired
     page = (EXAMPLES.parent / "docs" / "demo" / "index.html").read_text(encoding="utf-8")
     assert page == demo.demo_page()  # GitHub Pages demo: regenerate with examples/make_demo.py
+
+
+def test_demo_assets_are_the_package_files():
+    demo = _demo()
+    for name, data in demo.demo_assets().items():
+        path = EXAMPLES.parent / "docs" / "demo" / "assets" / name
+        assert path.read_bytes() == data, f"{name}: regenerate with examples/make_demo.py"

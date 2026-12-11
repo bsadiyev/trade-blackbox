@@ -353,7 +353,12 @@ def test_rules_view_reads_the_trader_limits():
     got = rules_view([config])
     assert got["trade_limit"] == 5 and got["stop_within_sec"] == 30
     assert got["outcome"]["r_band"] == 0.2
-    assert rules_view([]) == {"outcome": None, "trade_limit": None, "stop_within_sec": None}
+    assert rules_view([]) == {
+        "outcome": None,
+        "trade_limit": None,
+        "stop_within_sec": None,
+        "plan": [],
+    }
 
 
 def test_trades_carry_their_outcome_with_the_file_bands():

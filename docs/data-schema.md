@@ -212,3 +212,27 @@ Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_b
 by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the
 instrument and the position size; `scratch_mode = "usd"` uses a fixed `usd_band` on the net result instead.
 A trade flagged `gap` or `restart` has an unknown outcome and does not change the streak.
+
+## Presses: `presses_<day>.jsonl`
+
+Written by the session screen (stage 10a, D53) when the trader presses a button; not part of the raw log and not
+rebuilt from it. One JSON object per line, appended; the day is the New York trading day of the PC time.
+
+```json
+{"type": "press", "kind": "back", "recv_ms": 1794840200000, "server_ms": 1794840199920.0}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button |
+| `recv_ms` | PC time of the press, epoch ms |
+| `server_ms` | Server time the screen showed at the press (the PC time mapped by the newest frame's offset, D24); `null` if unknown |
+
+Readers skip lines that do not parse or have an unknown `kind`. When `server_ms` is `null`, the offset of the
+newest frame in the raw log maps `recv_ms` to server time.
+
+A pause from `loss_streak` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
+from the end). An entry from the end of the countdown to that press gets `pause_entry = true` in the report view
+("Entry during a pause, before I'm back"). With no presses file for the day no entry is tagged: the countdown
+alone ends the pause, as in `alerts`. Urge presses are counted and shown with the time of the last one.
+

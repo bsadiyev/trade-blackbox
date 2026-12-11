@@ -31,12 +31,14 @@ MODULES = (
     "blackbox.dashboard",
     "blackbox.days",
     "blackbox.market_stream",
+    "blackbox.presses",
     "blackbox.rawlog",
     "blackbox.rebuild",
     "blackbox.reconnect",
     "blackbox.record",
     "blackbox.rest",
     "blackbox.risk_poll",
+    "blackbox.session",
     "blackbox.summary",
     "blackbox.telegram",
     "blackbox.view",
@@ -53,7 +55,7 @@ def _pages() -> str:
     from importlib import resources
 
     sizes = []
-    for page in ("app.html", "dashboard.html"):
+    for page in ("app.html", "dashboard.html", "session.html"):
         text = resources.files("blackbox").joinpath(f"web/{page}").read_text("utf-8")
         if "<title>Trade Blackbox</title>" not in text:
             raise RuntimeError(f"{page} is not the expected page")

@@ -141,6 +141,7 @@ class AppSettings:
     data_dir: str = ""
     tg_chat_id: str = ""
     tg_second_chat_id: str = ""
+    process_mode: bool = True  # session screen: the state large, the day result small (stage 10a)
 
     def data_path(self) -> Path:
         return Path(self.data_dir).expanduser() if self.data_dir else default_data_dir()

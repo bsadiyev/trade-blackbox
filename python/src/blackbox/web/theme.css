@@ -113,3 +113,303 @@
 
 /* Numbers: monospaced, tabular */
 .tb-theme .m { font-family: var(--wa-font-family-code); font-variant-numeric: tabular-nums; }
+
+/* ================================================================================================
+   Stage 10a part B: the design system's tokens and the session screen's components (tb-*), the same
+   values as the design system "Trade Blackbox" (tokens.json, components/bundle.css). Change a value
+   in both places.
+   ================================================================================================ */
+
+.tb-theme {
+  --font-sans: 'Segoe UI', system-ui, -apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+  --font-wordmark: Bahnschrift, 'Barlow Condensed', 'DIN Alternate', 'Arial Narrow', sans-serif;
+  --space-xs: 6px;
+  --space-s: 10px;
+  --space-m: 14px;
+  --space-l: 20px;
+  --space-card: 22px;
+  --space-signal: 32px;
+  --space-page: 56px;
+  --radius-casing-chip: 3px;
+  --radius-field: 12px;
+  --radius-tile: 16px;
+  --radius-card: 20px;
+  --radius-signal: 24px;
+  --radius-pill: 999px;
+}
+
+.wa-dark.tb-theme {
+  --bg: #08090b;
+  --surface: #14161a;
+  --surface-2: #1c1f24;
+  --surface-3: #262a30;
+  --line: #262a30;
+  --divider: #1f2226;
+  --control-border: #727a85;
+  --band: #3b414a;
+  --text: #f2f4f6;
+  --text-soft: #d5dae0;
+  --text-2: #a0a8b2;
+  --placeholder: #6c737c;
+  --value: #5b9dff;
+  --value-chip: #122a4d;
+  --value-ink: #9cc3ff;
+  --value-border: #2f5e9e;
+  --primary: #f2f4f6;
+  --on-fill: #08090b;
+  --ok: #3fd68b;
+  --ok-chip: #12321f;
+  --ok-ink: #8fe9b6;
+  --ok-border: #2a8a5b;
+  --ok-frame: #1f3d2c;
+  --pause: #ffb02e;
+  --pause-wash: #1d1608;
+  --pause-chip: #2e2410;
+  --pause-ink: #ffb02e;
+  --pause-sub: #d9c9a8;
+  --pause-plan: #ffd27f;
+  --pause-border: #9a6a1c;
+  --pause-line: #4d3810;
+  --violation: #ff5a4f;
+  --violation-wash: #1c0e0d;
+  --violation-chip: #3d1614;
+  --violation-ink: #ffb3ad;
+  --violation-sub: #e6c5c2;
+  --violation-plan: #ff8a80;
+  --violation-border: #a3392f;
+  --violation-line: #4f1d19;
+  --limit: #e07bff;
+  --limit-wash: #180f1c;
+  --limit-chip: #3a1f44;
+  --limit-ink: #efb8ff;
+  --limit-sub: #dcc6e4;
+  --limit-border: #8a4a9c;
+  --limit-line: #5a2a66;
+  --loss: #a9b3be;
+  --status-off: #16181c;
+  --status-off-ink: #c3c9d0;
+  --casing: #ff5f15;
+  --casing-ink: #111111;
+  --casing-chip-text: #e9edf1;
+  --rec-on: #ff5a4f;
+  --rec-gap: #ffb02e;
+  --rec-off: #6b7580;
+  --glow-violation: 0 0 56px rgba(255, 90, 79, 0.14);
+}
+
+.wa-light.tb-theme {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f4f5f7;
+  --surface-3: #e9ebee;
+  --line: #e3e6ea;
+  --divider: #eef0f2;
+  --control-border: #7a828c;
+  --band: #c4c9cf;
+  --text: #111317;
+  --text-soft: #2b3038;
+  --text-2: #5f6873;
+  --placeholder: #7a828c;
+  --value: #0b5fd6;
+  --value-chip: #e6efff;
+  --value-ink: #0b4fb3;
+  --value-border: #7aa5e8;
+  --primary: #111317;
+  --on-fill: #ffffff;
+  --ok: #0d7a43;
+  --ok-chip: #e3f6ec;
+  --ok-ink: #0d7a43;
+  --ok-border: #7cc7a0;
+  --ok-frame: #cdebdb;
+  --pause: #b07200;
+  --pause-wash: #fffaf0;
+  --pause-chip: #fff6e3;
+  --pause-ink: #8a5800;
+  --pause-sub: #5c4a2a;
+  --pause-plan: #8a5800;
+  --pause-border: #e0b25c;
+  --pause-line: #f3dfb4;
+  --violation: #c62828;
+  --violation-wash: #fff4f3;
+  --violation-chip: #fde7e6;
+  --violation-ink: #a51f1f;
+  --violation-sub: #5e2b28;
+  --violation-plan: #a51f1f;
+  --violation-border: #e88b85;
+  --violation-line: #f7cfcc;
+  --limit: #8e2ba3;
+  --limit-wash: #fcf4fd;
+  --limit-chip: #f6e6fa;
+  --limit-ink: #7d2390;
+  --limit-sub: #4f2f57;
+  --limit-border: #d7a6e3;
+  --limit-line: #ecd3f2;
+  --loss: #6b7480;
+  --status-off: #eceef1;
+  --status-off-ink: #3a4048;
+  --casing: #ff5f15;
+  --casing-ink: #111111;
+  --casing-chip-text: #e9edf1;
+  --rec-on: #ff5a4f;
+  --rec-gap: #ffb02e;
+  --rec-off: #6b7580;
+  --glow-violation: 0 0 40px rgba(198, 40, 40, 0.12);
+}
+
+/* Type */
+.tb-theme .wordmark { font-family: var(--font-wordmark); font-size: 22px; line-height: 1; font-weight: 700; letter-spacing: 0.08em; }
+.tb-theme .rec-label { font-family: var(--font-wordmark); font-size: 12px; line-height: 1; font-weight: 700; letter-spacing: 0.16em; }
+.tb-theme .signal-xl { font-family: var(--font-sans); font-size: 60px; line-height: 1.05; font-weight: 700; }
+.tb-theme .signal-l { font-family: var(--font-sans); font-size: 52px; line-height: 1.05; font-weight: 700; }
+.tb-theme .signal-m { font-family: var(--font-sans); font-size: 42px; line-height: 1.12; font-weight: 700; }
+.tb-theme .signal-label { font-family: var(--font-sans); font-size: 12px; line-height: 1.3; font-weight: 700; letter-spacing: 0.08em; }
+.tb-theme .title { font-family: var(--font-sans); font-size: 15px; line-height: 1.35; font-weight: 600; }
+.tb-theme .body { font-family: var(--font-sans); font-size: 15px; line-height: 1.45; font-weight: 400; }
+.tb-theme .secondary { font-family: var(--font-sans); font-size: 13px; line-height: 1.4; font-weight: 400; }
+.tb-theme .small { font-family: var(--font-sans); font-size: 12px; line-height: 1.35; font-weight: 400; }
+.tb-theme .timer { font-family: var(--font-mono); font-size: 72px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tb-theme .figure { font-family: var(--font-mono); font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tb-theme .fact { font-family: var(--font-mono); font-size: 20px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tb-theme .num { font-family: var(--font-mono); font-size: 15px; line-height: 1.4; font-weight: 400; font-variant-numeric: tabular-nums; }
+.tb-theme .num-s { font-family: var(--font-mono); font-size: 13px; line-height: 1.4; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* ---- Casing: the orange header carries the name and REC only ---- */
+.tb-casing { display: flex; align-items: center; gap: 28px; padding: 11px var(--space-page);
+             background: var(--casing); color: var(--casing-ink); }
+.tb-name { text-transform: uppercase; color: var(--casing-ink); }
+.tb-rec { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: var(--radius-casing-chip);
+          background: var(--casing-ink); color: var(--casing-chip-text); }
+.tb-rec i { width: 9px; height: 9px; border-radius: 50%; background: var(--rec-on); }
+.tb-rec.is-gap i { background: var(--rec-gap); }
+.tb-rec.is-off i { background: var(--rec-off); }
+.tb-clock { margin-left: auto; padding: 6px 10px; border-radius: var(--radius-casing-chip);
+            background: var(--casing-ink); color: var(--casing-chip-text); font: 14px/1 var(--font-mono); }
+.tb-stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--casing) 0 10px, var(--casing-ink) 10px 20px); }
+.tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
+.tb-strip b { font-weight: 600; }
+.tb-strip.is-gap { background: var(--pause-wash); }
+.tb-strip.is-gap b { color: var(--pause-ink); }
+.tb-strip.is-off { background: var(--status-off); }
+.tb-strip.is-off b { color: var(--status-off-ink); }
+
+/* ---- Shapes: one per level, so a state never rests on colour alone ---- */
+.tb-shape { width: 12px; height: 12px; flex: none; fill: currentColor; }
+.tb-shape .o { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.tb-shape.is-ok { color: var(--ok); }
+.tb-shape.is-pause { color: var(--pause); }
+.tb-shape.is-violation { color: var(--violation); }
+.tb-shape.is-limit { color: var(--limit); }
+.tb-shape.is-flat, .tb-shape.is-info { color: var(--text-2); }
+.tb-shape.is-xl { width: 44px; height: 44px; }
+.tb-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+
+/* ---- The large signal (process mode): one per screen ---- */
+.tb-signal { border-radius: var(--radius-signal); padding: 28px var(--space-signal); display: flex; flex-direction: column; gap: 14px; }
+.tb-signal .tb-head { display: flex; align-items: flex-start; gap: 20px; }
+.tb-signal .tb-copy { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
+.tb-signal .tb-label { text-transform: uppercase; }
+.tb-signal .tb-phrase { color: var(--text); }
+.tb-signal .tb-day { font: 13px/1.4 var(--font-mono); }
+.tb-signal .tb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.tb-signal.is-ok { background: var(--surface); box-shadow: inset 0 0 0 1px var(--ok-frame); }
+.tb-signal.is-ok .tb-label { color: var(--ok); }
+.tb-signal.is-ok .tb-sub { color: var(--text-soft); font-size: 17px; }
+.tb-signal.is-ok .tb-day { color: var(--text-2); }
+.tb-signal.is-ok .tb-facts { display: flex; gap: 40px; }
+.tb-signal.is-ok .tb-facts span { display: block; font-size: 13px; color: var(--text-2); }
+.tb-signal.is-pause { background: var(--pause-wash); box-shadow: inset 0 0 0 2px var(--pause); flex-direction: row; align-items: center; gap: 32px; }
+.tb-signal.is-pause .tb-label { color: var(--pause-ink); }
+.tb-signal.is-pause .tb-sub, .tb-signal.is-pause .tb-day, .tb-signal.is-pause .tb-note { color: var(--pause-sub); }
+.tb-signal.is-pause .tb-note { font-size: 13px; }
+.tb-signal.is-pause .tb-act { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+.tb-signal.is-violation { background: var(--violation-wash); box-shadow: inset 0 0 0 2px var(--violation), var(--glow-violation); }
+.tb-signal.is-violation .tb-label, .tb-signal.is-violation .tb-timer { color: var(--violation); }
+.tb-signal.is-violation .tb-sub, .tb-signal.is-violation .tb-day, .tb-signal.is-violation .tb-foot { color: var(--violation-sub); }
+.tb-signal.is-violation .tb-sub { font-size: 16px; }
+.tb-signal.is-violation .tb-clockbox { text-align: right; }
+.tb-signal.is-violation .tb-clockbox span { display: block; margin-top: 6px; font-size: 13px; color: var(--violation-sub); }
+.tb-signal.is-limit { background: var(--limit-wash); box-shadow: inset 0 0 0 2px var(--limit); }
+.tb-signal.is-limit .tb-label { color: var(--limit); }
+.tb-signal.is-limit .tb-sub, .tb-signal.is-limit .tb-day, .tb-signal.is-limit .tb-foot { color: var(--limit-sub); }
+.tb-signal.is-limit .tb-sub { font-size: 17px; }
+.tb-signal .tb-shape.is-xl { margin-top: 8px; }
+
+/* The countdown ring of a pause (wa-progress-ring) */
+wa-progress-ring.tb-ring { --size: 168px; --track-width: 10px; --indicator-width: 10px;
+                           --indicator-color: var(--pause); --track-color: var(--pause-chip); flex: none; }
+wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pause-ink); }
+
+/* ---- Plan chips: what the trader set before the session ---- */
+.tb-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: 13px; }
+.tb-plan > span:first-child { font-size: 12px; margin-right: 4px; }
+.tb-plan .chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: var(--radius-pill);
+                 box-shadow: inset 0 0 0 1px var(--line); }
+.tb-plan .chip b { font-family: var(--font-mono); font-weight: 600; color: var(--value); }
+.is-ok .tb-plan, .tb-plan.is-ok { color: var(--text-soft); }
+.is-pause .tb-plan .chip { box-shadow: inset 0 0 0 1px var(--pause-line); }
+.is-pause .tb-plan .chip b { color: var(--pause-plan); }
+.is-violation .tb-plan .chip { box-shadow: inset 0 0 0 1px var(--violation-line); }
+.is-violation .tb-plan .chip b { color: var(--violation-plan); }
+.is-limit .tb-plan .chip { box-shadow: inset 0 0 0 1px var(--limit-line); }
+.is-limit .tb-plan .chip b { color: var(--limit-ink); }
+
+/* ---- Cards and list rows ---- */
+.tb-card { background: var(--surface); border-radius: var(--radius-card); padding: 20px var(--space-card); display: flex; flex-direction: column; }
+.tb-sec { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.tb-text { font-size: 15px; color: var(--text-soft); margin-top: 6px; }
+.tb-row { display: flex; align-items: center; gap: var(--space-m); padding: 11px 0; border-top: 1px solid var(--divider); }
+.tb-sec + .tb-row { border-top: 0; }
+.tb-row.is-top { align-items: flex-start; }
+.tb-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text);
+         display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.tb-t { font-size: 15px; font-weight: 600; color: var(--text); }
+.tb-s { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.tb-end { margin-left: auto; text-align: right; white-space: nowrap; }
+.tb-tags { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: 6px; }
+.tb-time { flex: none; width: 64px; font: 13px/1.4 var(--font-mono); color: var(--text-2); }
+.tb-mark { width: 12px; height: 12px; fill: currentColor; }
+.tb-mark .o { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.tb-mark.is-win { color: var(--ok); }
+.tb-mark.is-loss, .tb-mark.is-scratch { color: var(--loss); }
+.tb-mark.is-open { color: var(--text-2); }
+.tb-v { color: var(--value); }
+
+/* ---- Accounts: every account visible at once, 8 per row, attention first ---- */
+.tb-accounts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-s); }
+.tb-acc { background: var(--surface); border-radius: var(--radius-tile); padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tb-acc.is-violation { box-shadow: inset 0 0 0 1.5px var(--violation); }
+.tb-acc.is-pause { box-shadow: inset 0 0 0 1.5px var(--pause); }
+.tb-acc .n { font-size: 14px; font-weight: 600; color: var(--text); }
+.tb-acc .p { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-acc-head .is-violation { color: var(--violation); }
+.tb-acc-head .is-pause { color: var(--pause-ink); }
+.tb-acc-head .is-limit { color: var(--limit); }
+
+/* ---- Range bar: where the position stands between the stop and the best price ---- */
+.tb-range { display: block; width: 100%; max-width: 600px; height: auto; overflow: visible; }
+.tb-range text { font: 11px var(--font-sans); }
+.tb-range .mono { font-family: var(--font-mono); }
+.tb-range .track { stroke: var(--surface-3); stroke-width: 6; stroke-linecap: round; }
+.tb-range .band { fill: var(--band); }
+.tb-range .stop { stroke: var(--value); stroke-width: 3; }
+.tb-range .stop-t { fill: var(--value); }
+.tb-range .entry { stroke: var(--text-2); stroke-width: 2; }
+.tb-range .entry-t, .tb-range .end-t { fill: var(--text-2); }
+.tb-range .end-t { font-size: 10px; }
+.tb-range .now { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
+.tb-range .now-t { fill: var(--text); }
+.tb-range .hz { fill: var(--violation); }
+.tb-range .nostop-t { fill: var(--violation); }
+
+/* ---- Side cards: size hint and the urge button ---- */
+.tb-hint { gap: 12px; }
+.tb-hint .tb-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--text-2); }
+.tb-hint .tb-lock { display: inline-flex; align-items: center; gap: 6px; }
+.tb-hint .tb-lock svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.tb-urge { flex-direction: row; align-items: center; gap: 16px; }
+
+/* Additions of the product: a limit frame on an account tile, the day result large when process mode
+   is off, a disabled button's note. */
+.tb-acc.is-limit { box-shadow: inset 0 0 0 1.5px var(--limit); }
+.tb-signal .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }

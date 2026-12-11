@@ -1,0 +1,72 @@
+"""Presses on the session screen (stage 10a, D53): "I'm back" after a pause and "Urge to enter".
+
+A press is a note the trader makes; it never reaches the firm. Presses go to their own local file,
+`presses_<trading-day>.jsonl` beside the raw log, never into the raw log, which holds only what the
+firm sent (D53). One JSON object per line:
+
+    {"type": "press", "kind": "back", "recv_ms": 1796977945558, "server_ms": 1796977945391.0}
+
+`recv_ms` is the PC clock at the press, as in the raw log; `server_ms` is the server time the
+session screen showed at that moment (the newest server time plus the PC time since, D24), or
+null before any frame arrived. The trading day is that of `recv_ms`.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+from typing import Any
+
+from .days import trading_day
+
+KINDS = ("back", "urge")
+_write_lock = threading.Lock()
+
+
+def press_path(data_dir: Path, day: str) -> Path:
+    return Path(data_dir) / f"presses_{day}.jsonl"
+
+
+def record_press(data_dir: Path, kind: str, recv_ms: int, server_ms: float | None) -> dict:
+    """Append one press to the day's file and return it. Raises ValueError for an unknown kind."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown press {kind!r}")
+    row: dict[str, Any] = {
+        "type": "press",
+        "kind": kind,
+        "recv_ms": int(recv_ms),
+        "server_ms": float(server_ms) if server_ms is not None else None,
+    }
+    path = press_path(data_dir, trading_day(int(recv_ms)).isoformat())
+    with _write_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(row) + "\n")
+    return row
+
+
+def read_presses(path: Path) -> list[dict[str, Any]] | None:
+    """The presses of one day, oldest first; None when the file does not exist (no press that day,
+    or a day recorded before stage 10a). A line that does not parse is skipped."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except FileNotFoundError:
+        return None
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict) or row.get("kind") not in KINDS:
+            continue
+        recv, server = row.get("recv_ms"), row.get("server_ms")
+        if not isinstance(recv, int) or isinstance(recv, bool):
+            continue
+        if not isinstance(server, (int, float)) or isinstance(server, bool):
+            server = None
+        out.append({"kind": row["kind"], "recv_ms": recv, "server_ms": server})
+    out.sort(key=lambda p: p["recv_ms"])
+    return out
