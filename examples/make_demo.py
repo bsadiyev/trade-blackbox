@@ -1,10 +1,11 @@
-"""Write the GitHub Pages demo of the live screen: `docs/demo/index.html`.
+"""Write the GitHub Pages demo of the live screen: `docs/demo/index.html` and its `assets/`.
 
 The page is what `python -m blackbox dashboard` shows 815 s into the synthetic sample session
 (`sample/events_2026-11-16.jsonl`, 09:43:35 New York): trade 3 is open, its stop was canceled
 75 s earlier and the no-stop alert has just fired. Nothing on the page is made by hand. The code
 of the live page builds it: the log up to that moment, the live alert loop of `record` on a fixed
-clock, the day view in live mode, the dashboard template with the view embedded.
+clock, the day view in live mode, the session screen (stage 10a) with the view embedded. The theme and
+the vendored Web Awesome are copied beside it into `docs/demo/assets/`, byte for byte.
 
     python examples/make_demo.py
 
@@ -22,13 +23,15 @@ from typing import Any
 
 from blackbox.alerts import parse
 from blackbox.alerts.live import LiveAlerts, read_alert_file
-from blackbox.dashboard import page
+from blackbox.assets import asset, table
+from blackbox.dashboard import session_page
 from blackbox.rebuild import read_log
 from blackbox.view import day_view
 
 DAY = "2026-11-16"
 SAMPLE_LOG = Path(__file__).parent / "sample" / f"events_{DAY}.jsonl"
 TARGET = Path(__file__).resolve().parents[1] / "docs" / "demo" / "index.html"
+ASSETS = "assets/"
 # 815 s after the session start (09:30 New York = 14:30 UTC); PC and server clocks agree here
 NOW_MS = int(datetime(2026, 11, 16, 14, 43, 35, tzinfo=UTC).timestamp() * 1000)
 
@@ -53,11 +56,24 @@ def demo_view(log_path: Path = SAMPLE_LOG, now_ms: int = NOW_MS) -> dict[str, An
 
 
 def demo_page() -> str:
-    return page(demo_view())
+    return session_page(demo_view(), assets=ASSETS)
+
+
+def demo_assets() -> dict[str, bytes]:
+    """The files the page loads, by their path below `docs/demo/assets/`; only what the session
+    screen uses: the theme, the kit's script and stylesheet. Line ends are LF whatever the checkout
+    gives: `theme.css` is a text file in git (CRLF on a Windows checkout), the demo copy is not."""
+    names = ["theme.css", "webawesome/webawesome.js", "webawesome/webawesome.css"]
+    assert all(n in table() for n in names)
+    return {n: asset("/assets/" + n)[1].replace(b"\r\n", b"\n") for n in names}
 
 
 if __name__ == "__main__":
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else TARGET
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(demo_page(), encoding="utf-8", newline="\n")
-    print(f"wrote {target}")
+    for name, data in demo_assets().items():
+        path = target.parent / ASSETS / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    print(f"wrote {target} and its assets")

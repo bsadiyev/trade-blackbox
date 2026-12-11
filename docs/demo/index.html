@@ -1,577 +1,356 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" class="wa-dark tb-theme">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Blackbox</title>
+<!-- The session screen (stage 10a, D52, D53): one large signal in process mode, every account at once,
+     entries copied across accounts as one line. Built in the base style (theme.css) with the vendored
+     Web Awesome. Read-only: the only thing it writes is a press, to a local file. No outside requests. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
-<!-- Glass cockpit (D32, D35): a dark, quiet live screen where only a deviation lights up; the report reads
-     in light. Colour is kept for alert levels and for values the trader set; a loss stays neutral.
-     No external requests, no fonts to load: the page works from a file and from 127.0.0.1. -->
+<link rel="stylesheet" href="assets/webawesome/webawesome.css">
+<link rel="stylesheet" href="assets/theme.css">
 <style>
-  :root {
-    --bg: #0a0c0f; --panel: #11151a; --line: #1f262e; --row: #1a2027; --axis: #3a444f;
-    --text: #e9edf1; --dim: #8f99a5;
-    --win: #3fd68b; --flat: #a9b3be;              /* a loss stays neutral: hollow marker, never red */
-    --set: #4cc3ff;                               /* a value the trader set: stop, limits */
-    --pause: #ffb02e; --violation: #ff5a4f; --limit: #e07bff;   /* alert levels */
-    --ink: #0a0c0f;                               /* text on a solid alert */
-    --brand: #ff5f15;                             /* the casing only, never data */
-    --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
-    --sans: "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
-    --mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
-    color-scheme: dark;
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+  .page { max-width: 1440px; margin: 0 auto; padding: var(--space-l) var(--space-page) 40px;
+          display: flex; flex-direction: column; gap: var(--space-l); }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-l); align-items: stretch; }
+  .side { display: flex; flex-direction: column; gap: var(--space-l); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-l); align-items: start; }
+  .accs { display: flex; flex-direction: column; gap: var(--space-s); }
+  .tb-signal .tb-facts b { display: block; margin-top: 4px; color: var(--text); }
+  .tb-signal.is-pause .tb-copy { flex: 1; }
+  .tb-signal .tb-at { font-size: 13px; }
+  .tb-ring[hidden] { display: none; }
+  .bar-wrap { flex-basis: 100%; padding-left: 50px; margin-top: 6px; }
+  .tb-urge .tb-s { line-height: 1.5; }
+  footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  @media (max-width: 1180px) {
+    .page { padding: var(--space-l) 20px 40px; }
+    .top, .two { grid-template-columns: minmax(0, 1fr); }
+    .tb-accounts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-  :root[data-theme="light"] {
-    --bg: #f3f5f7; --panel: #ffffff; --line: #d5dbe1; --row: #e7ebef; --axis: #9aa4ae;
-    --text: #0e1116; --dim: #56606b;
-    --win: #0d7a43; --flat: #56606b; --set: #00669e;
-    --pause: #8a5800; --violation: #c62828; --limit: #8e2ba3; --ink: #ffffff;
-    color-scheme: light;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
-  .wrap { max-width: 1440px; margin: 0 auto;
-          padding: 24px clamp(14px, 4vw, 56px) 40px; display: flex; flex-direction: column; gap: 20px; }
-  .m { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .dim { color: var(--dim); } .set { color: var(--set); } .bad { color: var(--violation); }
-  .cap { font-size: 13px; color: var(--dim); }
-  .small { font-size: 12px; line-height: 1.5; color: var(--dim); }
-  .empty { color: var(--dim); padding: 6px 0; }
-
-  /* the casing: orange bar with hazard stripes, the same in both themes */
-  .casing { background: var(--brand); color: #111111; }
-  .bar { max-width: 1440px; margin: 0 auto; padding: 11px clamp(14px, 4vw, 56px);
-         display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
-  .brand { font: 700 22px/1 var(--casing); letter-spacing: .08em; text-transform: uppercase; }
-  .rec { display: inline-flex; align-items: center; gap: 7px; background: #111111; color: #e9edf1; border-radius: 3px;
-         padding: 7px 10px; font: 700 12px/1 var(--casing); letter-spacing: .16em; }
-  .rec i { width: 9px; height: 9px; border-radius: 50%; background: #5c6169; }
-  .rec.on i { background: #ff5a4f; animation: blink 1.6s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .rec.on i { animation: none; } }
-  .meta { font-size: 13px; font-weight: 600; }
-  .bar .push { margin-left: auto; }
-  .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111111 10px 20px); }
-  .btn { font: 700 11px/1 var(--casing); letter-spacing: .12em; text-transform: uppercase; color: #111111;
-         background: none; border: 1px solid #111111; border-radius: 3px; padding: 0 10px; min-height: 30px; cursor: pointer; }
-  .btn:hover { background: rgba(17, 17, 17, .1); }
-  .btn:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
-
-  /* account switch */
-  .accounts { display: flex; gap: 8px; flex-wrap: wrap; }
-  .accounts button { font: 600 13px var(--sans); color: var(--dim); background: var(--panel); border: 1px solid var(--line);
-                     border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-  .accounts button.on { color: var(--text); border-color: var(--dim); }
-
-  /* panels */
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
-  .card.alert { border-color: var(--violation); }
-  .grid5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
-  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 12px; }
-  .kpi .v { font: 28px/1.2 var(--mono); font-variant-numeric: tabular-nums; margin-top: 8px; white-space: nowrap; }
-  .kpi .v small { font: 18px var(--sans); color: var(--dim); }
-  .kpi .s { font-size: 13px; color: var(--dim); margin-top: 4px; }
-
-  /* open position with its tape */
-  .pos-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-  .pos-h b { font-size: 20px; font-weight: 600; }
-  .pos-b { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; }
-  .pos-b svg { flex: none; }
-  .kv { flex: 1 1 180px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
-  .kv div { display: flex; justify-content: space-between; gap: 12px; }
-  .kv span:first-child { color: var(--dim); }
-  .solid { display: flex; align-items: center; gap: 10px; background: var(--violation); color: var(--ink);
-           border-radius: 6px; padding: 8px 10px; font-size: 14px; font-weight: 600; }
-  .solid .m { margin-left: auto; }
-
-  /* svg */
-  svg text { font: 10px var(--mono); fill: var(--dim); }
-  svg .lbl { font: 11px var(--sans); }
-  svg .big { font: 13px var(--mono); fill: var(--text); }
-  .ax { stroke: var(--axis); } .gl { stroke: var(--line); }
-  .f-win { fill: var(--win); } .f-set { fill: var(--set); } .f-bad { fill: var(--violation); } .f-dim { fill: var(--dim); }
-  .f-limit { fill: var(--limit); }
-  .t-set { fill: var(--set); } .t-bad { fill: var(--violation); }
-  .hollow { fill: none; stroke: var(--flat); stroke-width: 1.5; }
-  .nor { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 3 3; }
-  .now { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
-  .entry { stroke: var(--text); stroke-width: 1.5; }
-  .pause-o { fill: none; stroke: var(--pause); stroke-width: 1.5; }
-
-  /* alert feed */
-  .feed { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
-          max-height: 320px; overflow-y: auto; }
-  .lvl { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
-  .lvl svg { flex: none; }
-  .lvl .t { font: 12px var(--mono); opacity: .85; }
-  .lvl .x { margin-left: auto; font-size: 12px; opacity: .85; white-space: nowrap; }
-  .lvl.info { border: 1px solid var(--line); color: var(--dim); }
-  .lvl.pause { border: 1.5px solid var(--pause); }
-  .lvl.pause svg { color: var(--pause); }
-  .lvl.violation { background: var(--violation); color: var(--ink); }
-  .lvl.limit { background: var(--limit); color: var(--ink); }
-
-  /* trades table */
-  .table { padding: 8px 6px 4px; }
-  .table > .cap { padding: 8px 12px 4px; }
-  .scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
-  th { font-weight: 500; font-size: 12px; color: var(--dim); text-align: right; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td { font-size: 14px; text-align: right; padding: 11px 12px; border-bottom: 1px solid var(--row); white-space: nowrap; }
-  tbody tr:last-child td { border-bottom: 0; }
-  th:nth-child(-n+5), td:nth-child(-n+5), th:nth-last-child(-n+2), td:nth-last-child(-n+2) { text-align: left; }
-  td.dim { color: var(--dim); }
-  td.tags { white-space: normal; min-width: 240px; }
-  .mk { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; }
-  .win { color: var(--win); } .flat { color: var(--flat); }
-  .tag { display: inline-block; border-radius: 4px; padding: 3px 7px; font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0; }
-  .tag.info { border: 1px solid var(--line); color: var(--dim); padding: 2px 7px; font-weight: 500; }
-  .tag.pause { border: 1px solid var(--pause); color: var(--pause); padding: 2px 7px; }
-  .tag.violation { background: var(--violation); color: var(--ink); }
-  .tag.limit { background: var(--limit); color: var(--ink); }
-  .tag.data { border: 1px dashed var(--dim); color: var(--dim); font: 12px var(--mono); padding: 2px 7px; }
-
-  /* lists and legend */
-  .stack { display: flex; flex-direction: column; gap: 10px; }
-  .rows { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; font-size: 14px; }
-  .rows div { display: flex; justify-content: space-between; gap: 16px; }
-  .rows span:first-child { color: var(--dim); }
-  .rows span:last-child { text-align: right; overflow-wrap: anywhere; }
-  .row { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-  .row > span:first-child { width: 18px; display: flex; }
-  .row .r { margin-left: auto; color: var(--dim); }
-
-  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font-size: 13px; color: var(--dim);
-           border-top: 1px solid var(--line); padding-top: 16px; }
-
-  @media (max-width: 520px) {
-    .bar .push { margin-left: 0; }
-    .kpi .v { font-size: 24px; }
-    .lvl { flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .tb-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tb-signal .tb-head { flex-direction: column; }
+    .tb-signal.is-pause { flex-direction: column; align-items: flex-start; }
+    .bar-wrap { padding-left: 0; }
   }
 </style>
 </head>
 <body>
-<header class="casing">
-  <div class="bar">
-    <span class="brand">Trade Blackbox</span>
-    <span class="rec" id="rec"><i></i><span id="rec-text">…</span></span>
-    <span class="meta push" id="meta"></span>
-    <button class="btn" type="button" id="tz" title="Switch time zone">NY</button>
-    <button class="btn" type="button" id="theme" aria-pressed="false">Light</button>
-  </div>
-</header>
-<div class="stripes"></div>
+<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span></header>
+<div class="tb-stripes"></div>
+<div class="tb-strip" id="strip" hidden></div>
 
-<main class="wrap">
-  <div class="accounts" id="accounts"></div>
-  <section class="grid5" id="kpis" aria-label="Day summary"></section>
-  <section class="grid3" id="live"></section>
-  <section class="card table">
-    <div class="cap">Trades</div>
-    <div class="scroll"><table>
-      <thead><tr>
-        <th>#</th><th>Entry</th><th>Exit</th><th>Symbol</th><th>Side</th><th>Size</th><th>MAE R</th><th>MFE R</th>
-        <th>Result R</th><th>USD</th><th>No stop</th><th>Exit reason</th><th>Rules and flags</th>
-      </tr></thead>
-      <tbody id="trades"></tbody>
-    </table></div>
+<main class="page">
+  <div class="top">
+    <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
+    <div class="side">
+      <section class="tb-card tb-urge" aria-label="Urge to enter">
+        <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
+        <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
+      </section>
+    </div>
+  </div>
+  <section class="accs" aria-label="Accounts">
+    <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
+    <div class="tb-accounts" id="accounts"></div>
   </section>
-  <section class="grid3" id="more"></section>
-  <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. Same numbers as trades_&lt;day&gt;.csv</span></footer>
+  <section class="tb-card" id="positions" aria-label="Open positions"></section>
+  <div class="two">
+    <section class="tb-card" id="alerts" aria-label="Alerts today"></section>
+    <section class="tb-card" id="trades" aria-label="Trades today"></section>
+  </div>
+  <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. The day report has every trade in full.</span></footer>
 </main>
 
-<script id="data" type="application/json">{"day":"2026-11-16","now_ms":1794840214880,"status":{"mode":"live","recording":true,"stopped":false,"account_age_sec":8.85,"tick_age_sec":0.88,"market_down":false,"markets":["composite:XYZ100"]},"accounts":[{"no":1,"summary":{"closed":2,"open":1,"won":1,"lost":1,"outcomes":{"win":1,"loss":1,"scratch":0},"net_usd":28.410067000000012,"net_r":3.81636228,"trades_with_r":1,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":154.88,"no_stop_trades":2,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win"},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":80.0,"exit_reason":"STOP","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss"},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":null,"duration_sec":null,"result_usd_net":-1.340521,"result_r":-0.03421442,"mae_usd":29.68,"mae_r":0.75752935,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"no_stop_sec":74.88,"exit_reason":"","entry_ms":1794840100000.0,"exit_ms":null,"open":true,"incomplete":[],"entry_known":true,"outcome":null}],"positions":[{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","size":2.0,"avg_entry":26810.41,"entry_ms":1794840100000.0,"mark":26825.25,"unrealized_usd":-29.68000000000029,"has_stop":false,"stop_price":null,"risk_usd":null,"uncovered_size":2.0,"no_stop_sec":74.88,"no_stop_now_sec":74.88,"entry_known":true,"initial_risk_usd":39.18000000000029}],"fills":6,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100"},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100"},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100"}],"settings":{"changes":[],"alerts_off":[],"second_unreachable":[]},"rules":{"trade_limit":null,"stop_within_sec":null}}</script>
+<script id="data" type="application/json">{"day":"2026-11-16","now_ms":1794840214880,"status":{"mode":"live","recording":true,"stopped":false,"account_age_sec":8.85,"tick_age_sec":0.88,"market_down":false,"markets":["composite:XYZ100"]},"accounts":[{"no":1,"summary":{"closed":2,"open":1,"won":1,"lost":1,"outcomes":{"win":1,"loss":1,"scratch":0},"net_usd":28.410067000000012,"net_r":3.81636228,"trades_with_r":1,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":154.88,"no_stop_trades":2,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":80.0,"exit_reason":"STOP","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":null,"duration_sec":null,"result_usd_net":-1.340521,"result_r":-0.03421442,"mae_usd":29.68,"mae_r":0.75752935,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"no_stop_sec":74.88,"exit_reason":"","entry_ms":1794840100000.0,"exit_ms":null,"open":true,"incomplete":[],"entry_known":true,"outcome":null,"pause_entry":false}],"positions":[{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","size":2.0,"avg_entry":26810.41,"entry_ms":1794840100000.0,"mark":26825.25,"unrealized_usd":-29.68000000000029,"has_stop":false,"stop_price":null,"risk_usd":null,"uncovered_size":2.0,"no_stop_sec":74.88,"no_stop_now_sec":74.88,"entry_known":true,"initial_risk_usd":39.18000000000029}],"fills":6,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}}],"settings":{"changes":[],"alerts_off":[],"second_unreachable":[]},"rules":{"trade_limit":null,"stop_within_sec":null},"plan":[{"label":"No stop alert at","value":"1:00"},{"label":"Pause after 2 losses","value":"2:00"},{"label":"Session after the first fill","value":"2:00:00"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"No stop alert at","value":"1:00"},{"label":"Pause after 2 losses","value":"2:00"},{"label":"Session after the first fill","value":"2:00:00"}],"day":"Day result: +$28.41 on account 1","level":"violation","label":"Violation \u00b7 no stop","phrase":"No stop. Set it now.","sub":["XYZ100 short 2 \u00b7 Account 1 \u00b7 your rule: no position without a stop for 1:00"],"timer_sec":74.88,"timer_note":"without a stop"},"accounts":[{"no":1,"level":"violation","state":"No stop","since_sec":74.88,"lines":["XYZ100 S 2",""]}],"attention":1,"positions":[{"symbol":"XYZ100","title":"XYZ100 \u00b7 Short \u00b7 Account 1","line":"2 \u00b7 entry 26 810.41 \u00b7 no stop","entry_ms":1794840100000.0,"differs":[],"result":"\u22120.76 R","risk":"risk not bounded","tags":[{"level":"violation","text":"No stop","since_sec":74.88}],"bar":{"r":false,"now_usd":-29.68000000000029,"has_stop":false},"accounts":[1]}],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":null,"exit_reason":"","outcome":"open","result":"","tags":[{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","outcome":"loss","result":"\u2212$77.23","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 -\u003e 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","outcome":"win","result":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 -\u003e 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null}}}</script>
+<script src="assets/webawesome/webawesome.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-// Storage can be off (private mode, file previews): the page then just forgets the choice.
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* not remembered */ } },
-};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const embedded = JSON.parse($("data").textContent);
-// an embedded live view (the demo snapshot of a session) looks like the live page: dark by default
-const mode = embedded && embedded.status?.mode !== "live" ? "report" : "live";
-let view = null, account = Number(store.get("bb-account")) || 1;
-let tz = store.get("bb-tz") || "NY";
-let theme = store.get(`bb-theme-${mode}`) || (mode === "report" ? "light" : "dark");
+let view = null, received = 0, sending = false;
 
-// ---- formatting: real minus, explicit plus, thousands split by a space
-const DASH = '<span class="dim">—</span>';
-const nf = d => new Intl.NumberFormat("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
-function num(x, d = 2, sign = false) {
-  if (x == null) return DASH;
-  const s = nf(d).format(Math.abs(x)).replace(/,/g, " ");
-  return (x < 0 && s.replace(/[0.\s]/g, "") ? "−" : sign && x > 0 ? "+" : "") + s;
-}
-const usd = (x, sign = false) => x == null ? DASH : (x < 0 ? "−$" : sign && x > 0 ? "+$" : "$") + num(Math.abs(x));
-const rr = (x, sign = true) => x == null ? DASH : `${num(x, 2, sign)} R`;
-function price(x) {
-  if (x == null) return DASH;
-  const d = Math.abs(x) >= 1000 ? 2 : Math.abs(x) >= 1 ? 4 : 6;
-  return num(x, d);
-}
-const size = x => x == null ? "—" : String(+x.toFixed(8));
+// ---- formatting (the design system's rules: 24-hour New York time with seconds, m:ss countdowns)
+const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
+const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
 function dur(sec) {
-  if (sec == null) return DASH;
-  sec = Math.max(0, Math.round(sec));
+  sec = Math.max(0, Math.floor(sec || 0));
   const two = v => String(v).padStart(2, "0");
-  if (sec < 3600) return `${Math.floor(sec / 60)}:${two(sec % 60)}`;
-  return `${Math.floor(sec / 3600)}:${two(Math.floor(sec % 3600 / 60))}:${two(sec % 60)}`;
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
-function words(sec) {
-  sec = Math.round(sec || 0);
-  if (sec < 60) return `${sec} s`;
-  const m = Math.floor(sec / 60), s = sec % 60;
-  return m < 60 ? `${m} min ${s} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
-}
-function clock(ms) {
-  if (ms == null) return "—";
-  const opts = {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"};
-  if (tz === "NY") opts.timeZone = "America/New_York";
-  return new Intl.DateTimeFormat("en-GB", opts).format(new Date(ms));
-}
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const LEVELS = ["info", "pause", "violation", "limit"];
-const level = s => LEVELS.includes(s) ? s : "violation";
-const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
-const ICON = {
-  info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.2M8 4.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',
-  pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2"/></svg>',
-  violation: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v4M8 11.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',
-  limit: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8h6" stroke="currentColor" stroke-width="1.8"/></svg>',
-};
-const LEVEL_NAME = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
-// result markers: filled triangle = win, hollow triangle down = loss, hollow diamond = scratch
-const MARK = {
-  win: '<span class="win"><svg class="mk" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z" fill="currentColor"/></svg></span>',
-  loss: '<span class="flat"><svg class="mk" viewBox="0 0 10 10" aria-label="loss"><path d="M1 1.5h8L5 9z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>',
-  scratch: '<span class="flat"><svg class="mk" viewBox="0 0 10 10" aria-label="scratch"><path d="M5 1 9 5 5 9 1 5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>',
-};
+// the server time now: the view's time plus the time since it arrived (a demo stays at its moment)
+const nowMs = () => view && view.now_ms != null ? view.now_ms + (embedded ? 0 : Date.now() - received) : null;
+const elapsed = () => embedded || !received ? 0 : (Date.now() - received) / 1000;
 
-function setTheme() {
-  if (theme === "light") document.documentElement.dataset.theme = "light";
-  else delete document.documentElement.dataset.theme;
-  $("theme").textContent = theme === "light" ? "Dark" : "Light";
-  $("theme").setAttribute("aria-pressed", String(theme === "light"));
+const SHAPES = {
+  ok: '<circle cx="6" cy="6" r="5"/>',
+  pause: '<path d="M6 1 11.5 11H.5z"/>',
+  violation: '<path d="M6 .5 11.5 6 6 11.5.5 6z"/>',
+  limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
+  flat: '<circle class="o" cx="6" cy="6" r="4.5"/>',
+};
+const shape = (lv, xl) => `<svg class="tb-shape is-${lv}${xl ? " is-xl" : ""}" viewBox="0 0 12 12" aria-hidden="true">${SHAPES[lv] || SHAPES.flat}</svg>`;
+const MARKS = {
+  win: '<svg class="tb-mark is-win" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z"/></svg>',
+  loss: '<svg class="tb-mark is-loss" viewBox="0 0 10 10" aria-label="loss"><path class="o" d="M1 1.5h8L5 9z"/></svg>',
+  scratch: '<svg class="tb-mark is-scratch" viewBox="0 0 10 10" aria-label="scratch"><path class="o" d="M5 1 9 5 5 9 1 5z"/></svg>',
+  open: '<svg class="tb-mark is-open" viewBox="0 0 10 10" aria-label="open"><circle class="o" cx="5" cy="5" r="3.5"/></svg>',
+};
+function tag(level, text) {
+  const t = esc(text);
+  if (level === "pause") return `<wa-badge variant="warning" appearance="filled" pill>${t}</wa-badge>`;
+  if (level === "violation") return `<wa-badge variant="danger" appearance="filled-outlined" pill>${t}</wa-badge>`;
+  if (level === "limit") return `<span class="tb-limit"><wa-badge variant="neutral" appearance="filled-outlined" pill>${t}</wa-badge></span>`;
+  return `<wa-badge variant="neutral" appearance="filled" pill>${t}</wa-badge>`;
+}
+const LEVEL_WORD = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
+
+// ---- casing: REC and the strip that says what is wrong with the recording
+function casing() {
+  const st = view.status, rec = $("rec"), strip = $("strip");
+  $("clock").textContent = `${clockAt(nowMs())} NY`;
+  rec.classList.remove("is-gap", "is-off");
+  strip.hidden = true;
+  strip.className = "tb-strip";
+  if (embedded) return;  // the demo shows a moment, not a recorder
+  const age = st.account_age_sec == null ? null : st.account_age_sec + elapsed();
+  let title = "", text = "";
+  if (st.stopped || age == null) {
+    rec.classList.add("is-off"); strip.classList.add("is-off");
+    title = "Not recording"; text = "Start recording on the app page.";
+  } else if (age >= 45) {
+    rec.classList.add("is-gap"); strip.classList.add("is-gap");
+    title = `Account stream silent · <span class="m">${dur(age)}</span>`;
+    text = "No frame from the firm for this long: the recorder is reconnecting. Fills made meanwhile come back with the new snapshot.";
+  } else if (st.market_down || (st.tick_age_sec != null && st.tick_age_sec + elapsed() >= 30 && view.positions.length)) {
+    rec.classList.add("is-gap"); strip.classList.add("is-gap");
+    title = st.tick_age_sec == null ? "Market data down" : `Market data down · <span class="m">${dur(st.tick_age_sec + elapsed())}</span>`;
+    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap get the tick_gap flag.";
+  } else return;
+  strip.innerHTML = `<b>${title}</b><span>${esc(text)}</span>`;
+  strip.hidden = false;
 }
 
-// ---- render
+// ---- the large signal
+function plan(chips) {
+  if (!chips || !chips.length) return "";
+  return `<div class="tb-plan"><span>Set before the session</span>${chips.map(c =>
+    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>`;
+}
+function dayLine(sig, s) {
+  return s.process_mode ? `<div class="tb-day">${esc(sig.day)}</div>` : "";
+}
+function dayLarge(sig, s) {
+  return s.process_mode ? "" : `<div class="tb-dayl">${esc(sig.day)}</div>`;
+}
+const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${esc(x)}</div>`).join("");
+
+function signal() {
+  const s = view.session, sig = s.signal, el = $("signal");
+  el.className = `tb-signal is-${sig.level}`;
+  const label = `<div class="signal-label tb-label">${esc(sig.label)}</div>`;
+  const foot = `<div class="tb-foot">${plan(sig.plan)}${dayLine(sig, s)}</div>`;
+  if (sig.level === "pause" && sig.pause) {
+    const left = (sig.pause.end_ms - nowMs()) / 1000;
+    const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
+    const over = left <= 0;
+    const pct = over ? 0 : Math.max(0, Math.min(100, left / total * 100));
+    const note = embedded ? "Demo: presses are not logged here."
+      : over ? "The countdown is over. An entry before this press shows in the report as an entry during a pause."
+      : "Active when the countdown ends. An entry before the press shows in the report as an entry during a pause.";
+    el.innerHTML = `<wa-progress-ring class="tb-ring" value="${pct.toFixed(1)}" label="${esc(dur(left))} left"><span class="m" id="ringText">${dur(left)}</span></wa-progress-ring>
+      <div class="tb-copy">${label}<div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}
+        <div class="tb-act"><wa-button id="back" variant="neutral" appearance="${over ? "accent" : "filled"}" pill size="large"${over && !embedded ? "" : " disabled"}>I'm back</wa-button><span class="tb-note">${esc(note)}</span></div>
+        <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div>`;
+    $("back").addEventListener("click", () => press("back"));
+    return;
+  }
+  if (sig.level === "violation") {
+    const timer = sig.timer_sec != null
+      ? `<div class="tb-clockbox"><div class="timer tb-timer" id="timer">${dur(sig.timer_sec + elapsed())}</div><span>${esc(sig.timer_note)}</span></div>`
+      : sig.since_ms != null ? `<div class="tb-clockbox"><span class="tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></span></div>` : "";
+    el.innerHTML = `<div class="tb-head" style="gap:24px"><div class="tb-head" style="flex:1;min-width:0">${shape("violation", true)}
+      <div class="tb-copy">${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}</div></div>${timer}</div>${foot}`;
+    return;
+  }
+  if (sig.level === "limit") {
+    const at = sig.at_ms != null ? `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>` : "";
+    el.innerHTML = `<div class="tb-head">${shape("limit", true)}<div class="tb-copy">${label}
+      <div class="signal-xl tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}</div></div>${foot}`;
+    return;
+  }
+  if (sig.level === "pause") {  // a pause alert with no countdown, held for a minute
+    const at = sig.since_ms != null ? `<div class="tb-sub tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></div>` : "";
+    el.innerHTML = `<div style="display:flex;align-items:flex-start;gap:20px">${shape("pause", true)}<div class="tb-copy">${label}
+      <div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}
+      <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div></div>`;
+    return;
+  }
+  const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
+    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+  el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
+      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div></div></div>${dayLarge(sig, s)}${subs(sig)}
+    ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${foot}`;
+}
+
+// ---- accounts, positions, alerts, trades
+function accounts() {
+  const s = view.session, tiles = s.accounts;
+  const n = tiles.length;
+  let head = n ? `${n} account${n === 1 ? "" : "s"}` : "Accounts";
+  if (s.attention) {
+    const worst = tiles[0].level;
+    head += ` · <span class="is-${worst}">${s.attention} need${s.attention === 1 ? "s" : ""} attention</span>`;
+  }
+  $("accHead").innerHTML = head;
+  $("accounts").innerHTML = n ? tiles.map(t => {
+    const frame = ["violation", "pause", "limit"].includes(t.level) ? ` is-${t.level}` : "";
+    const state = t.since_sec != null ? `${esc(t.state)} <span class="m" data-tick="${t.since_sec}">${dur(t.since_sec + elapsed())}</span>` : esc(t.state);
+    return `<div class="tb-acc${frame}"><div class="n">Account ${t.no}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
+      t.lines.map(l => `<div class="p">${l ? esc(l) : "&nbsp;"}</div>`).join("") + "</div>";
+  }).join("") : `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`;
+}
+
+function rangeBar(b, row, i) {
+  const X = r => Math.max(20, Math.min(580, 300 + 280 * r));
+  const sign = (x, d = 2) => (x < 0 ? "−" : x > 0 ? "+" : "") + Math.abs(x).toFixed(d);
+  if (b.r) {
+    let o = '<line class="track" x1="20" y1="24" x2="580" y2="24"/>';
+    if (b.mae != null && b.mfe != null) o += `<rect class="band" x="${X(b.mae).toFixed(1)}" y="21" width="${Math.max(2, X(b.mfe) - X(b.mae)).toFixed(1)}" height="6" rx="3"/>`;
+    if (b.stop != null) o += `<line class="stop" x1="${X(b.stop).toFixed(1)}" y1="12" x2="${X(b.stop).toFixed(1)}" y2="36"/><text class="stop-t mono" x="${(X(b.stop) - 3).toFixed(1)}" y="47"${X(b.stop) > 540 ? ' text-anchor="end"' : ""}>stop ${sign(b.stop, 2)} R</text>`;
+    o += '<line class="entry" x1="300" y1="14" x2="300" y2="34"/><text class="entry-t" x="300" y="47" text-anchor="middle">entry</text>';
+    if (b.now != null) o += `<circle class="now" cx="${X(b.now).toFixed(1)}" cy="24" r="7"/><text class="now-t mono" x="${X(b.now).toFixed(1)}" y="9" text-anchor="middle">now ${sign(b.now)} R</text>`;
+    o += '<text class="end-t mono" x="580" y="47" text-anchor="end">+1 R</text>';
+    const label = `In R: stop ${b.stop != null ? sign(b.stop) : "none"}, now ${b.now != null ? sign(b.now) : "unknown"}`;
+    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="${esc(label)}">${o}</svg>`;
+  }
+  const now = b.now_usd;
+  const nowText = now == null ? "now —" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
+  const cx = now != null && now < 0 ? 290 : 310;
+  if (b.has_stop) {  // a stop came after the entry: no R for this trade
+    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No R: no stop at the entry"><line class="track" x1="20" y1="24" x2="580" y2="24"/>
+      <line class="entry" x1="300" y1="14" x2="300" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text>
+      <text class="entry-t" x="20" y="46">no R · no stop at the entry</text></svg>`;
+  }
+  const id = `hz${i}`;
+  return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No stop: the loss side has no floor">
+    <defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hz" width="4" height="8"/></pattern></defs>
+    <line class="track" x1="300" y1="24" x2="580" y2="24"/><rect x="20" y="21" width="280" height="6" fill="url(#${id})"/>
+    <text class="nostop-t" x="20" y="46">no stop · the loss side has no floor</text><line class="entry" x1="300" y1="14" x2="300" y2="34"/>
+    <circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text></svg>`;
+}
+
+function positions() {
+  const rows = view.session.positions;
+  const accs = new Set(rows.flatMap(r => r.accounts)).size;
+  const head = rows.length
+    ? `Open positions · ${rows.length} entr${rows.length === 1 ? "y" : "ies"} on ${accs} account${accs === 1 ? "" : "s"}`
+    : "Open positions";
+  $("positions").innerHTML = `<h2 class="tb-sec">${head}</h2>` + (rows.length ? rows.map((r, i) => {
+    const open = nowMs() != null ? ` · open <span class="m">${dur((nowMs() - r.entry_ms) / 1000)}</span>` : "";
+    const tags = r.tags.map(t => tag(t.level, t.since_sec != null ? `${t.text} ${dur(t.since_sec + elapsed())}` : t.text)).join("");
+    const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
+    return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
+      <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
+      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div><div class="tb-s">${esc(r.risk)}</div>${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
+      <div class="bar-wrap">${rangeBar(r.bar, r, i)}</div></div>`;
+  }).join("") : '<div class="tb-text">No open positions.</div>');
+}
+
+function alerts() {
+  const rows = view.session.alerts;
+  if (view.alerts == null) {
+    $("alerts").innerHTML = '<h2 class="tb-sec">Alerts today</h2><div class="tb-text">Alerts are off for this day.</div>';
+    return;
+  }
+  $("alerts").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(a =>
+    `<div class="tb-row"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${esc(a.text)}</div>` +
+    `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, LEVEL_WORD[a.level] || "Info")}</div>`).join("")
+    : '<div class="tb-text">No alerts today.</div>');
+}
+
+function trades() {
+  const rows = view.session.trades;
+  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(t => {
+    const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : "open"}`;
+    const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
+    return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
+      <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div>${tags}</div>
+      <div class="m tb-t tb-end">${esc(t.result)}</div></div>`;
+  }).join("") : '<div class="tb-text">No trades yet today.</div>');
+}
+
+function urges() {
+  const u = view.session.urges;
+  $("urges").innerHTML = u.count ? `Today <span class="m">${u.count} · ${clockAt(u.last_ms)}</span>` : "Today 0";
+  const b = $("urge");
+  b.disabled = !!embedded;
+  if (embedded) b.title = "Demo: presses are not logged here.";
+}
+
 function render() {
-  if (!view) return;
-  const st = view.status, rules = view.rules || {};
-  const accounts = view.accounts;
-  if (!accounts.some(a => a.no === account)) account = accounts.length ? accounts[0].no : 1;
-  const trades = view.trades.filter(t => t.account === account);
-  const positions = view.positions.filter(p => p.account === account);
-  const acc = accounts.find(a => a.no === account);
-  const feed = view.alerts == null ? null : view.alerts.filter(a => a.account === account);
-  const byTrade = new Map();
-  for (const a of feed || []) if (a.trade_no != null) {
-    if (!byTrade.has(a.trade_no)) byTrade.set(a.trade_no, []);
-    byTrade.get(a.trade_no).push(a);
-  }
-
-  header(st, accounts);
-  $("accounts").innerHTML = accounts.length > 1 ? accounts.map(a =>
-    `<button type="button" data-acc="${a.no}" class="${a.no === account ? "on" : ""}">Account ${a.no}</button>`).join("") : "";
-  $("accounts").style.display = accounts.length > 1 ? "" : "none";
-
-  kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, rules);
-  const cards = positions.length ? positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no)))
-    : [`<article class="card"><div class="cap">Open position</div><div class="empty" style="margin-top:8px">Flat.</div></article>`];
-  $("live").innerHTML = cards.join("") + resultCard(trades.filter(t => !t.open), byTrade) + alertCard(feed);
-  table(trades, byTrade);
-  $("more").innerHTML = scatterCard(trades.filter(t => !t.open && t.result_r != null && t.mae_r != null)) +
-    sessionCard(st, trades) + legendCard();
-  $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Live from events_${view.day}.jsonl`;
+  if (!view || !view.session) return;
+  casing(); signal(); accounts(); positions(); alerts(); trades(); urges();
+  $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}` : `Live from events_${view.day}.jsonl`;
 }
 
-function header(st, accounts) {
-  $("rec").classList.toggle("on", st.recording);
-  $("rec-text").textContent = st.mode === "report" ? "REPORT" : st.recording ? "REC" : st.stopped ? "STOPPED" : "NO DATA";
-  $("tz").textContent = tz === "NY" ? "NY" : "Local";
-  const parts = [`<span class="m">${clock(view.now_ms)}</span> ${tz === "NY" ? "New York" : "local"}`, esc(view.day)];
-  if (accounts.length) parts.push(`Account ${account}`);
-  if (st.mode === "live" && !st.stopped) {
-    parts.push(st.account_age_sec == null ? "account stream: no data"
-      : st.account_age_sec * 1000 < 45000 ? "streams ok" : `account stream silent ${words(st.account_age_sec)}`);
-    if (st.market_down) parts.push("market data down");
-    else if (st.tick_age_sec != null && st.tick_age_sec >= 30) parts.push(`last tick ${words(st.tick_age_sec)} ago`);
-  }
-  $("meta").innerHTML = parts.join(" · ");
-}
-
-function kpi(cap, value, sub, alert = false) {
-  return `<div class="card kpi${alert ? " alert" : ""}"><div class="cap">${cap}</div><div class="v">${value}</div><div class="s">${sub}</div></div>`;
-}
-
-function kpis(s, trades, positions, feed, byTrade, rules) {
-  const out = [];
-  // open risk at stop
-  if (!positions.length) out.push(kpi("Open risk at stop", DASH, "flat"));
-  else {
-    const naked = positions.filter(p => !p.has_stop);
-    const usdRisk = positions.reduce((a, p) => a + (p.risk_usd || 0), 0);
-    const inR = positions.every(p => p.has_stop && p.initial_risk_usd)
-      ? positions.reduce((a, p) => a + p.risk_usd / p.initial_risk_usd, 0) : null;
-    const v = naked.length ? '<span class="bad">not bounded</span>' : inR != null ? rr(inR, false) : usd(usdRisk);
-    const sub = (naked.length || inR == null ? "" : `<span class="m">${usd(usdRisk)}</span> · `) +
-      (naked.length ? `${plural(naked.length, "position")} without a stop` : plural(positions.length, "open position"));
-    out.push(kpi("Open risk at stop", v, sub));
-  }
-  // time without stop
-  const naked = positions.filter(p => p.no_stop_now_sec != null).sort((a, b) => b.no_stop_now_sec - a.no_stop_now_sec);
-  const ruleText = rules.stop_within_sec != null ? `your rule: stop within <span class="m set">${dur(rules.stop_within_sec)}</span>` : "";
-  if (naked.length) {
-    out.push(kpi("Time without stop", `<span class="bad">${dur(naked[0].no_stop_now_sec)}</span>`,
-      [esc(naked[0].symbol), ruleText].filter(Boolean).join(" · "), true));
-  } else {
-    const total = s ? s.no_stop_sec : 0;
-    out.push(kpi("Time without stop", total ? dur(total) : "0:00",
-      [s && s.no_stop_trades ? `today, ${plural(s.no_stop_trades, "trade")}` : "today", ruleText].filter(Boolean).join(" · ")));
-  }
-  // day result
-  if (!s || !s.closed) out.push(kpi("Day result", DASH, "no closed trades"));
-  else {
-    const o = s.outcomes || {};
-    const counts = `${o.win || 0} won · ${o.loss || 0} lost` + (o.scratch ? ` · ${o.scratch} scratch` : "");
-    const v = s.net_r != null ? rr(s.net_r) : usd(s.net_usd, true);
-    const partial = s.net_r != null && s.trades_with_r < s.closed ? ` · R over ${s.trades_with_r} of ${s.closed} trades` : "";
-    const sub = (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
-    out.push(kpi("Day result", v, sub));
-  }
-  // clean trades
-  if (feed == null) out.push(kpi("Clean trades", DASH, "alerts did not run"));
-  else if (!trades.length) out.push(kpi("Clean trades", DASH, "no trades yet"));
-  else {
-    const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(a => BREAKS.has(level(a.severity))));
-    const n = broken.reduce((a, t) => a + byTrade.get(t.trade_no).filter(x => BREAKS.has(level(x.severity))).length, 0);
-    out.push(kpi("Clean trades", `${trades.length - broken.length} / ${trades.length}`,
-      n ? `${plural(n, "rule break")} in ${plural(broken.length, "trade")}` : "no rule breaks"));
-  }
-  // trades today
-  const open = trades.filter(t => t.open).length;
-  const lim = rules.trade_limit;
-  const v = lim != null ? `${trades.length} <small>of</small> <span class="set">${num(lim, 0)}</span>` : String(trades.length);
-  out.push(kpi("Trades today", v, `${trades.length - open} closed · ${open} open` + (lim != null ? " · daily limit set by you" : "")));
-  $("kpis").innerHTML = out.join("");
-}
-
-// position tape: stop, entry, MAE, MFE and now on one scale (R when the entry had a stop, else USD)
-function tape(p, t) {
-  const R = p.initial_risk_usd;
-  const unit = R || null;
-  const now = p.unrealized_usd != null ? p.unrealized_usd / (unit || 1) : null;
-  const stop = p.has_stop && p.risk_usd != null ? -p.risk_usd / (unit || 1) : null;
-  const mae = t && t.mae_usd != null ? -t.mae_usd / (unit || 1) : null;
-  const mfe = t && t.mfe_usd != null ? t.mfe_usd / (unit || 1) : null;
-  const vals = [0, now, stop, mae, mfe].filter(v => v != null);
-  let hi = Math.max(...vals), lo = Math.min(...vals);
-  if (unit) { hi = Math.max(1, Math.ceil(hi)); lo = Math.min(-1, Math.floor(lo)); }
-  else { const m = Math.max(1e-9, ...vals.map(Math.abs)) * 1.15; hi = m; lo = -m; }
-  const Y = v => 10 + (hi - v) / (hi - lo) * 200;
-  const fmt = v => unit ? `${num(v, 2, true)} R` : usd(v, true);
-  let o = `<line x1="33" y1="10" x2="33" y2="210" class="ax"/>`;
-  if (unit) for (let v = lo; v <= hi; v++) {
-    o += `<line x1="27" y1="${Y(v)}" x2="33" y2="${Y(v)}" class="ax"/>`;
-    o += `<text x="22" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}</text>`;
-  }
-  if (stop != null) o += `<rect x="30" y="${Y(0)}" width="6" height="${Math.max(1, Y(stop) - Y(0))}" class="f-set" opacity=".25"/>`;
-  else o += `<rect x="30" y="${Y(0)}" width="6" height="${210 - Y(0)}" class="f-bad" opacity=".35"/>`;
-  if (mae != null && mfe != null) o += `<rect x="37" y="${Y(mfe)}" width="3" height="${Math.max(1, Y(mae) - Y(mfe))}" class="f-dim"/>`;
-  o += `<line x1="33" y1="${Y(0)}" x2="56" y2="${Y(0)}" class="entry"/><text x="60" y="${Y(0) + 4}" class="lbl">entry</text>`;
-  if (stop != null) o += `<polygon points="34,${Y(stop)} 46,${Y(stop) - 7} 46,${Y(stop) + 7}" class="f-set"/>` +
-    `<text x="50" y="${Y(stop) + 4}" class="lbl t-set">stop ${unit ? num(stop, 1, true) : ""}</text>`;
-  else o += `<text x="44" y="200" class="lbl t-bad">no stop</text>`;
-  if (mae != null && Math.abs(Y(mae) - Y(0)) > 14 && (stop == null || Math.abs(Y(mae) - Y(stop)) > 14)) o += `<text x="46" y="${Y(mae) + 4}" class="lbl">MAE</text>`;
-  if (mfe != null && Math.abs(Y(mfe) - Y(0)) > 14) o += `<text x="46" y="${Y(mfe) + 4}" class="lbl">MFE</text>`;
-  if (now != null) {
-    const y = Math.min(196, Math.max(14, Y(now)));
-    o += `<rect x="44" y="${y - 12}" width="80" height="24" rx="3" class="now"/><text x="84" y="${y + 4}" text-anchor="middle" class="big">${fmt(now)}</text>`;
-  }
-  const label = `Position tape${unit ? " in R" : " in USD"}: ` + [stop != null ? `stop ${fmt(stop)}` : "no stop", now != null ? `now ${fmt(now)}` : null]
-    .filter(Boolean).join(", ").replace(/<[^>]+>/g, "");
-  return `<svg width="132" height="220" viewBox="0 0 132 220" role="img" aria-label="${esc(label)}">${o}</svg>`;
-}
-
-function position(p, t) {
-  const R = p.initial_risk_usd;
-  const span = view.now_ms != null ? (view.now_ms - p.entry_ms) / 1000 : null;
-  const rows = [
-    ["Entry", `<span class="m">${price(p.avg_entry)}</span>`],
-    ["Stop", p.has_stop ? `<span class="m set">${price(p.stop_price)}</span>` : '<span class="bad">none</span>'],
-    ["Risk at stop", !p.has_stop ? '<span class="bad">not bounded</span>'
-      : `<span class="m">${R ? `${rr(p.risk_usd / R, false)} · ` : ""}${usd(p.risk_usd)}</span>`],
-    ["Now", p.unrealized_usd == null ? DASH
-      : `<span class="m">${R ? `${rr(p.unrealized_usd / R)} · ` : ""}${usd(p.unrealized_usd, true)}</span>${R ? "" : " · no R"}`],
-  ];
-  if (t && t.mae_r != null) rows.push(["MAE", `<span class="m">${rr(t.mae_r, false)}</span>`], ["MFE", `<span class="m">${rr(t.mfe_r, false)}</span>`]);
-  else if (t && t.mae_usd != null) rows.push(["MAE", `<span class="m">${usd(t.mae_usd)}</span>`]);
-  if (p.uncovered_size > 1e-9) rows.push(["Uncovered size", `<span class="m bad">${size(p.uncovered_size)}</span>`]);
-  const solid = p.no_stop_now_sec != null ? `<div class="solid" role="status">${ICON.violation} No stop <span class="m">${dur(p.no_stop_now_sec)}</span></div>` : "";
-  return `<article class="card${p.has_stop ? "" : " alert"}" aria-label="Open position ${esc(p.symbol)}">
-    <div class="pos-h"><b>${esc(p.symbol)}</b><span class="dim">${p.side === "long" ? "Long" : "Short"} · ${size(p.size)}</span>
-      <span class="cap" style="margin-left:auto">trade ${p.trade_no} · open <span class="m">${dur(span)}</span></span></div>
-    <div class="pos-b">${tape(p, t)}
-      <div class="kv">${rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}${solid}</div>
-    </div></article>`;
-}
-
-function grid(lo, hi, Y, left, right) {
-  const step = (hi - lo) > 8 ? 2 : 1;
-  let o = "";
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
-    o += `<line x1="${left}" y1="${Y(v)}" x2="${right}" y2="${Y(v)}" class="${v === 0 ? "ax" : "gl"}"/>` +
-      `<text x="${left - 8}" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}</text>`;
-  return o;
-}
-const rRange = vals => [Math.min(-1, Math.floor(Math.min(0, ...vals))), Math.max(1, Math.ceil(Math.max(0, ...vals)))];
-
-function resultCard(closed, byTrade) {
-  const W = 420, H = 230, left = 44, right = 410, top = 16, bot = 178;
-  let o;
-  if (!closed.length) o = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">no closed trades</text>`;
-  else {
-    const [lo, hi] = rRange(closed.map(t => t.result_r).filter(r => r != null));
-    const Y = v => top + (hi - v) / (hi - lo) * (bot - top);
-    o = grid(lo, hi, Y, left, right);
-    const bw = (right - left) / Math.max(closed.length, 5);
-    closed.forEach((t, i) => {
-      const cx = left + bw * (i + .5), w = Math.min(36, bw * .55), r = t.result_r;
-      const title = `<title>Trade ${t.trade_no}: ${r == null ? "no stop at entry, no R" : `${num(r, 2, true)} R`}${t.outcome === "scratch" ? ", scratch" : ""}</title>`.replace(/<span[^>]*>|<\/span>/g, "");
-      if (r == null) {  // no R: a dashed outline on the side of its USD result, never a bar of 0
-        const down = (t.result_usd_net || 0) < 0;
-        o += `<rect x="${cx - w / 2}" y="${down ? Y(0) : Y(0) - 14}" width="${w}" height="14" class="nor">${title}</rect>`;
-      }
-      else if (t.outcome === "scratch") o += `<polygon points="${cx},${Y(r) - 6} ${cx + 6},${Y(r)} ${cx},${Y(r) + 6} ${cx - 6},${Y(r)}" class="hollow">${title}</polygon>`;
-      else if (r > 0) o += `<rect x="${cx - w / 2}" y="${Y(r)}" width="${w}" height="${Math.max(1.5, Y(0) - Y(r))}" class="f-win">${title}</rect>`;
-      else o += `<rect x="${cx - w / 2}" y="${Y(0)}" width="${w}" height="${Math.max(1.5, Y(r) - Y(0))}" class="hollow">${title}</rect>`;
-      if (closed.length <= 30 || i % 5 === 0) o += `<text x="${cx}" y="${bot + 18}" text-anchor="middle">${t.trade_no}</text>`;
-      const marks = (byTrade.get(t.trade_no) || []).filter(a => BREAKS.has(level(a.severity))).slice(0, 4);
-      marks.forEach((a, j) => {
-        const x = cx - marks.length * 8 + j * 16 + 3, lv = level(a.severity);
-        const cls = lv === "pause" ? "pause-o" : lv === "limit" ? "f-limit" : "f-bad";
-        o += `<rect x="${x}" y="${bot + 28}" width="10" height="10" class="${cls}"><title>Trade ${t.trade_no}: ${LEVEL_NAME[lv].toLowerCase()}, ${esc(a.message)}</title></rect>`;
-      });
-    });
-  }
-  return `<article class="card"><div class="cap">Result per trade, R</div>
-    <svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Result per trade in R">${o}</svg>
-    <div class="small">Bars: result. Squares under a trade: rules broken in it, a separate channel.</div></article>`;
-}
-
-function alertCard(feed) {
-  let body;
-  if (feed == null) body = '<div class="empty">Alerts did not run for this day.</div>';
-  else if (!feed.length) body = '<div class="empty">No alerts.</div>';
-  else body = `<ul class="feed">${feed.slice(-50).reverse().map(a => {
-    const lv = level(a.severity);
-    return `<li class="lvl ${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${esc(a.message)}</span>` +
-      `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : ""}</span></li>`;
-  }).join("")}</ul>`;
-  return `<article class="card"><div class="cap">Alerts${feed && feed.length ? ` · ${feed.length}` : ""}</div>${body}</article>`;
-}
-
-function table(trades, byTrade) {
-  $("trades").innerHTML = trades.length ? trades.map(t => {
-    const tags = (byTrade.get(t.trade_no) || []).map(a => {
-      const lv = level(a.severity);
-      return `<span class="tag ${lv}">${LEVEL_NAME[lv]} · ${esc(a.message)}</span>`;
-    }).concat(t.incomplete.map(f => `<span class="tag data">data: ${esc(f)}</span>`));
-    const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}→${size(t.max_size)}` : size(t.max_size);
-    const res = t.open ? '<span class="dim">open</span>'
-      : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : num(t.result_r, 2, true)}`;
-    return `<tr><td class="m">${t.trade_no}</td><td class="m">${clock(t.entry_ms)}</td><td class="m">${t.open ? DASH : clock(t.exit_ms)}</td>
-      <td>${esc(t.symbol)}</td><td>${t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side)}</td>
-      <td class="m">${sz}</td><td class="m">${num(t.mae_r)}</td><td class="m">${num(t.mfe_r)}</td><td class="m">${res}</td>
-      <td class="m dim">${t.open ? DASH : num(t.result_usd_net, 2, true)}</td>
-      <td class="m ${t.no_stop_sec ? "" : "dim"}">${t.no_stop_sec ? dur(t.no_stop_sec) : "0:00"}</td>
-      <td class="dim">${t.exit_reason ? esc(t.exit_reason.toLowerCase().replace(/_/g, " ")) : ""}</td>
-      <td class="tags">${tags.length ? tags.join("") : DASH}</td></tr>`;
-  }).join("") : `<tr><td colspan="13" class="dim" style="text-align:left">No trades yet.</td></tr>`;
-}
-
-function scatterCard(pts) {
-  const W = 420, H = 230, left = 44, right = 410, top = 16, bot = 190;
-  let o;
-  if (!pts.length) o = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">needs closed trades with a stop at entry</text>`;
-  else {
-    const [lo, hi] = rRange(pts.map(t => t.result_r));
-    const xmax = Math.max(2, Math.ceil(Math.max(...pts.map(t => t.mae_r)) * 2) / 2);
-    const X = v => left + v / xmax * (right - left), Y = v => top + (hi - v) / (hi - lo) * (bot - top);
-    o = grid(lo, hi, Y, left, right);
-    for (let v = 0; v <= xmax + 1e-9; v += xmax > 4 ? 1 : .5) o += `<text x="${X(v)}" y="${H - 22}" text-anchor="middle">${v}</text>`;
-    o += `<line x1="${X(1)}" y1="${top}" x2="${X(1)}" y2="${bot}" class="ax" stroke-dasharray="3 4"/><text x="${X(1) + 5}" y="${top + 10}">1 R = stop hit</text>`;
-    o += `<text x="${right}" y="${H - 6}" text-anchor="end">MAE, R →</text>`;
-    for (const t of pts) {
-      const c = t.outcome === "win" ? 'class="f-win"' : 'class="hollow"';
-      o += `<circle cx="${X(t.mae_r)}" cy="${Y(t.result_r)}" r="5" ${c}><title>Trade ${t.trade_no}: MAE ${t.mae_r.toFixed(2)} R, result ${t.result_r.toFixed(2)} R</title></circle>` +
-        `<text x="${X(t.mae_r) + 8}" y="${Y(t.result_r) + 4}">${t.trade_no}</text>`;
+// between polls only the clocks move
+function tick() {
+  if (!view || !view.session) return;
+  $("clock").textContent = `${clockAt(nowMs())} NY`;
+  const sig = view.session.signal;
+  if (sig.level === "pause" && sig.pause) {
+    const left = (sig.pause.end_ms - nowMs()) / 1000;
+    const ring = document.querySelector(".tb-ring"), text = $("ringText");
+    if (left <= 0 && $("back") && $("back").disabled && !embedded) return signal();
+    if (ring && text) {
+      const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
+      ring.value = Math.max(0, Math.min(100, left / total * 100));
+      text.textContent = dur(left);
     }
   }
-  return `<article class="card"><div class="cap">MAE vs result, R</div>
-    <svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="MAE against result in R">${o}</svg></article>`;
+  if ($("timer") && sig.timer_sec != null) $("timer").textContent = dur(sig.timer_sec + elapsed());
+  document.querySelectorAll("[data-since]").forEach(el => { el.textContent = dur((nowMs() - Number(el.dataset.since)) / 1000); });
+  document.querySelectorAll("[data-tick]").forEach(el => { el.textContent = dur(Number(el.dataset.tick) + elapsed()); });
 }
 
-function sessionCard(st, trades) {
-  const first = trades.length ? Math.min(...trades.map(t => t.entry_ms)) : null;
-  const flagged = trades.filter(t => t.incomplete.length);
-  const rows = [
-    ["First entry", `<span class="m">${clock(first)}</span>`],
-    ["Since first entry", first != null && view.now_ms != null ? words((view.now_ms - first) / 1000) : DASH],
-    ["Markets recorded", st.markets.length ? `<span class="m">${esc(st.markets.join(", "))}</span>` : DASH],
-    ["Fills in the log", `<span class="m">${view.fills}</span>`],
-    ["Flagged trades", flagged.length ? flagged.map(t => `${t.trade_no}: ${esc(t.incomplete.join(", "))}`).join(" · ") : "none"],
-    ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${view.alerts.length}</span>`],
-  ];
-  // settings lock (D38): changes during the trading day and starts without alerts (PC clock)
-  const set = view.settings || {changes: [], alerts_off: []};
-  if (set.changes.length) rows.push(["Settings changed", set.changes.map(c =>
-    `<span class="m">${clock(c.time_ms)}</span> ${esc(c.text)}`).join("<br>")]);
-  if (set.alerts_off.length) rows.push(["Started without alerts",
-    set.alerts_off.map(t => `<span class="m">${clock(t)}</span>`).join(", ")]);
-  // stage 8 (D42): second recipient on in alerts.toml, but no chat id or token at a start
-  if ((set.second_unreachable || []).length) rows.push(["Second recipient not reachable",
-    set.second_unreachable.map(t => `<span class="m">${clock(t)}</span>`).join(", ")]);
-  return `<article class="card"><div class="cap">Session</div>
-    <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div></article>`;
+// ---- presses: a note in a local file, nothing else happens
+async function press(kind) {
+  if (embedded || sending) return;
+  sending = true;
+  try {
+    const r = await fetch("api/press", {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
+      body: JSON.stringify({kind}),
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    if (kind === "urge") $("urges").innerHTML = `Logged at <span class="m">${clockAt(nowMs())}</span>`;
+    await poll(false);
+  } catch (e) {
+    $("urges").textContent = "Not logged: the recorder's page did not answer.";
+  } finally { sending = false; }
 }
+$("urge").addEventListener("click", () => press("urge"));
 
-function legendCard() {
-  return `<article class="card stack"><div class="cap">How to read it</div>
-    <div class="lvl pause">${ICON.pause}<b>Pause</b><span>think before the next entry</span></div>
-    <div class="lvl violation">${ICON.violation}<b>Violation</b><span>a rule is broken now</span></div>
-    <div class="lvl limit">${ICON.limit}<b>Limit</b><span>the session is over</span></div>
-    <div class="row">${MARK.win}<span>Win</span><span class="r">filled</span></div>
-    <div class="row">${MARK.loss}<span>Loss</span><span class="r">hollow, never red</span></div>
-    <div class="row">${MARK.scratch}<span>Scratch</span><span class="r">within the band</span></div>
-    <div class="small"><span class="set">Blue</span> = a value you set: stop, limits.</div></article>`;
-}
-
-// ---- controls
-$("tz").addEventListener("click", () => { tz = tz === "NY" ? "LOCAL" : "NY"; store.set("bb-tz", tz); render(); });
-$("theme").addEventListener("click", () => { theme = theme === "light" ? "dark" : "light"; store.set(`bb-theme-${mode}`, theme); setTheme(); });
-$("accounts").addEventListener("click", e => {
-  const b = e.target.closest("button[data-acc]");
-  if (b) { account = Number(b.dataset.acc); store.set("bb-account", String(account)); render(); }
-});
-
-setTheme();
-if (embedded) { view = embedded; render(); }
-else {
-  async function poll() {
-    try {
-      const r = await fetch("api/view", {cache: "no-store"});
-      if (r.ok) { view = await r.json(); render(); }
-    } catch (e) { $("rec-text").textContent = "OFFLINE"; $("rec").classList.remove("on"); }
-    setTimeout(poll, 2000);
+async function poll(again = true) {
+  try {
+    const r = await fetch("api/view", {cache: "no-store"});
+    if (r.ok) { view = await r.json(); received = Date.now(); render(); }
+  } catch (e) {
+    $("rec").classList.add("is-off");
   }
-  poll();
+  if (again) setTimeout(poll, 2000);
 }
+
+if (embedded) { view = embedded; render(); }
+else poll();
+setInterval(tick, 1000);
 </script>
 </body>
 </html>

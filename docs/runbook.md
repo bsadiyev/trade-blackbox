@@ -230,15 +230,19 @@ id or the token is missing at a start, `record` says so and the report lists it 
 ```powershell
 python -m blackbox dashboard
 ```
-- Opens `http://127.0.0.1:8750/` in the browser: today's trades, the open position with the time without a stop,
-  result per trade in R, MAE against result. It reads the raw log that `record` is writing and updates every 2 s.
+- Opens `http://127.0.0.1:8750/` in the browser: the session screen (stage 10a). One large signal on top (calm,
+  pause, a stop violation, the daily limit), the accounts, open positions in R, alerts and trades. It reads the raw
+  log that `record` is writing and updates every 2 s.
+- After two losses in a row the pause screen counts down; "I'm back" becomes active when it ends, and the pause holds
+  until you press it. "Urge to enter" only logs the time. Both presses go to `presses_<day>.jsonl` in the data
+  folder; they place nothing.
   Run it in a second window next to `record`, or start both at once with `python -m blackbox record --dashboard ...`.
 - Local files only: no key, no network. The page is served on 127.0.0.1, so other computers cannot open it.
 - `--day YYYY-MM-DD` shows another day; `--port N` uses another port; `--no-browser` does not open the browser.
-- The header shows `REC` while account frames arrive (a heartbeat comes every 15 s), `STOPPED` after Ctrl+C,
-  and `NO DATA` when the log is silent. `NY` / `LOCAL` switches the time zone of the times on the page.
-- `rebuild` writes the same page as a file, `report_<day>.html`, next to the CSV files. It opens without the
-  program and has no account ids.
+- `REC` in the orange casing is lit while account frames arrive (a heartbeat comes every 15 s); a strip under it
+  says when the account stream is silent, market data is down or recording has stopped. Times are New York time.
+- `rebuild` writes the day report, `report_<day>.html`, next to the CSV files. It opens without the program and has
+  no account ids.
 
 ### App (setup and recording in the browser)
 
@@ -266,6 +270,8 @@ python -m blackbox app
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
 - Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
   "Open the live dashboard", day reports. Settings cannot change while recording.
+- "Process mode" under the dashboard link: on, the session screen shows the state large and the day result small;
+  off, the day result large. It applies at once, also while recording.
 - Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
   data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.

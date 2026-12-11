@@ -98,6 +98,8 @@
       <button id="stopBtn" type="button">Stop</button>
       <a href="/dashboard/" target="_blank" rel="noopener">Open the live dashboard</a>
     </div>
+    <label class="small"><input type="checkbox" id="processMode"> Process mode on the session screen: the state
+      large, the day result small</label>
     <p class="small" id="recInfo"></p>
     <div class="msg" id="recMsg" role="status"></div>
     <details>
@@ -246,6 +248,7 @@ function fillForm(s) {
 }
 
 function render(s) {
+  $("processMode").checked = s.settings.process_mode !== false;
   state = s;
   if (!formFilled) fillForm(s);
   const rec = s.recording.state;
@@ -303,6 +306,11 @@ function render(s) {
   }
   if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
 }
+
+$("processMode").addEventListener("change", async (e) => {
+  const r = await post("/api/display", {process_mode: e.target.checked});
+  say($("recMsg"), r.ok, r.message);
+});
 
 async function refresh() {
   try {

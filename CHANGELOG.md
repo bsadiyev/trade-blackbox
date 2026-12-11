@@ -6,6 +6,28 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-11 — Stage 10a part B: session screen
+- New live page `web/session.html` for `blackbox dashboard` and the app's dashboard, in the base style (D52) with
+  Web Awesome: the casing with REC and the New York clock, one large signal, the plan chips set before the session,
+  the urge button, the accounts grid (attention first), open positions with a range bar in R, alerts and trades
+  side by side. The day report keeps its self-contained page.
+- One large signal (D53), ranked: a stop violation still open, with its timer; the daily limit ("Day over."); an
+  active pause; any other pause or violation alert, held for 60 s; calm, with open risk, the trades and the time
+  since the last loss; the trades against the daily limit and the trades without a rule break are two separate
+  figures.
+- Pause screen: the countdown in a ring, "Pause. Step away from the desk.", one "I'm back" button, active only after
+  the countdown. The pause holds until the press. An entry after the countdown and before the press is tagged in
+  the report as an entry during a pause.
+- Presses ("I'm back", urge to enter) are written to `presses_<day>.jsonl` beside the raw log
+  (`docs/data-schema.md`). The press route accepts only a same-origin JSON POST with the `X-Blackbox` header; it
+  writes a local file and calls nothing at the firm.
+- Entries of one market and side within 5 s on different accounts are shown as one row, with what differs named.
+- Process mode: on by default, the day result small; a switch on the app page shows it large. Saved at once, not
+  under the settings lock.
+- The GitHub Pages demo is the new screen, with the theme and the kit copied beside it into `docs/demo/assets/`.
+- The alert feed in the day view carries each alert's `data`; the alert settings give the plan chips.
+- Tests in `test_session.py`.
+
 ### 2026-12-11 — Size units confirmed
 - Open question 14 closed on the sandbox (`docs/api-notes.md`, "Seen in sandbox — size units"): `contract_size = 1`
   on all 107 markets, `size` is the amount of the asset, and the web terminal takes the size in USD, converted to

@@ -19,6 +19,7 @@ from typing import Any
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META, describe_change
 from .rebuild import EPS, _Builder, _risk, trade_row
+from .session import mark_pause_entries, pauses, session_view
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
 
@@ -203,9 +204,12 @@ def day_view(
     day: str,
     pc_now_ms: int | None = None,
     alerts: dict[str, Any] | None = None,
+    presses: list[dict] | None = None,
+    process_mode: bool = True,
 ) -> dict[str, Any]:
     """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log.
-    `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day."""
+    `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day.
+    `presses`: `read_presses` of `presses_<day>.jsonl` (stage 10a); None = no presses file."""
     outcome = {p.name: p.default for p in OUTCOME_PARAMS}
     if alerts and alerts.get("outcome"):
         outcome.update(alerts["outcome"])
@@ -229,11 +233,19 @@ def day_view(
             positions.append(pos)
             trades[-1]["no_stop_sec"] = pos["no_stop_sec"]  # includes the stretch still running
 
+    feed = alerts["feed"] if alerts else None
+    # PC time -> server time for presses written without a server time (D24)
+    offset = 0.0
+    if status.server_time is not None and status.server_time_recv is not None:
+        offset = status.server_time - status.server_time_recv
+    pause_list = pauses(feed, presses, offset)
+    mark_pause_entries(trades, pause_list, presses is not None)
+
     accounts = []
     for no in sorted(numbers.values()):
         mine = [t for t in trades if t["account"] == no]
         accounts.append({"no": no, "summary": _summary(mine)})
-    return {
+    view = {
         "day": day,
         "now_ms": now,
         "status": status.as_dict(pc_now_ms),
@@ -241,7 +253,7 @@ def day_view(
         "trades": trades,
         "positions": positions,
         "fills": len(result.fills),
-        "alerts": alerts["feed"] if alerts else None,
+        "alerts": feed,
         "settings": {
             "changes": status.settings_changes,
             "alerts_off": status.alerts_off,
@@ -251,4 +263,7 @@ def day_view(
             "trade_limit": alerts["trade_limit"] if alerts else None,
             "stop_within_sec": alerts["stop_within_sec"] if alerts else None,
         },
+        "plan": (alerts.get("plan") or []) if alerts else [],
     }
+    view["session"] = session_view(view, pause_list, presses, offset, process_mode)
+    return view

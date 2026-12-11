@@ -1,0 +1,342 @@
+"""Stage 10a part B: the session screen (D53): the large signal, copies of one entry across
+accounts as one line, the presses and their file, the press route of both servers."""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import date
+from pathlib import Path
+
+import httpx
+import pytest
+from test_app import _cookie, _post, served  # noqa: F401 (pytest fixture)
+
+from blackbox.alerts import parse
+from blackbox.alerts.live import plan_chips, rules_view
+from blackbox.dashboard import LiveView, make_server, session_page
+from blackbox.days import trading_day
+from blackbox.presses import press_path, read_presses, record_press
+from blackbox.session import (
+    account_tiles,
+    accounts_text,
+    alert_rows,
+    fmt_r,
+    fmt_usd,
+    mark_pause_entries,
+    pauses,
+    position_rows,
+    signal,
+    trade_rows,
+)
+
+S = 1000
+T = 1_794_840_000_000  # 2026-11-16 14:40 UTC
+SAMPLE = Path(__file__).resolve().parents[2] / "examples" / "sample" / "events_2026-11-16.jsonl"
+
+
+# --------------------------------------------------------------------------- words and numbers
+
+
+def test_numbers_follow_the_design_system():
+    assert fmt_r(-1) == "\u22121.00 R" and fmt_r(2.1) == "+2.10 R" and fmt_r(0.001) == "0.00 R"
+    assert fmt_usd(-1890) == "\u2212$1 890" and fmt_usd(690, plus=True) == "+$690"
+    assert fmt_usd(-4.2) == "\u2212$4.20" and fmt_usd(0.0, plus=True) == "$0.00"
+
+
+def test_accounts_are_named_with_ranges():
+    assert accounts_text([7]) == "Account 7"
+    assert accounts_text([3, 1, 2, 5]) == "Accounts 1\u20133, 5"
+    assert accounts_text([1, 2], capital=False) == "accounts 1\u20132"
+
+
+# --------------------------------------------------------------------------- pauses
+
+
+def streak(t: float, sec: int = 120, account: int = 1) -> dict:
+    return {
+        "time_ms": t, "account": account, "code": "loss_streak", "severity": "pause",
+        "message": f"Loss 2 in a row. Pause {sec} s", "trade_no": 2,
+        "data": {"countdown_sec": sec, "streak": 2},
+    }  # fmt: skip
+
+
+def back(t: float) -> dict:
+    return {"kind": "back", "recv_ms": int(t), "server_ms": float(t)}
+
+
+def test_pause_lasts_until_i_am_back_after_the_countdown():
+    feed = [streak(T)]
+    [p] = pauses(feed, [], 0)
+    assert p["end_ms"] == T + 120 * S and p["released_ms"] is None  # waits for the press
+    [p] = pauses(feed, [back(T + 30 * S), back(T + 200 * S)], 0)
+    assert p["released_ms"] == T + 200 * S  # a press during the countdown does not count
+    [p] = pauses(feed, [back(T + 119.5 * S)], 0)
+    assert p["released_ms"] == T + 120 * S  # a press just before the end counts, from the end
+
+
+def test_without_a_presses_file_the_countdown_ends_the_pause():
+    [p] = pauses([streak(T)], None, 0)
+    assert p["released_ms"] == T + 120 * S
+
+
+def test_press_without_server_time_uses_the_log_offset():
+    press = {"kind": "back", "recv_ms": T + 300 * S, "server_ms": None}
+    [p] = pauses([streak(T)], [press], -100 * S)
+    assert p["released_ms"] == T + 200 * S
+
+
+def test_entry_after_the_countdown_and_before_the_press_is_marked():
+    trades = [{"entry_ms": T + e * S} for e in (60, 150, 300)]
+    pause_list = pauses([streak(T)], [back(T + 200 * S)], 0)
+    mark_pause_entries(trades, pause_list, presses_known=True)
+    # inside the countdown the rule reports it (entry_in_countdown); after the press it is free
+    assert [t["pause_entry"] for t in trades] == [False, True, False]
+    mark_pause_entries(trades, pauses([streak(T)], None, 0), presses_known=False)
+    assert not any(t["pause_entry"] for t in trades)
+
+
+# --------------------------------------------------------------------------- the large signal
+
+
+def position(
+    account, trade_no=1, has_stop=True, entry=T, symbol="XYZ100", side="long", size=0.5, **kw
+):
+    return {
+        "account": account, "trade_no": trade_no, "symbol": symbol, "side": side, "size": size,
+        "avg_entry": 26412.5, "entry_ms": entry, "mark": 26500.0,
+        "unrealized_usd": 50.0 if has_stop else -4.2, "has_stop": has_stop,
+        "stop_price": 26222.5 if has_stop else None, "risk_usd": 100.0 if has_stop else None,
+        "uncovered_size": 0.0, "no_stop_sec": 0.0 if has_stop else 42.0,
+        "no_stop_now_sec": None if has_stop else 42.0, "entry_known": True,
+        "initial_risk_usd": 100.0 if has_stop else None, **kw,
+    }  # fmt: skip
+
+
+def view_of(positions=(), feed=(), accounts=(1,), trades=()):
+    summary = {"closed": 0, "net_usd": 0.0, "net_r": None, "trades_with_r": 0}
+    return {
+        "now_ms": T + 600 * S,
+        "positions": list(positions),
+        "alerts": list(feed),
+        "accounts": [{"no": n, "summary": summary} for n in accounts],
+        "trades": list(trades),
+        "plan": [{"label": "Stop within", "value": "0:30"}],
+    }
+
+
+def test_calm_when_nothing_is_active():
+    sig = signal(view_of([position(1)]), [], set(), T + 600 * S)
+    assert sig["level"] == "ok" and sig["phrase"] == "In order"
+    assert sig["facts"][0]["value"] == "$100 · 1 position"
+
+
+def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
+    trades = [trade(1, 1, T), trade(1, 2, T + 60 * S), trade(2, 1, T)]
+    v = view_of(trades=trades, accounts=(1, 2)) | {"rules": {"trade_limit": 15}}
+    v["alerts"] = [{"time_ms": T, "account": 1, "trade_no": 2, "code": "fast_reentry",
+                    "severity": "pause", "message": "Entry 18 s after a loss"}]  # fmt: skip
+    facts = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
+    assert facts["Trades, most on one account"] == "2 of 15"
+    assert facts["Without a rule break"] == "2 of 3"
+    v["rules"] = {"trade_limit": None}
+    facts = {f["label"] for f in signal(v, [], set(), T + 3600 * S)["facts"]}
+    assert "Trades, most on one account" not in facts
+
+
+def test_ongoing_no_stop_is_the_violation_with_its_timer():
+    v = view_of(
+        [position(1), position(7, trade_no=4, has_stop=False, symbol="ABC50", side="short")]
+    )
+    sig = signal(v, [], {(7, 4)}, T + 600 * S)
+    assert sig["level"] == "violation" and sig["phrase"] == "No stop. Set it now."
+    assert sig["timer_sec"] == 42.0
+    assert "Account 7" in sig["sub"][0] and "your rule: a stop within 0:30" in sig["sub"][0]
+    # not yet reported by a stop rule: still calm, the tile and the row say "no stop"
+    assert signal(v, [], set(), T + 600 * S)["level"] == "ok"
+
+
+def test_tile_says_no_stop_once():
+    v = view_of([position(1, has_stop=False)])
+    sig = signal(v, [], {(1, 1)}, T + 600 * S)
+    [tile] = account_tiles(v, sig, {(1, 1)}, T + 600 * S)
+    assert tile["state"] == "No stop" and tile["lines"] == ["XYZ100 L 0.5", ""]
+    # before a stop rule reports it, the state is "Trading" and the line says "no stop"
+    [tile] = account_tiles(v, signal(v, [], set(), T), set(), T)
+    assert tile["state"] == "Trading" and tile["lines"][1] == "no stop"
+
+
+def test_limit_holds_for_the_rest_of_the_day():
+    limit = {"time_ms": T, "account": 1, "code": "daily_limit", "severity": "limit",
+             "message": "Daily limit reached: 3 R loss", "trade_no": None, "data": {}}  # fmt: skip
+    sig = signal(view_of(feed=[limit]), [], set(), T + 5 * 3600 * S)
+    assert sig["level"] == "limit" and sig["phrase"] == "Day over."
+    assert sig["label"] == "Limit · daily limit" and "violation" in sig["sub"][1]
+
+
+def test_pause_countdown_then_waiting_for_the_press():
+    feed = [streak(T)]
+    v = view_of(feed=feed, accounts=(1, 2, 3))
+    waiting = pauses(feed, [], 0)
+    assert signal(v, waiting, set(), T + 60 * S)["pause"]["end_ms"] == T + 120 * S
+    sig = signal(v, waiting, set(), T + 600 * S)  # countdown over, no press yet: still a pause
+    assert sig["level"] == "pause" and "covers all 3 accounts" in sig["sub"][0]
+    released = pauses(feed, [back(T + 300 * S)], 0)
+    assert signal(v, released, set(), T + 600 * S)["level"] == "ok"
+
+
+def test_an_alert_without_a_lasting_condition_holds_for_a_minute():
+    fast = {"time_ms": T, "account": 2, "code": "fast_reentry", "severity": "pause",
+            "message": "Entry 18 s after a loss", "trade_no": 5, "data": {}}  # fmt: skip
+    v = view_of(feed=[fast], accounts=(1, 2))
+    sig = signal(v, [], set(), T + 30 * S)
+    assert sig["level"] == "pause" and sig["phrase"] == "Entry 18 s after a loss"
+    assert signal(v, [], set(), T + 61 * S)["level"] == "ok"
+
+
+def test_violation_comes_before_limit_and_pause():
+    limit = {"time_ms": T, "account": 1, "code": "daily_limit", "severity": "limit",
+             "message": "Daily limit reached: 5 trades", "trade_no": None, "data": {}}  # fmt: skip
+    v = view_of([position(1, has_stop=False)], feed=[limit, streak(T)])
+    assert signal(v, pauses([streak(T)], [], 0), {(1, 1)}, T + 60 * S)["level"] == "violation"
+    assert signal(v, pauses([streak(T)], [], 0), set(), T + 60 * S)["level"] == "limit"
+
+
+# --------------------------------------------------------------------------- copies
+
+
+def test_copies_within_five_seconds_are_one_row():
+    positions = [position(n, entry=T + n * 400) for n in range(1, 7)]
+    positions.append(position(9, entry=T + 1000, size=0.75))
+    positions.append(position(10, entry=T + 6 * S))  # too late: its own row
+    positions.append(position(11, entry=T, side="short"))  # other side: its own row
+    rows = position_rows(positions, [], set(), T + 60 * S)
+    assert [r["accounts"] for r in rows] == [[11], [1, 2, 3, 4, 5, 6, 9], [10]]
+    row = rows[1]
+    assert row["title"] == "XYZ100 · Long · accounts 1\u20136, 9"
+    assert row["differs"] == ["Account 9 · size 0.75"]
+    assert "stop 26 222.50 on all 7" in row["line"] and row["result"] == "+0.50 R each"
+
+
+def test_a_copy_without_a_stop_is_named():
+    rows = position_rows([position(1), position(2, has_stop=False)], [], {(2, 1)}, T)
+    assert "no stop on account 2" in rows[0]["line"] and rows[0]["risk"] == "risk not bounded"
+    assert rows[0]["tags"][0]["level"] == "violation" and rows[0]["bar"]["r"]
+
+
+def trade(account, no, entry, result_r=-1.0, outcome="loss", open_=False):
+    return {
+        "account": account, "trade_no": no, "symbol": "XYZ100", "side": "long", "entry_ms": entry,
+        "exit_ms": None if open_ else entry + 60 * S, "open": open_,
+        "outcome": None if open_ else outcome,
+        "result_r": result_r, "result_usd_net": -100.0, "exit_reason": "STOP", "incomplete": [],
+        "pause_entry": False,
+    }  # fmt: skip
+
+
+def test_trades_and_alerts_merge_the_copies():
+    trades = [trade(1, 1, T), trade(2, 1, T + 300), trade(1, 2, T + 600 * S, 2.1, "win")]
+    fast = {"time_ms": T + 2 * S, "account": 2, "code": "fast_reentry", "severity": "pause",
+            "message": "Entry 18 s after a loss", "trade_no": 1}  # fmt: skip
+    rows = trade_rows(trades, [fast])
+    assert [r["title"] for r in rows] == ["XYZ100 long · Account 1", "XYZ100 long · 2 accounts"]
+    assert rows[1]["result"] == "\u22121.00 R" and rows[1]["outcome"] == "loss"
+    assert rows[1]["tags"] == [{"level": "pause", "text": "Account 2: Entry 18 s after a loss"}]
+    same = [dict(fast, account=n, time_ms=T + n * 100) for n in (1, 2, 3)]
+    [row] = alert_rows(same)
+    assert row["accounts"] == "Accounts 1\u20133"
+
+
+# --------------------------------------------------------------------------- plan chips
+
+
+def test_plan_chips_show_what_was_set_before_the_session():
+    rules = {
+        "size_vs_base": {"base_usd": 100},
+        "stop": {"template": "stop_within", "seconds": 30},
+        "limit": {"template": "daily_limit", "count": "loss_r", "max": 3},
+    }
+    config = parse({"rules": rules}).config_record()
+    chips = {c["label"]: c["value"] for c in plan_chips(config["rules"])}
+    assert chips["Base risk"] == "$100" and chips["Stop within"] == "0:30"
+    assert chips["Daily limit"] == "3 R" and chips["Pause after 2 losses"] == "2:00"
+    assert rules_view([config])["plan"] == plan_chips(config["rules"])
+
+
+# --------------------------------------------------------------------------- presses
+
+
+def test_presses_file_round_trip(tmp_path):
+    row = record_press(tmp_path, "urge", T, T - 120.0)
+    assert row == {"type": "press", "kind": "urge", "recv_ms": T, "server_ms": T - 120.0}
+    record_press(tmp_path, "back", T + S, None)
+    path = press_path(tmp_path, trading_day(T).isoformat())
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write('{"kind": "buy", "recv_ms": 1}\n{"half a line')
+    got = read_presses(path)
+    assert [p["kind"] for p in got] == ["urge", "back"] and got[1]["server_ms"] is None
+    assert read_presses(tmp_path / "presses_1999-01-01.jsonl") is None
+    with pytest.raises(ValueError):
+        record_press(tmp_path, "buy", T, None)
+
+
+def test_dashboard_press_route_is_local_and_same_origin_only(tmp_path):
+    (tmp_path / "events_2026-11-16.jsonl").write_text(SAMPLE.read_text(encoding="utf-8"), "utf-8")
+    server = make_server(LiveView(tmp_path, date(2026, 11, 16)), 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    good = {"Content-Type": "application/json", "X-Blackbox": "1"}
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=5) as c:
+            page = c.get("/").text
+            assert "/assets/theme.css" in page and "__BLACKBOX" not in page
+            assert c.post("/api/press", content='{"kind":"urge"}', headers=good).status_code == 200
+            for bad in (
+                {"Content-Type": "application/json"},  # no custom header: a form from any site
+                {**good, "Origin": "https://evil.example"},
+                {**good, "Host": f"evil.example:{port}"},
+                {"Content-Type": "text/plain", "X-Blackbox": "1"},
+            ):
+                assert (
+                    c.post("/api/press", content='{"kind":"urge"}', headers=bad).status_code == 403
+                )
+            assert c.post("/api/press", content='{"kind":"buy"}', headers=good).status_code == 400
+            assert c.post("/api/view", content="{}", headers=good).status_code == 404
+            view = c.get("/api/view").json()
+        [p] = [p for f in tmp_path.glob("presses_*.jsonl") for p in read_presses(f)]
+        assert p["kind"] == "urge" and p["server_ms"] is not None
+        assert "session" in view and view["session"]["process_mode"] is True
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_app_press_and_process_mode(served):  # noqa: F811 (pytest fixture)
+    app, client, _, tmp_path = served
+    settings = app.store.settings()
+    settings.data_dir = str(
+        tmp_path / "data"
+    )  # never the default folder of the PC running the tests
+    app.store.save_settings(settings)
+    page = client.get("/dashboard/", headers=_cookie(app))
+    assert page.status_code == 200 and 'class="wa-dark tb-theme"' in page.text
+    assert _post(app, client, "/dashboard/api/press", {"kind": "back"}).status_code == 200
+    data = app.store.settings().data_path()
+    assert data == tmp_path / "data"
+    assert [p["kind"] for f in data.glob("presses_*.jsonl") for p in read_presses(f)] == ["back"]
+    assert _post(app, client, "/dashboard/api/press", {"kind": "x"}).status_code == 400
+    no_cookie = {"Content-Type": "application/json", "X-Blackbox": "1"}
+    r = client.post("/dashboard/api/press", content='{"kind":"urge"}', headers=no_cookie)
+    assert r.status_code == 403
+    assert client.get("/api/state", headers=_cookie(app)).json()["settings"]["process_mode"] is True
+    assert _post(app, client, "/api/display", {"process_mode": False}).status_code == 200
+    assert app.store.settings().process_mode is False
+    assert app.live().current()["session"]["process_mode"] is False
+    assert _post(app, client, "/api/display", {"process_mode": "no"}).status_code == 400
+
+
+def test_session_page_embeds_the_view_and_points_at_the_assets():
+    page = session_page({"x": "</script><b>"}, assets="assets/")
+    assert 'href="assets/theme.css"' in page and 'src="assets/webawesome/webawesome.js"' in page
+    data = page.split('<script id="data" type="application/json">', 1)[1].split("</script>", 1)[0]
+    assert json.loads(data) == {"x": "</script><b>"}

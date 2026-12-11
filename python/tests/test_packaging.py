@@ -41,7 +41,7 @@ def test_icon_svg_is_what_the_generator_draws():
 
 def test_pages_carry_the_icon_as_favicon():
     link = _load("icon").favicon_link()
-    for page in ("app.html", "dashboard.html"):
+    for page in ("app.html", "dashboard.html", "session.html"):
         text = (WEB / page).read_text(encoding="utf-8")
         assert text.count(link) == 1, f"{page}: run python packaging/icon.py and update the link"
 

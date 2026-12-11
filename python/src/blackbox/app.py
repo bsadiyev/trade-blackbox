@@ -43,7 +43,7 @@ from .config import (
     mask_key,
     mask_token,
 )
-from .dashboard import LiveView, page
+from .dashboard import LiveView, session_page
 from .days import trading_day_start_ms
 from .market_stream import parse_market
 
@@ -340,7 +340,7 @@ class App:
     def live(self) -> LiveView:
         data_dir = self.store.settings().data_path()
         if self._live is None or self._live.data_dir != data_dir:
-            self._live = LiveView(data_dir)
+            self._live = LiveView(data_dir, process_mode=lambda: self.store.settings().process_mode)
         return self._live
 
     def state(self) -> dict[str, Any]:
@@ -374,6 +374,7 @@ class App:
                 "data_dir": str(data_dir),
                 "tg_chat_id": s.tg_chat_id,
                 "tg_second_chat_id": s.tg_second_chat_id,
+                "process_mode": s.process_mode,
             },
             "key": {"saved": bool(key), "masked": mask_key(key) if key else "", "error": key_error},
             "telegram": {
@@ -417,6 +418,7 @@ class App:
             tg_second_chat_id=str(
                 body.get("tg_second_chat_id", old.tg_second_chat_id) or ""
             ).strip(),
+            process_mode=old.process_mode,
         )
         try:
             key = str(body.get("api_key") or "").strip() or self.store.secret("FP_API_KEY")
@@ -592,6 +594,23 @@ class App:
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route in ("/api/rules/preview", "/api/rules/save"):
             return self.rules_action(route.endswith("save"), body)
+        if route == "/api/display":
+            # a display setting, not a rule: no settings lock, no need to stop recording (D53)
+            if not isinstance(body.get("process_mode"), bool):
+                return 400, {"ok": False, "message": "process_mode must be true or false"}
+            s = self.store.settings()
+            s.process_mode = body["process_mode"]
+            self.store.save_settings(s)
+            return 200, {
+                "ok": True,
+                "message": "process mode " + ("on" if s.process_mode else "off"),
+            }
+        if route == "/dashboard/api/press":
+            kind = body.get("kind")
+            if kind not in ("back", "urge"):
+                return 400, {"ok": False, "message": "unknown press"}
+            self.live().press(kind)
+            return 200, {"ok": True, "message": ""}
         if route == "/api/quit":
             self.quit_event.set()
             return 200, {"ok": True, "message": "closing"}
@@ -677,7 +696,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
             if route == "/dashboard/":
-                return self._send(200, "text/html; charset=utf-8", page(None).encode("utf-8"))
+                return self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
             if route == "/dashboard/api/view":
                 return self._json(200, app.live().current())
             if route.startswith(PREFIX):

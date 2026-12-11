@@ -1,0 +1,615 @@
+"""The session screen's part of the day view (stage 10a, D53): one large signal, the accounts, and
+entries copied across accounts shown as one line.
+
+Built from what `view.day_view` already has (trades, open positions, the alert feed) plus the
+presses of the day (`presses.py`). Times are server times (epoch ms), as in the rest of the view.
+
+The large signal shows the most pressing state across all accounts, in this order:
+
+1. violation, ongoing: an open position without a stop that a stop rule has already reported
+   (`no_stop`, `stop_late`). It is the one state the trader can still act on, so it comes first;
+2. limit: a `limit` alert today ("Day over."), for the rest of the trading day;
+3. pause: a losing streak's countdown, and after it the wait for "I'm back". The screen holds the
+   pause until the press; on a day without a presses file (recorded before stage 10a) the pause
+   ends with its countdown;
+4. a `pause` or `violation` alert with no lasting condition (a fast re-entry, risk above the base),
+   held for `HOLD_MS` after it fired;
+5. calm: "In order".
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from typing import Any
+
+HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal this long
+COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
+PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
+STOP_CODES = ("no_stop", "stop_late")
+LIMIT_REASON = {
+    "daily_limit": "daily limit",
+    "session_deadline": "session deadline",
+    "state_limit": "state counter",
+}
+FOLLOW_UP = {  # what an entry after the limit becomes, where a rule reports it
+    "daily_limit": "A new entry today is reported as a violation.",
+    "session_deadline": "A new entry today is reported as a violation.",
+}
+MINUS = "−"
+EPS = 1e-9
+
+
+# --------------------------------------------------------------------------- formatting
+# The same rules as the design system's `format` helpers: a real minus, an explicit plus,
+# thousands split with a space, R after the number, the sign before the dollar sign.
+
+
+def _group(text: str) -> str:
+    whole, _, frac = text.partition(".")
+    out = ""
+    while len(whole) > 3:
+        out = " " + whole[-3:] + out
+        whole = whole[:-3]
+    return whole + out + ("." + frac if frac else "")
+
+
+def fmt_r(x: float) -> str:
+    sign = MINUS if x < -0.005 else "+" if x > 0.005 else ""
+    return f"{sign}{abs(x):.2f} R"
+
+
+def fmt_usd(x: float, plus: bool = False) -> str:
+    a = abs(x)
+    text = f"{round(a):d}" if a >= 100 else f"{a:.2f}"
+    sign = MINUS if x < 0 and text.strip("0.") else "+" if plus and x > 0 else ""
+    return f"{sign}${_group(text)}"
+
+
+def fmt_price(x: float) -> str:
+    a = abs(x)
+    d = 2 if a >= 1000 else 4 if a >= 1 else 6
+    return (MINUS if x < 0 else "") + _group(f"{a:.{d}f}")
+
+
+def fmt_size(x: float) -> str:
+    text = f"{x:.8f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def fmt_clock(sec: float) -> str:
+    sec = max(0, int(sec))
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def accounts_text(nos: list[int], capital: bool = True) -> str:
+    """[7] -> "Account 7"; [1, 2, 3, 5] -> "accounts 1–3, 5" (en dash for a range)."""
+    nos = sorted(set(nos))
+    if len(nos) == 1:
+        return f"{'A' if capital else 'a'}ccount {nos[0]}"
+    runs, start = [], nos[0]
+    for prev, cur in zip(nos, [*nos[1:], None], strict=True):
+        if cur != prev + 1:
+            runs.append(str(start) if start == prev else f"{start}–{prev}")
+            start = cur
+    return f"{'A' if capital else 'a'}ccounts {', '.join(runs)}"
+
+
+def _span(values: list[float], fmt) -> str:
+    lo, hi = min(values), max(values)
+    return fmt(lo) if abs(hi - lo) < EPS else f"{fmt(lo)} to {fmt(hi)}"
+
+
+# --------------------------------------------------------------------------- pauses
+
+
+def press_time(press: dict, offset: float) -> float:
+    """A press in server time: as the screen showed it, or the PC time moved by the log's offset."""
+    if press.get("server_ms") is not None:
+        return float(press["server_ms"])
+    return press["recv_ms"] + offset
+
+
+def pauses(
+    feed: list[dict] | None, presses: list[dict] | None, offset: float
+) -> list[dict[str, Any]]:
+    """The losing-streak pauses of the day: start, end of the countdown, and the "I'm back" press
+    that released it (None while it waits). Without a presses file the countdown's end
+    releases it."""
+    backs = sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "back")
+    out = []
+    for a in feed or []:
+        sec = (a.get("data") or {}).get("countdown_sec")
+        if a.get("code") != "loss_streak" or a.get("time_ms") is None or not sec:
+            continue
+        start = float(a["time_ms"])
+        end = start + float(sec) * 1000
+        if presses is None:
+            released = end
+        else:
+            released = next((t for t in backs if t >= end - PRESS_EARLY_MS), None)
+            if released is not None:
+                released = max(released, end)
+        out.append(
+            {
+                "start_ms": start,
+                "end_ms": end,
+                "released_ms": released,
+                "streak": (a.get("data") or {}).get("streak"),
+                "account": a.get("account"),
+            }
+        )
+    return out
+
+
+def mark_pause_entries(trades: list[dict], pause_list: list[dict], presses_known: bool) -> None:
+    """`pause_entry` on a trade entered after a pause's countdown ended but before "I'm back".
+    An entry inside the countdown is reported by the rule itself (`entry_in_countdown`)."""
+    for t in trades:
+        t["pause_entry"] = False
+        if not presses_known:
+            continue
+        for p in pause_list:
+            until = p["released_ms"] if p["released_ms"] is not None else float("inf")
+            if p["end_ms"] <= t["entry_ms"] < until:
+                t["pause_entry"] = True
+
+
+# --------------------------------------------------------------------------- copies
+
+
+def _group_copies(items: list[dict], key=lambda x: (x["symbol"], x["side"])) -> list[list[dict]]:
+    """Copies of one entry: same symbol and side, entries within `COPY_MS` of the group's first."""
+    groups: list[list[dict]] = []
+    for item in sorted(items, key=lambda x: (x["entry_ms"], x["account"])):
+        for g in groups:
+            if key(g[0]) == key(item) and 0 <= item["entry_ms"] - g[0]["entry_ms"] <= COPY_MS:
+                if all(x["account"] != item["account"] for x in g):
+                    g.append(item)
+                    break
+        else:
+            groups.append([item])
+    return groups
+
+
+def _side(side: str) -> str:
+    return {"long": "Long", "short": "Short"}.get(side, side)
+
+
+def _r_of(p: dict) -> float | None:
+    if p.get("initial_risk_usd") and p.get("unrealized_usd") is not None:
+        return p["unrealized_usd"] / p["initial_risk_usd"]
+    return None
+
+
+def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
+    """Points of the range bar for one position, in R when it had a stop at entry (D52 mock-ups)."""
+    unit = p.get("initial_risk_usd")
+    if not p["has_stop"] or not unit:
+        return {"r": False, "now_usd": p.get("unrealized_usd"), "has_stop": p["has_stop"]}
+    stop = -p["risk_usd"] / unit if p.get("risk_usd") is not None else None
+    return {
+        "r": True,
+        "has_stop": True,
+        "stop": stop,
+        "now": _r_of(p),
+        "mae": -trade["mae_r"] if trade and trade.get("mae_r") is not None else None,
+        "mfe": trade["mfe_r"] if trade and trade.get("mfe_r") is not None else None,
+    }
+
+
+def position_rows(
+    positions: list[dict], trades: list[dict], naked_alerted: set, now: float | None
+) -> list[dict[str, Any]]:
+    by_key = {(t["account"], t["trade_no"]): t for t in trades}
+    rows = []
+    for g in _group_copies(positions):
+        first = g[0]
+        nos = sorted(p["account"] for p in g)
+        sizes = [p["size"] for p in g]
+        common = Counter(round(s, 8) for s in sizes).most_common(1)[0][0]
+        size_text = (
+            fmt_size(sizes[0]) if len(g) == 1
+            else f"{fmt_size(common)} each ({fmt_size(sum(sizes))} in all)"
+            if all(abs(s - common) < EPS for s in sizes)
+            else f"{_span(sizes, fmt_size)} ({fmt_size(sum(sizes))} in all)"
+        )  # fmt: skip
+        parts = [size_text]
+        entries = [p["avg_entry"] for p in g if p["avg_entry"] is not None]
+        if entries:
+            parts.append(f"entry {_span(entries, fmt_price)}")
+        stopped = [p for p in g if p["has_stop"]]
+        if stopped and len(stopped) == len(g):
+            stops = [p["stop_price"] for p in stopped if p["stop_price"] is not None]
+            if stops:
+                on_all = f" on all {len(g)}" if len(g) > 1 else ""
+                parts.append(f"stop {_span(stops, fmt_price)}{on_all}")
+        elif stopped:
+            naked = [p["account"] for p in g if not p["has_stop"]]
+            parts.append(f"no stop on {accounts_text(naked, capital=False)}")
+        else:
+            parts.append("no stop")
+        differs = [
+            f"{accounts_text([p['account']])} · size {fmt_size(p['size'])}"
+            for p in g
+            if len(g) > 1 and abs(p["size"] - common) >= EPS
+        ]
+        rs = [r for r in (_r_of(p) for p in g) if r is not None]
+        if len(rs) == len(g):
+            result = _span(rs, fmt_r) + (" each" if len(g) > 1 else "")
+        else:
+            usd = [p["unrealized_usd"] for p in g if p["unrealized_usd"] is not None]
+            result = fmt_usd(sum(usd), plus=True) if usd else ""
+        risks = [p["risk_usd"] for p in stopped if p["risk_usd"] is not None]
+        if len(stopped) < len(g):
+            risk_text = "risk not bounded"
+        elif risks:
+            risk_text = f"{_span(risks, fmt_usd)} at stop" + (
+                f" · {fmt_usd(sum(risks))} in all" if len(g) > 1 else ""
+            )
+        else:
+            risk_text = ""
+        tags = []
+        for p in g:
+            if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None:
+                tags.append(
+                    {"level": "violation", "text": "No stop", "since_sec": p["no_stop_now_sec"]}
+                )
+                break
+        rows.append(
+            {
+                "symbol": first["symbol"],
+                "title": (
+                    f"{first['symbol']} · {_side(first['side'])} · "
+                    f"{accounts_text(nos, capital=len(g) == 1)}"
+                ),
+                "line": " · ".join(parts),
+                "entry_ms": first["entry_ms"],
+                "differs": differs,
+                "result": result,
+                "risk": risk_text,
+                "tags": tags,
+                "bar": _range_bar(first, by_key.get((first["account"], first["trade_no"]))),
+                "accounts": nos,
+            }
+        )
+    return rows
+
+
+def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, Any]]:
+    """The day's trades, newest first, one line per entry copied across accounts."""
+    by_trade: dict[tuple, list[dict]] = {}
+    for a in feed or []:
+        if a.get("trade_no") is not None:
+            by_trade.setdefault((a.get("account"), a["trade_no"]), []).append(a)
+    rows = []
+    for g in _group_copies(trades):
+        first = g[0]
+        nos = sorted(t["account"] for t in g)
+        closed = [t for t in g if not t["open"]]
+        if len(closed) < len(g):
+            outcome, result = "open", ""
+            rs = [t for t in g if t["open"]]
+        else:
+            kinds = Counter(t["outcome"] for t in g).most_common()
+            outcome = kinds[0][0] if kinds[0][0] in ("win", "loss", "scratch") else "scratch"
+            rs = [t["result_r"] for t in g if t["result_r"] is not None]
+            if len(rs) == len(g):
+                result = _span(rs, fmt_r)
+            else:
+                result = fmt_usd(sum(t["result_usd_net"] or 0.0 for t in g), plus=True)
+        exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
+        tags, seen = [], set()
+        for t in g:
+            for a in by_trade.get((t["account"], t["trade_no"]), []):
+                if a.get("severity") not in ("pause", "violation", "limit", "info"):
+                    continue
+                key = (a.get("code"), a.get("message"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                on = [x["account"] for x in g if any(
+                    b.get("code") == a.get("code")
+                    for b in by_trade.get((x["account"], x["trade_no"]), [])
+                )]  # fmt: skip
+                prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
+                tags.append({"level": a["severity"], "text": prefix + (a.get("message") or "")})
+        if any(t.get("pause_entry") for t in g):
+            on = [t["account"] for t in g if t.get("pause_entry")]
+            prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
+            tags.append(
+                {"level": "pause", "text": prefix + "Entry during a pause, before I'm back"}
+            )
+        flags = sorted({f for t in g for f in t["incomplete"]})
+        tags += [{"level": "data", "text": f"data: {f}"} for f in flags]
+        reasons = {(t["exit_reason"] or "").lower().replace("_", " ") for t in closed}
+        rows.append(
+            {
+                "title": f"{first['symbol']} {first['side']} · "
+                + (accounts_text(nos) if len(g) == 1 else f"{len(g)} accounts"),
+                "entry_ms": first["entry_ms"],
+                "exit_ms": max(exits) if exits and len(closed) == len(g) else None,
+                "exit_reason": ", ".join(sorted(r for r in reasons if r)),
+                "outcome": outcome,
+                "result": result,
+                "tags": tags,
+                "accounts": nos,
+            }
+        )
+    rows.reverse()
+    return rows
+
+
+def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
+    """The day's alerts, newest first; the same alert on several accounts within 5 s is one line."""
+    groups: list[list[dict]] = []
+    for a in feed or []:
+        if a.get("time_ms") is None:
+            continue
+        for g in groups:
+            if g[0]["code"] == a["code"] and 0 <= a["time_ms"] - g[0]["time_ms"] <= COPY_MS:
+                g.append(a)
+                break
+        else:
+            groups.append([a])
+    rows = []
+    for g in groups:
+        nos = sorted({a["account"] for a in g if isinstance(a.get("account"), int)})
+        rows.append(
+            {
+                "time_ms": g[0]["time_ms"],
+                "text": g[0].get("message") or "",
+                "accounts": accounts_text(nos) if nos else "",
+                "level": g[0].get("severity") or "info",
+            }
+        )
+    rows.reverse()
+    return rows
+
+
+# --------------------------------------------------------------------------- the large signal
+
+
+def _day_result(accounts: list[dict]) -> str:
+    sums = [a["summary"] for a in accounts if a["summary"]["closed"]]
+    if not sums:
+        return "Day result: no closed trades"
+    nos = [a["no"] for a in accounts if a["summary"]["closed"]]
+    usd = fmt_usd(sum(s["net_usd"] for s in sums), plus=True)
+    rs = [s["net_r"] for s in sums if s["net_r"] is not None and s["trades_with_r"] == s["closed"]]
+    where = accounts_text(nos, capital=False)
+    if len(rs) == len(sums):
+        each = " per account" if len(sums) > 1 else ""
+        return f"Day result: {_span(rs, fmt_r)}{each} · {usd} on {where}"
+    return f"Day result: {usd} on {where}"
+
+
+def _stop_rule(plan: list[dict]) -> str:
+    for chip in plan:
+        if chip["label"] == "Stop within":
+            return f"your rule: a stop within {chip['value']} of the entry"
+        if chip["label"] == "No stop alert at":
+            return f"your rule: no position without a stop for {chip['value']}"
+    return ""
+
+
+def signal(
+    view: dict,
+    pause_list: list[dict],
+    naked_alerted: set,
+    now: float | None,
+) -> dict[str, Any]:
+    feed = view["alerts"] or []
+    plan = view.get("plan") or []
+    positions = view["positions"]
+    accounts = [a["no"] for a in view["accounts"]]
+    base = {"plan": plan, "day": _day_result(view["accounts"])}
+
+    naked = [
+        p
+        for p in positions
+        if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None
+    ]
+    if naked:
+        p = max(naked, key=lambda x: x["no_stop_now_sec"])
+        same = [x for x in naked if x["symbol"] == p["symbol"] and x["side"] == p["side"]]
+        where = accounts_text([x["account"] for x in same])
+        facts = [f"{p['symbol']} {p['side']} {fmt_size(p['size'])}", where, _stop_rule(plan)]
+        return base | {
+            "level": "violation",
+            "label": "Violation · no stop",
+            "phrase": "No stop. Set it now.",
+            "sub": [" · ".join(x for x in facts if x)],
+            "timer_sec": p["no_stop_now_sec"],
+            "timer_note": "without a stop",
+        }
+
+    limits = [a for a in feed if a.get("severity") == "limit" and a.get("time_ms") is not None]
+    if limits:
+        a = limits[0]
+        sub = [f"{a.get('message') or 'Limit reached'}."]
+        if a.get("account") is not None:
+            sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
+        if FOLLOW_UP.get(a.get("code")):
+            sub.append(FOLLOW_UP[a["code"]])
+        return base | {
+            "level": "limit",
+            "label": f"Limit · {LIMIT_REASON.get(a.get('code'), 'limit')}",
+            "phrase": "Day over.",
+            "sub": sub,
+            "at_ms": a["time_ms"],
+        }
+
+    if now is not None:
+        for p in reversed(pause_list):
+            released = p["released_ms"]
+            if p["start_ms"] <= now and (released is None or now < released):
+                streak = p.get("streak")
+                cover = (
+                    f"The pause covers all {len(accounts)} accounts." if len(accounts) > 1 else ""
+                )
+                first = f"Loss {streak} in a row." if streak else "A losing streak."
+                return base | {
+                    "level": "pause",
+                    "label": f"Pause · loss {streak} in a row"
+                    if streak
+                    else "Pause · losing streak",
+                    "phrase": "Pause. Step away from the desk.",
+                    "sub": [" ".join(x for x in (first, cover) if x)],
+                    "pause": {
+                        "start_ms": p["start_ms"],
+                        "end_ms": p["end_ms"],
+                        "awaiting_press": True,
+                    },
+                }
+
+        recent = [
+            a for a in feed
+            if a.get("severity") in ("pause", "violation") and a.get("time_ms") is not None
+            and a.get("code") not in (*STOP_CODES, "loss_streak")
+            and 0 <= now - a["time_ms"] < HOLD_MS
+        ]  # fmt: skip
+        if recent:
+            a = max(recent, key=lambda x: (x["severity"] == "violation", x["time_ms"]))
+            where = accounts_text([a["account"]]) if a.get("account") is not None else ""
+            trade = f"trade {a['trade_no']}" if a.get("trade_no") is not None else ""
+            return base | {
+                "level": a["severity"],
+                "label": (
+                    f"{a['severity'].capitalize()} · {(a.get('code') or '').replace('_', ' ')}"
+                ),
+                "phrase": a.get("message") or "",
+                "sub": [" · ".join(x for x in (where, trade) if x)],
+                "since_ms": a["time_ms"],
+            }
+
+    if positions:
+        naked_now = [p for p in positions if not p["has_stop"]]
+        sub = (
+            f"No alert is active. {len(naked_now)} of {len(positions)} open positions "
+            "have no stop yet."
+            if naked_now
+            else "No alert is active. The open position has a stop."
+            if len(positions) == 1
+            else f"No alert is active. All {len(positions)} open positions have a stop."
+        )
+    else:
+        sub = "No alert is active. No open positions."
+    risks = [p["risk_usd"] for p in positions if p["has_stop"] and p["risk_usd"] is not None]
+    trades = view["trades"]
+    broken = {
+        (a.get("account"), a.get("trade_no")) for a in feed
+        if a.get("severity") in ("pause", "violation", "limit") and a.get("trade_no") is not None
+    }  # fmt: skip
+    kept = sum(1 for t in trades if (t["account"], t["trade_no"]) not in broken)
+    losses = [t["exit_ms"] for t in trades if t.get("outcome") == "loss" and t["exit_ms"]]
+    facts = []
+    if positions:
+        n = len(positions)
+        open_risk = "not bounded" if len(risks) < n else fmt_usd(sum(risks))
+        facts.append(
+            {"label": "Open risk at stop", "value": f"{open_risk} · {n} position{'s' * (n != 1)}"}
+        )
+    limit = (view.get("rules") or {}).get("trade_limit")
+    if trades and limit:
+        per_account: dict[int, int] = {}
+        for t in trades:
+            per_account[t["account"]] = per_account.get(t["account"], 0) + 1
+        label = "Trades today" if len(per_account) == 1 else "Trades, most on one account"
+        facts.append({"label": label, "value": f"{max(per_account.values())} of {limit:g}"})
+    if trades and view["alerts"] is not None:
+        facts.append({"label": "Without a rule break", "value": f"{kept} of {len(trades)}"})
+    if losses and now is not None:
+        facts.append({"label": "Since the last loss", "since_ms": max(losses)})
+    return base | {
+        "level": "ok",
+        "label": "Process mode · calm",
+        "phrase": "In order",
+        "sub": [sub],
+        "facts": facts,
+    }
+
+
+# --------------------------------------------------------------------------- accounts
+
+
+def account_tiles(
+    view: dict, sig: dict, naked_alerted: set, now: float | None
+) -> list[dict[str, Any]]:
+    feed = view["alerts"] or []
+    tiles = []
+    for acc in view["accounts"]:
+        no = acc["no"]
+        mine = [p for p in view["positions"] if p["account"] == no]
+        level, state = ("ok", "Trading") if mine else ("flat", "Flat")
+        since = None
+        naked = [
+            p
+            for p in mine
+            if (no, p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None
+        ]
+        recent = [
+            a for a in feed
+            if a.get("account") == no and a.get("severity") in ("pause", "violation")
+            and a.get("time_ms") is not None
+            and now is not None
+            and 0 <= now - a["time_ms"] < HOLD_MS
+            and a.get("code") not in STOP_CODES
+        ]  # fmt: skip
+        if naked:
+            level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
+        elif sig["level"] == "limit":
+            level, state = "limit", "Day over"
+        elif sig["level"] == "pause" and sig.get("pause"):
+            level, state = "pause", "Pause"
+        elif recent:
+            a = recent[-1]
+            level, state = a["severity"], a.get("message") or ""
+        lines = (
+            [f"{p['symbol']} {p['side'][:1].upper()} {fmt_size(p['size'])}" for p in mine[:1]]
+            + [
+                "no stop" if not mine[0]["has_stop"]
+                else f"{fmt_usd(mine[0]['risk_usd'])} at stop" if mine[0]["risk_usd"] is not None
+                else ""
+            ]
+            if mine
+            else ["no position", ""]
+        )  # fmt: skip
+        if naked and len(lines) > 1:
+            lines[1] = ""  # the state already says "No stop", with its timer
+        tiles.append({"no": no, "level": level, "state": state, "since_sec": since, "lines": lines})
+    weight = {"violation": 0, "limit": 1, "pause": 2}
+    tiles.sort(key=lambda t: (weight.get(t["level"], 3), t["no"]))
+    return tiles
+
+
+def session_view(
+    view: dict,
+    pause_list: list[dict],
+    presses: list[dict] | None,
+    offset: float,
+    process_mode: bool,
+) -> dict[str, Any]:
+    """The `session` part of the day view; `view` is the rest of it."""
+    now = view["now_ms"]
+    naked_alerted = {
+        (a.get("account"), a.get("trade_no"))
+        for a in view["alerts"] or []
+        if a.get("code") in STOP_CODES and a.get("trade_no") is not None
+    }
+    sig = signal(view, pause_list, naked_alerted, now)
+    if not process_mode and sig["level"] == "ok":
+        sig["label"] = "Calm"
+    tiles = account_tiles(view, sig, naked_alerted, now)
+    urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
+    attention = sum(1 for t in tiles if t["level"] in ("violation", "pause", "limit"))
+    return {
+        "process_mode": process_mode,
+        "signal": sig,
+        "accounts": tiles,
+        "attention": attention,
+        "positions": position_rows(view["positions"], view["trades"], naked_alerted, now),
+        "trades": trade_rows(view["trades"], view["alerts"]),
+        "alerts": alert_rows(view["alerts"]),
+        "urges": {"count": len(urges), "last_ms": max(urges) if urges else None},
+    }

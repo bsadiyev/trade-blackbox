@@ -210,7 +210,70 @@ def feed(rows: Iterable[dict]) -> list[dict[str, Any]]:
                     "message": row.get("message"),
                     "trade_no": row.get("trade_no"),
                     "symbol": row.get("symbol"),
+                    # numbers the rule measured (countdown, seconds, sizes); never an id
+                    "data": row.get("data") if isinstance(row.get("data"), dict) else {},
                 }
+            )
+    return out
+
+
+def _clock(sec: float) -> str:
+    sec = max(0, round(sec))
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _amount(x: float) -> str:
+    return f"{x:,.0f}".replace(",", " ") if x == int(x) else f"{x:,.2f}".replace(",", " ")
+
+
+def plan_chips(rules: dict) -> list[dict[str, str]]:
+    """What the trader set before the session, for the chips at the foot of the large signal
+    (stage 10a): base risk, the stop rule, the pause after losses, daily limits, the deadline."""
+    out: list[dict[str, str]] = []
+    nums = (int, float)
+    by_template: dict[str, list[dict]] = {}
+    for r in rules.values():
+        params = r.get("params") or {}
+        if params.get("enabled", True):
+            by_template.setdefault(r.get("template"), []).append(params)
+    for p in by_template.get("size_vs_base", []):
+        if isinstance(p.get("base_usd"), nums) and p["base_usd"] > 0:
+            out.append({"label": "Base risk", "value": f"${_amount(p['base_usd'])}"})
+            break
+    stops = [
+        p["seconds"]
+        for p in by_template.get("stop_within", [])
+        if isinstance(p.get("seconds"), nums)
+    ]
+    if stops:
+        out.append({"label": "Stop within", "value": _clock(min(stops))})
+    else:
+        naked = [
+            p["alert_sec"]
+            for p in by_template.get("no_stop", [])
+            if isinstance(p.get("alert_sec"), nums)
+        ]
+        if naked:
+            out.append({"label": "No stop alert at", "value": _clock(min(naked))})
+    for p in by_template.get("loss_streak", [])[:1]:
+        if isinstance(p.get("losses"), nums) and isinstance(p.get("countdown_sec"), nums):
+            out.append(
+                {
+                    "label": f"Pause after {p['losses']:g} losses",
+                    "value": _clock(p["countdown_sec"]),
+                }
+            )
+    units = {"trades": "{} trades", "losses": "{} losses", "loss_usd": "${}", "loss_r": "{} R"}
+    for p in by_template.get("daily_limit", []):
+        if isinstance(p.get("max"), nums) and p.get("count") in units:
+            out.append(
+                {"label": "Daily limit", "value": units[p["count"]].format(_amount(p["max"]))}
+            )
+    for p in by_template.get("session_deadline", [])[:1]:
+        if isinstance(p.get("minutes"), nums):
+            out.append(
+                {"label": "Session after the first fill", "value": _clock(p["minutes"] * 60)}
             )
     return out
 
@@ -238,6 +301,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
+        "plan": plan_chips(config.get("rules") or {}),
     }
 
 

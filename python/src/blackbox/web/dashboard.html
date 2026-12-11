@@ -481,7 +481,8 @@ function table(trades, byTrade) {
     const tags = (byTrade.get(t.trade_no) || []).map(a => {
       const lv = level(a.severity);
       return `<span class="tag ${lv}">${LEVEL_NAME[lv]} · ${esc(a.message)}</span>`;
-    }).concat(t.incomplete.map(f => `<span class="tag data">data: ${esc(f)}</span>`));
+    }).concat(t.pause_entry ? ['<span class="tag pause">Pause · Entry during a pause, before I\'m back</span>'] : [])
+      .concat(t.incomplete.map(f => `<span class="tag data">data: ${esc(f)}</span>`));
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}→${size(t.max_size)}` : size(t.max_size);
     const res = t.open ? '<span class="dim">open</span>'
       : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : num(t.result_r, 2, true)}`;
