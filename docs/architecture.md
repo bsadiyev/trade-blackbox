@@ -89,7 +89,7 @@ One Python process on the trader's machine. Read-only.
 - The size hint (D54): `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight;
   `session.market_specs` reads the newest list, `session.size_hint` gives the page the markets (open position
   first), their steps, minimums and newest price, and the base risk of `size_vs_base`. The page does the
-  arithmetic as the trader types the stop distance.
+  arithmetic as the trader types the stop price.
 - `presses.py` appends the trader's presses to `presses_<day>.jsonl` and reads them back (D53).
 - `web/session.html` is the live page of `blackbox dashboard` and of the app's `/dashboard/`, built with Web
   Awesome and `theme.css`. It polls `api/view` every 2 s, moves its clocks every second, and posts presses to

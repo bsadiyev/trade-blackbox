@@ -7,9 +7,9 @@ Every entry carries the date the change was made.
 ## [Unreleased]
 
 ### 2026-12-11 — Stage 10a part C: size hint
-- The session screen has a size hint (D54): type the stop distance in price, it shows the dollar amount to type
-  in the terminal's size field, with the size in the asset under it, for the base risk (`base_usd` of
-  `size_vs_base`). Rounded down to the market's `size_step`, checked against `min_size` and `min_notional`. The
+- The session screen has a size hint (D54): type the stop price from the chart; it shows the distance from the
+  price now and the side, the dollar amount to enter in the terminal's size field, and one line with the size in
+  the asset and the loss if the stop is hit, for the base risk (`base_usd` of `size_vs_base`). Rounded down to the market's `size_step`, checked against `min_size` and `min_notional`. The
   risk cannot be changed on the screen and the hint sends nothing. After the daily limit it says the day is over.
 - `record` reads `GET /v1/markets?venues=all` after the accounts read and after each New York midnight into the
   raw log (`/markets` added to the read-only allowlist). A failed read is retried every 5 minutes.

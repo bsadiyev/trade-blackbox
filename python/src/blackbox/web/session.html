@@ -24,10 +24,12 @@
   .tb-ring[hidden] { display: none; }
   .bar-wrap { flex-basis: 100%; padding-left: 50px; margin-top: 6px; }
   .tb-urge .tb-s { line-height: 1.5; }
-  .tb-hint .tb-s { font-size: 13px; color: var(--text-2); }
+  .tb-hint .tb-s { font-size: 13px; color: var(--text-2); margin: 0; }
   .tb-hint .is-warn { color: var(--pause); }
-  .tb-hint .figure { white-space: nowrap; }
-  .tb-hint.is-over > :not(.tb-line:first-child):not(#hintNote) { display: none; }
+  .tb-hint .tb-usd { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; margin: 2px 0 6px; }
+  .tb-hint .tb-check { font-size: 14px; color: var(--text); }
+  .tb-hint #hintBody { display: flex; flex-direction: column; gap: 6px; }
+  .tb-hint #hintBody[hidden] { display: none; }
   footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   @media (max-width: 1180px) {
     .page { padding: var(--space-l) 20px 40px; }
@@ -52,12 +54,16 @@
     <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
     <div class="side">
       <section class="tb-card tb-hint" id="hint" aria-label="Size hint">
-        <div class="tb-line"><h2 class="tb-sec" style="margin:0" id="hintHead">Size hint</h2><span class="tb-lock" id="hintRisk"></span></div>
+        <div class="tb-line"><h2 class="tb-sec" style="margin:0" id="hintHead">Position size</h2><span class="tb-lock" id="hintRisk"></span></div>
         <div id="hintPick"></div>
-        <wa-number-input id="hintStop" label="Stop distance, price" min="0" step="any" without-steppers hint="you type it; the risk comes from the settings"></wa-number-input>
-        <div class="tb-line"><span>Type in the terminal · a hint, it places nothing</span><span class="figure" id="hintUsd" style="color:var(--text)">—</span></div>
-        <div class="tb-line" id="hintSize"></div>
-        <div class="tb-s" id="hintNote" style="margin:0"></div>
+        <div id="hintBody">
+          <wa-number-input id="hintStop" label="Stop at" min="0" step="any" without-steppers></wa-number-input>
+          <div class="tb-s" id="hintDist"></div>
+          <div class="tb-s" style="margin-top:10px">Enter in the terminal's Size, USD</div>
+          <div class="tb-usd" id="hintUsd">—</div>
+          <div class="tb-check" id="hintCheck"></div>
+        </div>
+        <div class="tb-s" id="hintNote"></div>
       </section>
       <section class="tb-card tb-urge" aria-label="Urge to enter">
         <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
@@ -330,35 +336,44 @@ function hintMarkets() {
   return h.markets.find(m => m.market_id === hintPick) || null;
 }
 
+function price(x) {  // 26 015.00, 0.123456: two decimals from 1 up, six significant below
+  const s = x >= 1 ? x.toFixed(2) : x.toPrecision(6);
+  const [a, b] = s.split(".");
+  return a.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (b ? "." + b : "");
+}
+
 function hint() {
-  const h = view.session.hint, card = $("hint"), note = $("hintNote");
-  const over = view.session.signal.level === "limit";
-  card.classList.toggle("is-over", over);
-  $("hintRisk").innerHTML = h.risk_usd ? `${LOCK}risk per trade <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
+  const h = view.session.hint, note = $("hintNote");
+  $("hintRisk").innerHTML = h.risk_usd ? `${LOCK}risk <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
   const m = hintMarkets();
-  $("hintHead").textContent = m ? `Size hint · ${m.coin}` : "Size hint";
-  const say = (text, warn) => { note.textContent = text; note.className = "tb-s" + (warn ? " is-warn" : ""); };
-  $("hintUsd").textContent = "—"; $("hintSize").innerHTML = "";
-  if (over) return say("The day is over. The hint comes back on the next trading day.");
-  if (!h.risk_usd) return say("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
-  if (!h.loaded) return say("Market sizes not loaded yet: the recorder reads them at start.");
-  if (!m) return say("No market to size: record a market or open a trade.");
-  if (m.contract_size !== 1) return say(`Contract size on ${m.coin} is ${m.contract_size}, not 1: no hint.`, true);
+  $("hintHead").textContent = m ? `Position size · ${m.coin}` : "Position size";
+  const say = (text, warn) => { note.textContent = text || ""; note.className = "tb-s" + (warn ? " is-warn" : ""); };
+  const only = text => { $("hintBody").hidden = true; say(text); };  // a message in place of the card
+  $("hintBody").hidden = false;
+  $("hintUsd").textContent = "—"; $("hintCheck").textContent = ""; $("hintDist").textContent = "";
+  say("");
+  if (view.session.signal.level === "limit") return only("The day is over. The hint comes back on the next trading day.");
+  if (!h.risk_usd) return only("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
+  if (!h.loaded) return only("Market sizes not loaded yet: the recorder reads them at start.");
+  if (!m) return only("No market to size: record a market or open a trade.");
+  if (m.contract_size !== 1) return only(`Contract size on ${m.coin} is ${m.contract_size}, not 1: no hint.`);
+  if (m.price == null) return only(`No price for ${m.coin} yet: the hint needs a tick.`);
   const input = $("hintStop");
   if (document.activeElement !== input && String(input.value ?? "") !== String(stops[m.market_id] ?? "")) input.value = stops[m.market_id] ?? "";
-  const dist = Number(stops[m.market_id]);
-  const limits = `step ${m.size_step} · min ${m.min_size}`;
-  if (!(dist > 0)) { $("hintSize").innerHTML = `<span>${esc(limits)}</span><span>min ${usd(m.min_notional, true)}</span>`; return say("Type the distance from the entry to the stop."); }
+  const stop = Number(String(stops[m.market_id] ?? "").replace(",", "."));  // a comma from a local keyboard
+  if (!(stop > 0)) return $("hintDist").textContent = `Type the stop price from the chart. Price now ${price(m.price)}.`;
+  const dist = Math.abs(m.price - stop);
+  if (dist === 0) return $("hintDist").textContent = `The stop is at the price now, ${price(m.price)}.`;
+  const side = stop < m.price ? "below the price, long" : "above the price, short";
+  $("hintDist").textContent = `${price(dist)} from the price ${price(m.price)} · ${side}`;
   const steps = Math.floor(h.risk_usd / dist / m.size_step + 1e-9);
   const size = steps * m.size_step;
-  const sizeText = size.toFixed(Math.max(0, m.size_decimals));
-  const notional = m.price != null ? size * m.price : null;
-  $("hintSize").innerHTML = `<span>size <span class="m">${sizeText}</span> ${esc(m.coin)} · ${esc(limits)}</span><span>min ${usd(m.min_notional, true)}</span>`;
-  if (notional != null) $("hintUsd").textContent = usd(notional, notional < 100);
-  if (size < m.min_size - 1e-12 || steps < 1) return say(`Below the market minimum: for this risk the stop is too wide (min size ${m.min_size}).`, true);
-  if (notional != null && notional < m.min_notional) return say(`Below the market minimum of ${usd(m.min_notional, true)}: for this risk the stop is too wide.`, true);
-  if (notional == null) return say(`No price for ${m.coin} yet: the dollar amount needs a tick. The size in the asset is above.`);
-  say("The terminal rounds the size down, so the risk stays at or under the setting.");
+  const notional = size * m.price;
+  if (steps < 1 || size < m.min_size - 1e-12)
+    return say(`Below the market minimum (size ${m.min_size}): this stop is too far for a ${usd(h.risk_usd, h.risk_usd < 100)} risk.`, true);
+  $("hintUsd").textContent = usd(notional, notional < 100);
+  $("hintCheck").textContent = `${size.toFixed(Math.max(0, m.size_decimals))} ${m.coin} · if the stop is hit: \u2212${usd(size * dist, true)}`;
+  if (notional < m.min_notional) say(`Below the market minimum of ${usd(m.min_notional, true)}: this stop is too far for this risk.`, true);
 }
 $("hintStop").addEventListener("input", () => {
   const m = view && view.session && view.session.hint.markets.find(x => x.market_id === hintPick);
