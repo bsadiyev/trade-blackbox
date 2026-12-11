@@ -236,12 +236,14 @@ function actions(fine) {
   const box = $("actions");
   const back = '<wa-button id="toSession" variant="neutral" appearance="filled" pill size="large" href="/dashboard/">Back to the session</wa-button>';
   if (!plan.recording) {
+    // after the day's first entry "No session today" no longer fits: the day had a session
+    const none = plan.entered ? "" : '<wa-button id="none" variant="neutral" appearance="filled" pill size="large">No session today</wa-button>';
+    const note = !fine ? "Start waits until every value is within your settings."
+      : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
     box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>Start with this plan</wa-button>
-      <wa-button id="none" variant="neutral" appearance="filled" pill size="large">No session today</wa-button>
-      <span class="tb-note">${fine ? "“No session today” is a valid answer and counts as a kept day." : "Start waits until every value is within your settings."}</span>
-      <a href="/">Back to the app page</a>`;
+      ${none}<span class="tb-note">${note}</span><a href="/">Back to the app page</a>`;
     $("go").addEventListener("click", () => save(true));
-    $("none").addEventListener("click", noSession);
+    if ($("none")) $("none").addEventListener("click", noSession);
   } else {
     const label = plan.entered ? "Save the stricter plan" : "Save the plan";
     box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>${label}</wa-button>${back}
@@ -305,7 +307,9 @@ function render() {
     last: `Prefilled from the plan of ${plan.last_day}. Each value can equal your settings or be stricter.`,
     settings: "Prefilled from your settings. Each value can equal them or be stricter.",
   }[plan.source];
-  $("sub").textContent = plan.entered ? "Opened from the session screen." : sub;
+  $("sub").textContent = plan.entered
+    ? (plan.recording ? "Opened from the session screen." : "The day already has an entry: the plan can only be tightened.")
+    : sub;
   $("banner").hidden = !plan.entered;
   $("bannerText").innerHTML = plan.entered
     ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
