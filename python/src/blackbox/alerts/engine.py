@@ -319,13 +319,29 @@ class Engine:
         self.numbers: dict[str, int] = {}
         self.days: dict[str, _Day] = {}  # by account id: the current trading day
         self.shared: dict[str, DayShared] = {}  # by trading day
+        self.day_specs: dict[str, list[RuleSpec]] = {}  # by trading day: with the day plan
+
+    def apply_plan(self, day: str, specs: list[RuleSpec]) -> None:
+        """The day plan (stage 10b, D55): `specs` replace the settings for trading day `day`.
+        Rules already running that day keep their state and read the new settings from now on."""
+        self.day_specs[day] = specs
+        by_name = {s.name: s for s in specs}
+        for current in self.days.values():
+            if current.ctx.day != day:
+                continue
+            for rule in current.rules:
+                spec = by_name.get(rule.name)
+                if spec is not None:
+                    rule.p = spec.settings
+                    rule.params_id = spec.params_id
 
     def _day(self, account_id: str, t: float) -> _Day:
         day = trading_day(int(t)).isoformat()
         current = self.days.get(account_id)
         if current is None or current.ctx.day != day:
             no = self.numbers.setdefault(account_id, len(self.numbers) + 1)
-            rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in self.specs]
+            specs = self.day_specs.get(day, self.specs)
+            rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
             shared = self.shared.setdefault(day, DayShared(day))
             current = _Day(Context(no, day, shared, now=t), rules)
             self.days[account_id] = current
@@ -392,12 +408,37 @@ class AlertSession:
     """Raw-log records in, alerts out: the rebuild builder plus the engine and its clock."""
 
     def __init__(
-        self, outcome: dict, specs: Iterable[RuleSpec], sink: Callable[[Alert], None] | None = None
+        self,
+        outcome: dict,
+        specs: Iterable[RuleSpec],
+        sink: Callable[[Alert], None] | None = None,
+        plans: Iterable[dict] = (),
+        on_plan: Callable[[dict, dict], None] | None = None,
     ) -> None:
         self.engine = Engine(outcome, specs, sink)
         self.builder = _Builder(listener=self.engine.handle)
+        self.plans: list[dict] = []  # day plan versions not applied yet (`plan.read_plans`)
+        self.on_plan = on_plan
+        self.add_plans(plans)
+
+    def add_plans(self, versions: Iterable[dict]) -> None:
+        self.plans = sorted([*self.plans, *versions], key=lambda v: v["recv_ms"])
+
+    def apply_plans(self, upto_recv_ms: float) -> None:
+        """Apply every plan version saved at or before `upto_recv_ms` (PC time, as `recv_ms`)."""
+        from .plan import merge
+
+        while self.plans and self.plans[0]["recv_ms"] <= upto_recv_ms:
+            version = self.plans.pop(0)
+            specs, applied = merge(self.engine.specs, version["rules"])
+            self.engine.apply_plan(version["day"], specs)
+            if self.on_plan is not None:
+                self.on_plan(version, applied)
 
     def feed(self, rec: dict) -> None:
+        recv = rec.get("recv_ms")
+        if self.plans and isinstance(recv, (int, float)) and not isinstance(recv, bool):
+            self.apply_plans(recv)
         self.builder.feed(rec)
         t = _server_time(rec)
         if t is None:
@@ -422,6 +463,7 @@ class AlertSession:
         self.builder.flush()
         if self.builder.last_stream_time is not None:
             self.engine.advance(float(self.builder.last_stream_time))
+        self.apply_plans(float("inf"))  # saved after the log's last frame: shown, judges nothing
         return self.engine.alerts
 
 

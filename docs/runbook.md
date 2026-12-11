@@ -277,6 +277,12 @@ python -m blackbox app
   "Open the live dashboard", day reports. Settings cannot change while recording.
 - "Process mode" under the dashboard link: on, the session screen shows the state large and the day result small;
   off, the day result large. It applies at once, also while recording.
+- Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Day plan" card, filled in from
+  your alert rules. Change a number to make it stricter for today (a looser one is refused), set sleep, stress and
+  mood if you like, then "Save the plan and start recording". Until the day's first entry the plan can be changed;
+  after it, only tightened, and a saved change applies within a second while recording. The plan is kept in
+  `plan_<day>.jsonl` in the data folder. To start without it, untick "Day plan before the first start of a trading
+  day" under the dashboard link.
 - Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
   data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.

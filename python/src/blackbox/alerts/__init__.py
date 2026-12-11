@@ -24,18 +24,26 @@ __all__ = [
 ]
 
 
-def replay(records: Iterable[dict], settings: Settings) -> list[Alert]:
-    """Run the rules over a finished log, in the order the frames were received."""
-    session = AlertSession(settings.outcome, settings.rules)
+def replay(records: Iterable[dict], settings: Settings, plans: Iterable[dict] = ()) -> list[Alert]:
+    """Run the rules over a finished log, in the order the frames were received. `plans`: the
+    day plan versions (`plan.read_plans`), applied from the time each was saved (stage 10b)."""
+    session = AlertSession(settings.outcome, settings.rules, plans=plans)
     for rec in records:
         session.feed(rec)
     return session.finish()
 
 
-def write_alerts(path: Path, settings: Settings, alerts: Iterable[Alert]) -> None:
-    """`alerts_<day>.jsonl`: a config line, then one line per alert. No account or order ids."""
+def write_alerts(
+    path: Path, settings: Settings, alerts: Iterable[Alert], plans: Iterable[dict] = ()
+) -> None:
+    """`alerts_<day>.jsonl`: a config line, a line per day plan version, then one line per alert.
+    No account or order ids."""
+    from .plan import alert_rows
+
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(settings.config_record(), ensure_ascii=False) + "\n")
+        for row in alert_rows(settings.rules, plans):
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         for alert in alerts:
             fh.write(json.dumps(alert.as_dict(), ensure_ascii=False) + "\n")

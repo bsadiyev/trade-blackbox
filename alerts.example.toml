@@ -70,6 +70,19 @@ timezone = "local"
 
 [rules.cross_account]   # an entry on one account during a pause or after a limit on another
 
+# Stage 10b (D55): silent until a number is set here or in the day plan.
+
+[rules.risk_zone]       # the day's closed result reached a typical good day: a risk, not a reward
+unit = "usd"            # "usd" or "r"
+threshold = 0.0         # a typical good day in the unit; 0 = off
+
+[rules.scheduled_break] # a break on the pause screen, a set time after the session start
+after_min = 0           # minutes from the session start; 0 = off
+minutes = 10            # length of the break
+mode = "first_fill"     # session start: "first_fill" or "time"
+start = "09:30"         # used when mode = "time"
+timezone = "local"
+
 # ---------------------------------------------------------------- own rules (examples, off)
 # Any name; `template` picks the kind. A template can be used several times.
 # The app page shows these names as your limits and rules (D46); other names are listed as they are.

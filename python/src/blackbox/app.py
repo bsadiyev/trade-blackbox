@@ -375,6 +375,7 @@ class App:
                 "tg_chat_id": s.tg_chat_id,
                 "tg_second_chat_id": s.tg_second_chat_id,
                 "process_mode": s.process_mode,
+                "day_plan": s.day_plan,
             },
             "key": {"saved": bool(key), "masked": mask_key(key) if key else "", "error": key_error},
             "telegram": {
@@ -419,6 +420,7 @@ class App:
                 body.get("tg_second_chat_id", old.tg_second_chat_id) or ""
             ).strip(),
             process_mode=old.process_mode,
+            day_plan=old.day_plan,
         )
         try:
             key = str(body.get("api_key") or "").strip() or self.store.secret("FP_API_KEY")
@@ -573,6 +575,71 @@ class App:
         answer["message"] = message
         return 200, answer
 
+    # ---- day plan (stage 10b, D55)
+
+    def _plan_ceiling(self):
+        """The rules in force today: the file under the settings lock, as `record` starts with
+        them. The day plan may only match them or be stricter."""
+        from .alerts.editor import current, lock_records
+        from .alerts.lock import apply_lock, last_lock, settings_from_record
+
+        settings, error = current(self.store.alerts_path)
+        _, _, log = self._rules_day()
+        previous = last_lock(lock_records(log))
+        locked = settings_from_record(previous["effective"]) if previous else None
+        if locked is not None:
+            settings, _ = apply_lock(locked, settings)
+        return [s for s in settings.rules if s.settings["enabled"]], error
+
+    def _plan_now(self):
+        from .alerts.plan import first_fill_ms, plan_path, read_plans
+
+        day, _, log = self._rules_day()
+        versions = read_plans(plan_path(self.store.settings().data_path(), day.isoformat()))
+        return day, (versions[-1] if versions else None), first_fill_ms(log) is not None
+
+    def plan_state(self) -> dict[str, Any]:
+        from .alerts.plan import STATE, fields, merge
+
+        ceiling, error = self._plan_ceiling()
+        day, latest, entered = self._plan_now()
+        _, applied = merge(ceiling, (latest or {}).get("rules"))
+        out = []
+        for f in fields(ceiling):
+            f["value"] = (applied.get(f["rule"]) or {}).get(f["param"], f["ceiling"])
+            out.append(f)
+        state = (latest or {}).get("state") or {}
+        return {
+            "day": day.isoformat(),
+            "enabled": self.store.settings().day_plan,
+            "saved": latest is not None,
+            "saved_ms": latest["recv_ms"] if latest else None,
+            "entered": entered,
+            "fields": out,
+            "state": {k: state.get(k) for k in STATE},
+            "error": error,
+            "recording": self.recorder.state != "idle",
+        }
+
+    def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from .alerts.plan import check, save
+
+        ceiling, _ = self._plan_ceiling()
+        _, latest, entered = self._plan_now()
+        plan, errors = check(ceiling, body, latest, entered)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        save(self.store.settings().data_path(), plan, int(time.time() * 1000))
+        message = "Day plan saved."
+        if self.recorder.state != "idle":
+            message += " Recording is running: it applies within a second."
+        if body.get("start"):
+            reason = self.recorder.start()
+            if reason is not None:
+                return 409, {"ok": False, "message": f"{message} Not started: {reason}"}
+            message += " Recording started."
+        return 200, {"ok": True, "message": message}
+
     def environ(self) -> dict[str, str] | str:
         try:
             return self.store.environ()
@@ -584,8 +651,14 @@ class App:
             ok, msg = self.save_setup(body)
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route == "/api/record/start":
+            plan_first = self.store.settings().day_plan and not self.store.problems()
+            if plan_first and self.recorder.state == "idle" and not self._plan_now()[1]:
+                # the first start of a trading day asks for the day plan (stage 10b, D55)
+                return 409, {"ok": False, "need_plan": True, "message": "Set the day plan first."}
             reason = self.recorder.start()
             return (200 if reason is None else 409), {"ok": reason is None, "message": reason or ""}
+        if route == "/api/plan/save":
+            return self.plan_save(body)
         if route == "/api/record/stop":
             self.recorder.stop()
             return 200, {"ok": True, "message": "stopping"}
@@ -595,16 +668,17 @@ class App:
         if route in ("/api/rules/preview", "/api/rules/save"):
             return self.rules_action(route.endswith("save"), body)
         if route == "/api/display":
-            # a display setting, not a rule: no settings lock, no need to stop recording (D53)
-            if not isinstance(body.get("process_mode"), bool):
-                return 400, {"ok": False, "message": "process_mode must be true or false"}
+            # screen settings, not rules: no settings lock, no need to stop recording (D53, D55)
+            names = {"process_mode": "process mode", "day_plan": "day plan before the session"}
+            given = {k: body[k] for k in names if k in body}
+            if not given or not all(isinstance(v, bool) for v in given.values()):
+                return 400, {"ok": False, "message": "process_mode or day_plan: true or false"}
             s = self.store.settings()
-            s.process_mode = body["process_mode"]
+            for k, v in given.items():
+                setattr(s, k, v)
             self.store.save_settings(s)
-            return 200, {
-                "ok": True,
-                "message": "process mode " + ("on" if s.process_mode else "off"),
-            }
+            text = "; ".join(f"{names[k]} {'on' if v else 'off'}" for k, v in given.items())
+            return 200, {"ok": True, "message": text}
         if route == "/dashboard/api/press":
             kind = body.get("kind")
             if kind not in ("back", "urge"):
@@ -695,6 +769,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._json(200, app.state())
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
+            if route == "/api/plan":
+                return self._json(200, app.plan_state())
             if route == "/dashboard/":
                 return self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
             if route == "/dashboard/api/view":

@@ -243,7 +243,7 @@ def test_defaults_run_every_behavior_pattern_and_no_own_rule():
     assert [r.name for r in s.rules] == [
         "fast_reentry", "loss_streak", "no_stop", "size_increase", "state_counter",
         "session_deadline", "size_vs_base", "peak_giveback", "tilt_burst", "same_side_chain",
-        "warmup", "cross_account",
+        "warmup", "cross_account", "risk_zone", "scheduled_break",
     ]  # fmt: skip
     assert s.outcome == DEFAULT_OUTCOME
 

@@ -69,6 +69,12 @@
   details.rule .param input[type=number] { max-width: 180px; }
   select { padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 14px var(--sans); }
   #rulesPreview ul { margin: 6px 0; padding-left: 20px; }
+  .planrow { display: grid; grid-template-columns: minmax(220px, 340px) 160px 1fr; gap: 6px 14px;
+             align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .planrow label { margin: 0; color: var(--text); font-size: 14px; }
+  .planrow input { width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line);
+                   background: var(--bg); color: var(--text); font: 14px var(--mono); }
+  #planState label { display: inline-flex; gap: 6px; align-items: center; margin: 0 14px 0 0; color: var(--text); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -100,12 +106,30 @@
     </div>
     <label class="small"><input type="checkbox" id="processMode"> Process mode on the session screen: the state
       large, the day result small</label>
+    <label class="small"><input type="checkbox" id="dayPlanOn"> Day plan before the first start of a trading
+      day</label>
     <p class="small" id="recInfo"></p>
     <div class="msg" id="recMsg" role="status"></div>
     <details>
       <summary>Program messages</summary>
       <pre id="console"></pre>
     </details>
+  </section>
+
+  <section class="card" id="planCard" hidden>
+    <h2>Day plan <span class="dim" id="planDay"></span></h2>
+    <p class="small">Your alert rules are the ceiling: the plan can match them or be stricter, never looser.
+       Until the day's first entry it can be changed freely; after it, only tightened.</p>
+    <p class="small" id="planStatus"></p>
+    <p class="bad small" id="planError"></p>
+    <div id="planFields"></div>
+    <h3>How you are today <span class="dim">(optional, 1 = low, 5 = high)</span></h3>
+    <div class="row" id="planState"></div>
+    <div class="row" style="margin-top:18px">
+      <button class="primary" type="button" id="planStart">Save the plan and start recording</button>
+      <button type="button" id="planSave">Save the plan</button>
+    </div>
+    <div class="msg" id="planMsg" role="status"></div>
   </section>
 
   <section class="card" id="reportsCard" hidden>
@@ -249,7 +273,10 @@ function fillForm(s) {
 
 function render(s) {
   $("processMode").checked = s.settings.process_mode !== false;
+  $("dayPlanOn").checked = s.settings.day_plan !== false;
+  const firstRender = state === null;
   state = s;
+  if (firstRender && s.configured) loadPlan(false);
   if (!formFilled) fillForm(s);
   const rec = s.recording.state;
   $("rec").classList.toggle("on", rec === "recording");
@@ -452,8 +479,110 @@ $("clearTg").addEventListener("click", async () => {
 
 $("startBtn").addEventListener("click", async () => {
   const r = await post("/api/record/start");
+  if (r.need_plan) {
+    say($("recMsg"), true, "First start today: set the day plan below, then start.");
+    await loadPlan(true);
+    return;
+  }
   say($("recMsg"), r.ok, r.ok ? "Recording started." : r.message);
   refresh();
+});
+
+// ---------------------------------------------------------------- day plan (stage 10b, D55)
+let plan = null;       // GET /api/plan
+let planShown = false; // the card stays open once asked for, until the plan is saved
+
+function showValue(f, v) {
+  if (f.off !== null && v === f.off) return "off";
+  return String(v);
+}
+
+function renderPlan(p) {
+  plan = p;
+  $("planDay").textContent = p.day;
+  $("planCard").hidden = !(planShown || p.saved || p.enabled);
+  $("planError").textContent = p.error ? "Alert rules file: " + p.error + " (the defaults are the ceiling)" : "";
+  let status = p.saved ? "Saved at " + new Date(p.saved_ms).toLocaleTimeString() + "." : "Not set today.";
+  if (p.entered) status += " The day has its first entry: the plan can only be tightened now.";
+  if (!p.enabled) status += " The plan is optional: it is off before the first start (see Recording).";
+  $("planStatus").textContent = status;
+  const box = $("planFields");
+  box.replaceChildren();
+  if (!p.fields.length) {
+    box.append(el("p", "small", "None of your rules in force has a number the plan can set."));
+  }
+  for (const f of p.fields) {
+    const row = el("div", "planrow");
+    const id = "plan_" + f.rule + "_" + f.param;
+    const label = el("label", "", f.label);
+    label.htmlFor = id;
+    const input = document.createElement("input");
+    input.type = "number"; input.id = id;
+    input.dataset.rule = f.rule; input.dataset.param = f.param; input.dataset.kind = f.kind;
+    input.step = f.kind === "int" ? "1" : "any";
+    if (f.min !== null) input.min = f.min;
+    if (f.max !== null) input.max = f.max;
+    input.value = f.value;
+    const hint = (f.tighter === "lower" ? "lower is stricter" : f.tighter === "higher" ? "higher is stricter" : "") +
+                 (f.off !== null ? ", " + f.off + " = off" : "");
+    row.append(label, input, el("span", "small", "Rules: " + showValue(f, f.ceiling) + (hint ? " · " + hint : "")));
+    box.append(row);
+  }
+  const st = $("planState");
+  st.replaceChildren();
+  for (const key of ["sleep", "stress", "mood"]) {
+    const label = el("label", "", key[0].toUpperCase() + key.slice(1));
+    const sel = document.createElement("select");
+    sel.dataset.state = key;
+    for (const v of ["", "1", "2", "3", "4", "5"]) {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = v || "—";
+      sel.append(o);
+    }
+    sel.value = p.state[key] === null || p.state[key] === undefined ? "" : String(p.state[key]);
+    label.append(sel);
+    st.append(label);
+  }
+  $("planStart").hidden = p.recording;
+}
+
+async function loadPlan(open) {
+  if (open) planShown = true;
+  try {
+    const r = await fetch("/api/plan", {cache: "no-store"});
+    if (r.ok) renderPlan(await r.json());
+  } catch (e) { /* the state refresh reports a lost connection */ }
+  if (open) $("planCard").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function planBody(start) {
+  const rules = {};
+  for (const input of $("planFields").querySelectorAll("input")) {
+    const v = input.value.trim() === "" ? null : Number(input.value);
+    if (v === null || Number.isNaN(v)) continue;
+    (rules[input.dataset.rule] ||= {})[input.dataset.param] = v;
+  }
+  const state = {};
+  for (const sel of $("planState").querySelectorAll("select")) {
+    state[sel.dataset.state] = sel.value === "" ? null : Number(sel.value);
+  }
+  return {rules, state, start};
+}
+
+async function savePlan(start) {
+  const r = await post("/api/plan/save", planBody(start));
+  say($("planMsg"), r.ok, r.message);
+  if (r.ok) planShown = false;
+  await loadPlan(false);
+  refresh();
+}
+$("planSave").addEventListener("click", () => savePlan(false));
+$("planStart").addEventListener("click", () => savePlan(true));
+
+$("dayPlanOn").addEventListener("change", async (e) => {
+  const r = await post("/api/display", {day_plan: e.target.checked});
+  say($("recMsg"), r.ok, r.message);
+  loadPlan(false);
 });
 
 $("stopBtn").addEventListener("click", async () => {

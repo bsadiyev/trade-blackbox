@@ -206,7 +206,7 @@ def current(path: Path) -> tuple[Settings, str | None]:
         return parse({}, "defaults"), str(exc)
 
 
-def _lock_records(log_path: Path):
+def lock_records(log_path: Path):
     """Only the `alert_settings` lines of a day log: a full day of ticks is large, and the page asks
     for a preview at every click."""
     if not log_path.is_file():
@@ -227,7 +227,7 @@ def lock_preview(s: Settings, log_path: Path) -> dict[str, Any]:
     """What the settings lock does with `s` at the next start today: the same `apply_lock` that
     `record` runs through `lock_for_day`. `first`: nothing was recorded with alerts today, so
     everything applies."""
-    previous = last_lock(_lock_records(log_path))
+    previous = last_lock(lock_records(log_path))
     locked = settings_from_record(previous["effective"]) if previous else None
     if locked is None:
         return {"first": True, "changes": []}

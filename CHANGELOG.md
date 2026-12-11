@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Stage 10b: day plan, risk zone, break on schedule
+- Day plan (D55): the first "Start recording" of a trading day on the app page asks for the day plan, prefilled
+  from the alert rules: base risk, daily limits, stop within, session length, risk zone, break; sleep, stress and
+  mood on a 1–5 scale, optional. The rules are a ceiling: a looser value is refused by the page and ignored by the
+  engine. Free until the day's first fill, tighten-only after it. Saved to `plan_<day>.jsonl` beside the raw log;
+  `record` applies a new version within a second, to the rules already running; `alerts --replay` reads it too.
+  `alerts_<day>.jsonl` gets a `plan` line, and the session screen's chips show the plan's numbers. A switch on the
+  app page turns the plan off (`/api/display` takes `day_plan`).
+- New behavior pattern `risk_zone` (`info`): once a day, when the closed result reaches the trader's typical good
+  day, in USD or R; worded as a risk. Off while `threshold` = 0.
+- New behavior pattern `scheduled_break` (`pause`): a break of `minutes`, `after_min` after the session start (the
+  first fill or a fixed time). The session screen holds the pause with its countdown and "I'm back"; an entry during
+  the break is a violation (`entry_in_break`). Off while `after_min` = 0.
+- `warmup` and `scheduled_break` share one session-start helper. Roadmap: 10b before the session, 10c after it
+  ("End the day", check-out, "after a limit"), 10d the chronology, 10e the style for the other pages.
+- Docs: D55, `data-schema.md` (plan file, `plan` line, new codes), `testing.md` (0.2.2 scenario), runbook,
+  `alerts.example.toml`. The sample alert file's config line lists the two new rules.
+
 ### 2026-12-11 — README screenshot
 - The README shows the v0.2.1 session screen (`docs/images/session-screen-sandbox.png`), taken from the 2026-12-11
   sandbox session at 04:43:48 New York: the log up to that moment, the alert settings in force then, the live page

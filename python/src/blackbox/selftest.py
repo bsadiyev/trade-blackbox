@@ -20,6 +20,7 @@ MODULES = (
     "blackbox.alerts.live",
     "blackbox.alerts.lock",
     "blackbox.alerts.params",
+    "blackbox.alerts.plan",
     "blackbox.alerts.rules",
     "blackbox.alerts.settings",
     "blackbox.alerts.sound",

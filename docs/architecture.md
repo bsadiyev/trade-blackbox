@@ -85,7 +85,8 @@ One Python process on the trader's machine. Read-only.
 - `session.py` adds `view["session"]` to the day view: the large signal (violation still open > limit > pause >
   an alert held 60 s > calm), the account tiles sorted attention first, open positions and trades with entries
   copied across accounts (same market and side within 5 s) as one row, the alerts grouped the same way, the plan
-  chips from the alert settings and the urge count. Pauses come from `loss_streak` alerts and the presses.
+  chips from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
+  `loss_streak` and `scheduled_break` alerts and the presses.
 - The size hint (D54): `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight;
   `session.market_specs` reads the newest list, `session.size_hint` gives the page the markets (open position
   first), their steps, minimums and newest price, and the base risk of `size_vs_base`. The page does the
@@ -96,6 +97,16 @@ One Python process on the trader's machine. Read-only.
   `api/press` (same host and origin, JSON with `X-Blackbox`). Process mode comes from the app settings.
 - The GitHub Pages demo is the same page with the view embedded and the assets copied beside it; its buttons are
   off.
+
+### day plan (v0.2, stage 10b, `alerts/plan.py`, D55)
+- The app page's "Day plan" card reads `GET /api/plan` (the plannable settings of the rules in force under the
+  settings lock, as the ceiling; the latest saved version; whether the day has a fill) and posts `/api/plan/save`.
+  `plan.check` refuses a value looser than the ceiling, or after the first fill looser than the plan in force;
+  `plan.save` appends the version to `plan_<day>.jsonl`. `/api/record/start` answers `need_plan` on the first
+  start of a trading day while the switch is on.
+- `AlertSession` takes plan versions and applies each from its `recv_ms` (`plan.merge` keeps only stricter values;
+  `Engine.apply_plan` sets them for that trading day, also on rules already running). `LiveAlerts` reads the file
+  every second and writes a `plan` line to `alerts_<day>.jsonl`; `alerts --replay` reads the file beside the log.
 
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one

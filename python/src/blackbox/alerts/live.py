@@ -22,9 +22,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
+from ..days import trading_day
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from .engine import Alert, AlertSession
+from .plan import alert_row, plan_path, read_plans
 from .settings import Settings
 from .sound import Sound
 
@@ -35,6 +37,7 @@ QUIET_MS = 500
 MARGIN_MS = 1000
 TICK_SEC = 0.25
 NOTIFY_GRACE_MS = 5000  # alerts due before the run started (restart) go to the file only
+PLAN_CHECK_MS = 1000  # how often the day plan file is read for a new version (stage 10b)
 
 Status = Callable[[str], None]
 
@@ -65,7 +68,11 @@ class LiveAlerts:
         self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
         self.channels = {s.name: set(s.settings["channels"]) for s in settings.rules}
-        self.session = AlertSession(settings.outcome, settings.rules, sink=self._sink)
+        self.session = AlertSession(
+            settings.outcome, settings.rules, sink=self._sink, on_plan=self._plan_applied
+        )
+        self.plan_seen: dict[str, int] = {}  # trading day -> plan versions handed to the session
+        self.plan_checked = 0  # PC time of the last look at the plan file
         self.notify_from: float | None = None  # None while catching up
         self.offset: int | None = None  # recv_ms - server time of the latest account frame
         self.batch_recv: int | None = None
@@ -79,13 +86,45 @@ class LiveAlerts:
         """Replay the day's log so far without notifying; return the number of alerts found."""
         self._file(day)
         before = self.count
+        self._load_plans(day)
         if log_path.is_file():
             for rec in read_log(log_path):
                 self.on_record(rec)
             if not self.failed:
                 self.session.flush_batch()  # the log's last action is earlier too
         self.notify_from = self.clock() - NOTIFY_GRACE_MS
+        self._guard(lambda: self.session.apply_plans(self.clock()))
         return self.count - before
+
+    # ---- day plan (stage 10b, D55)
+
+    def _load_plans(self, day: str) -> None:
+        """Hand the day's plan versions not seen yet to the session."""
+        versions = read_plans(plan_path(self.data_dir, day))
+        seen = self.plan_seen.get(day, 0)
+        if len(versions) > seen:
+            self.session.add_plans(versions[seen:])
+            self.plan_seen[day] = len(versions)
+
+    def _plan_applied(self, version: dict, applied: dict) -> None:
+        fh = self._file(version["day"])
+        fh.write(json.dumps(alert_row(version, applied), ensure_ascii=False) + "\n")
+        fh.flush()
+        if self.notify_from is not None:
+            values = ", ".join(
+                f"{rule}.{param} {_amount(value)}"
+                for rule, params in applied.items()
+                for param, value in params.items()
+            )
+            self.status(f"day plan applied: {values or 'as the rules'}")
+
+    def _guard(self, action: Callable[[], None]) -> None:
+        if self.failed:
+            return
+        try:
+            action()
+        except Exception as exc:
+            self._fail(exc)
 
     def close(self) -> None:
         for fh in self._files.values():
@@ -123,6 +162,10 @@ class LiveAlerts:
                 and now - self.batch_recv >= QUIET_MS
             ):
                 self.session.flush_batch()
+            if now - self.plan_checked >= PLAN_CHECK_MS:
+                self.plan_checked = now
+                self._load_plans(trading_day(int(now)).isoformat())
+                self.session.apply_plans(now)
             if self.offset is not None:
                 self.session.advance(float(now - self.offset - MARGIN_MS))
         except Exception as exc:
@@ -275,6 +318,15 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
             out.append(
                 {"label": "Session after the first fill", "value": _clock(p["minutes"] * 60)}
             )
+    for p in by_template.get("scheduled_break", [])[:1]:  # stage 10b
+        after, minutes = p.get("after_min"), p.get("minutes")
+        if isinstance(after, nums) and after > 0 and isinstance(minutes, nums):
+            out.append({"label": f"Break after {_clock(after * 60)}", "value": f"{minutes:g} min"})
+    for p in by_template.get("risk_zone", [])[:1]:
+        threshold = p.get("threshold")
+        if isinstance(threshold, nums) and threshold > 0:
+            value = f"{threshold:g} R" if p.get("unit") == "r" else f"${_amount(threshold)}"
+            out.append({"label": "Risk zone from", "value": value})
     return out
 
 
@@ -283,9 +335,20 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     limit of the day, the stop deadline and the base risk (the size hint's risk, D54), when the
     trader set them (D35); the plan chips of the session screen (D53)."""
     config: dict = {}
+    plan: dict = {}
     for row in rows:
         if row.get("type") == "config":
-            config = row
+            config, plan = row, {}
+        elif row.get("type") == "plan" and isinstance(row.get("rules"), dict):
+            plan = row["rules"]  # the day plan in force: its values over the config's (stage 10b)
+    if plan and isinstance(config.get("rules"), dict):
+        rules = {}
+        for name, r in config["rules"].items():
+            over = plan.get(name)
+            if isinstance(r, dict) and isinstance(over, dict):
+                r = {**r, "params": {**(r.get("params") or {}), **over}}
+            rules[name] = r
+        config = {**config, "rules": rules}
     limits, stops = [], []
     base = None
     for r in (config.get("rules") or {}).values():

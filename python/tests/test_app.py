@@ -237,7 +237,9 @@ def test_record_start_and_stop(served):
     assert r.status_code == 409 and "FP_API_KEY" in r.json()["message"]
 
     _setup(app, client, tmp_path)
-    assert _post(app, client, "/api/record/start").json()["ok"] is True
+    r = _post(app, client, "/api/record/start")  # the first start of a day asks for the plan
+    assert r.status_code == 409 and r.json()["need_plan"] is True and not run.calls
+    assert _post(app, client, "/api/plan/save", {"rules": {}, "start": True}).json()["ok"] is True
     assert run.started.wait(5)
     markets, environ, alerts_path = run.calls[0]
     assert markets == ["binance:BTCUSDT"] and environ["FP_API_KEY"] == TEST_KEY
