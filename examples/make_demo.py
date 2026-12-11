@@ -61,10 +61,11 @@ def demo_page() -> str:
 
 def demo_assets() -> dict[str, bytes]:
     """The files the page loads, by their path below `docs/demo/assets/`; only what the session
-    screen uses: the theme, the kit's script and stylesheet."""
+    screen uses: the theme, the kit's script and stylesheet. Line ends are LF whatever the checkout
+    gives: `theme.css` is a text file in git (CRLF on a Windows checkout), the demo copy is not."""
     names = ["theme.css", "webawesome/webawesome.js", "webawesome/webawesome.css"]
     assert all(n in table() for n in names)
-    return {n: asset("/assets/" + n)[1] for n in names}
+    return {n: asset("/assets/" + n)[1].replace(b"\r\n", b"\n") for n in names}
 
 
 if __name__ == "__main__":
