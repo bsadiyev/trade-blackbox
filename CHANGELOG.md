@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-11 — README screenshot
+- The README shows the v0.2.1 session screen (`docs/images/session-screen-sandbox.png`), taken from the 2026-12-11
+  sandbox session at 04:43:48 New York: the log up to that moment, the alert settings in force then, the live page
+  on a fixed clock. Replaces the stage 7 dashboard screenshot.
+
 ## [0.2.1] — 2026-12-11
 
 The session screen (stage 10a): one large signal in process mode, the pause screen with "I'm back", the urge
