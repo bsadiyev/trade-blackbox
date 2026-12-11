@@ -19,7 +19,7 @@ from typing import Any
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META, describe_change
 from .rebuild import EPS, _Builder, _risk, trade_row
-from .session import mark_pause_entries, pauses, session_view
+from .session import mark_pause_entries, market_specs, pauses, session_view, size_hint
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
 
@@ -49,6 +49,7 @@ class _Status:
         self.settings_changes: list[dict[str, Any]] = []  # settings lock (D38), PC time
         self.alerts_off: list[int] = []  # starts with --no-alerts, PC time
         self.second_unreachable: list[int] = []  # stage 8: second recipient on, not reachable
+        self.market_specs: dict[str, dict[str, Any]] = {}  # newest `GET /markets` (D54)
 
     def feed(self, rec: dict) -> None:
         recv, src, frame = rec.get("recv_ms"), rec.get("src"), rec.get("frame")
@@ -66,6 +67,13 @@ class _Status:
                 t = max(times)
                 self.last_tick_recv = recv
                 self.market_down = False
+        elif src == "rest" and frame.get("status") == 200:
+            path = frame.get("path")
+            body = frame.get("body")
+            if isinstance(path, str) and path.split("?")[0].endswith("/markets"):
+                specs = market_specs(body)
+                if specs:
+                    self.market_specs = specs
         elif src == "meta":
             kind = frame.get("type")
             if kind == "start":
@@ -265,5 +273,13 @@ def day_view(
         },
         "plan": (alerts.get("plan") or []) if alerts else [],
     }
-    view["session"] = session_view(view, pause_list, presses, offset, process_mode)
+    # the size hint (D54): markets of open positions first, then today's trades newest first,
+    # then the recorded markets; prices from the newest tick of each
+    order = [t.market_id for t in result.trades if open_keys.get(id(t)) and t.size > EPS]
+    order += [t.market_id for t in sorted(result.trades, key=lambda t: -(t.entry_time or 0))]
+    order += [m.replace(":", "|", 1) for m in status.markets]
+    prices = {f"{p}|{s}": ticks[-1][1] for (p, s), ticks in builder.ticks.items() if ticks}
+    base_risk = alerts.get("base_risk_usd") if alerts else None
+    hint = size_hint(order, status.market_specs, prices, base_risk)
+    view["session"] = session_view(view, pause_list, presses, offset, process_mode, hint)
     return view

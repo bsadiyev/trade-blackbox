@@ -24,11 +24,14 @@ from blackbox.session import (
     fmt_r,
     fmt_usd,
     mark_pause_entries,
+    market_specs,
     pauses,
     position_rows,
     signal,
+    size_hint,
     trade_rows,
 )
+from blackbox.view import day_view
 
 S = 1000
 T = 1_794_840_000_000  # 2026-11-16 14:40 UTC
@@ -340,3 +343,60 @@ def test_session_page_embeds_the_view_and_points_at_the_assets():
     assert 'href="assets/theme.css"' in page and 'src="assets/webawesome/webawesome.js"' in page
     data = page.split('<script id="data" type="application/json">', 1)[1].split("</script>", 1)[0]
     assert json.loads(data) == {"x": "</script><b>"}
+
+
+# --------------------------------------------------------------------------- size hint (part C)
+
+MARKETS = Path(__file__).parent / "fixtures" / "markets_2026-12-11.json"
+
+
+def markets_line(recv_ms: int) -> dict:
+    return json.loads(MARKETS.read_text(encoding="utf-8")) | {"recv_ms": recv_ms}
+
+
+def test_market_specs_read_the_sandbox_answer():
+    specs = market_specs(markets_line(T)["frame"]["body"])
+    assert set(specs) == {
+        "binance|BTCUSDT", "binance|SOLUSDT", "binance|DOGEUSDT",
+        "composite|XYZ100", "veranta|EURUSD",
+    }  # fmt: skip
+    assert specs["binance|BTCUSDT"] == {
+        "size_step": 0.001, "min_size": 0.001, "min_notional": 10, "contract_size": 1,
+        "size_decimals": 3, "coin": "BTCUSDT",
+    }  # fmt: skip
+    odd = {"data": [{"market_id": "x|Y", "size_step": 0}, {"market_id": "a|B"}, "junk"]}
+    assert market_specs(odd) == {} and market_specs(None) == {}
+
+
+def test_size_hint_puts_the_open_market_first_and_skips_unknown_ones():
+    specs = market_specs(markets_line(T)["frame"]["body"])
+    order = ["composite|XYZ100", "binance|BTCUSDT", "composite|XYZ100", "bybit|ETHUSDT"]
+    h = size_hint(order, specs, {"binance|BTCUSDT": 46900.0}, 100)
+    assert [m["market_id"] for m in h["markets"]] == ["composite|XYZ100", "binance|BTCUSDT"]
+    assert h["markets"][0]["price"] is None and h["markets"][1]["price"] == 46900.0
+    assert h["risk_usd"] == 100 and h["loaded"]
+    assert size_hint(order, {}, {}, None) == {"risk_usd": None, "loaded": False, "markets": []}
+
+
+def test_day_view_carries_the_newest_market_list_and_the_base_risk():
+    lines = [json.loads(x) for x in SAMPLE.read_text(encoding="utf-8").splitlines()]
+    lines.insert(1, markets_line(lines[0]["recv_ms"]))
+    config = parse({"rules": {"size_vs_base": {"base_usd": 100}}}).config_record()
+    alerts = {"feed": [], **rules_view([config])}
+    h = day_view(lines, "2026-11-16", alerts=alerts)["session"]["hint"]
+    assert h["risk_usd"] == 100 and h["loaded"]
+    [xyz] = h["markets"]  # the sample trades and records composite:XYZ100 only
+    assert xyz["market_id"] == "composite|XYZ100" and xyz["size_step"] == 0.0001
+    assert xyz["price"] is not None  # the newest tick of the market
+    # no market list in the log, no base risk: the card says what is missing
+    h = day_view(lines[:1] + lines[2:], "2026-11-16", alerts=None)["session"]["hint"]
+    assert h == {"risk_usd": None, "loaded": False, "markets": []}
+
+
+def test_base_risk_comes_from_size_vs_base_only_when_set():
+    def base(params):
+        return rules_view([parse({"rules": {"size_vs_base": params}}).config_record()])
+
+    assert base({"base_usd": 150})["base_risk_usd"] == 150
+    assert base({"base_usd": 0})["base_risk_usd"] is None
+    assert base({"base_usd": 150, "enabled": False})["base_risk_usd"] is None

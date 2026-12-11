@@ -346,6 +346,20 @@ Not a fixture. Question 14. `GET /v1/markets` read once, then two BTC trades pla
 - **For the size hint (10a):** size = risk / stop distance in the asset, rounded down to `size_step`; with
   `contract_size = 1` no further factor. The terminal takes USD, so the number a trader types there is the
   notional (size × price); whether the hint shows it next to the size is settled with the 10a mock-ups.
+  Settled (D54): the dollar amount is the main figure, the size in the asset is shown under it.
+
+## Seen in sandbox — market list in the raw log, 2026-12-11
+
+Fixture: `python/tests/fixtures/markets_2026-12-11.json` (5 of the 107 markets). `record` (stage 10a part C)
+reads `GET /v1/markets?venues=all` after the accounts read and again after each New York midnight (D54).
+
+- **sandbox:** `?venues=all` returned 107 markets this time, all `default_venue = true`, the same set as without
+  `venues`; on 2026-12-03 it returned 225 (with `bybit` and `ostium`). The recorder asks with `venues=all`, so a
+  market of another venue is covered when the sandbox lists it again.
+- Fields unchanged: `market_id`, `provider`, `symbol`, `coin`, `default_venue`, `max_leverage`, `min_notional`,
+  `min_size`, `size_decimals`, `size_step`, `tick_size`, `contract_size`. `symbol` is the short name (`BTC`),
+  `coin` the stream name (`BTCUSDT`); ticks carry `provider` and `coin` as `symbol`, so the hint keys prices by
+  `market_id` = `provider|coin`.
 
 ## Open questions
 

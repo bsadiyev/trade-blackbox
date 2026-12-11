@@ -17,7 +17,8 @@ import httpx
 from .rawlog import RawLog, embed
 
 # The tool is read-only: nothing else may ever be called (CLAUDE.md, safety rules).
-ALLOWED_PATHS = ("/accounts", "/fills")
+# `/markets`: the market list with size steps and minimums, for the size hint (stage 10a, D54).
+ALLOWED_PATHS = ("/accounts", "/fills", "/markets")
 # One account's risk snapshot, `GET /accounts/{id}` (D25). The id: one path segment, safe chars.
 ACCOUNT_PATH = re.compile(r"/accounts/[A-Za-z0-9_-]{1,128}")
 FILLS_PAGE_LIMIT = 100
@@ -112,6 +113,12 @@ class RestReader:
             status, _ = await self.get("/accounts")
             if status == 404:
                 self.base_url = primary
+
+    async def markets(self) -> int | None:
+        """GET /markets?venues=all, logged like every answer; the number of markets, or None."""
+        status, body = await self.get("/markets", {"venues": "all"}, quiet=True)
+        data = body.get("data") if status == 200 and isinstance(body, dict) else None
+        return len(data) if isinstance(data, list) else None
 
     async def first_fills_page(self, account_ids: list[str]) -> None:
         for account_id in account_ids:

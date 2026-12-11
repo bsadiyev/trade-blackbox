@@ -24,6 +24,10 @@
   .tb-ring[hidden] { display: none; }
   .bar-wrap { flex-basis: 100%; padding-left: 50px; margin-top: 6px; }
   .tb-urge .tb-s { line-height: 1.5; }
+  .tb-hint .tb-s { font-size: 13px; color: var(--text-2); }
+  .tb-hint .is-warn { color: var(--pause); }
+  .tb-hint .figure { white-space: nowrap; }
+  .tb-hint.is-over > :not(.tb-line:first-child):not(#hintNote) { display: none; }
   footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   @media (max-width: 1180px) {
     .page { padding: var(--space-l) 20px 40px; }
@@ -47,6 +51,14 @@
   <div class="top">
     <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
     <div class="side">
+      <section class="tb-card tb-hint" id="hint" aria-label="Size hint">
+        <div class="tb-line"><h2 class="tb-sec" style="margin:0" id="hintHead">Size hint</h2><span class="tb-lock" id="hintRisk"></span></div>
+        <div id="hintPick"></div>
+        <wa-number-input id="hintStop" label="Stop distance, price" min="0" step="any" without-steppers hint="you type it; the risk comes from the settings"></wa-number-input>
+        <div class="tb-line"><span>Type in the terminal · a hint, it places nothing</span><span class="figure" id="hintUsd" style="color:var(--text)">—</span></div>
+        <div class="tb-line" id="hintSize"></div>
+        <div class="tb-s" id="hintNote" style="margin:0"></div>
+      </section>
       <section class="tb-card tb-urge" aria-label="Urge to enter">
         <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
         <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
@@ -293,9 +305,69 @@ function urges() {
   if (embedded) b.title = "Demo: presses are not logged here.";
 }
 
+// ---- size hint (D54): risk from the settings / stop distance -> size, rounded down to the step.
+// It only shows numbers: nothing is sent anywhere, and the risk cannot be changed here.
+const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+const usd = (x, cents) => "$" + (cents ? x.toFixed(2) : Math.floor(x).toString()).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const stops = {};  // the stop typed per market, kept across polls
+let hintIds = "", hintPick = null;
+
+function hintMarkets() {
+  const h = view.session.hint;
+  const ids = h.markets.map(m => m.market_id).join(",");
+  if (ids !== hintIds) {  // rebuild the picker only when the list changes, so typing is not lost
+    hintIds = ids;
+    if (!h.markets.some(m => m.market_id === hintPick)) hintPick = h.markets.length ? h.markets[0].market_id : null;
+    // a picker only for two markets or more: one market needs no choice (and no icons to load)
+    $("hintPick").innerHTML = h.markets.length < 2 ? "" : `<wa-select id="hintMarket" label="Market" size="small">${
+      h.markets.map(m => `<wa-option value="${esc(m.market_id)}">${esc(m.coin)} · ${esc(m.market_id.split("|")[0])}</wa-option>`).join("")}</wa-select>`;
+    const sel = $("hintMarket");
+    if (sel) {
+      sel.value = hintPick || "";
+      sel.addEventListener("change", () => { hintPick = sel.value; $("hintStop").value = stops[hintPick] ?? ""; hint(); });
+    }
+  }
+  return h.markets.find(m => m.market_id === hintPick) || null;
+}
+
+function hint() {
+  const h = view.session.hint, card = $("hint"), note = $("hintNote");
+  const over = view.session.signal.level === "limit";
+  card.classList.toggle("is-over", over);
+  $("hintRisk").innerHTML = h.risk_usd ? `${LOCK}risk per trade <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
+  const m = hintMarkets();
+  $("hintHead").textContent = m ? `Size hint · ${m.coin}` : "Size hint";
+  const say = (text, warn) => { note.textContent = text; note.className = "tb-s" + (warn ? " is-warn" : ""); };
+  $("hintUsd").textContent = "—"; $("hintSize").innerHTML = "";
+  if (over) return say("The day is over. The hint comes back on the next trading day.");
+  if (!h.risk_usd) return say("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
+  if (!h.loaded) return say("Market sizes not loaded yet: the recorder reads them at start.");
+  if (!m) return say("No market to size: record a market or open a trade.");
+  if (m.contract_size !== 1) return say(`Contract size on ${m.coin} is ${m.contract_size}, not 1: no hint.`, true);
+  const input = $("hintStop");
+  if (document.activeElement !== input && String(input.value ?? "") !== String(stops[m.market_id] ?? "")) input.value = stops[m.market_id] ?? "";
+  const dist = Number(stops[m.market_id]);
+  const limits = `step ${m.size_step} · min ${m.min_size}`;
+  if (!(dist > 0)) { $("hintSize").innerHTML = `<span>${esc(limits)}</span><span>min ${usd(m.min_notional, true)}</span>`; return say("Type the distance from the entry to the stop."); }
+  const steps = Math.floor(h.risk_usd / dist / m.size_step + 1e-9);
+  const size = steps * m.size_step;
+  const sizeText = size.toFixed(Math.max(0, m.size_decimals));
+  const notional = m.price != null ? size * m.price : null;
+  $("hintSize").innerHTML = `<span>size <span class="m">${sizeText}</span> ${esc(m.coin)} · ${esc(limits)}</span><span>min ${usd(m.min_notional, true)}</span>`;
+  if (notional != null) $("hintUsd").textContent = usd(notional, notional < 100);
+  if (size < m.min_size - 1e-12 || steps < 1) return say(`Below the market minimum: for this risk the stop is too wide (min size ${m.min_size}).`, true);
+  if (notional != null && notional < m.min_notional) return say(`Below the market minimum of ${usd(m.min_notional, true)}: for this risk the stop is too wide.`, true);
+  if (notional == null) return say(`No price for ${m.coin} yet: the dollar amount needs a tick. The size in the asset is above.`);
+  say("The terminal rounds the size down, so the risk stays at or under the setting.");
+}
+$("hintStop").addEventListener("input", () => {
+  const m = view && view.session && view.session.hint.markets.find(x => x.market_id === hintPick);
+  if (m) { stops[m.market_id] = $("hintStop").value; hint(); }
+});
+
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); accounts(); positions(); alerts(); trades(); urges();
+  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}` : `Live from events_${view.day}.jsonl`;
 }
 
