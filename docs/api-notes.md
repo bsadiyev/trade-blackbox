@@ -327,6 +327,26 @@ Not a fixture (the facts are covered by synthetic tests). Stage 3 build: network
 - Ticks stopped from 22:34:15 to 22:34:53 while the position was open (now flagged `tick_gap`, D27).
 - After the new stream the first fills page was read again for both accounts (D26).
 
+## Seen in sandbox — size units, 2026-12-11
+
+Not a fixture. Question 14. `GET /v1/markets` read once, then two BTC trades placed by hand in the web terminal
+(08:32–08:33 UTC) while `record` ran.
+
+- **`GET /v1/markets`** (no `venues`): 107 markets (110 on 2026-12-03): `binance` 99, `veranta` 6, `composite` 1,
+  `hyperliquid` 1, all `default_venue = true`. Fields as listed above. `contract_size = 1` and `min_notional = 10`
+  on all 107. `min_size = size_step` on all; `size_step` depends on the market, e.g. `binance|BTCUSDT` 0.001,
+  `binance|SOLUSDT` 0.01, `binance|DOGEUSDT` 1, `veranta|EURUSD` 0.1, `composite|XYZ100` 0.0001.
+  `tick_size = 1e-08` everywhere, which is not the price step the terminal shows.
+- **Web terminal:** the size field is in **USD** (a unit switch sits beside it; the other unit was not tried),
+  with a percentage slider and quick sizes ($15,000, $20,000, $30,000). There are no contracts.
+- **Fills:** both trades `size = 0.321` BTC: buy at 46642.7 (`notional` 14972.31), stopped out at once;
+  buy at 46621.9, closed by take-profit. `notional = size × price` exactly. 15,000 USD / price is 0.32159 and
+  0.32174, rounded down to `size_step` 0.001 → 0.321 both times: the USD amount is converted to the asset and
+  rounded down, so the filled `notional` is a little under the amount entered.
+- **For the size hint (10a):** size = risk / stop distance in the asset, rounded down to `size_step`; with
+  `contract_size = 1` no further factor. The terminal takes USD, so the number a trader types there is the
+  notional (size × price); whether the hint shows it next to the size is settled with the 10a mock-ups.
+
 ## Open questions
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
@@ -376,3 +396,6 @@ Not a fixture (the facts are covered by synthetic tests). Stage 3 build: network
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint
     (roadmap 10a). Check on the next sandbox run: record `GET /v1/markets`, place one order sized in the
     terminal's contracts and compare with the fill's `size`.
+    ~~ — closed 2026-12-11 (sandbox): `contract_size = 1` on every market; `size` is the amount of the asset.
+    The terminal has no contracts: its size field is in USD and turns into `size` rounded down to `size_step`.
+    See "Seen in sandbox — size units".
