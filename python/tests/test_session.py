@@ -130,6 +130,19 @@ def test_calm_when_nothing_is_active():
     assert sig["facts"][0]["value"] == "$100 · 1 position"
 
 
+def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
+    trades = [trade(1, 1, T), trade(1, 2, T + 60 * S), trade(2, 1, T)]
+    v = view_of(trades=trades, accounts=(1, 2)) | {"rules": {"trade_limit": 15}}
+    v["alerts"] = [{"time_ms": T, "account": 1, "trade_no": 2, "code": "fast_reentry",
+                    "severity": "pause", "message": "Entry 18 s after a loss"}]  # fmt: skip
+    facts = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
+    assert facts["Trades, most on one account"] == "2 of 15"
+    assert facts["Without a rule break"] == "2 of 3"
+    v["rules"] = {"trade_limit": None}
+    facts = {f["label"] for f in signal(v, [], set(), T + 3600 * S)["facts"]}
+    assert "Trades, most on one account" not in facts
+
+
 def test_ongoing_no_stop_is_the_violation_with_its_timer():
     v = view_of(
         [position(1), position(7, trade_no=4, has_stop=False, symbol="ABC50", side="short")]

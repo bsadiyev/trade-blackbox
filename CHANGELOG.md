@@ -12,8 +12,9 @@ Every entry carries the date the change was made.
   the urge button, the accounts grid (attention first), open positions with a range bar in R, alerts and trades
   side by side. The day report keeps its self-contained page.
 - One large signal (D53), ranked: a stop violation still open, with its timer; the daily limit ("Day over."); an
-  active pause; any other pause or violation alert, held for 60 s; calm, with open risk, rules kept and the time
-  since the last loss.
+  active pause; any other pause or violation alert, held for 60 s; calm, with open risk, the trades and the time
+  since the last loss; the trades against the daily limit and the trades without a rule break are two separate
+  figures.
 - Pause screen: the countdown in a ring, "Pause. Step away from the desk.", one "I'm back" button, active only after
   the countdown. The pause holds until the press. An entry after the countdown and before the press is tagged in
   the report as an entry during a pause.

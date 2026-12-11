@@ -510,9 +510,15 @@ def signal(
         facts.append(
             {"label": "Open risk at stop", "value": f"{open_risk} · {n} position{'s' * (n != 1)}"}
         )
+    limit = (view.get("rules") or {}).get("trade_limit")
+    if trades and limit:
+        per_account: dict[int, int] = {}
+        for t in trades:
+            per_account[t["account"]] = per_account.get(t["account"], 0) + 1
+        label = "Trades today" if len(per_account) == 1 else "Trades, most on one account"
+        facts.append({"label": label, "value": f"{max(per_account.values())} of {limit:g}"})
     if trades and view["alerts"] is not None:
-        word = "trade" if len(trades) == 1 else "trades"
-        facts.append({"label": "Rules kept", "value": f"{kept} of {len(trades)} {word}"})
+        facts.append({"label": "Without a rule break", "value": f"{kept} of {len(trades)}"})
     if losses and now is not None:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
     return base | {
