@@ -14,6 +14,8 @@ Every entry carries the date the change was made.
 - v0.3 in the roadmap: the in-session parts moved to stage 10, the thesis field dropped, the scales during a
   session removed (D51 supersedes those parts of D39).
 - `docs/testing.md`: the author's beta, the sandbox checks per release and the measures counted from the logs.
+- Stage 10a gets a size hint: risk per trade from the settings / stop distance -> size in the market's steps.
+  Open question 14 in `docs/api-notes.md` (size units, `contract_size`), checked on the next sandbox run.
 
 ## [0.2.0] — 2026-12-10
 
