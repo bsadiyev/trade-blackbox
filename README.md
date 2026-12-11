@@ -9,9 +9,10 @@ Broker journals tell you *what* you traded. They rarely tell you how much heat a
 
 It never places, modifies or cancels orders. It reads, records and alerts.
 
-![Live dashboard during a MyFundedPerps sandbox session: a position without a stop and a re-entry 18 s after a loss](docs/images/live-dashboard-sandbox.png)
+![Session screen during a MyFundedPerps sandbox session: one large signal for a position left without a stop, with its timer, the account, the open position and the day's alerts and trades](docs/images/session-screen-sandbox.png)
 
-*Live dashboard during a MyFundedPerps sandbox session, 2026-12-09. Accounts are numbered; no ids on the page.*
+*Session screen (v0.2.1) during a MyFundedPerps sandbox session, 2026-12-11: a position left without a stop for
+1:20. Accounts are numbered; no ids on the page.*
 
 **See it without installing:** the [live screen](https://bsadiyev.github.io/trade-blackbox/demo/)
 in the middle of a synthetic session and the [day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html)
