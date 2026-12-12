@@ -244,6 +244,28 @@ by default the gross result within ±`fee_multiple` × the trade's own fees is a
 instrument and the position size; `scratch_mode = "usd"` uses a fixed `usd_band` on the net result instead.
 A trade flagged `gap` or `restart` has an unknown outcome and does not change the streak.
 
+## Day report: `report_<day>.html`
+
+Written by `rebuild` and when `record` stops: one self-contained page with the day view as JSON inside. Nothing reads
+it back. Stage 10d (D58) added the chronology and the past days; how their values are defined:
+
+| Value | Definition |
+|---|---|
+| Closed result over time | sum of `result_usd_net` of the trades closed so far, all accounts. The peak is its first maximum, shown when above zero |
+| Minutes | from the first entry of the day |
+| First sign | the earliest `fast_reentry`, `size_increase` or `size_vs_base` alert |
+| First rule break | the earliest violation, as counted by the check-out |
+| Daily limit reached | the earliest `daily_limit` alert on any account |
+| Result at the limit | trades closed by then, or within 5 s after it (copies on other accounts) |
+| Entries after the limit | entries on any account after that moment; a copy of an earlier entry is not a new one |
+| Urge followed by an entry | an entry within 10 minutes after the press |
+
+Categories of a past day: `plus` (zero or more, limit not reached), `loss` (a loss, limit not reached), `kept` (limit
+reached, no entry after it), `after` (limit reached, entries after it), `unknown` (no `alerts_<day>.jsonl`, or no
+daily limit was on that day). A limit that was reached decides the category whatever the result. Days without a
+closed trade are left out; days with a raw log but no trades table are named. A day is marked `*` when a trade is
+flagged `gap` or `restart`.
+
 ## Presses: `presses_<day>.jsonl`
 
 Written by the session screen (stage 10a, D53) when the trader presses a button; not part of the raw log and not

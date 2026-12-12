@@ -248,6 +248,11 @@ python -m blackbox dashboard
   says when the account stream is silent, market data is down or recording has stopped. Times are New York time.
 - `rebuild` writes the day report, `report_<day>.html`, next to the CSV files. It opens without the program and has
   no account ids.
+- The report opens with the day minute by minute (D58): the closed result over time with its numbered moments, the
+  time from the first sign to the last entry, what happened after a daily limit, pauses and urges, and where your
+  recorded days ended. "Unknown" means it was not recorded: alerts did not run, or no daily limit was set.
+- "Where your days end" reads the trades tables beside the raw log, up to the report's day. A day it names as missing
+  needs `python -m blackbox rebuild --day YYYY-MM-DD` once; then rebuild the report's day again.
 
 ### App (setup and recording in the browser)
 
