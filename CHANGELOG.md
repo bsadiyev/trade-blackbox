@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Stage 10e: the app page in the base style
+- The app page (setup, recording, day reports, Telegram, alert rules) uses the base style of the other screens
+  (D59), light, after mock-up E1: `theme.css` and the vendored Web Awesome in place of its own styles. The order of
+  the sections, the server routes and the settings lock are unchanged.
+- An alert rule is one line: the switch, then the name that opens its settings, each with the control and its help in
+  columns. The switch no longer sits inside the line that opens, so the two are separate for the keyboard.
+- Changes waiting for the next trading day are in a neutral box with a lock. The page fits a phone-wide window.
+- Docs: D59, `architecture.md`, `testing.md`, roadmap.
+
 ## [0.2.4] — 2026-12-12
 
 Stage 10d, the day chronology in the report.

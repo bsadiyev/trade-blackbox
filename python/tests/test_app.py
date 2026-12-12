@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 import threading
 import time
@@ -582,3 +583,28 @@ def test_assets_are_served_with_their_types_and_the_page_headers(served):
     assert icon.status_code == 200 and icon.headers["Content-Type"] == "image/svg+xml"
     for path in ("/assets/webawesome/manifest.json", "/assets/../app.py", "/assets/nothing.js"):
         assert client.get(path, headers=_cookie(app)).status_code == 404
+
+
+def test_app_page_is_in_the_base_style_without_outside_requests(served):
+    app, client, _, _ = served
+    page = client.get("/", headers=_cookie(app)).text
+    assert 'class="wa-light tb-theme"' in page and "__BLACKBOX_ASSETS__" not in page
+    loaded = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(/[^"]+|https?:[^"]+)"', page)
+    assert sorted(loaded) == [
+        "/assets/theme.css",
+        "/assets/webawesome/webawesome.css",
+        "/assets/webawesome/webawesome.js",
+    ]
+    for path in loaded:
+        assert client.get(path, headers=_cookie(app)).status_code == 200
+
+
+def test_app_page_script_finds_every_element_and_reads_empty_fields(served):
+    app, client, _, _ = served
+    page = client.get("/", headers=_cookie(app)).text
+    used = set(re.findall(r'(?:\$|typed)\("(\w+)"\)', page))
+    ids = re.findall(r'\bid="(\w+)"', page)
+    assert len(used) > 40 and used <= set(ids)
+    assert len(ids) == len(set(ids))
+    # an empty Web Awesome field is null, not "": typed() is the one place that reads text
+    assert ".value.trim()" not in page and ".value.split(" not in page
