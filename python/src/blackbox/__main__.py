@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -21,7 +22,7 @@ from .dashboard import DEFAULT_PORT
 from .days import trading_day
 from .logfiles import log_file
 from .market_stream import Market, parse_market
-from .record import Endpoints, record
+from .record import EXIT_KEY_REFUSED, Endpoints, record
 
 
 def _check() -> int:
@@ -119,6 +120,7 @@ def _record(
     environ: Mapping[str, str] | None = None,
     alerts_default: Path | None = None,
     stop: threading.Event | None = None,
+    unattended: bool = False,
 ) -> int:
     """`record` from the command line, or from the app (stage 9): there `environ` holds the
     settings from the app's own store, `alerts_default` its alerts.toml, and `stop` ends the run."""
@@ -139,6 +141,8 @@ def _record(
 
     print(f"Trade Blackbox {__version__} record: {cfg.env}, key {cfg.masked_key()}")
     how = "Stop with Ctrl+C." if stop is None else "Stop it on the app page."
+    if unattended and stop is None:
+        stop = _stop_on_sigterm()
     print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. {how}")
     live = None
     if alerts:
@@ -163,6 +167,13 @@ def _record(
         print(
             "telegram: after_violations is set to message, but the second recipient is not reached"
         )
+    watch = None
+    if unattended:
+        watch = _unattended(cfg.data_dir, telegram, status)
+        if live is not None:
+            live.day_settings = partial(
+                _settings_of_new_day, alerts_config, alerts_default, cfg.data_dir, watch
+            )
     if dashboard_port is not None:
         _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
     endpoints = Endpoints(
@@ -180,6 +191,7 @@ def _record(
         alerts=live,
         alerts_off=not alerts,
         telegram_meta=telegram_meta,
+        unattended=watch,
     )
     start_ms = int(time.time() * 1000)
     try:
@@ -189,6 +201,12 @@ def _record(
     stop_ms = int(time.time() * 1000)
     if telegram is not None:
         telegram.outbox.close()
+    if unattended:  # the day is closed after midnight, not at a stop: a restart may follow
+        if telegram is not None:
+            if code == EXIT_KEY_REFUSED and telegram.chat_id:
+                telegram.outbox.deliver(telegram.chat_id, KEY_REFUSED_TEXT)
+            telegram.outbox.bot.close()
+        return code
     if rebuild_after:
         _rebuild_after_record(cfg.data_dir, start_ms, stop_ms)
     if telegram is not None:
@@ -198,6 +216,46 @@ def _record(
             print("telegram: day summary skipped (Ctrl+C)")
         telegram.outbox.bot.close()
     return code
+
+
+KEY_REFUSED_TEXT = (
+    "Trade Blackbox\nThe firm refused the API key: it was revoked or has expired. Recording has "
+    "stopped and does not start again by itself. Put a new read-only key in and start the recorder."
+)
+
+
+def _stop_on_sigterm() -> threading.Event:
+    """A server stops a program with SIGTERM: end like Ctrl+C, with the log closed properly."""
+    import signal
+
+    stop = threading.Event()
+    with contextlib.suppress(ValueError):  # not the main thread (tests)
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    return stop
+
+
+def _unattended(data_dir: Path, telegram, status):
+    from .unattended import Unattended
+
+    print("unattended: days are closed after midnight in New York; risk snapshots are off")
+    if telegram is None or not telegram.chat_id:
+        print("unattended: Telegram is not set up, so no one is told when recording breaks")
+    elif not telegram.summary:
+        print("unattended: the day summary is off, so a server that is down goes unnoticed")
+    return Unattended(data_dir, telegram, status=status)
+
+
+def _settings_of_new_day(config_arg, default, data_dir: Path, watch, day: str):
+    """alerts.toml as it is at midnight; None keeps the settings in force (it cannot be read)."""
+    from .alerts.lock import settings_for_new_day
+
+    settings = _alert_settings(config_arg, default)
+    if settings is None:
+        watch.notices.tell(
+            "The alert settings file has an error, so the rules of the day before stay in force."
+        )
+        return None
+    return settings_for_new_day(settings, log_file(data_dir, day))
 
 
 async def _until_stopped(coro, stop: threading.Event) -> int:
@@ -632,6 +690,12 @@ def main(argv: list[str] | None = None) -> int:
         help="on stop, do not rebuild the CSV files and print the day summary",
     )
     rec.add_argument(
+        "--unattended",
+        action="store_true",
+        help="for a server: close each day after midnight in New York (tables, report, summary, "
+        "compressed log), tell by Telegram when recording breaks, no account risk snapshots",
+    )
+    rec.add_argument(
         "--dashboard",
         nargs="?",
         type=int,
@@ -713,8 +777,15 @@ def main(argv: list[str] | None = None) -> int:
 
         return run_app(args.port or APP_PORT, open_browser=not args.no_browser)
     if args.command == "record":
+        if args.unattended and (args.dashboard is not None or args.no_rebuild):
+            parser.error("--unattended does not go with --dashboard or --no-rebuild")
         return _record(
-            args.market, not args.no_rebuild, args.dashboard, not args.no_alerts, args.config
+            args.market,
+            not args.no_rebuild,
+            args.dashboard,
+            not args.no_alerts,
+            args.config,
+            unattended=args.unattended,
         )
     if args.command == "dashboard":
         return _dashboard(args.day, args.port, not args.no_browser)

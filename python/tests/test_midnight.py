@@ -246,6 +246,23 @@ def test_rebuild_of_the_old_day_keeps_its_trades(tmp_path):
     assert len(rebuild(records).trades) == 2
 
 
+def test_pc_clock_set_back_over_midnight(tmp_path):
+    """A time correction of a few ms at midnight rotates forth, back and forth again."""
+    records = overnight()
+    log = RawLog(tmp_path, clock=lambda: T0)
+    for i, rec in enumerate(records):
+        f = rec["frame"]
+        t = f["events"][0]["time"] if "events" in f else f["time"]
+        if i == 6:  # the last heartbeat of day 1 comes between the two rotations
+            log.write_obj("account", {"type": "heartbeat", "time": t}, recv_ms=T0 + NIGHT + 5)
+            t = T0 + NIGHT - 5
+        log.write_obj(rec["src"], f, recv_ms=t)
+    log.close()
+    assert [r["entry_order_id"] for r in rows(tmp_path, DAY1)] == ["a1", "b1"]
+    held, own = rows(tmp_path, DAY2)
+    assert held["entry_order_id"] == "b1" and held["incomplete"] == "" and own["trade_no"] == "2"
+
+
 # --------------------------------------------------------------------------- compressed logs
 
 

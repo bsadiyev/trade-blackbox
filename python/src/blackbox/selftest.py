@@ -46,6 +46,7 @@ MODULES = (
     "blackbox.session",
     "blackbox.summary",
     "blackbox.telegram",
+    "blackbox.unattended",
     "blackbox.view",
 )
 

@@ -115,7 +115,8 @@ So before the server runs for long:
 
 1. The session screen stops keeping every record of the day in memory (`LogTail`, `LiveView`). The worker already
    holds the state; the page gets it from there. This is part of H3: no page is open on the server in H2.
-2. The log of a finished day is compressed, and every reader opens both forms.
+2. The log of a finished day is compressed, and every reader opens both forms (done in H2, D62; by itself after
+   midnight with `record --unattended`, D63).
 3. A trade open across New York midnight is joined from the two logs (done in H2, D62). With recording that never
    stops this is no longer rare.
 4. A position opened between sessions has no price in the first moments, until the subscription starts. That stretch is

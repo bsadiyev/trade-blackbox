@@ -18,11 +18,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
-from ..days import trading_day
+from ..days import trading_day, trading_day_start_ms
 from ..marked import CODE as MARKED_CODE
 from ..marked import RULE as MARK_RULE
 from ..marked import consequence, mark, reason
@@ -71,7 +71,6 @@ class LiveAlerts:
         self.sound = sound
         self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
-        self.channels = {s.name: set(s.settings["channels"]) for s in settings.rules}
         self.session = AlertSession(
             settings.outcome,
             settings.rules,
@@ -79,11 +78,7 @@ class LiveAlerts:
             on_plan=self._plan_applied,
             marks=self._mark,
         )
-        # the day after a day of violations (stage 10c part B): the rule's settings when it is on
-        self.mark_rule = next(
-            (s.settings for s in settings.rules if s.name == MARK_RULE and s.settings["enabled"]),
-            None,
-        )
+        self._read_settings()
         self.marks: dict[tuple[str, int], dict[str, Any] | None] = {}
         self.marks_noted: set[str] = set()  # trading days whose mark was looked at
         self.marks_told: set[str] = set()  # marked days that had their first entry
@@ -95,7 +90,20 @@ class LiveAlerts:
         self.batch_recv: int | None = None
         self.failed = False
         self.count = 0
+        # unattended (D63): the settings for a trading day that begins while recording, as
+        # (settings, `alert_settings` record), or None to keep the ones in force
+        self.day_settings: Callable[[str], tuple[Settings, dict[str, Any]] | None] | None = None
+        self.on_settings: Callable[[dict[str, Any]], None] | None = None  # into the raw log
+        self.day = trading_day(self.clock()).isoformat()
         self._files: dict[str, TextIO] = {}
+
+    def _read_settings(self) -> None:
+        rules = self.settings.rules
+        self.channels = {s.name: set(s.settings["channels"]) for s in rules}
+        # the day after a day of violations (stage 10c part B): the rule's settings when it is on
+        self.mark_rule = next(
+            (s.settings for s in rules if s.name == MARK_RULE and s.settings["enabled"]), None
+        )
 
     # ---- start and stop
 
@@ -205,6 +213,8 @@ class LiveAlerts:
         if self.failed:
             return
         try:
+            if self.day_settings is not None:
+                self._day_begins(rec)
             self.session.feed(rec)
             frame = rec.get("frame")
             if rec.get("src") == "account" and isinstance(frame, dict):
@@ -238,9 +248,54 @@ class LiveAlerts:
                 self.session.advance(float(now - self.offset - MARGIN_MS))
             clock = self.session.engine.now
             if clock:  # past midnight on the server's clock, with every earlier alert written
-                self._note_mark(trading_day(int(clock)).isoformat())
+                day = trading_day(int(clock)).isoformat()
+                if day > self.day and trading_day(int(now)).isoformat() >= day:
+                    self._new_day(day)  # both clocks: the raw log has changed its file as well
+                self._note_mark(day)
         except Exception as exc:
             self._fail(exc)
+
+    def _day_begins(self, rec: dict) -> None:
+        """The first account frame of a new day: its settings come first, so an entry in the first
+        second after midnight is judged by them. Everything of the old day is settled before."""
+        frame = rec.get("frame")
+        if rec.get("src") != "account" or not isinstance(frame, dict):
+            return
+        t = frame.get("time")
+        if not isinstance(t, (int, float)) or isinstance(t, bool):
+            return
+        day = trading_day(int(t)).isoformat()
+        if day <= self.day or trading_day(int(rec["recv_ms"])).isoformat() < day:
+            return
+        self.session.flush_batch()
+        self.session.advance(float(trading_day_start_ms(date.fromisoformat(day)) - 1))
+        self._new_day(day)
+
+    def _new_day(self, day: str) -> None:
+        """New York midnight while recording: take the trader's settings for the new day. The
+        lock holds within a day (D38), so a looser rule applies from here."""
+        self.day = day
+        try:
+            found = self.day_settings(day) if self.day_settings is not None else None
+        except Exception as exc:  # the rules go on as they are
+            self.status(
+                f"alerts: settings of {day} not read ({type(exc).__name__}), kept as before"
+            )
+            return
+        if found is None:
+            return
+        settings, record = found
+        self.settings = settings
+        self._read_settings()
+        engine = self.session.engine
+        engine.outcome = settings.outcome
+        engine.specs = [s for s in settings.rules if s.settings["enabled"]]
+        if self.telegram is not None:
+            self.telegram.summary = bool(settings.telegram["summary"])
+            self.telegram.second_on = bool(settings.telegram["second_recipient"])
+        if self.on_settings is not None:
+            self.on_settings(record)
+        self.status(f"alerts: settings of {day} in force")
 
     async def run(self) -> None:
         import asyncio
