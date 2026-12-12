@@ -8,12 +8,12 @@ repository. Nothing is installed; the folder is the program.
 1. Download `TradeBlackbox-<version>-windows-x64.zip` and its `.sha256` from the repository's **Releases** page.
 2. Optional, recommended: check that the zip is the one the build made. In PowerShell, in the download folder:
    ```powershell
-   Get-FileHash .\TradeBlackbox-0.2.1-windows-x64.zip
+   Get-FileHash .\TradeBlackbox-0.2.2-windows-x64.zip
    ```
    The hash must equal the line in the `.sha256` file and in the release notes. With the GitHub CLI you can also
    check that GitHub Actions built it from this repository:
    ```powershell
-   gh attestation verify .\TradeBlackbox-0.2.1-windows-x64.zip --repo bsadiyev/trade-blackbox
+   gh attestation verify .\TradeBlackbox-0.2.2-windows-x64.zip --repo bsadiyev/trade-blackbox
    ```
    The release notes link a VirusTotal scan of the same zip.
 3. Unzip it anywhere you like, for example into `Documents`. It holds one folder, `TradeBlackbox-<version>`.
