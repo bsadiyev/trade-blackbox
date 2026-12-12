@@ -100,6 +100,9 @@
     </div>
     <label class="small"><input type="checkbox" id="processMode"> Process mode on the session screen: the state
       large, the day result small</label>
+    <label class="small"><input type="checkbox" id="dayPlanOn"> Show the day plan at the first Start: it opens
+      once a trading day, before the session screen</label>
+    <p class="small" id="planLine"></p>
     <p class="small" id="recInfo"></p>
     <div class="msg" id="recMsg" role="status"></div>
     <details>
@@ -249,7 +252,10 @@ function fillForm(s) {
 
 function render(s) {
   $("processMode").checked = s.settings.process_mode !== false;
+  $("dayPlanOn").checked = s.settings.day_plan !== false;
+  const firstRender = state === null;
   state = s;
+  if (firstRender && s.configured) loadPlan();
   if (!formFilled) fillForm(s);
   const rec = s.recording.state;
   $("rec").classList.toggle("on", rec === "recording");
@@ -452,8 +458,37 @@ $("clearTg").addEventListener("click", async () => {
 
 $("startBtn").addEventListener("click", async () => {
   const r = await post("/api/record/start");
+  if (r.need_plan) {  // the first start of a trading day opens the day plan (stage 10b)
+    location.href = "/plan/";
+    return;
+  }
   say($("recMsg"), r.ok, r.ok ? "Recording started." : r.message);
   refresh();
+});
+
+// ---------------------------------------------------------------- day plan (stage 10b, D55)
+// The plan has its own screen, /plan/: here only a line about today's plan.
+async function loadPlan() {
+  try {
+    const r = await fetch("/api/plan", {cache: "no-store"});
+    if (!r.ok) return;
+    const p = await r.json();
+    const line = $("planLine");
+    line.replaceChildren();
+    const at = ms => new Date(ms).toLocaleTimeString();
+    let text = p.saved_ms ? `Today's plan saved at ${at(p.saved_ms)}. ` : "No day plan today. ";
+    if (!p.saved_ms && p.no_session_ms) text = `No session today, noted at ${at(p.no_session_ms)}. `;
+    line.append(text);
+    const a = el("a", "", p.saved_ms ? "Open the plan" : "Set the plan");
+    a.href = "/plan/";
+    line.append(a);
+  } catch (e) { /* the state refresh reports a lost connection */ }
+}
+
+$("dayPlanOn").addEventListener("change", async (e) => {
+  const r = await post("/api/display", {day_plan: e.target.checked});
+  say($("recMsg"), r.ok, r.message);
+  loadPlan();
 });
 
 $("stopBtn").addEventListener("click", async () => {

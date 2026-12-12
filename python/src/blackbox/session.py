@@ -26,6 +26,7 @@ HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal th
 COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
+PAUSE_CODES = ("loss_streak", "scheduled_break")  # alerts that hold the pause screen
 LIMIT_REASON = {
     "daily_limit": "daily limit",
     "session_deadline": "session deadline",
@@ -113,14 +114,14 @@ def press_time(press: dict, offset: float) -> float:
 def pauses(
     feed: list[dict] | None, presses: list[dict] | None, offset: float
 ) -> list[dict[str, Any]]:
-    """The losing-streak pauses of the day: start, end of the countdown, and the "I'm back" press
-    that released it (None while it waits). Without a presses file the countdown's end
-    releases it."""
+    """The pauses of the day, a losing streak's or a scheduled break's (stage 10b): start, end of
+    the countdown, and the "I'm back" press that released it (None while it waits). Without a
+    presses file the countdown's end releases it."""
     backs = sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "back")
     out = []
     for a in feed or []:
         sec = (a.get("data") or {}).get("countdown_sec")
-        if a.get("code") != "loss_streak" or a.get("time_ms") is None or not sec:
+        if a.get("code") not in PAUSE_CODES or a.get("time_ms") is None or not sec:
             continue
         start = float(a["time_ms"])
         end = start + float(sec) * 1000
@@ -136,6 +137,9 @@ def pauses(
                 "end_ms": end,
                 "released_ms": released,
                 "streak": (a.get("data") or {}).get("streak"),
+                "kind": "break" if a.get("code") == "scheduled_break" else "streak",
+                "minutes": round(float(sec) / 60),
+                "after_min": (a.get("data") or {}).get("after_min"),
                 "account": a.get("account"),
             }
         )
@@ -143,8 +147,9 @@ def pauses(
 
 
 def mark_pause_entries(trades: list[dict], pause_list: list[dict], presses_known: bool) -> None:
-    """`pause_entry` on a trade entered after a pause's countdown ended but before "I'm back".
-    An entry inside the countdown is reported by the rule itself (`entry_in_countdown`)."""
+    """`pause_entry` on a trade entered after a pause's countdown ended but before "I'm back":
+    the kind of the pause, "streak" or "break", else False. An entry inside the countdown is
+    reported by the rule itself (`entry_in_countdown`, `entry_in_break`)."""
     for t in trades:
         t["pause_entry"] = False
         if not presses_known:
@@ -152,7 +157,7 @@ def mark_pause_entries(trades: list[dict], pause_list: list[dict], presses_known
         for p in pause_list:
             until = p["released_ms"] if p["released_ms"] is not None else float("inf")
             if p["end_ms"] <= t["entry_ms"] < until:
-                t["pause_entry"] = True
+                t["pause_entry"] = p.get("kind") or "streak"
 
 
 # --------------------------------------------------------------------------- copies
@@ -317,9 +322,12 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         if any(t.get("pause_entry") for t in g):
             on = [t["account"] for t in g if t.get("pause_entry")]
             prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
-            tags.append(
-                {"level": "pause", "text": prefix + "Entry during a pause, before I'm back"}
+            during = (
+                "Entry during a break, before I'm back"
+                if any(t.get("pause_entry") == "break" for t in g)
+                else "Entry during a pause, before I'm back"
             )
+            tags.append({"level": "pause", "text": prefix + during})
         flags = sorted({f for t in g for f in t["incomplete"]})
         tags += [{"level": "data", "text": f"data: {f}"} for f in flags]
         reasons = {(t["exit_reason"] or "").lower().replace("_", " ") for t in closed}
@@ -393,6 +401,16 @@ def _stop_rule(plan: list[dict]) -> str:
     return ""
 
 
+def _zone(feed: list[dict]) -> dict[str, Any] | None:
+    """The risk zone line (stage 10b): once reached it stays on the screen as a fact for the
+    rest of the day. The first account to reach it gives the time."""
+    hits = [a for a in feed if a.get("code") == "risk_zone" and a.get("time_ms") is not None]
+    if not hits:
+        return None
+    first = min(hits, key=lambda a: a["time_ms"])
+    return {"threshold": (first.get("data") or {}).get("threshold"), "at_ms": first["time_ms"]}
+
+
 def signal(
     view: dict,
     pause_list: list[dict],
@@ -403,7 +421,7 @@ def signal(
     plan = view.get("plan") or []
     positions = view["positions"]
     accounts = [a["no"] for a in view["accounts"]]
-    base = {"plan": plan, "day": _day_result(view["accounts"])}
+    base = {"plan": plan, "day": _day_result(view["accounts"]), "zone": _zone(feed)}
 
     naked = [
         p
@@ -448,25 +466,35 @@ def signal(
                 cover = (
                     f"The pause covers all {len(accounts)} accounts." if len(accounts) > 1 else ""
                 )
-                first = f"Loss {streak} in a row." if streak else "A losing streak."
+                phrase = "Pause. Step away from the desk."
+                if p.get("kind") == "break":
+                    after = p.get("after_min")
+                    when = f" {after:g} min after the session start" if after else ""
+                    first = f"Your plan: a break{when}, countdown {p.get('minutes')}:00."
+                    label = "Break · on schedule"
+                    phrase = "Break. Step away from the desk."
+                    if len(accounts) > 1:
+                        cover = f"It covers all {len(accounts)} accounts."
+                else:
+                    first = f"Loss {streak} in a row." if streak else "A losing streak."
+                    label = f"Pause · loss {streak} in a row" if streak else "Pause · losing streak"
                 return base | {
                     "level": "pause",
-                    "label": f"Pause · loss {streak} in a row"
-                    if streak
-                    else "Pause · losing streak",
-                    "phrase": "Pause. Step away from the desk.",
+                    "label": label,
+                    "phrase": phrase,
                     "sub": [" ".join(x for x in (first, cover) if x)],
                     "pause": {
                         "start_ms": p["start_ms"],
                         "end_ms": p["end_ms"],
                         "awaiting_press": True,
+                        "kind": p.get("kind") or "streak",
                     },
                 }
 
         recent = [
             a for a in feed
             if a.get("severity") in ("pause", "violation") and a.get("time_ms") is not None
-            and a.get("code") not in (*STOP_CODES, "loss_streak")
+            and a.get("code") not in (*STOP_CODES, *PAUSE_CODES)
             and 0 <= now - a["time_ms"] < HOLD_MS
         ]  # fmt: skip
         if recent:
@@ -561,7 +589,8 @@ def account_tiles(
         elif sig["level"] == "limit":
             level, state = "limit", "Day over"
         elif sig["level"] == "pause" and sig.get("pause"):
-            level, state = "pause", "Pause"
+            level = "pause"
+            state = "Break" if sig["pause"].get("kind") == "break" else "Pause"
         elif recent:
             a = recent[-1]
             level, state = a["severity"], a.get("message") or ""

@@ -375,6 +375,7 @@ class App:
                 "tg_chat_id": s.tg_chat_id,
                 "tg_second_chat_id": s.tg_second_chat_id,
                 "process_mode": s.process_mode,
+                "day_plan": s.day_plan,
             },
             "key": {"saved": bool(key), "masked": mask_key(key) if key else "", "error": key_error},
             "telegram": {
@@ -419,6 +420,7 @@ class App:
                 body.get("tg_second_chat_id", old.tg_second_chat_id) or ""
             ).strip(),
             process_mode=old.process_mode,
+            day_plan=old.day_plan,
         )
         try:
             key = str(body.get("api_key") or "").strip() or self.store.secret("FP_API_KEY")
@@ -573,6 +575,92 @@ class App:
         answer["message"] = message
         return 200, answer
 
+    # ---- day plan (stage 10b, D55)
+
+    def _plan_ceiling(self):
+        """The rules in force today: the file under the settings lock, as `record` starts with
+        them. The day plan may only match them or be stricter."""
+        from .alerts.editor import current, lock_records
+        from .alerts.lock import apply_lock, last_lock, settings_from_record
+
+        settings, error = current(self.store.alerts_path)
+        _, _, log = self._rules_day()
+        previous = last_lock(lock_records(log))
+        locked = settings_from_record(previous["effective"]) if previous else None
+        if locked is not None:
+            settings, _ = apply_lock(locked, settings)
+        return [s for s in settings.rules if s.settings["enabled"]], error
+
+    def _plan_now(self):
+        """Today, today's plan in force (or None), the PC time of the first fill (or None)."""
+        from .alerts.plan import first_fill_ms, plan_path, read_plans
+
+        day, _, log = self._rules_day()
+        versions = read_plans(plan_path(self.store.settings().data_path(), day.isoformat()))
+        return day, (versions[-1] if versions else None), first_fill_ms(log)
+
+    def plan_state(self) -> dict[str, Any]:
+        """What the plan screen shows (stage 10b, D55, the mock-ups A1-A5)."""
+        from datetime import timedelta
+
+        from .alerts.plan import STATE, form, last_plan, no_session_ms, plan_path
+
+        data = self.store.settings().data_path()
+        ceiling, error = self._plan_ceiling()
+        day, today, first_ms = self._plan_now()
+        entered = first_ms is not None
+        last = None if today is not None else last_plan(data, day)
+        state = (today or {}).get("state") or {}
+        prior = day - timedelta(days=3 if day.weekday() == 0 else 1)  # Friday before a Monday
+        if today is not None:
+            source = "today"
+        elif last is not None:
+            source = "yesterday" if last["day"] == prior.isoformat() else "last"
+        else:
+            source = "settings"
+        return {
+            "day": day.isoformat(),
+            "weekday": day.strftime("%a"),
+            "enabled": self.store.settings().day_plan,
+            "source": source,
+            "last_day": last["day"] if last else None,
+            "saved_ms": today["recv_ms"] if today else None,
+            "entered": entered,
+            "first_fill_ms": first_ms or None,
+            "no_session_ms": no_session_ms(plan_path(data, day.isoformat())),
+            "rows": form(ceiling, today, last, entered),
+            "state": {k: state.get(k) for k in STATE},
+            "error": error,
+            "recording": self.recorder.state != "idle",
+        }
+
+    def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from .alerts.plan import check, save
+
+        ceiling, _ = self._plan_ceiling()
+        _, latest, first_ms = self._plan_now()
+        plan, errors = check(ceiling, body, latest, first_ms is not None)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        save(self.store.settings().data_path(), plan, int(time.time() * 1000))
+        message = "Day plan saved."
+        if self.recorder.state != "idle":
+            message += " It applies within a second."
+        if body.get("record"):
+            reason = self.recorder.start()
+            if reason is not None:
+                return 409, {"ok": False, "message": f"{message} Not started: {reason}"}
+            message += " Recording started."
+        return 200, {"ok": True, "message": message}
+
+    def plan_no_session(self) -> tuple[int, dict[str, Any]]:
+        """Note "No session today" in the day's plan file; nothing starts, nothing is judged."""
+        from .alerts.plan import save_no_session
+
+        now = int(time.time() * 1000)
+        save_no_session(self.store.settings().data_path(), now)
+        return 200, {"ok": True, "message": "No session today, noted.", "at_ms": now}
+
     def environ(self) -> dict[str, str] | str:
         try:
             return self.store.environ()
@@ -584,8 +672,16 @@ class App:
             ok, msg = self.save_setup(body)
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route == "/api/record/start":
+            plan_first = self.store.settings().day_plan and not self.store.problems()
+            if plan_first and self.recorder.state == "idle" and not self._plan_now()[1]:
+                # the first start of a trading day asks for the day plan (stage 10b, D55)
+                return 409, {"ok": False, "need_plan": True, "message": "Set the day plan first."}
             reason = self.recorder.start()
             return (200 if reason is None else 409), {"ok": reason is None, "message": reason or ""}
+        if route == "/api/plan/save":
+            return self.plan_save(body)
+        if route == "/api/plan/no-session":
+            return self.plan_no_session()
         if route == "/api/record/stop":
             self.recorder.stop()
             return 200, {"ok": True, "message": "stopping"}
@@ -595,16 +691,17 @@ class App:
         if route in ("/api/rules/preview", "/api/rules/save"):
             return self.rules_action(route.endswith("save"), body)
         if route == "/api/display":
-            # a display setting, not a rule: no settings lock, no need to stop recording (D53)
-            if not isinstance(body.get("process_mode"), bool):
-                return 400, {"ok": False, "message": "process_mode must be true or false"}
+            # screen settings, not rules: no settings lock, no need to stop recording (D53, D55)
+            names = {"process_mode": "process mode", "day_plan": "day plan before the session"}
+            given = {k: body[k] for k in names if k in body}
+            if not given or not all(isinstance(v, bool) for v in given.values()):
+                return 400, {"ok": False, "message": "process_mode or day_plan: true or false"}
             s = self.store.settings()
-            s.process_mode = body["process_mode"]
+            for k, v in given.items():
+                setattr(s, k, v)
             self.store.save_settings(s)
-            return 200, {
-                "ok": True,
-                "message": "process mode " + ("on" if s.process_mode else "off"),
-            }
+            text = "; ".join(f"{names[k]} {'on' if v else 'off'}" for k, v in given.items())
+            return 200, {"ok": True, "message": text}
         if route == "/dashboard/api/press":
             kind = body.get("kind")
             if kind not in ("back", "urge"):
@@ -634,6 +731,14 @@ class App:
 
 def app_page() -> str:
     return resources.files("blackbox").joinpath("web/app.html").read_text("utf-8")
+
+
+def plan_page() -> str:
+    """The day plan screen (stage 10b): the base style and Web Awesome under `/assets/`."""
+    from .dashboard import ASSETS
+
+    page = resources.files("blackbox").joinpath("web/plan.html").read_text("utf-8")
+    return page.replace(ASSETS, PREFIX)
 
 
 def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
@@ -695,10 +800,15 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._json(200, app.state())
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
+            if route == "/api/plan":
+                return self._json(200, app.plan_state())
+            if route == "/plan/":
+                return self._send(200, "text/html; charset=utf-8", plan_page().encode("utf-8"))
             if route == "/dashboard/":
                 return self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
             if route == "/dashboard/api/view":
-                return self._json(200, app.live().current())
+                # the app serves the plan screen too: the session screen links to it (stage 10b)
+                return self._json(200, {**app.live().current(), "plan_page": True})
             if route.startswith(PREFIX):
                 found = asset(route)
                 if found is not None:

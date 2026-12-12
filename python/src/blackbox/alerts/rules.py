@@ -272,18 +272,28 @@ class StateCounter(Rule):
 
 @register
 class SessionDeadline(Rule):
-    """Deadline from the day's first fill. Planned (not built): an extension earned by the
-    day's closed result (`ctx.closed_net_usd` or `ctx.closed_r`), as in BehaviorAlerter."""
+    """Deadline from the session start: the day's first fill, or a fixed time (the day plan's
+    start, D55). Planned (not built): an extension earned by the day's closed result
+    (`ctx.closed_net_usd` or `ctx.closed_r`), as in BehaviorAlerter."""
 
     template = "session_deadline"
     title = "Session deadline"
-    description = "A deadline counted from the first fill of the trading day."
+    description = (
+        "A deadline counted from the session start: the first fill of the trading day or, with "
+        'mode = "time", a fixed time of day.'
+    )
     codes = ("session_deadline", "entry_after_deadline")
     builtin = True
     default_severity = "limit"
     params = (
-        Param("minutes", "int", 120, "Minutes from the first fill.", 10, 1440, tighter="lower"),
-    )
+        Param("minutes", "int", 120, "Minutes from the session start.", 10, 1440, tighter="lower"),
+        Param(
+            "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
+            choices=("first_fill", "time"),
+        ),
+        Param("start", "time", "09:30", 'Session start when mode = "time".'),
+        Param("timezone", "timezone", "local", "Time zone of start."),
+    )  # fmt: skip
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
@@ -291,8 +301,9 @@ class SessionDeadline(Rule):
 
     def _deadline(self, ctx: Context) -> float | None:
         if ctx.first_fill is None:
-            return None
-        return ctx.first_fill + self.p["minutes"] * 60_000
+            return None  # an account that has not traded today has no session to end
+        start = session_start(self.p, ctx.first_fill, ctx)
+        return None if start is None else start + self.p["minutes"] * 60_000
 
     def extension_earned(self, ctx: Context) -> bool:
         return False  # extension settings come later (D33)
@@ -305,7 +316,9 @@ class SessionDeadline(Rule):
         if not self.extension_earned(ctx):
             self.alert(
                 ctx, t, "session_deadline",
-                f"{self.p['minutes']} min since the first fill: session deadline",
+                f"{self.p['minutes']} min since the "
+                f"{'first fill' if self.p['mode'] == 'first_fill' else 'session start'}: "
+                "session deadline",
                 minutes=self.p["minutes"],
             )  # fmt: skip
 
@@ -579,6 +592,19 @@ class SameSideChain(Rule):
                 self.chains[sym] = [trade.direction, price, 0, ev.time]
 
 
+def session_start(p: dict, t: float, ctx: Context) -> float | None:
+    """Session start for `session_deadline`, `warmup` and `scheduled_break`: the day's first
+    fill, or with mode = "time" the time `start` on the local date of `t` in `timezone`. The
+    day plan's start time sets mode = "time" on all three at once (D55)."""
+    if p["mode"] == "first_fill":
+        return ctx.first_fill
+    moment = datetime.fromtimestamp(t / 1000, UTC)
+    tz = p["timezone"]
+    local = moment.astimezone() if tz == "local" else moment.astimezone(ZoneInfo(tz))
+    start = datetime.combine(local.date(), time.fromisoformat(p["start"]), local.tzinfo)
+    return start.timestamp() * 1000
+
+
 @register
 class Warmup(Rule):
     template = "warmup"
@@ -601,21 +627,12 @@ class Warmup(Rule):
         Param("timezone", "timezone", "local", "Time zone of start."),
     )  # fmt: skip
 
-    def _start(self, t: float, ctx: Context) -> float | None:
-        if self.p["mode"] == "first_fill":
-            return ctx.first_fill
-        moment = datetime.fromtimestamp(t / 1000, UTC)
-        tz = self.p["timezone"]
-        local = moment.astimezone() if tz == "local" else moment.astimezone(ZoneInfo(tz))
-        start = datetime.combine(local.date(), time.fromisoformat(self.p["start"]), local.tzinfo)
-        return start.timestamp() * 1000
-
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if ev.kind != "entry" or ev.reversal:
             return
         if self.p["mode"] == "first_fill" and ctx.entries <= 1:
             return
-        start = self._start(ev.time, ctx)
+        start = session_start(self.p, ev.time, ctx)
         if start is None:
             return
         after = (ev.time - start) / 60_000
@@ -660,6 +677,115 @@ class CrossAccount(Rule):
                     ev.trade, other_account=other, state="pause", other_rule=rule, left_sec=left,
                 )  # fmt: skip
                 return
+
+
+# =========================================================================== day rules
+# Stage 10b (D55): rules about the shape of the day, set in alerts.toml and in the day plan.
+
+
+def _usd(x: float) -> str:
+    return f"${x:,.0f}".replace(",", " ") if x == int(x) else f"${x:,.2f}".replace(",", " ")
+
+
+@register
+class RiskZone(Rule):
+    template = "risk_zone"
+    default_severity = "info"
+    title = "Risk zone after a good day"
+    description = (
+        "The account's closed result for the day reached the trader's typical good day "
+        "(threshold in USD, entered by hand). Worded as a risk, never as congratulations: from "
+        "here the day is more often given back than built on. Reported once a day per account."
+    )
+    codes = ("risk_zone",)
+    builtin = True
+    default_enabled = False  # the threshold is the trader's own number: they turn it on
+    params = (
+        Param(
+            "threshold", "float", 300.0, "A typical good day, USD per account.", 1, 1e9,
+            tighter="lower",
+        ),
+    )  # fmt: skip
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.fired = False
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind != "exit" or self.fired:
+            return
+        result = ctx.closed_net_usd
+        if result >= self.p["threshold"]:
+            self.fired = True
+            self.alert(
+                ctx, ev.time, "risk_zone",
+                f"Past your typical good day ({_usd(self.p['threshold'])}). Risk zone",
+                ev.trade, result=result, threshold=self.p["threshold"],
+            )  # fmt: skip
+
+
+@register
+class ScheduledBreak(Rule):
+    template = "scheduled_break"
+    default_severity = "pause"
+    title = "Break on schedule"
+    description = (
+        "A break of `minutes` starts `after_min` minutes after the session start: a pause on the "
+        'session screen with its countdown, held until "I\'m back". An entry during the countdown '
+        'is reported. Start: the day\'s first fill or, with mode = "time", a fixed time of day.'
+    )
+    codes = ("scheduled_break", "entry_in_break")
+    builtin = True
+    default_enabled = False  # a break is the trader's own schedule: they turn it on
+    params = (
+        Param(
+            "after_min", "int", 60, "Minutes from the session start to the break.", 1, 720,
+            tighter="lower",
+        ),
+        Param("minutes", "int", 10, "Length of the break.", 1, 120, tighter="higher"),
+        Param(
+            "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
+            choices=("first_fill", "time"),
+        ),
+        Param("start", "time", "09:30", 'Session start when mode = "time".'),
+        Param("timezone", "timezone", "local", "Time zone of start."),
+    )  # fmt: skip
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.fired = False
+        self.window: tuple[float, float] | None = None  # (start, end) of the break, once due
+
+    def _due(self, ctx: Context) -> float | None:
+        start = session_start(self.p, ctx.now, ctx)
+        return None if start is None else start + self.p["after_min"] * 60_000
+
+    def next_due(self, ctx: Context) -> float | None:
+        return None if self.fired else self._due(ctx)
+
+    def on_due(self, t: float, ctx: Context) -> None:
+        self.fired = True
+        end = t + self.p["minutes"] * 60_000
+        self.window = (t, end)
+        if ctx.now >= end:
+            return  # the account's day began after this break ended: nothing to hold
+        self.alert(
+            ctx, t, "scheduled_break",
+            f"Break on schedule · countdown {self.p['minutes']}:00",
+            countdown_sec=self.p["minutes"] * 60, after_min=self.p["after_min"],
+        )  # fmt: skip
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind != "entry" or self.window is None:
+            return
+        start, end = self.window
+        if start <= ev.time < end:
+            left = (end - ev.time) / 1000
+            self.alert(
+                ctx, ev.time, "entry_in_break",
+                f"Entry during the scheduled break, {left:.0f} s before it ended", ev.trade,
+                severity="violation", left_sec=left,
+            )  # fmt: skip
 
 
 # =========================================================================== own-rule templates

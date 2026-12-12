@@ -506,12 +506,17 @@ def _alerts(args: argparse.Namespace) -> int:
         settings = _alert_settings(args.config)
     if settings is None:
         return 2
-    alerts = replay(read_log(log_path), settings)
+    from .alerts.plan import plan_path, read_plans
+
+    plans = read_plans(plan_path(log_path.parent, day_text))
+    alerts = replay(read_log(log_path), settings, plans)
     out_dir = Path(args.out) if args.out else data_dir
     out_path = out_dir / f"alerts_{day_text}.jsonl"
-    write_alerts(out_path, settings, alerts)
+    write_alerts(out_path, settings, alerts, plans)
     print(f"read {log_path}")
     print(f"settings: {settings.source}")
+    if plans:
+        print(f"day plan: {len(plans)} version(s) from {plan_path(log_path.parent, day_text)}")
     for a in alerts:
         row = a.as_dict()
         trade = f" trade {a.trade_no}" if a.trade_no is not None else ""

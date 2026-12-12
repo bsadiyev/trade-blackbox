@@ -227,7 +227,7 @@ Sound and text alerts for execution patterns that usually come before a bad day.
 | Size increase | Position grew after the entry window closed | Violation |
 | A5b | Entry larger than base size right after a loss | Statistics only |
 | State counter | Cumulative count of the four behavior events reached a threshold | Limit, once per session |
-| Session deadline | N minutes from the first fill, unless closed profit earned an extension | Limit |
+| Session deadline | N minutes from the session start (the first fill, or the day plan's start time) | Limit |
 
 Design choices worth noting:
 

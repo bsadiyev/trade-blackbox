@@ -154,6 +154,17 @@ The first line holds the settings the alerts were made with:
  "telegram": {"summary": true, "second_recipient": false}}
 ```
 
+When a day plan (stage 10b, D55) takes effect, a `plan` line follows, with the values that took effect (the ones
+stricter than the settings, and with a start time the session start of `session_deadline`, `scheduled_break` and
+`warmup`), by rule name. `record` writes it when the plan applies; `alerts --replay` writes one per plan version
+after the config line. The dashboard reads the last one over the config's settings.
+
+```json
+{"type": "plan", "recv_ms": 1796977945558, "trading_day": "2026-12-11", "start": "09:30",
+ "rules": {"max_trades": {"max": 3.0},
+           "session_deadline": {"mode": "time", "start": "09:30", "timezone": "America/New_York"}}}
+```
+
 Then one line per alert, in time order:
 
 | Field | Meaning |
@@ -176,7 +187,9 @@ Default levels (D35): `pause` for `fast_reentry` and `loss_streak` (think before
 `no_stop`, `size_increase`, the own-rule templates `stop_within`, `no_add_to_loser`, `trading_hours`, and for an
 entry after a deadline or a limit; `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
 over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_base`, `peak_giveback`, `tilt_burst`,
-`same_side_chain`; `violation` for `cross_account`; `info` for `warmup` (off by default). A rule's `severity` in `alerts.toml` overrides its main level.
+`same_side_chain`; `violation` for `cross_account`; `info` for `warmup` (off by default). Stage 10b (D55): `info` for
+`risk_zone`, `pause` for `scheduled_break` (both off by default) and `violation` for an entry during the break's
+countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 
 | Code | Rule | When |
 |---|---|---|
@@ -187,7 +200,7 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `no_stop_short` | `no_stop` | (info) a stretch without a stop that ended after `quiet_sec` but before `alert_sec` |
 | `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry |
 | `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
-| `session_deadline` | `session_deadline` | `minutes` after the day's first fill (once) |
+| `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time) |
 | `entry_after_deadline` | `session_deadline` | entry after the deadline |
 | `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss or R loss reached (once) |
 | `entry_over_limit` | template `daily_limit` | entry after the limit was reached |
@@ -200,6 +213,9 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `same_side_chain` | `same_side_chain` | the `reentries`-th re-entry after a loss on the same symbol and side, each at a worse price, each within `window_min` of the previous exit |
 | `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
 | `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
+| `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
+| `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day; off by default) |
+| `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 
 One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
 (`loss_streak`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
@@ -208,6 +224,9 @@ state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`,
 `result`, `giveback_pct`; `tilt_burst` — `kind` (`entries` or `loss_r`), `entries`, `loss_r`, `window_min`;
 `same_side_chain` — `reentries`, `price`, `previous_price`; `warmup` — `after_min`, `minutes`;
 `cross_account` — `other_account`, `state` (`pause` or `limit`), `other_rule`, `left_sec` (pause only).
+Stage 10b: `risk_zone` — `result`, `threshold`; `scheduled_break` — `countdown_sec`, `after_min`;
+`entry_in_break` — `left_sec`. A `scheduled_break` alert is a pause with a countdown, so it is noted in the day
+context like a losing streak's.
 
 Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
 by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the
@@ -232,8 +251,35 @@ rebuilt from it. One JSON object per line, appended; the day is the New York tra
 Readers skip lines that do not parse or have an unknown `kind`. When `server_ms` is `null`, the offset of the
 newest frame in the raw log maps `recv_ms` to server time.
 
-A pause from `loss_streak` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
-from the end). An entry from the end of the countdown to that press gets `pause_entry = true` in the report view
-("Entry during a pause, before I'm back"). With no presses file for the day no entry is tagged: the countdown
-alone ends the pause, as in `alerts`. Urge presses are counted and shown with the time of the last one.
+A pause from `loss_streak` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
+from the end). An entry from the end of the countdown to that press gets `pause_entry` in the report view: `"streak"`
+("Entry during a pause, before I'm back") or `"break"` ("Entry during a break, before I'm back"), else `false`. The live session screen creates the file, empty, at the first
+pause of the day, so a pause waits for the press even when nothing was pressed before it. With no presses file for
+the day (recorded before stage 10a, or the live screen was not open) no entry is tagged: the countdown alone ends
+the pause, as in `alerts`. Urge presses are counted and shown with the time of the last one.
 
+## Day plan: `plan_<day>.jsonl`
+
+Written by the plan screen (stage 10b, D55) when the trader saves the day plan; not part of the raw log and not
+rebuilt from it. Each save appends the whole plan as one line; the day is the New York trading day of the PC time.
+
+```json
+{"type": "plan", "recv_ms": 1796977945558,
+ "rules": {"size_vs_base": {"base_usd": 40.0}, "max_trades": {"max": 3.0}},
+ "start": "09:30",
+ "state": {"sleep": 4, "pressure": 3, "composure": null}}
+```
+
+| Field | Meaning |
+|---|---|
+| `recv_ms` | PC time of the save, epoch ms. The engine applies the version from this moment on |
+| `rules` | by rule name (`[rules.<name>]`), the plannable settings that differ from `alerts.toml`: `base_usd` of `size_vs_base`, `max` of a `daily_limit`, `threshold` of `risk_zone`, `losses` and `countdown_sec` of `loss_streak`, `minutes` of `session_deadline`, `after_min` and `minutes` of `scheduled_break` |
+| `start` | the session start, `HH:MM` New York time, or `null` (the session starts at the first fill). One start for `session_deadline`, `scheduled_break` and `warmup` |
+| `state` | `sleep`, `pressure` (outside pressure), `composure`: 1 to 5, 5 the best, each described on the screen, or `null`. Stored, never judged |
+
+A value must be equal to or stricter than the setting in force (the settings lock's order, D38); the screen keeps
+Start off while one is looser, the server refuses it, and a reader ignores it. After the day's first fill the
+screen accepts only values equal to or stricter than the latest version, and the start stays as it was.
+
+"No session today" is a line of its own, `{"type": "no_session", "recv_ms": ...}`: not a plan, so a later Start
+that day opens the plan again. Readers skip lines that do not parse.

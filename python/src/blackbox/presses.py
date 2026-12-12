@@ -46,9 +46,20 @@ def record_press(data_dir: Path, kind: str, recv_ms: int, server_ms: float | Non
     return row
 
 
+def start_presses(path: Path) -> list[dict[str, Any]]:
+    """Make sure the day's file exists, empty if new, and return its presses. The live screen does
+    this at the first pause of the day: from then on a pause waits for "I'm back", and the report
+    built later reads the day the same way."""
+    with _write_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.open("a", encoding="utf-8").close()
+    return read_presses(path) or []
+
+
 def read_presses(path: Path) -> list[dict[str, Any]] | None:
-    """The presses of one day, oldest first; None when the file does not exist (no press that day,
-    or a day recorded before stage 10a). A line that does not parse is skipped."""
+    """The presses of one day, oldest first; None when the file does not exist (no press and
+    no pause on a live screen that day, or a day recorded before stage 10a).
+    A line that does not parse is skipped."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.readlines()

@@ -413,3 +413,59 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
    is off, a disabled button's note. */
 .tb-acc.is-limit { box-shadow: inset 0 0 0 1.5px var(--limit); }
 .tb-signal .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* ---- Day plan (stage 10b, D55): the plan screen, from the design system's 10b mock-ups ---- */
+.tb-dayplan { display: flex; flex-direction: column; gap: var(--space-l); padding: 28px var(--space-page) 40px; }
+.tb-dp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-l); }
+.tb-dp-head h1 { margin: 0; color: var(--text); }
+.tb-dp-head p { margin: 8px 0 0; font-size: 15px; color: var(--text-2); }
+.tb-dp-head .tb-dp-day { font: 13px/1.4 var(--font-mono); color: var(--text-2); white-space: nowrap; }
+.tb-dp-last { gap: 6px; }
+.tb-dp-last q { font-size: 17px; line-height: 1.45; color: var(--text-soft); quotes: none; }
+.tb-dp-banner { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius-field);
+                background: var(--surface-2); font-size: 15px; color: var(--text); }
+.tb-dp-banner svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.tb-scales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 14px; }
+.tb-dp-actions { display: flex; align-items: center; gap: var(--space-m); }
+.tb-dp-actions .tb-note { margin-left: 6px; font-size: 13px; color: var(--text-2); }
+.tb-dp-done { padding: 48px 40px; gap: 12px; }
+.tb-dp-done .tb-s { font-size: 15px; }
+/* ---- Plan field: one row of the plan; today's value in value blue, its ceiling from the settings beside it ---- */
+.tb-pt { --pt-cols: 200px 380px 280px minmax(0, 1fr); display: flex; flex-direction: column; margin-top: 8px; }
+.tb-pr { display: grid; grid-template-columns: var(--pt-cols); column-gap: 24px; align-items: center; min-height: 60px;
+         padding: 8px 0; border-top: 1px solid var(--divider); }
+.tb-pr.is-head { min-height: 0; padding: 0 0 8px; border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.tb-pr-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.tb-pr-val { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--text-soft); white-space: nowrap; }
+.tb-pr-val wa-number-input, .tb-pr-val wa-input { flex: none; }
+.tb-pr wa-number-input::part(label), .tb-pr wa-input::part(label) { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                                                                     clip-path: inset(50%); white-space: nowrap; }
+.tb-pr wa-number-input::part(input), .tb-pr wa-input::part(input) { font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+                                                                     font-size: 17px; color: var(--value); text-align: center; }
+.tb-pr wa-number-input::part(start), .tb-pr wa-input::part(start) { font: 15px var(--font-mono); color: var(--text-2); }
+.tb-pr-ceil { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.tb-pr-note { font-size: 13px; line-height: 1.4; color: var(--text-soft); }
+.tb-pr-note .m { color: var(--value); }
+.tb-pr-msg { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 1.4; color: var(--text); }
+.tb-pr-msg svg { width: 14px; height: 14px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.tb-pr.is-over { --wa-form-control-border-color: var(--text); }
+.tb-pr.is-over wa-number-input::part(input) { color: var(--text); }
+/* ---- State scale: one tap per scale, optional, every answer drawn the same ---- */
+.tb-scale { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.tb-scale legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.tb-scale-rule { margin: 4px 0 0; font-size: 13px; color: var(--text-soft); }
+.tb-scale.is-anchored .tb-opts { display: flex; flex-direction: column; gap: 2px; }
+.tb-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 12px 6px 6px; border: 0;
+          border-radius: var(--radius-field); background: transparent; color: var(--text-2); text-align: left; cursor: pointer;
+          justify-content: flex-start; white-space: normal;
+          font: 13px/1.35 var(--font-sans); }
+.tb-opt .n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+             background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font: 600 14px/1 var(--font-mono); color: var(--text-2); }
+.tb-opt[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+.tb-opt[aria-pressed="true"] .n { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 2px var(--text-2); }
+.tb-opt:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+.tb-scale .tb-ends { font-size: 12px; color: var(--text-2); }
+/* ---- Risk zone line under the large signal: a fact for the rest of the day, not an alarm ---- */
+.tb-zone { display: flex; align-items: center; gap: 10px; font-size: 17px; color: var(--text); }
+.tb-zone .tb-shape { width: 16px; height: 16px; }
+.tb-signal.is-pause .tb-zone { font-size: 15px; }

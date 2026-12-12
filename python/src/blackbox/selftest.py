@@ -20,6 +20,7 @@ MODULES = (
     "blackbox.alerts.live",
     "blackbox.alerts.lock",
     "blackbox.alerts.params",
+    "blackbox.alerts.plan",
     "blackbox.alerts.rules",
     "blackbox.alerts.settings",
     "blackbox.alerts.sound",
@@ -55,7 +56,7 @@ def _pages() -> str:
     from importlib import resources
 
     sizes = []
-    for page in ("app.html", "dashboard.html", "session.html"):
+    for page in ("app.html", "dashboard.html", "session.html", "plan.html"):
         text = resources.files("blackbox").joinpath(f"web/{page}").read_text("utf-8")
         if "<title>Trade Blackbox</title>" not in text:
             raise RuntimeError(f"{page} is not the expected page")
