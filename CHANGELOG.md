@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-12
+
+Stage 10e, the app page in tabs and the light / dark switch on every screen.
+
+### 2026-12-12 — Release 0.2.5
+- Package version 0.2.5. Release text in `.github/release-notes/v0.2.5.md`; README, roadmap and runbook updated.
+
 ### 2026-12-12 — Stage 10e: the app page in tabs, in the base style
 - The app page is split into tabs by how often they are needed (D59): **Session** (start and stop, day plan, screen
   switches), **Rules**, **Reports**, **Settings**. Each tab has its own address (`#rules`), so a reload or "back" keeps
@@ -630,7 +637,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.5
 [0.2.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.4
 [0.2.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.3
 [0.2.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.2
