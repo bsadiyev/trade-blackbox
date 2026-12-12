@@ -216,6 +216,8 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
 | `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
+| `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press) |
+| `add_after_close` | `day_closed` | an order that adds to a position after the close (once per order; not the rest of the entry order) |
 
 One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
 (`loss_streak`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
@@ -226,7 +228,8 @@ state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`,
 `cross_account` — `other_account`, `state` (`pause` or `limit`), `other_rule`, `left_sec` (pause only).
 Stage 10b: `risk_zone` — `result`, `threshold`; `scheduled_break` — `countdown_sec`, `after_min`;
 `entry_in_break` — `left_sec`. A `scheduled_break` alert is a pause with a countdown, so it is noted in the day
-context like a losing streak's.
+context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation`, on by default; both its codes carry
+`after_sec`, the time since the close.
 
 Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
 by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the
@@ -244,12 +247,12 @@ rebuilt from it. One JSON object per line, appended; the day is the New York tra
 
 | Field | Meaning |
 |---|---|
-| `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button |
+| `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button. `close`: "Close the day" (stage 10c, D56); the first one of a day counts, there is no undo |
 | `recv_ms` | PC time of the press, epoch ms |
 | `server_ms` | Server time the screen showed at the press (the PC time mapped by the newest frame's offset, D24); `null` if unknown |
 
 Readers skip lines that do not parse or have an unknown `kind`. When `server_ms` is `null`, the offset of the
-newest frame in the raw log maps `recv_ms` to server time.
+newest frame in the raw log maps `recv_ms` to server time; the alert rule for a closed day takes `recv_ms` as it is.
 
 A pause from `loss_streak` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
 from the end). An entry from the end of the countdown to that press gets `pause_entry` in the report view: `"streak"`
@@ -283,3 +286,24 @@ screen accepts only values equal to or stricter than the latest version, and the
 
 "No session today" is a line of its own, `{"type": "no_session", "recv_ms": ...}`: not a plan, so a later Start
 that day opens the plan again. Readers skip lines that do not parse.
+
+## Check-out: `checkout_<day>.jsonl`
+
+Written by the check-out screen (stage 10c, D56) when the trader saves; not part of the raw log and not rebuilt from
+it. One JSON object per save, appended; the last one counts. `<day>` is the day the check-out is about, which may be
+earlier than the day it was saved.
+
+```json
+{"type": "checkout", "recv_ms": 1796977945558, "irritation": 3, "note": "Stop after two trades."}
+```
+
+| Field | Meaning |
+|---|---|
+| `recv_ms` | PC time of the save, epoch ms |
+| `irritation` | irritation over the day, 0 to 10, described on the screen, or `null`. Stored, never judged |
+| `note` | one line for the next session, at most 200 characters, or `null`. The next day plan shows it |
+
+The facts on the screen are not stored: they are computed from the raw log, the alerts and the presses each time.
+Copies of one entry on several accounts count once. "Rules broken" counts the `violation` alerts and entries during a
+pause (`entry_in_countdown`); the same rule and code on several accounts within 5 s is one. Readers skip lines that
+do not parse.

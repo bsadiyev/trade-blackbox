@@ -60,7 +60,9 @@
   .picker label.off { color: var(--dim); }
   .picker code { font-family: var(--mono); }
   .chats div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
-  .reports a { display: inline-block; margin: 0 14px 6px 0; font-family: var(--mono); }
+  .reports .day { display: inline-block; margin: 0 22px 6px 0; }
+  .reports a { font-family: var(--mono); }
+  .reports a.small { margin-left: 8px; font-family: inherit; }
   .env label { display: inline-flex; gap: 6px; margin: 0 18px 0 0; color: var(--text); font-size: 14px; }
   details > summary { cursor: pointer; font-weight: 600; }
   details.rule { border-top: 1px solid var(--line); padding: 8px 0; }
@@ -307,8 +309,17 @@ function render(s) {
     const a = document.createElement("a");
     a.href = "/reports/" + encodeURIComponent(name);
     a.target = "_blank"; a.rel = "noopener";
-    a.textContent = name.slice(7, 17);
-    reports.append(a);
+    const day = name.slice(7, 17);
+    a.textContent = day;
+    const out = document.createElement("a");  // the check-out of that day (stage 10c)
+    out.href = "/checkout/?day=" + day;
+    out.className = "small";
+    out.textContent = "check-out";
+    out.setAttribute("aria-label", "Check-out of " + day);
+    const box = document.createElement("span");
+    box.className = "day";
+    box.append(a, out);
+    reports.append(box);
   }
   if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
 }

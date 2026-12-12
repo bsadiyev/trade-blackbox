@@ -38,6 +38,7 @@
   <div class="tb-dp-head"><div><h1 class="signal-m">Today's plan</h1><p id="sub"></p></div><div class="tb-dp-day" id="day"></div></div>
   <div class="tb-dp-banner" id="banner" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span id="bannerText"></span></div>
   <p class="bad" id="error" hidden></p>
+  <section class="tb-card tb-dp-last" id="last" aria-label="From your last check-out" hidden></section>
   <section class="tb-card" aria-label="The plan">
     <h2 class="tb-sec">The plan · each value equal to its ceiling or stricter</h2>
     <div class="tb-pt" id="rows"></div>
@@ -314,6 +315,9 @@ function render() {
   $("banner").hidden = !plan.entered;
   $("bannerText").innerHTML = plan.entered
     ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
+  const last = plan.last_note;
+  $("last").hidden = !last;
+  if (last) $("last").innerHTML = `<h2 class="tb-sec" style="margin:0">From your last check-out · <span class="m">${esc(last.weekday)} ${esc(last.day)}</span></h2><q>${esc(last.note)}</q>`;
   $("error").hidden = !plan.error;
   $("error").textContent = plan.error ? `Alert rules file: ${plan.error} (the defaults are the ceiling).` : "";
   $("stateCard").hidden = plan.entered;

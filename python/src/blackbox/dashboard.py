@@ -8,7 +8,8 @@ every 2 s; the GitHub Pages demo is the same page with a view embedded and the a
 
 The live server binds to 127.0.0.1 only, reads local files only, and needs no API key (D29). Its
 one write is the day's `presses_<day>.jsonl`: started empty at the first pause of the day, then a
-line per press on the session screen ("I'm back", "Urge to enter"); nothing is sent anywhere (D53).
+line per press on the session screen ("I'm back", "Urge to enter", "Close the day"); nothing is
+sent anywhere (D53, D56).
 """
 
 from __future__ import annotations
@@ -26,7 +27,14 @@ from typing import Any
 from .alerts.live import read_alert_file
 from .assets import PREFIX, asset
 from .days import trading_day
-from .presses import KINDS, press_path, read_presses, record_press, start_presses
+from .presses import (
+    KINDS,
+    day_close,
+    press_path,
+    read_presses,
+    record_press,
+    start_presses,
+)
 from .rebuild import read_log
 from .session import PAUSE_CODES
 from .view import day_view
@@ -118,6 +126,7 @@ class LiveView:
         self.clock = clock
         self.process_mode = process_mode
         self.lock = threading.Lock()
+        self.close_lock = threading.Lock()
         self.tail: LogTail | None = None
 
     def current(self) -> dict[str, Any]:
@@ -135,7 +144,7 @@ class LiveView:
                 # no press yet today: the first pause starts the file, so it waits for "I'm back"
                 if any(a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])):
                     presses = start_presses(press_file)
-            return day_view(
+            view = day_view(
                 self.tail.records,
                 day.isoformat(),
                 pc_now_ms=now,
@@ -143,6 +152,8 @@ class LiveView:
                 presses=presses,
                 process_mode=self.process_mode(),
             )
+            # "End the day" is offered for today only, never on a past day opened on purpose
+            return {**view, "can_close": self.fixed_day is None}
 
     def press(self, kind: str) -> dict[str, Any]:
         """Log a press with the server time the screen shows now.
@@ -150,6 +161,15 @@ class LiveView:
         Raises ValueError for a bad kind."""
         if kind not in KINDS:
             raise ValueError(f"unknown press {kind!r}")
+        if kind == "close":
+            if self.fixed_day is not None:
+                raise ValueError("a past day cannot be closed")
+            with self.close_lock:  # no undo and no second close: the first press stays (stage 10c)
+                path = press_path(self.data_dir, trading_day(self.clock()).isoformat())
+                done = day_close(read_presses(path))
+                if done is not None:
+                    return {"type": "press", **done}
+                return record_press(self.data_dir, kind, self.clock(), self.current()["now_ms"])
         server_now = self.current()["now_ms"]
         return record_press(self.data_dir, kind, self.clock(), server_now)
 
@@ -206,7 +226,10 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
             kind = press_body(raw)
             if kind is None:
                 return self._send(400, "text/plain; charset=utf-8", b"unknown press")
-            live.press(kind)
+            try:
+                live.press(kind)
+            except ValueError as exc:  # a past day cannot be closed
+                return self._send(400, "text/plain; charset=utf-8", str(exc).encode("utf-8"))
             self._send(200, "application/json", b'{"ok": true}')
 
         def _send(self, status: int, ctype: str, body: bytes) -> None:

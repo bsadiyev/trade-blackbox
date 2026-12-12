@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from ..days import trading_day
+from ..presses import close_time, press_path, read_presses
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from .engine import Alert, AlertSession
@@ -72,7 +73,8 @@ class LiveAlerts:
             settings.outcome, settings.rules, sink=self._sink, on_plan=self._plan_applied
         )
         self.plan_seen: dict[str, int] = {}  # trading day -> plan versions handed to the session
-        self.plan_checked = 0  # PC time of the last look at the plan file
+        self.plan_checked = 0  # PC time of the last look at the plan and presses files
+        self.closes_seen: set[str] = set()  # trading days whose close the session knows
         self.notify_from: float | None = None  # None while catching up
         self.offset: int | None = None  # recv_ms - server time of the latest account frame
         self.batch_recv: int | None = None
@@ -87,6 +89,7 @@ class LiveAlerts:
         self._file(day)
         before = self.count
         self._load_plans(day)
+        self._load_close(day)
         if log_path.is_file():
             for rec in read_log(log_path):
                 self.on_record(rec)
@@ -105,6 +108,20 @@ class LiveAlerts:
         if len(versions) > seen:
             self.session.add_plans(versions[seen:])
             self.plan_seen[day] = len(versions)
+
+    # ---- the day closed by the trader (stage 10c, D56)
+
+    def _load_close(self, day: str) -> None:
+        """Hand the day's "Close the day" press to the session, once."""
+        if day in self.closes_seen:
+            return
+        at = close_time(read_presses(press_path(self.data_dir, day)))
+        if at is None:
+            return
+        self.closes_seen.add(day)
+        self.session.engine.close_day(day, at)
+        if self.notify_from is not None:
+            self.status("day closed by you: a new entry today is reported as a violation")
 
     def _plan_applied(self, version: dict, applied: dict) -> None:
         fh = self._file(version["day"])
@@ -164,7 +181,9 @@ class LiveAlerts:
                 self.session.flush_batch()
             if now - self.plan_checked >= PLAN_CHECK_MS:
                 self.plan_checked = now
-                self._load_plans(trading_day(int(now)).isoformat())
+                today = trading_day(int(now)).isoformat()
+                self._load_plans(today)
+                self._load_close(today)
                 self.session.apply_plans(now)
             if self.offset is not None:
                 self.session.advance(float(now - self.offset - MARGIN_MS))
@@ -377,13 +396,15 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             rules[name] = r
         config = {**config, "rules": rules}
     limits, stops = [], []
-    base = None
+    base, closing = None, False
     for r in (config.get("rules") or {}).values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
             continue
         if r.get("template") == "daily_limit" and params.get("count") == "trades":
             limits.append(params.get("max"))
+        elif r.get("template") == "day_closed":
+            closing = True
         elif r.get("template") == "stop_within":
             stops.append(params.get("seconds"))
         elif r.get("template") == "size_vs_base" and isinstance(
@@ -398,6 +419,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
         "base_risk_usd": base,
+        "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
         "plan": plan_chips(config.get("rules") or {}),
     }
 

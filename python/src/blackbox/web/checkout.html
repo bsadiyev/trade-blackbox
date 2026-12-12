@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" class="wa-light tb-theme">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox</title>
+<!-- The check-out (stage 10c, D56; mock-ups D1, D2): the facts of the day from the recording, then two
+     optional answers of the trader, saved to a local file. It judges nothing. No outside requests. -->
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
+<style>
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+  .tb-dayplan { max-width: calc(960px + 2 * var(--space-page)); box-sizing: border-box; }
+  .tb-dayplan[hidden] { display: none; }
+  .tb-scale .tb-steps button { padding: 0; }  /* Web Awesome pads a plain button */
+  .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
+  .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
+  .msg.is-bad { color: var(--violation); }
+  @media (max-width: 1000px) {
+    .tb-dayplan { max-width: none; padding: 24px 20px 40px; }
+    .tb-scale .tb-steps { flex-wrap: wrap; }
+    .tb-anchors { grid-template-rows: none; grid-auto-flow: row; }
+  }
+</style>
+</head>
+<body>
+<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span></header>
+<div class="tb-stripes"></div>
+
+<main class="tb-dayplan" id="page" hidden>
+  <div class="tb-dp-head"><div><h1 class="signal-m">Check-out</h1><p>The facts come from the recording; the two answers below them are optional, the same on every day.</p></div><div class="tb-dp-day" id="day"></div></div>
+  <section class="tb-card" aria-label="Facts of the day">
+    <h2 class="tb-sec">Facts of the day · from the recording</h2>
+    <dl class="tb-cf" id="facts"></dl>
+    <div class="tb-cf-end" id="end"></div>
+  </section>
+  <section class="tb-card" aria-label="Irritation">
+    <fieldset class="tb-scale is-wide"><legend>Irritation over the day · optional, asked once</legend>
+      <div class="tb-steps" id="steps"></div>
+      <div class="tb-anchors" id="anchors"></div>
+    </fieldset>
+  </section>
+  <section class="tb-card" aria-label="Keep in mind next session">
+    <wa-input id="note" label="Keep in mind next session · optional, one line" placeholder="One line" hint="It shows in your next day plan." maxlength="200" autocomplete="off"></wa-input>
+  </section>
+  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill size="large">Save</wa-button><span class="tb-note" id="stored">Stored on this PC, beside the recording.</span><a href="/">Back to the app page</a></div>
+  <div class="msg" id="msg" role="status"></div>
+</main>
+
+<main class="tb-dayplan" id="none" hidden>
+  <section class="tb-card tb-dp-done"><div class="signal-m" style="color:var(--text)" id="noneText"></div><div class="tb-s"><a href="/">Back to the app page</a></div></section>
+</main>
+
+<script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
+const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
+const ANCHORS = [[0, "None."], [2, "Brief annoyance, gone in a minute."], [4, "Noticeable; came back a few times."],
+  [6, "Strong; I felt it while deciding."], [8, "Hard to hold; an entry or exit came out of it."], [10, "Lost control: several actions came out of it."]];
+let out = null, irritation = null, busy = false;
+
+function dur(sec) {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = String(sec % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+const times = list => list.map(t => `<span class="m">${clockAt(t)}</span>`).join(" · ");
+const row = (name, value, sub) => `<div class="tb-cf-row"><dt>${name}${sub ? `<span class="tb-s">${sub}</span>` : ""}</dt><dd>${value}</dd></div>`;
+
+function facts() {
+  const f = out.facts, b = f.broken, unknown = "not checked";
+  const broken = !f.alerts_known ? unknown : b.times ? `${b.rules} rule${b.rules === 1 ? "" : "s"} · ${b.times} time${b.times === 1 ? "" : "s"}` : "0";
+  $("facts").innerHTML = row("Trades", f.trades, esc(f.trades_on))
+    + row("Rules broken", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day.")
+    + row("Entries during a pause", f.pause_entries.length, times(f.pause_entries))
+    + row("Entries during a break", f.break_entries.length, times(f.break_entries))
+    + row("Urge presses", f.urges.length, times(f.urges))
+    + row("Without a stop", dur(f.no_stop_sec), esc(f.no_stop_on));
+  const lines = [];
+  if (f.limit_ms != null) lines.push(`Daily limit reached at <span class="m">${clockAt(f.limit_ms)}</span>.`);
+  if (f.closed_ms != null) lines.push(`Day closed by you at <span class="m">${clockAt(f.closed_ms)}</span>.`);
+  $("end").innerHTML = lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div>`
+    + (f.limit_ms != null ? '<div style="margin-top:10px">Review tomorrow.</div>' : "");
+}
+
+function steps() {
+  $("steps").innerHTML = Array.from({length: 11}, (_, n) => `<button type="button" data-n="${n}" aria-pressed="${irritation === n}">${n}</button>`).join("");
+  $("steps").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    const n = Number(b.dataset.n);
+    irritation = irritation === n ? null : n;  // a second tap takes the answer back
+    $("steps").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(irritation === Number(x.dataset.n))));
+  }));
+}
+
+async function save() {
+  if (busy || !out) return;
+  busy = true;
+  let r;
+  try {
+    const res = await fetch("/api/checkout/save", {method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
+      body: JSON.stringify({day: out.day, irritation, note: $("note").value || null})});
+    r = await res.json();
+  } catch (e) {
+    r = {ok: false, message: "The program does not answer: is its window still open?"};
+  }
+  busy = false;
+  $("msg").textContent = r.ok ? `Saved at ${clockAt(r.at_ms)}.` : r.message;
+  $("msg").className = "msg" + (r.ok ? "" : " is-bad");
+}
+
+async function load() {
+  const day = new URLSearchParams(location.search).get("day");
+  try {
+    const r = await fetch("/api/checkout" + (day ? "?day=" + encodeURIComponent(day) : ""), {cache: "no-store"});
+    const data = await r.json();
+    if (!r.ok) { $("noneText").textContent = data.message; $("none").hidden = false; return; }
+    out = data;
+  } catch (e) {
+    $("noneText").textContent = "The check-out did not load: open this page from the app page.";
+    $("none").hidden = false;
+    return;
+  }
+  $("rec").classList.toggle("is-off", !out.recording);
+  $("day").innerHTML = `${esc(out.weekday)} <span class="m">${esc(out.day)}</span>`;
+  irritation = out.saved ? out.saved.irritation : null;
+  facts();
+  steps();
+  if (out.saved) {
+    if (out.saved.note) $("note").setAttribute("value", out.saved.note);
+    $("stored").textContent = `Saved at ${clockAt(out.saved.recv_ms)}. Saving again replaces the answers.`;
+  }
+  $("page").hidden = false;
+}
+$("anchors").innerHTML = ANCHORS.map(([n, t]) => `<div class="tb-anchor"><span class="m">${n}</span><span>${esc(t)}</span></div>`).join("");
+$("save").addEventListener("click", save);
+setInterval(() => { $("clock").textContent = `${clockAt(Date.now())} NY`; }, 1000);
+$("clock").textContent = `${clockAt(Date.now())} NY`;
+load();
+</script>
+</body>
+</html>

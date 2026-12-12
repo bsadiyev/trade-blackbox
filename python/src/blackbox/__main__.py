@@ -507,9 +507,12 @@ def _alerts(args: argparse.Namespace) -> int:
     if settings is None:
         return 2
     from .alerts.plan import plan_path, read_plans
+    from .presses import close_time, press_path, read_presses
 
     plans = read_plans(plan_path(log_path.parent, day_text))
-    alerts = replay(read_log(log_path), settings, plans)
+    closed_at = close_time(read_presses(press_path(log_path.parent, day_text)))
+    closes = {day_text: closed_at} if closed_at is not None else {}
+    alerts = replay(read_log(log_path), settings, plans, closes)
     out_dir = Path(args.out) if args.out else data_dir
     out_path = out_dir / f"alerts_{day_text}.jsonl"
     write_alerts(out_path, settings, alerts, plans)

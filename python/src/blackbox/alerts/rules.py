@@ -788,6 +788,43 @@ class ScheduledBreak(Rule):
             )  # fmt: skip
 
 
+@register
+class DayClosed(Rule):
+    template = "day_closed"
+    title = "Entry after closing the day"
+    description = (
+        'After "Close the day" on the session screen every new entry that trading day, on any '
+        "account, is reported, and so is every order that adds to an open position. Managing and "
+        "closing a position is not."
+    )
+    codes = ("entry_after_close", "add_after_close")
+    builtin = True
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.orders: set[str] = set()  # adding orders already reported: one alert per order
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        closed = ctx.shared.closed_at
+        if closed is None or ev.time < closed:
+            return
+        after = (ev.time - closed) / 1000
+        if ev.kind == "entry":
+            self.alert(
+                ctx, ev.time, "entry_after_close", "Entry after you closed the day", ev.trade,
+                after_sec=after,
+            )  # fmt: skip
+        elif ev.kind == "add" and ev.fill is not None:
+            order = ev.fill.order_id
+            if order == ev.trade.entry_order_id or order in self.orders:
+                return  # the rest of an entry order sent before, or more fills of one add
+            self.orders.add(order)
+            self.alert(
+                ctx, ev.time, "add_after_close", "Added to a position after you closed the day",
+                ev.trade, after_sec=after,
+            )  # fmt: skip
+
+
 # =========================================================================== own-rule templates
 
 
