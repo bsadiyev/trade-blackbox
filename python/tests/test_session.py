@@ -83,6 +83,34 @@ def test_without_a_presses_file_the_countdown_ends_the_pause():
     assert p["released_ms"] == T + 120 * S
 
 
+def test_first_pause_of_a_live_day_waits_for_the_press(tmp_path):
+    """Found in the 0.2.2 sandbox check: with no press yet, the pause ended with its countdown."""
+    day = "2026-11-16"
+    (tmp_path / f"events_{day}.jsonl").write_text(SAMPLE.read_text(encoding="utf-8"), "utf-8")
+    presses = press_path(tmp_path, day)
+    alerts = tmp_path / f"alerts_{day}.jsonl"
+    head = {"type": "config", "rules": {"x": {"params": {"channels": ["dashboard"]}}}}
+    row = {"type": "alert", "trading_day": day, "account": 1, "rule": "x", "template": "x",
+           "severity": "pause", "message": "m", "trade_no": None, "symbol": None}  # fmt: skip
+    at = "2026-11-16T14:50:10.000Z"  # the sample log ends at 14:50:05
+    now = T + 810 * S  # 14:53:30, after the countdown
+    other = {**row, "time_utc": at, "code": "fast_reentry"}
+    alerts.write_text(f"{json.dumps(head)}\n{json.dumps(other)}\n", encoding="utf-8")
+    live = LiveView(tmp_path, clock=lambda: now)
+    live.current()
+    assert not presses.exists()  # only a pause starts the file
+    pause = {**row, "time_utc": at, "code": "loss_streak",
+             "data": {"countdown_sec": 120, "streak": 2}}  # fmt: skip
+    alerts.write_text(f"{json.dumps(head)}\n{json.dumps(pause)}\n", encoding="utf-8")
+    LiveView(tmp_path, date(2026, 11, 16), clock=lambda: now).current()
+    assert not presses.exists()  # a past day opened on purpose stays as it was
+    assert live.current()["session"]["signal"]["pause"]["awaiting_press"] is True
+    assert read_presses(presses) == []
+    live.press("back")
+    assert live.current()["session"]["signal"].get("pause") is None
+    assert [p["kind"] for p in read_presses(presses)] == ["back"]
+
+
 def test_press_without_server_time_uses_the_log_offset():
     press = {"kind": "back", "recv_ms": T + 300 * S, "server_ms": None}
     [p] = pauses([streak(T)], [press], -100 * S)

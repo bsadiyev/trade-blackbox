@@ -253,8 +253,10 @@ newest frame in the raw log maps `recv_ms` to server time.
 
 A pause from `loss_streak` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
 from the end). An entry from the end of the countdown to that press gets `pause_entry` in the report view: `"streak"`
-("Entry during a pause, before I'm back") or `"break"` ("Entry during a break, before I'm back"), else `false`. With no presses file for the day no entry is tagged: the countdown
-alone ends the pause, as in `alerts`. Urge presses are counted and shown with the time of the last one.
+("Entry during a pause, before I'm back") or `"break"` ("Entry during a break, before I'm back"), else `false`. The live session screen creates the file, empty, at the first
+pause of the day, so a pause waits for the press even when nothing was pressed before it. With no presses file for
+the day (recorded before stage 10a, or the live screen was not open) no entry is tagged: the countdown alone ends
+the pause, as in `alerts`. Urge presses are counted and shown with the time of the last one.
 
 ## Day plan: `plan_<day>.jsonl`
 

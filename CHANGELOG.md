@@ -31,6 +31,9 @@ Every entry carries the date the change was made.
   chronology, 10e the style for the other pages.
 - Fixed on the session screen: the "Not recording" strip stayed visible after recording had started (its style
   overrode `hidden`; since 0.2.1). Found in the 0.2.2 sandbox check.
+- Fixed on the session screen: until the first press of the day, a pause ended with its countdown instead of
+  waiting for "I'm back", and entries after it were not tagged (since 0.2.1). The live screen now starts the day's
+  presses file at the first pause. Found in the 0.2.2 sandbox check.
 - Docs: D55, `data-schema.md` (plan file, `no_session` line, `plan` line, new codes), `architecture.md`,
   `testing.md` (0.2.2 scenario), runbook, `alerts.example.toml`. The sample alert file, report and demo are
   regenerated.

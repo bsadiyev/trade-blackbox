@@ -7,8 +7,8 @@ stage 10a) uses the base style and the vendored Web Awesome under `/assets/`, an
 every 2 s; the GitHub Pages demo is the same page with a view embedded and the assets beside it.
 
 The live server binds to 127.0.0.1 only, reads local files only, and needs no API key (D29). Its
-one write is a press on the session screen ("I'm back", "Urge to enter"), appended to the day's
-`presses_<day>.jsonl`; nothing is sent anywhere (D53).
+one write is the day's `presses_<day>.jsonl`: started empty at the first pause of the day, then a
+line per press on the session screen ("I'm back", "Urge to enter"); nothing is sent anywhere (D53).
 """
 
 from __future__ import annotations
@@ -26,8 +26,9 @@ from typing import Any
 from .alerts.live import read_alert_file
 from .assets import PREFIX, asset
 from .days import trading_day
-from .presses import KINDS, press_path, read_presses, record_press
+from .presses import KINDS, press_path, read_presses, record_press, start_presses
 from .rebuild import read_log
+from .session import PAUSE_CODES
 from .view import day_view
 
 PLACEHOLDER = "__BLACKBOX_DATA__"
@@ -128,7 +129,12 @@ class LiveView:
                 self.tail = LogTail(path)
             self.tail.poll()
             alerts = read_alert_file(self.data_dir / f"alerts_{day.isoformat()}.jsonl")
-            presses = read_presses(press_path(self.data_dir, day.isoformat()))
+            press_file = press_path(self.data_dir, day.isoformat())
+            presses = read_presses(press_file)
+            if presses is None and self.fixed_day is None:
+                # no press yet today: the first pause starts the file, so it waits for "I'm back"
+                if any(a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])):
+                    presses = start_presses(press_file)
             return day_view(
                 self.tail.records,
                 day.isoformat(),
