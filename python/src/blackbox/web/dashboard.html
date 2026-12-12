@@ -647,6 +647,7 @@ function table(trades, byTrade) {
       const lv = level(a.severity);
       return `<span class="tag ${lv}">${LEVEL_NAME[lv]} · ${esc(a.message)}</span>`;
     }).concat(t.pause_entry ? [`<span class="tag pause">Pause · Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back</span>`] : [])
+      .concat(t.carried ? [`<span class="tag data">opened on an earlier day</span>`] : [])
       .concat(t.incomplete.map(f => `<span class="tag data">data: ${esc(f)}</span>`));
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}→${size(t.max_size)}` : size(t.max_size);
     const res = t.open ? '<span class="dim">open</span>'
@@ -684,7 +685,8 @@ function scatterCard(pts) {
 }
 
 function sessionCard(st, trades) {
-  const first = trades.length ? Math.min(...trades.map(t => t.entry_ms)) : null;
+  const today = trades.filter(t => !t.carried);
+  const first = today.length ? Math.min(...today.map(t => t.entry_ms)) : null;
   const flagged = trades.filter(t => t.incomplete.length);
   const rows = [
     ["First entry", `<span class="m">${clock(first)}</span>`],

@@ -135,9 +135,17 @@ def metas(lines: list[dict], kind: str | None = None) -> list[dict]:
 
 
 async def wait_for(predicate: Callable[[], bool], timeout: float = 5.0) -> None:
-    async with asyncio.timeout(timeout):
-        while not predicate():
-            await asyncio.sleep(0.01)
+    """Poll until `predicate` holds. Only time the event loop was running counts: a CI machine can
+    freeze for seconds, and what was waited for is then done but not looked at yet."""
+    loop = asyncio.get_running_loop()
+    waited, last = 0.0, loop.time()
+    while not predicate():
+        if waited >= timeout:
+            raise TimeoutError(f"not reached within {timeout:g} s")
+        await asyncio.sleep(0.01)
+        now = loop.time()
+        waited += min(now - last, 0.1)
+        last = now
 
 
 async def no_sleep(_delay: float) -> None:

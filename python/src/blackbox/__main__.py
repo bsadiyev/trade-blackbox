@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -18,6 +19,7 @@ from . import __version__
 from .config import ConfigError, load_config, load_telegram_config
 from .dashboard import DEFAULT_PORT
 from .days import trading_day
+from .logfiles import log_file
 from .market_stream import Market, parse_market
 from .record import Endpoints, record
 
@@ -263,7 +265,7 @@ def _telegram(tg_cfg, tg_settings: dict, status):
 
 def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -> None:
     """Day summary of every trading day the run touched, to Telegram. Never fails `record`."""
-    from .rebuild import read_log, rebuild, trade_row
+    from .rebuild import read_log, rebuild_log, trade_row
     from .summary import summary_lines
     from .telegram import session_notes
 
@@ -271,13 +273,12 @@ def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -
         return
     day = trading_day(start_ms)
     while day <= trading_day(stop_ms):
-        log_path = data_dir / f"events_{day.isoformat()}.jsonl"
+        log_path = log_file(data_dir, day)
         if log_path.is_file():
             try:
-                records = list(read_log(log_path))
-                result = rebuild(records)
+                result = rebuild_log(log_path)
                 lines = summary_lines(day.isoformat(), (trade_row(t) for t in result.trades))
-                for who, error in telegram.day_summary(lines, session_notes(records)):
+                for who, error in telegram.day_summary(lines, session_notes(read_log(log_path))):
                     if error is None:
                         print(f"telegram: day summary {day} sent to {who}")
                     else:
@@ -352,7 +353,7 @@ def _rebuild_after_record(data_dir: Path, start_ms: int, stop_ms: int) -> None:
     day = trading_day(start_ms)
     last = trading_day(stop_ms)
     while day <= last:
-        log_path = data_dir / f"events_{day.isoformat()}.jsonl"
+        log_path = log_file(data_dir, day)
         if log_path.is_file():
             print()
             try:
@@ -449,13 +450,58 @@ def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
         except ValueError:
             print(f"--day must be YYYY-MM-DD, got {day_text!r}", file=sys.stderr)
             return 2
-        log_path = data_dir / f"events_{day_text}.jsonl"
+        log_path = log_file(data_dir, day_text)
     if not log_path.is_file():
         print(f"log not found: {log_path}", file=sys.stderr)
         return 2
     out_dir = Path(out) if out else data_dir
     _rebuild_and_report(log_path, out_dir, day_text)
     return 0
+
+
+def _compress(day: str | None) -> int:
+    """Compress finished days, one or all. The day being recorded is left alone."""
+    from .logfiles import CompressError, compress_log
+
+    data_dir = _local_data_dir()
+    today = trading_day(int(time.time() * 1000)).isoformat()
+    if day is not None:
+        try:
+            day = date.fromisoformat(day).isoformat()
+        except ValueError:
+            print(f"--day must be YYYY-MM-DD, got {day!r}", file=sys.stderr)
+            return 2
+        if day >= today:
+            print(f"{day} is not finished: it ends at midnight in New York", file=sys.stderr)
+            return 2
+        logs = [data_dir / f"events_{day}.jsonl"]
+        if not logs[0].is_file():
+            packed = log_file(data_dir, day)
+            if packed.is_file():
+                print(f"{packed.name}: already compressed")
+                return 0
+            print(f"log not found: {logs[0]}", file=sys.stderr)
+            return 2
+    else:
+        names = re.compile(r"events_(\d{4}-\d\d-\d\d)\.jsonl")
+        logs = sorted(
+            p
+            for p in data_dir.glob("events_*.jsonl")
+            if (m := names.fullmatch(p.name)) and m[1] < today
+        )
+        if not logs:
+            print(f"nothing to compress in {data_dir}")
+    failed = 0
+    for path in logs:
+        size = path.stat().st_size
+        try:
+            packed = compress_log(path)
+        except CompressError as exc:
+            failed += 1
+            print(f"not compressed: {exc}", file=sys.stderr)
+            continue
+        print(f"{packed.name}: {size / 1e6:.1f} MB -> {packed.stat().st_size / 1e6:.1f} MB")
+    return 1 if failed else 0
 
 
 def _log_path(data_dir: Path, day: str | None, file: str | None) -> tuple[Path, str] | None:
@@ -469,7 +515,7 @@ def _log_path(data_dir: Path, day: str | None, file: str | None) -> tuple[Path, 
     except ValueError:
         print(f"--day must be YYYY-MM-DD, got {day_text!r}", file=sys.stderr)
         return None
-    return data_dir / f"events_{day_text}.jsonl", day_text
+    return log_file(data_dir, day_text), day_text
 
 
 def _alerts(args: argparse.Namespace) -> int:
@@ -616,6 +662,12 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--file", metavar="PATH", help="raw log file (.jsonl or .jsonl.gz)")
     reb.add_argument("--out", metavar="DIR", help="output folder (default: the data folder)")
 
+    cmp = sub.add_parser(
+        "compress",
+        help="compress the raw logs of finished days to .jsonl.gz; every command reads both forms",
+    )
+    cmp.add_argument("--day", metavar="YYYY-MM-DD", help="one day (default: every finished day)")
+
     alr = sub.add_parser(
         "alerts",
         help="run the alert rules over a recorded day into alerts_<day>.jsonl; list the rules",
@@ -668,6 +720,8 @@ def main(argv: list[str] | None = None) -> int:
         return _dashboard(args.day, args.port, not args.no_browser)
     if args.command == "rebuild":
         return _rebuild(args.day, args.file, args.out)
+    if args.command == "compress":
+        return _compress(args.day)
     if args.command == "alerts":
         return _alerts(args)
     if args.command == "telegram":

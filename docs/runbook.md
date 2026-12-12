@@ -132,7 +132,19 @@ python -m blackbox rebuild --day 2026-12-02
   `report_<day>.html` next to it.
   Without `--day` it takes today's New York trading day. Offline: no key, no network; safe to run any time,
   also while `record` is running (it reads what is written so far). Rerunning overwrites these files.
-- `--file PATH` rebuilds any log, also a `.jsonl.gz` fixture; `--out DIR` writes elsewhere.
+- `--file PATH` rebuilds any log, also a `.jsonl.gz` one; `--out DIR` writes elsewhere.
+- A trade held across New York midnight is whole on the day it closed, if recording ran through midnight. Keep the log
+  of the day before in the same folder.
+
+### Compress old logs
+
+```powershell
+python -m blackbox compress
+```
+
+- Turns the raw log of every finished day into `events_<day>.jsonl.gz`, about 17 times smaller. `--day YYYY-MM-DD` does
+  one day. Every command and the app read both forms.
+- The plain file is deleted only after the compressed one was read back and compared. Today's log is left alone.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
 - Then it prints the day summary, from the same rows as the CSV. Example:
   ```text

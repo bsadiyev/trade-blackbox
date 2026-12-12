@@ -366,6 +366,14 @@ class Engine:
 
     def handle(self, ev: TradeEvent) -> None:
         trade = ev.trade
+        if trade.carried:  # opened on an earlier trading day: numbered, never judged
+            if ev.fill is not None or ev.gap:
+                self.numbers.setdefault(trade.account_id, len(self.numbers) + 1)
+            self.advance(ev.time)
+            current = self.days.get(trade.account_id)
+            if current is not None and current.ctx.day != trading_day(int(ev.time)).isoformat():
+                del self.days[trade.account_id]  # its timers end here: the trade has changed
+            return
         # numbered by first trade, as the dashboard numbers them, even when nothing is judged
         self.numbers.setdefault(trade.account_id, len(self.numbers) + 1)
         if trade.entry_order_id is None:
@@ -458,7 +466,10 @@ class AlertSession:
         recv = rec.get("recv_ms")
         if self.plans and isinstance(recv, (int, float)) and not isinstance(recv, bool):
             self.apply_plans(recv)
+        days = self.builder.days
         self.builder.feed(rec)
+        if self.builder.days != days:  # past midnight: accounts are numbered per day, as trades are
+            self.engine.numbers.clear()
         t = _server_time(rec)
         if t is None:
             return

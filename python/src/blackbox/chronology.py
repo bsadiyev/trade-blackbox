@@ -24,7 +24,7 @@ SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is t
 URGE_WINDOW_MIN = 10  # an entry this soon after an urge press counts as following it
 LEVELS = ("flat", "pause", "violation", "limit")  # how an event is marked, the loudest last
 KINDS = ("sign", "break", "limit", "last", "peak", "close")  # the order within one moment
-DAY_FILE = re.compile(r"(trades|events)_(\d{4}-\d{2}-\d{2})\.(?:csv|jsonl)")
+DAY_FILE = re.compile(r"(trades|events)_(\d{4}-\d{2}-\d{2})\.(csv|jsonl|jsonl\.gz)")
 UNSURE = {"gap", "restart"}  # flags that make a trade's result itself uncertain (D26, D30)
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -119,13 +119,13 @@ def _bands(pause_list: list[dict]) -> list[dict[str, Any]]:
 def chronology(
     view: dict[str, Any], feed: list[dict] | None, presses: list[dict] | None
 ) -> dict[str, Any] | None:
-    """The day of `view`, or None without trades. `feed`: every alert of the day, also of rules
-    not shown on the dashboard; None = alerts did not run."""
+    """The day of `view`, or None without an entry that day. `feed`: every alert of the
+    day, also of rules not shown on the dashboard; None = alerts did not run."""
     trades = view["trades"]
-    if not trades:
+    groups = _group_copies([t for t in trades if not t.get("carried")])
+    if not groups:  # no trade, or only one opened before midnight
         return None
     offset = view["status"].get("clock_offset_ms") or 0.0
-    groups = _group_copies(trades)
     start = groups[0][0]["entry_ms"]
     last = groups[-1][0]["entry_ms"]
     path, total = [], 0.0
@@ -310,7 +310,7 @@ def day_ends(
     for path in Path(folder).iterdir():
         m = DAY_FILE.fullmatch(path.name)
         if m and m[2] < day:
-            if m[1] == "trades" and path.suffix == ".csv":
+            if m[1] == "trades" and m[3] == "csv":
                 tables[m[2]] = path
             elif m[1] == "events":
                 logs.add(m[2])

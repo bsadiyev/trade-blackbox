@@ -153,7 +153,7 @@ def last_lock(records: Iterable[dict]) -> dict[str, Any] | None:
 
 def _mark_lock(log_path: Path) -> Settings | None:
     """The settings in force the day before the day of `log_path`, if they mark that day."""
-    m = re.fullmatch(r"events_(\d{4}-\d\d-\d\d)", log_path.stem)
+    m = re.fullmatch(r"events_(\d{4}-\d\d-\d\d)", log_path.name.split(".")[0])
     if m is None:
         return None
     day = date.fromisoformat(m.group(1)).isoformat()
