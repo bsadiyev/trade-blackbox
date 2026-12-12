@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-12
+
+Stage 10d, the day chronology in the report.
+
+### 2026-12-12 — Release 0.2.4
+- Package version 0.2.4. Release text in `.github/release-notes/v0.2.4.md`; README, roadmap and runbook updated.
+
 ### 2026-12-12 — Stage 10d: the day chronology in the report
 - `report_<day>.html` shows the day minute by minute (D58), built to the approved mock-ups: the closed result over
   time with the day's moments numbered on it and listed beside it: the peak, the first sign (fast re-entry, size
@@ -605,7 +612,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.4
 [0.2.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.3
 [0.2.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.2
 [0.2.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.1
