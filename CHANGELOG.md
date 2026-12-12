@@ -10,6 +10,14 @@ Every entry carries the date the change was made.
 - `docs/hosted.md` (D61): parts, stored keys, threats, sign-in, recording around the clock, deletion, stages H0–H5.
 - api-notes: the firm's terms on API keys and partners, the partner key, no way to read a key's access level.
 
+## [0.2.6] — 2026-12-13
+
+`GET` requests within the firm's new hourly limit.
+
+### 2026-12-13 — Release 0.2.6
+- Package version 0.2.6. Release text in `.github/release-notes/v0.2.6.md`; README, roadmap, runbook and the sandbox
+  checklist updated.
+
 ### 2026-12-13 — GET requests within the firm's hourly limit
 - The firm enforces an hourly limit on `GET` requests since 2026-12-10: 60 on the sandbox, 120 live, for all default
   keys of a user together. The risk snapshot every 15 s of an open position (up to 240 an hour per account) is gone;
@@ -664,7 +672,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.6
 [0.2.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.5
 [0.2.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.4
 [0.2.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.3
