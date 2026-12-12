@@ -10,7 +10,8 @@ import asyncio
 
 import pytest
 
-from blackbox.risk_poll import RiskPoller
+from blackbox.rest import GetBudget
+from blackbox.risk_poll import HOURLY_CAP, RiskPoller
 
 
 class Clock:
@@ -24,16 +25,18 @@ class Clock:
 class StubRest:
     """Stands in for RestReader: records paths, answers with queued statuses (default 200)."""
 
-    def __init__(self) -> None:
+    def __init__(self, budget: GetBudget | None = None) -> None:
+        self.budget = budget or GetBudget()
         self.paths: list[str] = []
         self.answers: list[tuple[int, float | None]] = []
-        self.last_retry_after: float | None = None
 
     async def get(self, path, params=None, *, quiet=False):
         assert quiet is True
         self.paths.append(path)
+        self.budget.sent()
         status, retry = self.answers.pop(0) if self.answers else (200, None)
-        self.last_retry_after = retry
+        if status == 429:
+            self.budget.refused(retry)
         return status, {}
 
 
@@ -58,7 +61,7 @@ def position(acc, event, pid="pos_1"):
 
 def make(**kw):
     clock = Clock()
-    rest = StubRest()
+    rest = StubRest(GetBudget(clock))
     statuses: list[str] = []
     poller = RiskPoller(rest, clock=clock, status=statuses.append, **kw)
     return poller, rest, clock, statuses
@@ -86,50 +89,48 @@ def test_one_read_per_account_after_snapshot_end_then_quiet_without_positions():
     assert poller.next_read() == (None, None)
 
 
-def test_position_event_reads_after_one_second_then_every_15_s_until_closed():
-    poller, rest, clock, _ = make()
-    poller.handle_frame(snapshot("acc_1"))
-    poller.handle_frame(snapshot_end())
-    step(poller, clock)
-    t_open = clock.t + 30
-    clock.t = t_open
-    poller.handle_frame(position("acc_1", "opened"))
-    assert poller.next_read() == ("acc_1", t_open + 1.0)
-    step(poller, clock)
-    times = [clock.t]
-    for _ in range(3):
-        step(poller, clock)
-        times.append(clock.t)
-    assert [round(b - a, 6) for a, b in zip(times, times[1:], strict=False)] == [15.0] * 3
-    clock.t += 3
-    poller.handle_frame(position("acc_1", "closed"))
-    t_close = clock.t
-    step(poller, clock)
-    # 1 s after the close, but not sooner than 6 s after the previous read.
-    assert clock.t == max(t_close + 1.0, times[-1] + 6.0)
-    assert poller.next_read() == (None, None)
-    assert len(rest.paths) == 1 + 1 + 3 + 1
-
-
-def test_open_position_from_snapshot_is_polled():
+def test_position_event_reads_after_one_second_and_an_open_position_is_not_polled():
     poller, rest, clock, _ = make()
     poller.handle_frame(snapshot("acc_1", positions=[{"id": "pos_9"}]))
     poller.handle_frame(snapshot_end())
     step(poller, clock)
-    t0 = clock.t
-    step(poller, clock)
-    assert clock.t == t0 + 15.0
-    poller.handle_frame(position("acc_1", "closed", pid="pos_9"))
+    assert poller.next_read() == (None, None)  # a position open at start-up: no periodic read (D60)
+    clock.t += 30
+    poller.handle_frame(position("acc_1", "opened"))
+    assert poller.next_read() == ("acc_1", clock.t + 1.0)
     step(poller, clock)
     assert poller.next_read() == (None, None)
+    clock.t += 3
+    poller.handle_frame(position("acc_1", "closed"))
+    t_read = clock.t - 3
+    step(poller, clock)
+    # 1 s after the close, but not sooner than 6 s after the previous read.
+    assert clock.t == t_read + 6.0
+    assert poller.next_read() == (None, None)
+    assert len(rest.paths) == 3
 
 
-def test_snapshot_position_without_id_is_cleared_by_a_close():
-    poller, _, clock, _ = make()
-    poller.handle_frame(snapshot("acc_1", positions=[{"size": 1}]))
-    assert poller.summary() == {"acc_1": (1, False)}
-    poller.handle_frame(position("acc_1", "closed", pid="pos_x"))
-    assert poller.summary()["acc_1"][0] == 0
+def test_hourly_cap_counts_every_get_and_leaves_room_for_fills():
+    poller, rest, clock, statuses = make(hourly_cap=3)
+    rest.budget.sent()  # another GET of the run, such as the account list
+    start = clock.t
+    for i in range(3):
+        clock.t = start + 100 * (i + 1)
+        poller.handle_frame(position("acc_1", "changed"))
+        if i < 2:
+            step(poller, clock)
+    assert len(rest.paths) == 2
+    for _ in range(2):  # reported once, however often the loop wakes
+        poller._report_hold(clock.t)
+    assert statuses == ["risk snapshots: hourly request limit, next in 55 min"]
+    step(poller, clock)
+    assert clock.t == start + 3600.0  # when the first GET leaves the rolling hour
+    poller._report_hold(clock.t)
+    assert len(statuses) == 1
+
+
+def test_hourly_caps_stay_below_the_firms_limits():
+    assert HOURLY_CAP["sandbox"] < 60 and HOURLY_CAP["live"] < 120
 
 
 def test_burst_of_position_events_gives_one_read_and_respects_min_gap():
@@ -161,14 +162,13 @@ def test_global_cap_per_rolling_window():
 
 
 def test_429_pauses_all_reads_for_retry_after():
-    poller, rest, clock, statuses = make()
+    poller, rest, clock, _ = make()
     poller.handle_frame(snapshot("acc_1"))
     poller.handle_frame(snapshot("acc_2"))
     poller.handle_frame(snapshot_end())
     rest.answers = [(429, 42.0)]
     t0 = clock.t
     step(poller, clock)
-    assert any("rate limited, pause 42 s" in s for s in statuses)
     acc, at = poller.next_read()
     assert at == t0 + 42.0
     step(poller, clock)
@@ -209,7 +209,7 @@ def test_unsafe_account_id_is_skipped_not_requested():
 def test_run_loop_reads_after_snapshot_end_and_after_an_event():
     async def main():
         rest = StubRest()
-        poller = RiskPoller(rest, after_event=0.05, min_gap=0.05, open_interval=10.0)
+        poller = RiskPoller(rest, after_event=0.05, min_gap=0.05)
         task = asyncio.create_task(poller.run())
         poller.handle_frame(snapshot("acc_1"))
         poller.handle_frame(snapshot_end())

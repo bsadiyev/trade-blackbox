@@ -40,6 +40,8 @@ REST frames: `path` is the request path with query (`/v1/fills?account_id=…&li
 York midnight, the size steps and minimums of the size hint, D54), `body` is the
 response body's original text (a JSON string if it is not JSON). On a network error there is no response:
 `status` is `null` and `error` holds the error instead of `body`. Request headers are never logged.
+`limits` (since 2026-12-13, D60) is there only when the firm sent rate limit headers: an object with those of
+`X-RateLimit-Warning`, `X-RateLimit-Scope`, `X-RateLimit-Limit` and `Retry-After` that were present, as text.
 
 `meta` frames mark what the program did. They make gaps visible when reading the log.
 

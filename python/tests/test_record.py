@@ -18,6 +18,7 @@ from blackbox.account_stream import AccountStream
 from blackbox.market_stream import Market
 from blackbox.rawlog import RawLog
 from blackbox.record import EXIT_KEY_REFUSED, Endpoints, record
+from blackbox.rest import RestReader
 
 T0 = 1796000000000
 
@@ -548,6 +549,64 @@ def test_fills_page_is_read_again_after_every_new_stream(tmp_path):
     rest = asyncio.run(main())
     fills = [r["path"] for r in rest.requests if "/fills" in r["path"]]
     assert fills == ["/v1/fills?account_id=acc_1&limit=100"] * 2
+
+
+def test_fills_page_refused_with_429_is_read_again_after_the_pause(tmp_path, monkeypatch):
+    # D60: the page holds the exits missed during an outage, so a refusal must not lose it.
+    monkeypatch.setattr("blackbox.rest.MIN_RETRY_AFTER_S", 0.05)
+    path = "/v1/fills?account_id=acc_1&limit=100"
+    limits = {"Retry-After": "0", "X-RateLimit-Scope": "api_key", "X-RateLimit-Limit": "60"}
+    statuses: list[str] = []
+
+    async def account_script(ws, n):
+        await handshake(ws)
+        await idle(ws)
+
+    def fills():
+        return [
+            ln["frame"]
+            for ln in read_log(tmp_path)
+            if ln["src"] == "rest" and ln["frame"]["path"] == path
+        ]
+
+    async def main():
+        with FakeRest(rest_ok()) as rest:
+            rest.once[path] = [(429, b'{"error":"rate_limited"}', limits)] * 2
+            async with FakeWs(account_script) as account:
+                task = asyncio.create_task(
+                    run_record(tmp_path, account.url, "ws://unused", rest.url, statuses=statuses)
+                )
+                await wait_for(lambda: len(fills()) == 3)
+                await stop(task)
+
+    asyncio.run(main())
+    frames = fills()
+    assert [f["status"] for f in frames] == [429, 429, 200]
+    assert frames[0]["limits"] == limits
+    assert "limits" not in frames[2]
+    assert any("request limit is reached" in s for s in statuses)
+
+
+def test_rate_limit_warning_is_logged_and_shown_once(tmp_path):
+    warning = {"X-RateLimit-Warning": "hourly limit"}
+    statuses: list[str] = []
+
+    async def main():
+        with FakeRest({"/v1/accounts": (200, b"{}")}) as rest:
+            rest.once["/v1/accounts"] = [(200, b"{}", warning)] * 2
+            log = RawLog(tmp_path)
+            reader = RestReader(rest.url, FAKE_KEY, log, status=statuses.append)
+            for _ in range(3):
+                await reader.get("/accounts", quiet=True)
+            await reader.aclose()
+            log.close()
+
+    asyncio.run(main())
+    frames = [ln["frame"] for ln in read_log(tmp_path) if ln["src"] == "rest"]
+    assert [f.get("limits") for f in frames] == [warning, warning, None]
+    assert [s for s in statuses if "warns" in s] == [
+        "REST: the firm warns that GET requests are above its limit"
+    ]
 
 
 def test_watchdog_resumes_a_silent_stream(tmp_path):

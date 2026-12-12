@@ -209,6 +209,8 @@ def _firm_get(
 def _refused(env: str, resp: httpx.Response) -> str:
     if resp.status_code in (401, 403):
         return f"key refused by {env} (HTTP {resp.status_code})"
+    if resp.status_code == 429:
+        return f"{env} refuses more requests for now (HTTP 429), try again in a few minutes"
     return f"unexpected answer from {env}: HTTP {resp.status_code}"
 
 

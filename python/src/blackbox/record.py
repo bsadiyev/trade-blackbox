@@ -21,7 +21,7 @@ from .market_stream import Market, MarketStream
 from .rawlog import RawLog
 from .reconnect import Sleep
 from .rest import RestReader
-from .risk_poll import RiskPoller
+from .risk_poll import HOURLY_CAP, RiskPoller
 
 if TYPE_CHECKING:
     from .alerts.live import LiveAlerts
@@ -129,7 +129,7 @@ async def record(
         fills_task = asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills")
         tasks.append(fills_task)
 
-    risk = RiskPoller(rest, status=status)
+    risk = RiskPoller(rest, hourly_cap=HOURLY_CAP[env], status=status)
     account = AccountStream(
         endpoints.account_stream,
         api_key,

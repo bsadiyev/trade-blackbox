@@ -5,16 +5,17 @@ Responses go to the raw log like every REST call; nothing here parses them.
 
 When a snapshot is requested for an account:
 - once after each `snapshot_end` (start-up and every new stream);
-- about 1 s after a `position` event (entry, add, partial or full exit), one read per burst;
-- every 15 s while the account has an open position.
+- about 1 s after a `position` event (entry, add, partial or full exit), one read per burst.
+There is no periodic read while a position is open (D60): the firm allows 60 GET requests per
+rolling hour on the sandbox and 120 live, for all keys of the user together.
 
-Limits, below the sandbox per-key budget of 30 GET/min (api-notes, request budgets):
-at least 6 s between reads of one account, at most 20 reads per rolling minute in all,
-and after HTTP 429 no reads until `Retry-After` (60 s when absent) has passed.
+Limits (api-notes, request budgets): at least 6 s between reads of one account, at most 20 reads
+per rolling minute, no reads during the pause after an HTTP 429, and none once the run has sent
+two thirds of the hourly limit (`HOURLY_CAP`, all GET requests counted). The rest is left for the
+fills pages that repair an outage.
 
 Fields read from account frames (confirmed in the 2026-12-02 scenario fixture):
-`type`, `event`, `account_id`, `position.id`. Snapshot `positions` were always empty in recorded
-frames, so their items are only counted; an item `id` is used if present, otherwise a placeholder.
+`type`, `event`, `account_id`.
 """
 
 from __future__ import annotations
@@ -24,24 +25,19 @@ import contextlib
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 from .rest import RestReader, account_path
 
-OPEN_INTERVAL_S = 15.0
 AFTER_EVENT_S = 1.0
 MIN_GAP_S = 6.0
 MAX_PER_WINDOW = 20
 WINDOW_S = 60.0
-DEFAULT_RETRY_AFTER_S = 60.0
-
-_PLACEHOLDER = "snapshot#"
+HOURLY_CAP = {"sandbox": 40, "live": 80}
 
 
 @dataclass
 class _Account:
-    open_ids: set[str] = field(default_factory=set)
     due: float | None = None
     last_read: float | None = None
 
@@ -51,27 +47,25 @@ class RiskPoller:
         self,
         rest: RestReader,
         *,
-        open_interval: float = OPEN_INTERVAL_S,
         after_event: float = AFTER_EVENT_S,
         min_gap: float = MIN_GAP_S,
         max_per_window: int = MAX_PER_WINDOW,
         window: float = WINDOW_S,
-        default_retry_after: float = DEFAULT_RETRY_AFTER_S,
+        hourly_cap: int = HOURLY_CAP["sandbox"],
         clock: Callable[[], float] = time.monotonic,
         status: Callable[[str], None] | None = None,
     ) -> None:
         self.rest = rest
-        self.open_interval = open_interval
         self.after_event = after_event
         self.min_gap = min_gap
         self.max_per_window = max_per_window
         self.window = window
-        self.default_retry_after = default_retry_after
+        self.hourly_cap = hourly_cap
         self.clock = clock
         self.status = status or (lambda _msg: None)
         self.accounts: dict[str, _Account] = {}
         self._recent: deque[float] = deque()
-        self._paused_until = 0.0
+        self._held = False  # the hourly cap was reported and still holds
         self._wake = asyncio.Event()
 
     # --- input from the account stream (must never raise into it) ---
@@ -84,13 +78,7 @@ class RiskPoller:
         kind = frame.get("type")
         account_id = frame.get("account_id")
         if kind == "snapshot" and isinstance(account_id, str):
-            positions = frame.get("positions")
-            ids: set[str] = set()
-            if isinstance(positions, list):
-                for i, item in enumerate(positions):
-                    pid = item.get("id") if isinstance(item, dict) else None
-                    ids.add(pid if isinstance(pid, str) else f"{_PLACEHOLDER}{i}")
-            self._account(account_id).open_ids = ids
+            self._account(account_id)
         elif kind == "snapshot_end":
             now = self.clock()
             for acc in self.accounts.values():
@@ -98,17 +86,6 @@ class RiskPoller:
             self._wake.set()
         elif kind == "position" and isinstance(account_id, str):
             acc = self._account(account_id)
-            pos = frame.get("position")
-            pid = pos.get("id") if isinstance(pos, dict) else None
-            event = frame.get("event")
-            if isinstance(pid, str):
-                if event == "closed":
-                    acc.open_ids.discard(pid)
-                    if all(i.startswith(_PLACEHOLDER) for i in acc.open_ids):
-                        # Positions known only from a snapshot cannot be matched to this close.
-                        acc.open_ids.clear()
-                elif event in ("opened", "changed"):
-                    acc.open_ids.add(pid)
             target = self.clock() + self.after_event
             if acc.due is None or acc.due > target:
                 acc.due = target
@@ -124,7 +101,8 @@ class RiskPoller:
     def _ready_at(self, acc: _Account, now: float) -> float | None:
         if acc.due is None:
             return None
-        at = max(acc.due, self._paused_until)
+        budget = self.rest.budget
+        at = max(acc.due, budget.blocked_until, budget.ready_at(self.hourly_cap))
         if acc.last_read is not None:
             at = max(at, acc.last_read + self.min_gap)
         while self._recent and self._recent[0] <= now - self.window:
@@ -151,10 +129,23 @@ class RiskPoller:
             if account_id is not None and at is not None and at <= now:
                 await self._read(account_id)
                 continue
+            self._report_hold(now)
             self._wake.clear()
             timeout = None if at is None else max(at - now, 0.0)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), timeout)
+
+    def _report_hold(self, now: float) -> None:
+        """One console line when the hourly cap starts to hold a snapshot back."""
+        until = self.rest.budget.ready_at(self.hourly_cap)
+        wait = until - now
+        if wait <= 0:
+            self._held = False
+        elif not self._held and any(
+            acc.due is not None and acc.due < until for acc in self.accounts.values()
+        ):
+            self._held = True
+            self.status(f"risk snapshots: hourly request limit, next in {wait / 60:.0f} min")
 
     async def _read(self, account_id: str) -> None:
         acc = self.accounts[account_id]
@@ -170,16 +161,4 @@ class RiskPoller:
         self._recent.append(now)
         status, _ = await self.rest.get(path, quiet=True)
         if status == 429:
-            wait = self.rest.last_retry_after
-            if wait is None:
-                wait = self.default_retry_after
-            self._paused_until = self.clock() + wait
-            acc.due = self._paused_until
-            self.status(f"risk snapshot: rate limited, pause {wait:g} s")
-            return
-        if acc.open_ids and account_id in self.accounts:
-            acc.due = now + self.open_interval
-
-    def summary(self) -> dict[str, Any]:
-        """For tests and debugging: open position count and due flag per account."""
-        return {k: (len(v.open_ids), v.due is not None) for k, v in self.accounts.items()}
+            acc.due = self.rest.budget.blocked_until
