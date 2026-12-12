@@ -84,6 +84,8 @@ mode = "first_fill"     # session start: "first_fill" or "time" (the day plan's 
 start = "09:30"         # used when mode = "time"
 timezone = "local"
 
+[rules.day_closed]      # an entry, or an add to a position, after "Close the day" on the session screen
+
 # ---------------------------------------------------------------- own rules (examples, off)
 # Any name; `template` picks the kind. A template can be used several times.
 # The app page shows these names as your limits and rules (D46); other names are listed as they are.

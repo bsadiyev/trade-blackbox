@@ -46,11 +46,13 @@ from .config import (
 from .dashboard import LiveView, session_page
 from .days import trading_day_start_ms
 from .market_stream import parse_market
+from .presses import KINDS
 
 APP_PORT = 8760
 PORT_TRIES = 10
 URL_FILE = "app.url"  # the running instance's start link, so a second start opens it
 REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
+DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 CONSOLE_LINES = 300
 MAX_BODY = 64 * 1024
 
@@ -604,6 +606,7 @@ class App:
         from datetime import timedelta
 
         from .alerts.plan import STATE, form, last_plan, no_session_ms, plan_path
+        from .checkout import last_note
 
         data = self.store.settings().data_path()
         ceiling, error = self._plan_ceiling()
@@ -611,7 +614,7 @@ class App:
         entered = first_ms is not None
         last = None if today is not None else last_plan(data, day)
         state = (today or {}).get("state") or {}
-        prior = day - timedelta(days=3 if day.weekday() == 0 else 1)  # Friday before a Monday
+        prior = day - timedelta(days=1)  # the market never closes: every day is a trading day
         if today is not None:
             source = "today"
         elif last is not None:
@@ -630,6 +633,7 @@ class App:
             "no_session_ms": no_session_ms(plan_path(data, day.isoformat())),
             "rows": form(ceiling, today, last, entered),
             "state": {k: state.get(k) for k in STATE},
+            "last_note": last_note(data, day),  # from the last check-out (stage 10c)
             "error": error,
             "recording": self.recorder.state != "idle",
         }
@@ -661,6 +665,61 @@ class App:
         save_no_session(self.store.settings().data_path(), now)
         return 200, {"ok": True, "message": "No session today, noted.", "at_ms": now}
 
+    # ---- check-out (stage 10c, D56)
+
+    def _checkout_day(self, raw: Any) -> str | None:
+        """The day asked for (today when none is given), or None: only a day with a recording."""
+        today = self._rules_day()[0].isoformat()
+        day = today if raw in (None, "") else raw
+        if not isinstance(day, str) or not DAY_NAME.fullmatch(day) or day > today:
+            return None
+        log = self.store.settings().data_path() / f"events_{day}.jsonl"
+        return day if log.is_file() else None
+
+    def checkout_state(self, raw_day: Any) -> tuple[int, dict[str, Any]]:
+        """What the check-out screen shows: the facts of the day and the answers saved so far."""
+        from datetime import date
+
+        from .alerts.live import read_alert_file
+        from .checkout import checkout_path, facts, read_checkout
+        from .presses import press_path, read_presses
+        from .rebuild import read_log
+        from .view import day_view
+
+        day = self._checkout_day(raw_day)
+        if day is None:
+            return 404, {"ok": False, "message": "No recording for this day."}
+        data = self.store.settings().data_path()
+        today = self._rules_day()[0].isoformat()
+        presses = read_presses(press_path(data, day))
+        if day == today:
+            view = self.live().current()
+        else:
+            alerts = read_alert_file(data / f"alerts_{day}.jsonl")
+            log = data / f"events_{day}.jsonl"
+            view = day_view(read_log(log), day, alerts=alerts, presses=presses)
+        return 200, {
+            "ok": True,
+            "day": day,
+            "weekday": date.fromisoformat(day).strftime("%a"),
+            "today": day == today,
+            "recording": self.recorder.state != "idle",
+            "facts": facts(view, presses),
+            "saved": read_checkout(checkout_path(data, day)),
+        }
+
+    def checkout_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from .checkout import check, save
+
+        day = self._checkout_day(body.get("day"))
+        if day is None:
+            return 404, {"ok": False, "message": "No recording for this day."}
+        answers, errors = check(body)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        row = save(self.store.settings().data_path(), day, answers, int(time.time() * 1000))
+        return 200, {"ok": True, "message": "Check-out saved.", "at_ms": row["recv_ms"]}
+
     def environ(self) -> dict[str, str] | str:
         try:
             return self.store.environ()
@@ -680,6 +739,8 @@ class App:
             return (200 if reason is None else 409), {"ok": reason is None, "message": reason or ""}
         if route == "/api/plan/save":
             return self.plan_save(body)
+        if route == "/api/checkout/save":
+            return self.checkout_save(body)
         if route == "/api/plan/no-session":
             return self.plan_no_session()
         if route == "/api/record/stop":
@@ -704,7 +765,7 @@ class App:
             return 200, {"ok": True, "message": text}
         if route == "/dashboard/api/press":
             kind = body.get("kind")
-            if kind not in ("back", "urge"):
+            if kind not in KINDS:
                 return 400, {"ok": False, "message": "unknown press"}
             self.live().press(kind)
             return 200, {"ok": True, "message": ""}
@@ -733,11 +794,12 @@ def app_page() -> str:
     return resources.files("blackbox").joinpath("web/app.html").read_text("utf-8")
 
 
-def plan_page() -> str:
-    """The day plan screen (stage 10b): the base style and Web Awesome under `/assets/`."""
+def styled_page(name: str) -> str:
+    """A screen in the base style, with the theme and Web Awesome under `/assets/`: the day plan
+    (`plan.html`, stage 10b) and the check-out (`checkout.html`, stage 10c)."""
     from .dashboard import ASSETS
 
-    page = resources.files("blackbox").joinpath("web/plan.html").read_text("utf-8")
+    page = resources.files("blackbox").joinpath(f"web/{name}").read_text("utf-8")
     return page.replace(ASSETS, PREFIX)
 
 
@@ -803,7 +865,13 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if route == "/api/plan":
                 return self._json(200, app.plan_state())
             if route == "/plan/":
-                return self._send(200, "text/html; charset=utf-8", plan_page().encode("utf-8"))
+                page = styled_page("plan.html")
+                return self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
+            if route == "/checkout/":
+                page = styled_page("checkout.html")
+                return self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
+            if route == "/api/checkout":
+                return self._json(*app.checkout_state(parse_qs(url.query).get("day", [None])[0]))
             if route == "/dashboard/":
                 return self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
             if route == "/dashboard/api/view":

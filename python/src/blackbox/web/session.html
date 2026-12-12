@@ -69,6 +69,7 @@
         <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
         <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
       </section>
+      <section class="tb-card tb-endday" id="endday" aria-label="End the day"></section>
     </div>
   </div>
   <section class="accs" aria-label="Accounts">
@@ -157,7 +158,7 @@ function casing() {
 // ---- the large signal
 function plan(chips) {
   // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
-  const tighten = view.plan_page && !embedded
+  const tighten = view.plan_page && !embedded && view.session.closed_ms == null
     ? '<wa-button variant="brand" appearance="plain" pill size="small" href="../plan/">Tighten today\'s plan</wa-button>' : "";
   if ((!chips || !chips.length) && !tighten) return "";
   return `<div class="tb-plan"><span>Set before the session</span>${(chips || []).map(c =>
@@ -226,8 +227,9 @@ function signal() {
   }
   const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
     f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+  const at = sig.at_ms != null ? ` · <span class="m">${clockAt(sig.at_ms)}</span>` : "";
   el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
-      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
+      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}${at}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
     ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${foot}`;
 }
 
@@ -329,6 +331,31 @@ function urges() {
   if (embedded) b.title = "Demo: presses are not logged here.";
 }
 
+// ---- end the day (stage 10c, D56): two presses, no undo. It is a note: nothing is sent to the firm.
+let asking = false, endState = "";
+function endDay() {
+  const closed = view.session.closed_ms, el = $("endday");
+  el.hidden = !embedded && closed == null && !view.can_close;
+  const state = closed != null ? `closed ${closed} ${!!view.plan_page}` : asking ? "ask" : "open";
+  if (state === endState) return;  // rebuilt only when it changes, so a press or the focus is not lost
+  endState = state;
+  if (closed != null) {
+    const out = view.plan_page
+      ? `<div class="tb-act"><wa-button variant="neutral" appearance="filled" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Day reports</div></div>` : "";
+    el.innerHTML = `<div class="tb-t">Day closed at <span class="m">${clockAt(closed)}</span>.</div>${out}`;
+  } else if (asking) {
+    el.innerHTML = `<div class="tb-t">Close the day now?</div>
+      <div class="tb-s">No undo today. New entries stop; an open position can still be managed and closed. Adding to it counts as an entry.</div>
+      <div class="tb-act"><wa-button id="endYes" variant="neutral" appearance="filled" pill>Close the day</wa-button><wa-button id="endNo" variant="brand" appearance="plain" pill>Not now</wa-button></div>`;
+    $("endYes").addEventListener("click", () => press("close"));
+    $("endNo").addEventListener("click", () => { asking = false; endDay(); });
+  } else {
+    el.innerHTML = `<div class="tb-act"><wa-button id="endAsk" variant="neutral" appearance="filled" pill${embedded ? " disabled" : ""}>End the day</wa-button>
+      <div class="tb-s">Two presses. New entries stop for today; an open position stays yours to manage.</div></div>`;
+    $("endAsk").addEventListener("click", () => { asking = true; endDay(); });
+  }
+}
+
 // ---- size hint (D54): risk from the settings / stop distance -> size, rounded down to the step.
 // It only shows numbers: nothing is sent anywhere, and the risk cannot be changed here.
 const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
@@ -371,6 +398,7 @@ function hint() {
   $("hintUsd").textContent = "—"; $("hintCheck").textContent = ""; $("hintDist").textContent = "";
   say("");
   if (view.session.signal.level === "limit") return only("The day is over. The hint comes back on the next trading day.");
+  if (view.session.closed_ms != null) return only("The day is closed. The hint comes back on the next trading day.");
   if (!h.risk_usd) return only("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
   if (!h.loaded) return only("Market sizes not loaded yet: the recorder reads them at start.");
   if (!m) return only("No market to size: record a market or open a trade.");
@@ -400,7 +428,7 @@ $("hintStop").addEventListener("input", () => {
 
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges();
+  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}` : `Live from events_${view.day}.jsonl`;
 }
 
@@ -435,10 +463,12 @@ async function press(kind) {
       body: JSON.stringify({kind}),
     });
     if (!r.ok) throw new Error(String(r.status));
+    if (kind === "close") asking = false;
     if (kind === "urge") $("urges").innerHTML = `Logged at <span class="m">${clockAt(nowMs())}</span>`;
     await poll(false);
   } catch (e) {
-    $("urges").textContent = "Not logged: the recorder's page did not answer.";
+    const text = "Not logged: the recorder's page did not answer.";
+    if (kind === "close") $("endday").querySelector(".tb-s").textContent = text; else $("urges").textContent = text;
   } finally { sending = false; }
 }
 $("urge").addEventListener("click", () => press("urge"));

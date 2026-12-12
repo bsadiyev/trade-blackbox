@@ -1,4 +1,5 @@
-"""Presses on the session screen (stage 10a, D53): "I'm back" after a pause and "Urge to enter".
+"""Presses on the session screen (stage 10a, D53): "I'm back" after a pause, "Urge to enter" and,
+from stage 10c, "Close the day" (D56).
 
 A press is a note the trader makes; it never reaches the firm. Presses go to their own local file,
 `presses_<trading-day>.jsonl` beside the raw log, never into the raw log, which holds only what the
@@ -20,7 +21,7 @@ from typing import Any
 
 from .days import trading_day
 
-KINDS = ("back", "urge")
+KINDS = ("back", "urge", "close")
 _write_lock = threading.Lock()
 
 
@@ -54,6 +55,21 @@ def start_presses(path: Path) -> list[dict[str, Any]]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.open("a", encoding="utf-8").close()
     return read_presses(path) or []
+
+
+def day_close(presses: list[dict[str, Any]] | None) -> dict[str, Any] | None:
+    """The press that closed the day (stage 10c), or None. The first one counts: there is no undo
+    and a second press changes nothing."""
+    return next((p for p in presses or [] if p["kind"] == "close"), None)
+
+
+def close_time(presses: list[dict[str, Any]] | None) -> float | None:
+    """Server time (ms) of the press that closed the day, or None; the PC time when the screen
+    had no server time yet."""
+    press = day_close(presses)
+    if press is None:
+        return None
+    return float(press["server_ms"] if press["server_ms"] is not None else press["recv_ms"])
 
 
 def read_presses(path: Path) -> list[dict[str, Any]] | None:

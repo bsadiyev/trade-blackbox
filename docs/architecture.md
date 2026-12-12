@@ -112,6 +112,18 @@ One Python process on the trader's machine. Read-only.
   `Engine.apply_plan` sets them for that trading day, also on rules already running). `LiveAlerts` reads the file
   every second and writes a `plan` line to `alerts_<day>.jsonl`; `alerts --replay` reads the file beside the log.
 
+### closing the day and the check-out (v0.2, stage 10c, `presses.py`, `checkout.py`, D56)
+- "Close the day" is a press of kind `close` in `presses_<day>.jsonl`; the first one of a day counts and a past day
+  cannot be closed. `LiveAlerts` reads the file every second (with the plan) and calls `Engine.close_day`, which
+  sets `DayShared.closed_at` for all accounts; the rule `day_closed` reports entries and adds after it.
+  `alerts --replay` reads the same file beside the log, so a replay gives the same alerts.
+- `session.py` shows the closed day as a calm state, the violation while its position is open (at least 60 s), and
+  the close itself as a row in the alerts. A closed day has no pause to wait for.
+- The check-out (`web/checkout.html`, served by the app at `/checkout/`, `?day=` for an earlier recorded day) reads
+  `GET /api/checkout`: `checkout.facts` computes the facts from the day view every time, and the saved answers come
+  from `checkout_<day>.jsonl`. `POST /api/checkout/save` appends one line. The plan screen shows the line for the
+  next session (`checkout.last_note`: the latest check-out of the previous 14 days).
+
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one
   stylesheet, the system icons as files, `LICENSES.md` and `manifest.json` (versions, SHA-256 of every file). The

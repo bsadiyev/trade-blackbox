@@ -69,6 +69,7 @@
         <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
         <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
       </section>
+      <section class="tb-card tb-endday" id="endday" aria-label="End the day"></section>
     </div>
   </div>
   <section class="accs" aria-label="Accounts">
@@ -83,7 +84,7 @@
   <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. The day report has every trade in full.</span></footer>
 </main>
 
-<script id="data" type="application/json">{"day":"2026-11-16","now_ms":1794840214880,"status":{"mode":"live","recording":true,"stopped":false,"account_age_sec":8.85,"tick_age_sec":0.88,"market_down":false,"markets":["composite:XYZ100"]},"accounts":[{"no":1,"summary":{"closed":2,"open":1,"won":1,"lost":1,"outcomes":{"win":1,"loss":1,"scratch":0},"net_usd":28.410067000000012,"net_r":3.81636228,"trades_with_r":1,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":154.88,"no_stop_trades":2,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":80.0,"exit_reason":"STOP","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":null,"duration_sec":null,"result_usd_net":-1.340521,"result_r":-0.03421442,"mae_usd":29.68,"mae_r":0.75752935,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"no_stop_sec":74.88,"exit_reason":"","entry_ms":1794840100000.0,"exit_ms":null,"open":true,"incomplete":[],"entry_known":true,"outcome":null,"pause_entry":false}],"positions":[{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","size":2.0,"avg_entry":26810.41,"entry_ms":1794840100000.0,"mark":26825.25,"unrealized_usd":-29.68000000000029,"has_stop":false,"stop_price":null,"risk_usd":null,"uncovered_size":2.0,"no_stop_sec":74.88,"no_stop_now_sec":74.88,"entry_known":true,"initial_risk_usd":39.18000000000029}],"fills":6,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}}],"settings":{"changes":[],"alerts_off":[],"second_unreachable":[]},"rules":{"trade_limit":null,"stop_within_sec":null},"plan":[{"label":"Base risk","value":"$100"},{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"Base risk","value":"$100"},{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"day":"Day result: +$28.41 on account 1","zone":null,"level":"violation","label":"Violation \u00b7 no stop","phrase":"No stop. Set it now.","sub":["XYZ100 short 2 \u00b7 Account 1 \u00b7 your rule: no position without a stop for 1:00"],"timer_sec":74.88,"timer_note":"without a stop"},"accounts":[{"no":1,"level":"violation","state":"No stop","since_sec":74.88,"lines":["XYZ100 S 2",""]}],"attention":1,"positions":[{"symbol":"XYZ100","title":"XYZ100 \u00b7 Short \u00b7 Account 1","line":"2 \u00b7 entry 26 810.41 \u00b7 no stop","entry_ms":1794840100000.0,"differs":[],"result":"\u22120.76 R","risk":"risk not bounded","tags":[{"level":"violation","text":"No stop","since_sec":74.88}],"bar":{"r":false,"now_usd":-29.68000000000029,"has_stop":false},"accounts":[1]}],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":null,"exit_reason":"","outcome":"open","result":"","tags":[{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","outcome":"loss","result":"\u2212$77.23","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 -\u003e 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","outcome":"win","result":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 -\u003e 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null},"hint":{"risk_usd":100.0,"loaded":true,"markets":[{"market_id":"composite|XYZ100","size_step":0.0001,"min_size":0.0001,"min_notional":10,"contract_size":1,"size_decimals":4,"coin":"XYZ100","price":26825.25}]}}}</script>
+<script id="data" type="application/json">{"day":"2026-11-16","now_ms":1794840214880,"status":{"mode":"live","recording":true,"stopped":false,"account_age_sec":8.85,"tick_age_sec":0.88,"market_down":false,"markets":["composite:XYZ100"]},"accounts":[{"no":1,"summary":{"closed":2,"open":1,"won":1,"lost":1,"outcomes":{"win":1,"loss":1,"scratch":0},"net_usd":28.410067000000012,"net_r":3.81636228,"trades_with_r":1,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":154.88,"no_stop_trades":2,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":80.0,"exit_reason":"STOP","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":null,"duration_sec":null,"result_usd_net":-1.340521,"result_r":-0.03421442,"mae_usd":29.68,"mae_r":0.75752935,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"no_stop_sec":74.88,"exit_reason":"","entry_ms":1794840100000.0,"exit_ms":null,"open":true,"incomplete":[],"entry_known":true,"outcome":null,"pause_entry":false}],"positions":[{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","size":2.0,"avg_entry":26810.41,"entry_ms":1794840100000.0,"mark":26825.25,"unrealized_usd":-29.68000000000029,"has_stop":false,"stop_price":null,"risk_usd":null,"uncovered_size":2.0,"no_stop_sec":74.88,"no_stop_now_sec":74.88,"entry_known":true,"initial_risk_usd":39.18000000000029}],"fills":6,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}}],"settings":{"changes":[],"alerts_off":[],"second_unreachable":[]},"rules":{"trade_limit":null,"stop_within_sec":null,"day_closed":true},"plan":[{"label":"Base risk","value":"$100"},{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"Base risk","value":"$100"},{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"day":"Day result: +$28.41 on account 1","zone":null,"level":"violation","label":"Violation \u00b7 no stop","phrase":"No stop. Set it now.","sub":["XYZ100 short 2 \u00b7 Account 1 \u00b7 your rule: no position without a stop for 1:00"],"timer_sec":74.88,"timer_note":"without a stop"},"accounts":[{"no":1,"level":"violation","state":"No stop","since_sec":74.88,"lines":["XYZ100 S 2",""]}],"attention":1,"positions":[{"symbol":"XYZ100","title":"XYZ100 \u00b7 Short \u00b7 Account 1","line":"2 \u00b7 entry 26 810.41 \u00b7 no stop","entry_ms":1794840100000.0,"differs":[],"result":"\u22120.76 R","risk":"risk not bounded","tags":[{"level":"violation","text":"No stop","since_sec":74.88}],"bar":{"r":false,"now_usd":-29.68000000000029,"has_stop":false},"accounts":[1]}],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":null,"exit_reason":"","outcome":"open","result":"","tags":[{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","outcome":"loss","result":"\u2212$77.23","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 -\u003e 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","outcome":"win","result":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 -\u003e 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null},"closed_ms":null,"hint":{"risk_usd":100.0,"loaded":true,"markets":[{"market_id":"composite|XYZ100","size_step":0.0001,"min_size":0.0001,"min_notional":10,"contract_size":1,"size_decimals":4,"coin":"XYZ100","price":26825.25}]}}}</script>
 <script src="assets/webawesome/webawesome.js"></script>
 <script>
 "use strict";
@@ -157,7 +158,7 @@ function casing() {
 // ---- the large signal
 function plan(chips) {
   // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
-  const tighten = view.plan_page && !embedded
+  const tighten = view.plan_page && !embedded && view.session.closed_ms == null
     ? '<wa-button variant="brand" appearance="plain" pill size="small" href="../plan/">Tighten today\'s plan</wa-button>' : "";
   if ((!chips || !chips.length) && !tighten) return "";
   return `<div class="tb-plan"><span>Set before the session</span>${(chips || []).map(c =>
@@ -226,8 +227,9 @@ function signal() {
   }
   const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
     f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+  const at = sig.at_ms != null ? ` · <span class="m">${clockAt(sig.at_ms)}</span>` : "";
   el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
-      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
+      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}${at}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
     ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${foot}`;
 }
 
@@ -329,6 +331,31 @@ function urges() {
   if (embedded) b.title = "Demo: presses are not logged here.";
 }
 
+// ---- end the day (stage 10c, D56): two presses, no undo. It is a note: nothing is sent to the firm.
+let asking = false, endState = "";
+function endDay() {
+  const closed = view.session.closed_ms, el = $("endday");
+  el.hidden = !embedded && closed == null && !view.can_close;
+  const state = closed != null ? `closed ${closed} ${!!view.plan_page}` : asking ? "ask" : "open";
+  if (state === endState) return;  // rebuilt only when it changes, so a press or the focus is not lost
+  endState = state;
+  if (closed != null) {
+    const out = view.plan_page
+      ? `<div class="tb-act"><wa-button variant="neutral" appearance="filled" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Day reports</div></div>` : "";
+    el.innerHTML = `<div class="tb-t">Day closed at <span class="m">${clockAt(closed)}</span>.</div>${out}`;
+  } else if (asking) {
+    el.innerHTML = `<div class="tb-t">Close the day now?</div>
+      <div class="tb-s">No undo today. New entries stop; an open position can still be managed and closed. Adding to it counts as an entry.</div>
+      <div class="tb-act"><wa-button id="endYes" variant="neutral" appearance="filled" pill>Close the day</wa-button><wa-button id="endNo" variant="brand" appearance="plain" pill>Not now</wa-button></div>`;
+    $("endYes").addEventListener("click", () => press("close"));
+    $("endNo").addEventListener("click", () => { asking = false; endDay(); });
+  } else {
+    el.innerHTML = `<div class="tb-act"><wa-button id="endAsk" variant="neutral" appearance="filled" pill${embedded ? " disabled" : ""}>End the day</wa-button>
+      <div class="tb-s">Two presses. New entries stop for today; an open position stays yours to manage.</div></div>`;
+    $("endAsk").addEventListener("click", () => { asking = true; endDay(); });
+  }
+}
+
 // ---- size hint (D54): risk from the settings / stop distance -> size, rounded down to the step.
 // It only shows numbers: nothing is sent anywhere, and the risk cannot be changed here.
 const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
@@ -371,6 +398,7 @@ function hint() {
   $("hintUsd").textContent = "—"; $("hintCheck").textContent = ""; $("hintDist").textContent = "";
   say("");
   if (view.session.signal.level === "limit") return only("The day is over. The hint comes back on the next trading day.");
+  if (view.session.closed_ms != null) return only("The day is closed. The hint comes back on the next trading day.");
   if (!h.risk_usd) return only("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
   if (!h.loaded) return only("Market sizes not loaded yet: the recorder reads them at start.");
   if (!m) return only("No market to size: record a market or open a trade.");
@@ -400,7 +428,7 @@ $("hintStop").addEventListener("input", () => {
 
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges();
+  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}` : `Live from events_${view.day}.jsonl`;
 }
 
@@ -435,10 +463,12 @@ async function press(kind) {
       body: JSON.stringify({kind}),
     });
     if (!r.ok) throw new Error(String(r.status));
+    if (kind === "close") asking = false;
     if (kind === "urge") $("urges").innerHTML = `Logged at <span class="m">${clockAt(nowMs())}</span>`;
     await poll(false);
   } catch (e) {
-    $("urges").textContent = "Not logged: the recorder's page did not answer.";
+    const text = "Not logged: the recorder's page did not answer.";
+    if (kind === "close") $("endday").querySelector(".tb-s").textContent = text; else $("urges").textContent = text;
   } finally { sending = false; }
 }
 $("urge").addEventListener("click", () => press("urge"));
