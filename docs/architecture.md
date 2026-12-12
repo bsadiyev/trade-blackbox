@@ -158,7 +158,8 @@ One Python process on the trader's machine. Read-only.
   send only their own fields to `POST /api/setup`. Rules and Notifications edit two parts of one `alerts.toml`
   (`NOTIFY` in the script): each saves the whole file with the other part as last read.
 - `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is
-  in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup.
+  in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup. The day report cannot load
+  it, so `web/dashboard.html` holds a copy of the header's styles and of the switch: change both together.
 
 ### alert engine (v0.2, stage 6, `alerts/`, D33)
 - Alerts only; never blocks, closes or cancels anything.

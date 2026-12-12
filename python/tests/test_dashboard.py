@@ -7,6 +7,7 @@ import json
 import threading
 import urllib.request
 from datetime import UTC, date, datetime
+from importlib import resources
 from pathlib import Path
 
 import pytest
@@ -179,3 +180,13 @@ def test_server_serves_page_and_view(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_report_shares_the_theme_choice_and_the_header_colours():
+    root = resources.files("blackbox")
+    report = root.joinpath("web/dashboard.html").read_text("utf-8")
+    switch = root.joinpath("web/theme.js").read_text("utf-8")
+    assert 'const KEY = "bb-theme"' in switch
+    assert 'store.get("bb-theme")' in report and 'store.set("bb-theme", theme)' in report
+    theme = root.joinpath("web/theme.css").read_text("utf-8")
+    assert "--casing: #ff5f15" in theme and "--brand: #ff5f15" in report

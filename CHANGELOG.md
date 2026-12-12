@@ -17,6 +17,9 @@ Every entry carries the date the change was made.
 - Review and Save stay in view while the rules scroll; a dot on the tab marks unsaved rule edits.
 - The light / dark switch is back, on the header of every screen: the app page, the session screen, the day plan and
   the check-out. One choice for all of them, kept in the browser. It was missing from the live screen since 0.2.1.
+- The day report has the same header as the other screens: the clock (a press switches New York / local time) and the
+  theme switch on the bar, the day and the account in a line under it. Opened from the app, it follows the same theme
+  choice. Reports written earlier keep the old header until the day is rebuilt.
 - The page uses the base style of the other screens, `theme.css` and the vendored Web Awesome. A rule is one line:
   the switch, then the name that opens its settings. The page fits a phone-wide window.
 - Docs: D59, `architecture.md`, `runbook.md`, `testing.md`, roadmap. The demo is regenerated.
