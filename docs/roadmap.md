@@ -83,17 +83,29 @@ released. The author's beta (stage 10) goes on with this release.
 An external beta with other traders comes after the Builders Program, if it brings testers: a channel for feedback
 and a short survey after two weeks, as first planned (D51).
 
-## Hosted version — after the beta (D49)
+## Hosted version — beside the author's beta (D49, D61)
 
 The same recorder, alerts and rules as a service: the trader connects a read-only key on a website and sets the
 rules there. Nothing to install, recording around the clock, alerts by Telegram and in the browser.
 
-- Starts when the beta on the Windows program (stage 10) has settled the bugs and the interface.
+Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta, for the owner's own sandbox key only; what the
+beta finds goes into the shared code.
+
+| Stage | What | Who | Status |
+|---|---|---|---|
+| H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | in progress (2026-12-13): `docs/hosted.md` |
+| H1. Request limit | `GET` requests within the firm's hourly limit (D60) | Claude | done (2026-12-13, PR #54) |
+| H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | planned |
+| H3. Website | HTTPS, sign-in with Telegram, the four tabs, the session screen and reports, for one allowed user | Claude builds, owner tests | planned |
+| H4. Many traders | A worker per trader, one bot, deletion and download, backups, the partner key | Claude builds | planned |
+| H5. Closed beta | Up to 5 traders. Only with the firm's written approval as an API partner | owner | planned |
+
 - Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the app page
   becomes the website. The raw log stays the source of truth, per trader.
 - Security design first, before any key is stored: keys encrypted at rest, never in URLs or logs, read-only keys
   only, a trader can delete the key and all data at any time.
-- Agreement with the firm on API limits (per-IP and partner budgets) before more than a handful of traders.
+- The firm's written approval as an API partner before any other trader's key: its terms allow no exception for a
+  small or free test (api-notes, "Partners, third parties and key access").
 - The Windows program stays for traders who keep the key on their own PC.
 
 ## v0.3 — Daily review

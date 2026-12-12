@@ -182,6 +182,7 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
 |---|---|
 | [docs/roadmap.md](docs/roadmap.md) | Stages and current status |
 | [docs/architecture.md](docs/architecture.md) | Components and data flow |
+| [docs/hosted.md](docs/hosted.md) | Design of the hosted version |
 | [docs/decisions.md](docs/decisions.md) | Decision log with reasons and alternatives |
 | [docs/api-notes.md](docs/api-notes.md) | MyFundedPerps API facts: documented vs verified, open questions |
 | [docs/data-schema.md](docs/data-schema.md) | Raw log format, trades and fills columns |

@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Design of the hosted version
+- `docs/hosted.md` (D61): parts, stored keys, threats, sign-in, recording around the clock, deletion, stages H0–H5.
+- api-notes: the firm's terms on API keys and partners, the partner key, no way to read a key's access level.
+
 ### 2026-12-13 — GET requests within the firm's hourly limit
 - The firm enforces an hourly limit on `GET` requests since 2026-12-10: 60 on the sandbox, 120 live, for all default
   keys of a user together. The risk snapshot every 15 s of an open position (up to 240 an hour per account) is gone;
