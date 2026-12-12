@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — GET requests within the firm's hourly limit
+- The firm enforces an hourly limit on `GET` requests since 2026-12-10: 60 on the sandbox, 120 live, for all default
+  keys of a user together. The risk snapshot every 15 s of an open position (up to 240 an hour per account) is gone;
+  snapshots after each position change and each new stream stay (D60). Trades, MAE/MFE and alerts are unaffected.
+- `record` counts its `GET` requests over the rolling hour; risk snapshots stop at 40 (sandbox) or 80 (live), so the
+  rest stays free for the fills pages that repair an outage.
+- A fills page refused with HTTP `429` is read again after the pause. Before, the exits missed during an outage could
+  be lost.
+- The firm's rate limit headers are written to the raw log as `limits`, and its warning is shown in the console.
+- The app page explains an HTTP `429` when it checks the key or loads the markets.
+
 ### 2026-12-13 — README for a first visit
 - The README opens with the status (a working product on the MyFundedPerps API), links to the demo, the report and the
   download, one session in pictures, and a table of what is used from the API. Screenshots of v0.2.5 on demo data.

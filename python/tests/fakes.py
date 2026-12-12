@@ -69,10 +69,14 @@ class FakeWs:
 
 
 class FakeRest:
-    """HTTP server in a thread. ``routes`` maps path-with-query to ``(status, body_bytes)``."""
+    """HTTP server in a thread. ``routes`` maps path-with-query to ``(status, body_bytes)``.
+
+    ``once`` holds answers given before the route's own: path to a list of
+    ``(status, body_bytes, headers)``."""
 
     def __init__(self, routes: dict[str, tuple[int, bytes]]) -> None:
         self.routes = routes
+        self.once: dict[str, list[tuple[int, bytes, dict[str, str]]]] = {}
         self.requests: list[dict[str, Any]] = []
         fake = self
 
@@ -86,7 +90,12 @@ class FakeRest:
                     }
                 )
                 status, body = fake.routes.get(self.path, (404, b'{"error":"not_found"}'))
+                headers: dict[str, str] = {}
+                if fake.once.get(self.path):
+                    status, body, headers = fake.once[self.path].pop(0)
                 self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)

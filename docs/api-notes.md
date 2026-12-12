@@ -171,8 +171,14 @@ Sources: `/errors-and-rate-limits.md`, `/api-reference/accounts/get-a-challenge-
   Over the limit: `429` `rate_limited`, `Retry-After: 60`, `X-RateLimit-Scope: api_key`, `X-RateLimit-Limit`.
   Responses do not show the remaining budget: pace below the limit and wait `Retry-After` after a `429`.
   The docs ask not to poll account, position, order, fill and quote endpoints every second: use the account stream.
-- Consequence for the recorder: any periodic `GET /v1/accounts/{id}` must stay well under 30/min per key
-  on sandbox (start-up calls included) and back off on `429`.
+- **Hourly limit — doc, 2026-12-13** (`/errors-and-rate-limits.md`; announced by the firm as enforced since
+  2026-12-10 05:00 UTC). On top of the per-minute burst: **120 `GET` per rolling hour live, 60 sandbox**, shared by
+  all default keys of the user. Keys with a custom limit and partner keys have their own. A response carrying
+  `X-RateLimit-Warning` was above the limit in the warning period. Neither that header nor a `429` has been
+  recorded yet.
+- **Sandbox, 2026-12-11:** 69 `GET` in one rolling hour, all answered `200`, after the enforcement date. Why none
+  was refused is not known; do not rely on it.
+- Consequence for the recorder: no periodic `GET`; its own count stays below the hourly limit (D60).
 
 ## Seen in sandbox — account risk read, 2026-12-06
 
