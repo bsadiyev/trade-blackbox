@@ -825,6 +825,47 @@ class DayClosed(Rule):
             )  # fmt: skip
 
 
+@register
+class AfterViolations(Rule):
+    template = "after_violations"
+    title = "After a day of violations"
+    description = (
+        "Marks a trading day when the day before it had an entry after a daily limit, or this many "
+        "violations. A limit you kept marks nothing. Every broken rule counts, each time; copies "
+        "of one action on several accounts count once. You choose how far it goes; off by default. "
+        "Turning it off or down takes effect after the marked day."
+    )
+    codes = ("entry_on_marked_day",)
+    builtin = True
+    default_enabled = False
+    params = (
+        Param(
+            "violations", "int", 3,
+            "Violations in a day that mark the next one. An entry after a daily limit marks it by "
+            "itself.",
+            1, 50, tighter="lower",
+        ),
+        Param(
+            "action", "choice", "reminder",
+            "reminder: the day plan says so and offers \"No session today\" first. alert: every "
+            "entry on the marked day, on any account, is a violation. message: the same, and the "
+            "second recipient gets one message at the first entry (needs second_recipient on under "
+            "Telegram).",
+            choices=("reminder", "alert", "message"), tighter="higher",
+        ),
+    )  # fmt: skip
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        if ev.kind != "entry" or self.p["action"] == "reminder":
+            return
+        mark = ctx.shared.mark(self.p["violations"])
+        if mark is not None:
+            self.alert(
+                ctx, ev.time, "entry_on_marked_day", "Entry on a marked day", ev.trade,
+                violations_before=mark["violations"], after_limit=mark["after_limit"],
+            )  # fmt: skip
+
+
 # =========================================================================== own-rule templates
 
 

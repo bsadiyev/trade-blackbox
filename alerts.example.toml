@@ -86,6 +86,12 @@ timezone = "local"
 
 [rules.day_closed]      # an entry, or an add to a position, after "Close the day" on the session screen
 
+[rules.after_violations] # the day after a day of violations
+enabled = false         # off by default; turning it off or down takes effect after the marked day
+violations = 3          # a day with this many marks the next one; so does an entry after a daily limit
+action = "reminder"     # "reminder" (the day plan says so), "alert" (every entry on the marked day is a
+                        # violation), "message" (the same, plus one message to the second recipient)
+
 # ---------------------------------------------------------------- own rules (examples, off)
 # Any name; `template` picks the kind. A template can be used several times.
 # The app page shows these names as your limits and rules (D46); other names are listed as they are.

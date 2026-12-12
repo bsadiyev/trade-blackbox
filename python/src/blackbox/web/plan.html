@@ -38,6 +38,7 @@
   <div class="tb-dp-head"><div><h1 class="signal-m">Today's plan</h1><p id="sub"></p></div><div class="tb-dp-day" id="day"></div></div>
   <div class="tb-dp-banner" id="banner" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span id="bannerText"></span></div>
   <p class="bad" id="error" hidden></p>
+  <div class="tb-flags" id="marked" hidden></div>
   <section class="tb-card tb-dp-last" id="last" aria-label="From your last check-out" hidden></section>
   <section class="tb-card" aria-label="The plan">
     <h2 class="tb-sec">The plan · each value equal to its ceiling or stricter</h2>
@@ -239,11 +240,14 @@ function actions(fine) {
   const back = '<wa-button id="toSession" variant="neutral" appearance="filled" pill size="large" href="/dashboard/">Back to the session</wa-button>';
   if (!plan.recording) {
     // after the day's first entry "No session today" no longer fits: the day had a session
-    const none = plan.entered ? "" : '<wa-button id="none" variant="neutral" appearance="filled" pill size="large">No session today</wa-button>';
+    // on a marked day it comes first, as the main button (stage 10c part B)
+    const restFirst = !!plan.marked && !plan.entered;
+    const look = main => `variant="neutral" appearance="${main ? "accent" : "filled"}" pill size="large"`;
+    const none = plan.entered ? "" : `<wa-button id="none" ${look(restFirst)}>No session today</wa-button>`;
+    const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>Start with this plan</wa-button>`;
     const note = !fine ? "Start waits until every value is within your settings."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
-    box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>Start with this plan</wa-button>
-      ${none}<span class="tb-note">${note}</span><a href="/">Back to the app page</a>`;
+    box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span><a href="/">Back to the app page</a>`;
     $("go").addEventListener("click", () => save(true));
     if ($("none")) $("none").addEventListener("click", noSession);
   } else {
@@ -315,6 +319,14 @@ function render() {
   $("banner").hidden = !plan.entered;
   $("bannerText").innerHTML = plan.entered
     ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
+  const mark = plan.marked;
+  $("marked").hidden = !mark;
+  if (mark) {
+    const shape = '<svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>';
+    const flag = (text, side) => `<div class="tb-flag">${shape}<span>${text}</span><span class="tb-s">${side}</span></div>`;
+    $("marked").innerHTML = flag(`Yesterday ${esc(mark.reason)}.`, `${esc(mark.weekday)} <span class="m">${esc(mark.day)}</span> · last at <span class="m">${clockAt(mark.last_ms)}</span>`)
+      + flag("Today is marked: after a day of violations.", esc(mark.consequence));
+  }
   const last = plan.last_note;
   $("last").hidden = !last;
   if (last) $("last").innerHTML = `<h2 class="tb-sec" style="margin:0">From your last check-out · <span class="m">${esc(last.weekday)} ${esc(last.day)}</span></h2><q>${esc(last.note)}</q>`;

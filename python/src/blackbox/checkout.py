@@ -38,6 +38,7 @@ BROKEN_TEXT = {  # what a violation was, in the check-out's words
     "entry_after_deadline": "entry after the session deadline",
     "entry_after_close": "entry after closing the day",
     "add_after_close": "add after closing the day",
+    "entry_on_marked_day": "entry on a marked day",
     "no_stop": "no stop",
     "stop_late": "late stop",
     "size_increase": "size increase",

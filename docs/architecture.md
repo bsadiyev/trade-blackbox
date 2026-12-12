@@ -124,6 +124,15 @@ One Python process on the trader's machine. Read-only.
   from `checkout_<day>.jsonl`. `POST /api/checkout/save` appends one line. The plan screen shows the line for the
   next session (`checkout.last_note`: the latest check-out of the previous 14 days).
 
+### after a day of violations (v0.2, stage 10c, `marked.py`, D57)
+- `marked.mark(folder, day, threshold)` reads the day before's `alerts_<day>.jsonl`, counts with
+  `checkout.violations` and returns why the day is marked, or None. The engine gets it as `marks` and the rule
+  `after_violations` asks for it at an entry; `record`, the day plan and `alerts --replay` use the same function.
+- `LiveAlerts` writes the `marked` line at the start, or after midnight once the server's clock is in the new day,
+  and sends the one message (`Telegram.marked_day`). An entry already in the log after a restart counts as told.
+- `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
+  or, at a day's first start, against the day before's config line when that marks the day.
+
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one
   stylesheet, the system icons as files, `LICENSES.md` and `manifest.json` (versions, SHA-256 of every file). The

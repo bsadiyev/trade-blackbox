@@ -26,6 +26,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .days import NEW_YORK
+from .marked import CODE as MARKED_CODE
+from .marked import reason
 from .presses import day_close
 
 HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal this long
@@ -33,6 +35,7 @@ COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
+MARKED_CODES = (MARKED_CODE,)  # an entry on the day after a day of violations (stage 10c part B)
 PAUSE_CODES = ("loss_streak", "scheduled_break")  # alerts that hold the pause screen
 LIMIT_REASON = {
     "daily_limit": "daily limit",
@@ -441,6 +444,7 @@ def signal(
 ) -> dict[str, Any]:
     feed = view["alerts"] or []
     plan = view.get("plan") or []
+    marked = (view.get("rules") or {}).get("marked") or {}
     positions = view["positions"]
     accounts = [a["no"] for a in view["accounts"]]
     base = {"plan": plan, "day": _day_result(view["accounts"]), "zone": _zone(feed)}
@@ -480,28 +484,10 @@ def signal(
             "at_ms": a["time_ms"],
         }
 
-    late = _entry_after_close(feed, positions, now) if closed_ms is not None else []
+    late = _held_entries(feed, positions, now, CLOSE_CODES) if closed_ms is not None else []
     if late:
         a = late[0]
-        nos = sorted({x["account"] for x in late if isinstance(x.get("account"), int)})
-        trade = next(
-            (
-                t for t in view["trades"]
-                if (t["account"], t["trade_no"]) == (a.get("account"), a.get("trade_no"))
-            ),
-            None,
-        )  # fmt: skip
-        what = ""
-        if trade is not None:
-            size = next(
-                (p["size"] for p in positions
-                 if (p["account"], p["trade_no"]) == (a["account"], a["trade_no"])),
-                None,
-            )  # fmt: skip
-            what = f"{trade['symbol']} {trade['side']}" + (f" {fmt_size(size)}" if size else "")
-        where = accounts_text(nos, capital=len(nos) == 1) if nos else ""
-        facts = [what, f"{where} at {fmt_time(a['time_ms'])}".strip(),
-                 f"you closed the day at {fmt_time(closed_ms)}"]  # fmt: skip
+        facts = [*_entry_facts(late, view), f"you closed the day at {fmt_time(closed_ms)}"]
         cover = f"The rule covers all {len(accounts)} accounts. " if len(accounts) > 1 else ""
         added = a.get("code") == "add_after_close"
         return base | {
@@ -547,9 +533,26 @@ def signal(
         recent = [
             a for a in feed
             if a.get("severity") in ("pause", "violation") and a.get("time_ms") is not None
-            and a.get("code") not in (*STOP_CODES, *PAUSE_CODES, *CLOSE_CODES)
+            and a.get("code") not in (*STOP_CODES, *PAUSE_CODES, *CLOSE_CODES, *MARKED_CODES)
             and 0 <= now - a["time_ms"] < HOLD_MS
         ]  # fmt: skip
+        on_marked = _held_entries(feed, positions, now, MARKED_CODES)
+        # held while the position is open; an alert newer than the entry still shows for its minute
+        if on_marked and not any(x["time_ms"] > on_marked[0]["time_ms"] for x in recent):
+            facts = _entry_facts(on_marked, view)
+            if marked:
+                facts.append(f"yesterday {reason(marked)}")
+            told = ", and your second recipient gets a message" * bool(marked.get("message"))
+            return base | {
+                "level": "violation",
+                "label": "Violation · entry on a marked day",
+                "phrase": "Entry on a marked day.",
+                "sub": [
+                    " · ".join(x for x in facts if x),
+                    "Your setting after a day of violations: every entry today, on any account, "
+                    f"is reported{told}.",
+                ],
+            }
         if recent:
             a = max(recent, key=lambda x: (x["severity"] == "violation", x["time_ms"]))
             where = accounts_text([a["account"]]) if a.get("account") is not None else ""
@@ -597,6 +600,12 @@ def signal(
         sub = "No alert is active. No open positions."
     if closed_ms is None:
         lines = [sub]
+        if marked:
+            reported = marked.get("action") in ("alert", "message")
+            lines.append(
+                "Today is marked after a day of violations"
+                + (": an entry on any account is reported." if reported else ".")
+            )
     risks = [p["risk_usd"] for p in positions if p["has_stop"] and p["risk_usd"] is not None]
     trades = view["trades"]
     broken = {
@@ -642,15 +651,31 @@ def signal(
     }
 
 
-def _entry_after_close(
-    feed: list[dict], positions: list[dict], now: float | None
+def _entry_facts(alerts: list[dict], view: dict) -> list[str]:
+    """What was opened, where and when, for the alerts of one entry (`_held_entries`)."""
+    a = alerts[0]
+    key = (a.get("account"), a.get("trade_no"))
+    nos = sorted({x["account"] for x in alerts if isinstance(x.get("account"), int)})
+    trade = next((t for t in view["trades"] if (t["account"], t["trade_no"]) == key), None)
+    what = ""
+    if trade is not None:
+        size = next(
+            (p["size"] for p in view["positions"] if (p["account"], p["trade_no"]) == key), None
+        )
+        what = f"{trade['symbol']} {trade['side']}" + (f" {fmt_size(size)}" if size else "")
+    where = accounts_text(nos, capital=len(nos) == 1) if nos else ""
+    return [what, f"{where} at {fmt_time(a['time_ms'])}".strip()]
+
+
+def _held_entries(
+    feed: list[dict], positions: list[dict], now: float | None, codes: tuple[str, ...]
 ) -> list[dict[str, Any]]:
-    """The newest alerts of an entry after the close, one per account: held while the position is
+    """The newest alerts of `codes` about an entry, one per account: held while the position is
     open, and at least `HOLD_MS`."""
     open_now = {(p["account"], p["trade_no"]) for p in positions}
     held = [
         a for a in feed
-        if a.get("code") in CLOSE_CODES and a.get("time_ms") is not None
+        if a.get("code") in codes and a.get("time_ms") is not None
         and (
             (a.get("account"), a.get("trade_no")) in open_now
             or (now is not None and 0 <= now - a["time_ms"] < HOLD_MS)
@@ -669,8 +694,11 @@ def account_tiles(
     view: dict, sig: dict, naked_alerted: set, now: float | None, closed: bool = False
 ) -> list[dict[str, Any]]:
     feed = view["alerts"] or []
-    late = _entry_after_close(feed, view["positions"], now) if closed else []
+    late = _held_entries(feed, view["positions"], now, CLOSE_CODES) if closed else []
     after_close = {a.get("account"): a.get("code") for a in late}
+    on_marked = {
+        a.get("account") for a in _held_entries(feed, view["positions"], now, MARKED_CODES)
+    }
     tiles = []
     for acc in view["accounts"]:
         no = acc["no"]
@@ -688,7 +716,7 @@ def account_tiles(
             and a.get("time_ms") is not None
             and now is not None
             and 0 <= now - a["time_ms"] < HOLD_MS
-            and a.get("code") not in STOP_CODES
+            and a.get("code") not in (*STOP_CODES, *MARKED_CODES)
         ]  # fmt: skip
         if naked:
             level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
@@ -704,6 +732,8 @@ def account_tiles(
         elif recent:
             a = recent[-1]
             level, state = a["severity"], a.get("message") or ""
+        elif no in on_marked:
+            level, state = "violation", "Marked day"
         lines = (
             [f"{p['symbol']} {p['side'][:1].upper()} {fmt_size(p['size'])}" for p in mine[:1]]
             + [

@@ -170,6 +170,10 @@
       <label for="tgSecond">Second recipient's chat id (gets limit alerts and the day summary when
         <code>second_recipient</code> is on in the alert settings)</label>
       <input type="text" id="tgSecond" spellcheck="false">
+      <label for="tgName">Your name for the message (optional)</label>
+      <input type="text" id="tgName" maxlength="40" spellcheck="false">
+      <div class="small">Used in the message to the second recipient after a day of violations. Without it, the
+        message says "the trader".</div>
       <div class="row" style="margin-top:8px">
         <button type="button" id="findChats">Find chats</button>
         <button type="button" id="testTg">Send a test message</button>
@@ -249,6 +253,7 @@ function fillForm(s) {
   $("dataDir").value = s.settings.data_dir;
   $("tgChat").value = s.settings.tg_chat_id;
   $("tgSecond").value = s.settings.tg_second_chat_id;
+  $("tgName").value = s.settings.tg_name;
   formFilled = true;
 }
 
@@ -347,6 +352,7 @@ $("setup").addEventListener("submit", async (ev) => {
     data_dir: $("dataDir").value.trim(),
     tg_chat_id: $("tgChat").value.trim(),
     tg_second_chat_id: $("tgSecond").value.trim(),
+    tg_name: $("tgName").value.trim(),
   };
   if ($("apiKey").value.trim()) body.api_key = $("apiKey").value.trim();
   if ($("tgToken").value.trim()) body.tg_token = $("tgToken").value.trim();
