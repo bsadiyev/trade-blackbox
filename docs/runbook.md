@@ -286,6 +286,13 @@ python -m blackbox app
   second. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
   at the first Start" under the dashboard link. The risk zone and the break are off until you turn them on in your
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
+- End the day (0.2.3, D56): "End the day" on the session screen, then "Close the day". There is no undo that trading
+  day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
+  is reported as a violation (`[rules.day_closed]`). It is a note on this PC: nothing is sent to the firm, and the
+  terminal still lets you trade.
+- Check-out: the button on the closed day, or "check-out" beside a day report on the app page. It shows the facts of
+  the day and takes two optional answers: irritation 0-10 and one line for the next session, shown in the next day
+  plan. They are kept in `checkout_<day>.jsonl` in the data folder.
 - Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
   data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.

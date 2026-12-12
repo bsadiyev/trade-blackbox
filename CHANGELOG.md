@@ -6,6 +6,22 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Stage 10c part A: closing the day and the check-out
+- "End the day" on the session screen (D56), two presses and no undo that trading day. Recording goes on, an open
+  position can be managed and closed, the size hint and "Tighten today's plan" are hidden. The press is a line of kind
+  `close` in `presses_<day>.jsonl`; nothing is sent to the firm.
+- New behavior pattern `day_closed` (`violation`, on by default): an entry on any account after the close
+  (`entry_after_close`) and an order that adds to a position (`add_after_close`). `record` picks the close up within
+  a second; `alerts --replay` reads it too. The session screen holds the violation while its position is open.
+- Check-out screen (`/checkout/`, light style), from the closed day or beside a day report: trades, rules broken,
+  entries during a pause and a break, urge presses and time without a stop, computed from the recording; irritation
+  0–10 and one line for the next session, both optional, saved to `checkout_<day>.jsonl`. The next day plan shows the
+  line.
+- Fixed in the day plan: on a Monday the prefill looked at Friday's settings. The market has no weekend, so it is
+  always the previous day.
+- Docs: D56, `data-schema.md`, `architecture.md`, `runbook.md`, `testing.md` (0.2.3 scenario), roadmap,
+  `alerts.example.toml`. The sample alert file and the demo are regenerated.
+
 ## [0.2.2] — 2026-12-12
 
 Stage 10b, before the session: the day plan, the risk zone and the break on schedule.

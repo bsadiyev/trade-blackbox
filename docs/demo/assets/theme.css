@@ -469,3 +469,32 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-zone { display: flex; align-items: center; gap: 10px; font-size: 17px; color: var(--text); }
 .tb-zone .tb-shape { width: 16px; height: 16px; }
 .tb-signal.is-pause .tb-zone { font-size: 15px; }
+/* ---- After the session (stage 10c, D56): the irritation scale, the End the day card, the check-out facts ---- */
+.tb-scale .tb-steps { display: flex; gap: var(--space-xs); }
+.tb-scale .tb-steps button { flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--radius-pill); cursor: pointer;
+                   background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line);
+                   font: 600 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.tb-scale .tb-steps button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 2px var(--text-2); }
+.tb-scale .tb-steps button:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+.tb-scale.is-wide .tb-steps { gap: 4px; }
+.tb-anchors { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 6px 24px; margin-top: 6px; }
+.tb-anchor { display: flex; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
+.tb-anchor .m { flex: none; width: 18px; font-weight: 600; color: var(--text); }
+/* ---- End the day: a quiet card under the urge card, two presses, no undo ---- */
+.tb-endday { gap: 12px; }
+.tb-endday .tb-act { display: flex; align-items: center; gap: 12px; }
+.tb-endday .tb-s { margin: 0; line-height: 1.5; }
+.tb-endday .tb-t .m { font-weight: 600; }
+/* ---- Check-out facts: the day as counted from the recording, no judgement ---- */
+.tb-cf { margin: 0; }
+.tb-cf .tb-cf-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-l); padding: 12px 0;
+                    border-top: 1px solid var(--divider); }
+.tb-cf .tb-cf-row:first-child { border-top: 0; }
+.tb-cf dt { font-size: 15px; font-weight: 400; color: var(--text-soft); }
+.tb-cf dt .tb-s { display: block; }
+.tb-cf dd { margin: 0; text-align: right; white-space: nowrap; font: 600 15px/1.4 var(--font-mono); font-variant-numeric: tabular-nums;
+            color: var(--text); }
+.tb-cf-end { margin-top: 4px; padding: 14px 16px; border-radius: var(--radius-field); background: var(--surface-2);
+             font-size: 15px; color: var(--text); }
+.tb-cf-end .tb-s { margin-top: 4px; }
+.tb-endday[hidden] { display: none; }

@@ -125,6 +125,7 @@ class DayShared:
     day: str
     pauses: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (until, rule)
     limits: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (time, rule)
+    closed_at: float | None = None  # the trader closed the day (stage 10c), server time
 
     def note(self, alert: Alert) -> None:
         if alert.template == "cross_account":
@@ -334,6 +335,12 @@ class Engine:
                 if spec is not None:
                     rule.p = spec.settings
                     rule.params_id = spec.params_id
+
+    def close_day(self, day: str, at: float) -> None:
+        """The trader closed trading day `day` at server time `at` (stage 10c): all accounts."""
+        shared = self.shared.setdefault(day, DayShared(day))
+        if shared.closed_at is None:
+            shared.closed_at = at
 
     def _day(self, account_id: str, t: float) -> _Day:
         day = trading_day(int(t)).isoformat()
