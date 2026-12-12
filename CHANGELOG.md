@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Stage 10d: the day chronology in the report
+- `report_<day>.html` shows the day minute by minute (D58), built to the approved mock-ups: the closed result over
+  time with the day's moments numbered on it and listed beside it: the peak, the first sign (fast re-entry, size
+  increase, risk above the base), the first rule break, the daily limit, the last entry and the day's close; pauses
+  and the time after the limit as bands. One figure on top: from the first sign to the last entry.
+- "After the daily limit", only on a day that reached it: when, the result at that moment, the entries after it and
+  what they made. Facts, no judgement.
+- "Pauses and urges": entries during a pause and a break, urge presses and how many were followed by an entry within
+  10 minutes.
+- "Where your days end": the recorded days up to this one by result, with days closed on a loss before the limit as
+  their own category. Days without alerts or without a daily limit are "unknown"; days never rebuilt are named.
+- The chronology covers all accounts, copies of one entry counted once. What was not recorded is shown as unknown.
+- The report no longer repeats the trades table: the cards "Result per trade" and "Alerts" are gone, every alert of
+  the day is in a folded list below the table. "Open position" shows only when a position was open at the end.
+- The report uses the colours of the base style, light and dark.
+- Docs: D58, `data-schema.md`, `architecture.md`, `runbook.md`, `testing.md`, roadmap. The sample report and the demo
+  are regenerated.
+
 ## [0.2.3] — 2026-12-12
 
 Stage 10c, after the session: closing the day, the check-out and the day after a day of violations.

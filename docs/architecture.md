@@ -74,9 +74,15 @@ One Python process on the trader's machine. Read-only.
   from `alerts_<day>.jsonl`, and each closed trade's outcome (win / loss / scratch) with the file's bands.
 - The page is the glass cockpit (D35): an orange casing with hazard stripes; five figures (open risk at the stop,
   time without a stop, day result in R, clean trades, trades against the limit); open positions as a tape in R;
-  result per trade with rule-break marks; the alert feed; the trades table with rule tags. Dark by default live,
-  light for the report, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
+  the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Dark by default
+  live, light for the report, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
 - `rebuild` embeds the view into `report_<day>.html`, a self-contained page.
+- `chronology.py` (stage 10d, D58) adds two parts to the report's view, computed each time and never stored:
+  `chronology`, the day over all accounts (closed result over time, entries, pauses, events, the facts after a daily
+  limit, urges against entries), from the day view, every alert of the day and the presses; `day_ends`, how each
+  recorded day up to this one ended, from `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. The facts
+  of pauses and the list of violations are the check-out's (`checkout.py`).
+- The report's colours are copied from `theme.css` (D52), because the page loads nothing: change both.
 - `dashboard` serves the same page on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
   The page polls every 2 s and makes no other requests.

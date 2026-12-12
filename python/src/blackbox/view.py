@@ -108,6 +108,12 @@ class _Status:
             return self.server_time
         return self.server_time + max(0, pc_now_ms - self.server_time_recv)
 
+    def offset(self) -> float:
+        """PC time -> server time, for presses written without a server time (D24)."""
+        if self.server_time is None or self.server_time_recv is None:
+            return 0.0
+        return self.server_time - self.server_time_recv
+
     def as_dict(self, pc_now_ms: int | None) -> dict[str, Any]:
         live = pc_now_ms is not None
 
@@ -125,6 +131,7 @@ class _Status:
             "tick_age_sec": age(self.last_tick_recv),
             "market_down": self.market_down,
             "markets": self.markets,
+            "clock_offset_ms": self.offset(),
         }
 
 
@@ -242,10 +249,7 @@ def day_view(
             trades[-1]["no_stop_sec"] = pos["no_stop_sec"]  # includes the stretch still running
 
     feed = alerts["feed"] if alerts else None
-    # PC time -> server time for presses written without a server time (D24)
-    offset = 0.0
-    if status.server_time is not None and status.server_time_recv is not None:
-        offset = status.server_time - status.server_time_recv
+    offset = status.offset()
     pause_list = pauses(feed, presses, offset)
     mark_pause_entries(trades, pause_list, presses is not None)
 

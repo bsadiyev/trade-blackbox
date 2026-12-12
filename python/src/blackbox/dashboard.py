@@ -24,8 +24,9 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from .alerts.live import read_alert_file
+from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .assets import PREFIX, asset
+from .chronology import chronology, day_ends
 from .days import trading_day
 from .presses import (
     KINDS,
@@ -64,12 +65,17 @@ def session_page(view: dict[str, Any] | None = None, assets: str = PREFIX) -> st
 
 
 def write_report(log_path: Path, out_dir: Path, day: str) -> Path:
-    """The alert feed comes from `alerts_<day>.jsonl` in `out_dir`, else beside the log."""
-    alerts = read_alert_file(out_dir / f"alerts_{day}.jsonl")
-    if alerts is None:
-        alerts = read_alert_file(log_path.parent / f"alerts_{day}.jsonl")
+    """The alert feed comes from `alerts_<day>.jsonl` in `out_dir`, else beside the log. The
+    chronology of the day and the past days beside the log come with it (stage 10d, D58)."""
+    rows = read_alert_rows(out_dir / f"alerts_{day}.jsonl")
+    if rows is None:
+        rows = read_alert_rows(log_path.parent / f"alerts_{day}.jsonl")
+    alerts = None if rows is None else {"feed": feed(rows), **rules_view(rows)}
     presses = read_presses(press_path(log_path.parent, day))
     view = day_view(read_log(log_path), day, alerts=alerts, presses=presses)
+    every = None if rows is None else feed(rows, everything=True)
+    view["chronology"] = chronology(view, every, presses)
+    view["day_ends"] = day_ends(log_path.parent, day, view["trades"], rows)
     path = out_dir / f"report_{day}.html"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page(view), encoding="utf-8", newline="\n")

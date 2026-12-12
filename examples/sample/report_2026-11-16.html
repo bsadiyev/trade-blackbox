@@ -10,10 +10,12 @@
      No external requests, no fonts to load: the page works from a file and from 127.0.0.1. -->
 <style>
   :root {
-    --bg: #0a0c0f; --panel: #11151a; --line: #1f262e; --row: #1a2027; --axis: #3a444f;
-    --text: #e9edf1; --dim: #8f99a5;
+    /* the values of the base style (web/theme.css, D52); this page stays one file, so they are copied */
+    --bg: #08090b; --panel: #14161a; --line: #262a30; --row: #1f2226; --axis: #727a85;
+    --text: #f2f4f6; --dim: #a0a8b2;
     --win: #3fd68b; --flat: #a9b3be;              /* a loss stays neutral: hollow marker, never red */
-    --set: #4cc3ff;                               /* a value the trader set: stop, limits */
+    --set: #5b9dff;                               /* a value the trader set: stop, limits */
+    --plain: #262a30; --ok-wash: #12321f; --pause-wash: #2e2410; --limit-wash: #3a1f44;
     --pause: #ffb02e; --violation: #ff5a4f; --limit: #e07bff;   /* alert levels */
     --ink: #0a0c0f;                               /* text on a solid alert */
     --brand: #ff5f15;                             /* the casing only, never data */
@@ -23,9 +25,10 @@
     color-scheme: dark;
   }
   :root[data-theme="light"] {
-    --bg: #f3f5f7; --panel: #ffffff; --line: #d5dbe1; --row: #e7ebef; --axis: #9aa4ae;
-    --text: #0e1116; --dim: #56606b;
-    --win: #0d7a43; --flat: #56606b; --set: #00669e;
+    --bg: #f4f5f7; --panel: #ffffff; --line: #e3e6ea; --row: #eef0f2; --axis: #7a828c;
+    --text: #111317; --dim: #5f6873;
+    --win: #0d7a43; --flat: #5f6873; --set: #0b5fd6;
+    --plain: #e9ebee; --ok-wash: #e3f6ec; --pause-wash: #fff6e3; --limit-wash: #f6e6fa;
     --pause: #8a5800; --violation: #c62828; --limit: #8e2ba3; --ink: #ffffff;
     color-scheme: light;
   }
@@ -65,9 +68,10 @@
   .accounts button.on { color: var(--text); border-color: var(--dim); }
 
   /* panels */
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; min-width: 0; }
   .card.alert { border-color: var(--violation); }
   .grid5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+  [hidden] { display: none !important; }
   .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 12px; }
   .kpi .v { font: 28px/1.2 var(--mono); font-variant-numeric: tabular-nums; margin-top: 8px; white-space: nowrap; }
   .kpi .v small { font: 18px var(--sans); color: var(--dim); }
@@ -91,21 +95,22 @@
   svg .big { font: 13px var(--mono); fill: var(--text); }
   .ax { stroke: var(--axis); } .gl { stroke: var(--line); }
   .f-win { fill: var(--win); } .f-set { fill: var(--set); } .f-bad { fill: var(--violation); } .f-dim { fill: var(--dim); }
-  .f-limit { fill: var(--limit); }
   .t-set { fill: var(--set); } .t-bad { fill: var(--violation); }
   .hollow { fill: none; stroke: var(--flat); stroke-width: 1.5; }
-  .nor { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 3 3; }
   .now { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
   .entry { stroke: var(--text); stroke-width: 1.5; }
-  .pause-o { fill: none; stroke: var(--pause); stroke-width: 1.5; }
 
   /* alert feed */
-  .feed { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
-          max-height: 320px; overflow-y: auto; }
+  .feed { list-style: none; margin: 8px 0 0; padding: 0; }
+  .feed li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--row); font-size: 14px; }
+  .feed svg { flex: none; } .feed .t { font: 13px var(--mono); color: var(--dim); }
+  .feed .x { margin-left: auto; font-size: 13px; color: var(--dim); white-space: nowrap; }
+  .feed .info { color: var(--dim); } .feed .pause svg { color: var(--pause); }
+  .feed .violation svg { color: var(--violation); } .feed .limit svg { color: var(--limit); }
+  #alerts summary { cursor: pointer; font-size: 15px; font-weight: 600; }
+  #alerts summary:focus-visible { outline: 2px solid var(--set); outline-offset: 4px; border-radius: 4px; }
   .lvl { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
   .lvl svg { flex: none; }
-  .lvl .t { font: 12px var(--mono); opacity: .85; }
-  .lvl .x { margin-left: auto; font-size: 12px; opacity: .85; white-space: nowrap; }
   .lvl.info { border: 1px solid var(--line); color: var(--dim); }
   .lvl.pause { border: 1.5px solid var(--pause); }
   .lvl.pause svg { color: var(--pause); }
@@ -113,7 +118,7 @@
   .lvl.limit { background: var(--limit); color: var(--ink); }
 
   /* trades table */
-  .table { padding: 8px 6px 4px; }
+  .table { padding: 12px 10px 6px; }
   .table > .cap { padding: 8px 12px 4px; }
   .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
@@ -142,6 +147,51 @@
   .row > span:first-child { width: 18px; display: flex; }
   .row .r { margin-left: auto; color: var(--dim); }
 
+  /* the day (stage 10d): chronology, after the limit, pauses and urges, where days end */
+  #day { display: flex; flex-direction: column; gap: 20px; }
+  #day:empty { display: none; }
+  .card h2 { margin: 0; font-size: 17px; line-height: 1.35; }
+  .card-h { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; }
+  .card-h p, .note { margin: 4px 0 0; font-size: 13px; color: var(--dim); }
+  .fig { text-align: right; font-size: 13px; color: var(--dim); }
+  .fig b { display: block; font: 600 28px/1.2 var(--mono); color: var(--text); }
+  .split { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 28px; }
+  .half { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 20px; }
+  .pair { gap: 20px; align-items: start; } .pair .split { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .chart { display: block; width: 100%; height: auto; }
+  .chart text { font: 12px var(--sans); } .chart .mono { font-family: var(--mono); }
+  .chart .n { font-weight: 700; fill: var(--text); }
+  .path { fill: none; stroke: var(--text); stroke-width: 2; }
+  .tick { stroke: var(--dim); stroke-width: 2; }
+  .ball { fill: var(--panel); stroke-width: 2; stroke: var(--dim); }
+  .ball.pause { stroke: var(--pause); } .ball.violation { stroke: var(--violation); } .ball.limit { stroke: var(--limit); }
+  .w-pause { fill: var(--pause-wash); } .w-limit { fill: var(--limit-wash); }
+  .chart .wt-pause { fill: var(--pause); } .chart .wt-limit { fill: var(--limit); }
+  .events { list-style: none; margin: 0; padding: 0; }
+  .events li { display: grid; grid-template-columns: 24px 76px minmax(0, 1fr); gap: 12px; padding: 11px 0; border-top: 1px solid var(--row); }
+  .events li:first-child { border-top: 0; }
+  .events .t { font: 14px/1.5 var(--mono); } .events .t span { display: block; font-size: 12px; color: var(--dim); }
+  .events b { font-weight: 600; } .events small { display: block; font-size: 13px; color: var(--dim); }
+  .no { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+        border: 2px solid var(--dim); font-size: 12px; font-weight: 700; }
+  .no.flat { color: var(--text); } .no.pause { border-color: var(--pause); } .no.violation { border-color: var(--violation); } .no.limit { border-color: var(--limit); }
+  .facts { margin: 6px 0 0; }
+  .facts div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--row); }
+  .facts div:first-child { border-top: 0; }
+  .facts small { display: block; font-size: 13px; color: var(--dim); }
+  .facts dd { margin: 0; font: 600 15px/1.45 var(--mono); white-space: nowrap; }
+  .c-plus { fill: var(--plain); } .c-loss { fill: var(--ok-wash); stroke: var(--win); stroke-width: 1.5; }
+  .c-kept { fill: var(--panel); stroke: var(--limit); stroke-width: 2; } .c-after { fill: var(--limit); }
+  .c-unknown { fill: var(--panel); stroke: var(--axis); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .this { fill: none; stroke: var(--text); stroke-width: 2; }
+  .chart .d { font: 13px var(--mono); fill: var(--text); } .chart .d.after { fill: var(--ink); }
+  .cats th, .cats td { font-size: 15px; font-weight: 400; color: var(--text); padding: 9px 0; text-align: left; border-bottom: 1px solid var(--row); white-space: normal; }
+  .cats tbody tr:last-child > * { border-bottom: 0; }
+  .cats thead th { font-size: 13px; color: var(--dim); }
+  .cats td:last-child, .cats th:last-child:not(:first-child) { text-align: right; }
+  .cats span { display: flex; align-items: center; gap: 12px; } .cats svg { flex: none; } .cats .main { font-weight: 600; }
+  @media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+
   footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font-size: 13px; color: var(--dim);
            border-top: 1px solid var(--line); padding-top: 16px; }
 
@@ -167,6 +217,7 @@
 <main class="wrap">
   <div class="accounts" id="accounts"></div>
   <section class="grid5" id="kpis" aria-label="Day summary"></section>
+  <section id="day" aria-label="Chronology of the day"></section>
   <section class="grid3" id="live"></section>
   <section class="card table">
     <div class="cap">Trades</div>
@@ -178,11 +229,12 @@
       <tbody id="trades"></tbody>
     </table></div>
   </section>
+  <details class="card" id="alerts"><summary id="alerts-n"></summary><ul class="feed" id="alerts-list"></ul></details>
   <section class="grid3" id="more"></section>
   <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. Same numbers as trades_&lt;day&gt;.csv</span></footer>
 </main>
 
-<script id="data" type="application/json">{"day":"2026-11-16","now_ms":1794840600000,"status":{"mode":"report","recording":false,"stopped":true,"account_age_sec":null,"tick_age_sec":null,"market_down":false,"markets":["composite:XYZ100"]},"accounts":[{"no":1,"summary":{"closed":4,"open":0,"won":2,"lost":2,"outcomes":{"win":2,"loss":2,"scratch":0},"net_usd":35.526299000000016,"net_r":2.8663391799999998,"trades_with_r":2,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":168.0,"no_stop_trades":3,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":80.0,"exit_reason":"STOP","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":26827.68,"duration_sec":125.0,"result_usd_net":-37.221905,"result_r":-0.9500231,"mae_usd":34.54,"mae_r":0.88157223,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"no_stop_sec":85.0,"exit_reason":"MANUAL_NO_STOP","entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":4,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26830.39,"avg_exit":26806.88,"duration_sec":140.0,"result_usd_net":44.338137,"result_r":null,"mae_usd":9.46,"mae_r":null,"mfe_usd":34.6,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":3.0,"exit_reason":"MANUAL","entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false}],"positions":[],"fills":10,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840225000.0,"account":1,"rule":"loss_streak","code":"loss_streak","severity":"pause","message":"Loss 2 in a row. Pause 120 s","trade_no":3,"symbol":"XYZ100","data":{"streak":2,"countdown_sec":120}},{"time_ms":1794840245000.0,"account":1,"rule":"fast_reentry","code":"fast_reentry","severity":"pause","message":"Entry 20 s after a loss","trade_no":4,"symbol":"XYZ100","data":{"after_sec":20.0,"loss_trade_no":3,"loss_usd":-37.221905}},{"time_ms":1794840245000.0,"account":1,"rule":"loss_streak","code":"entry_in_countdown","severity":"pause","message":"Entry during the pause, 100 s before it ended","trade_no":4,"symbol":"XYZ100","data":{"left_sec":100.0,"streak":2}}],"settings":{"changes":[],"alerts_off":[],"second_unreachable":[]},"rules":{"trade_limit":null,"stop_within_sec":null,"day_closed":true,"marked":null},"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"day":"Day result: +$35.53 on account 1","zone":null,"level":"ok","label":"Process mode \u00b7 calm","phrase":"In order","sub":["No alert is active. No open positions."],"facts":[{"label":"Without a rule break","value":"1 of 4"},{"label":"Since the last loss","since_ms":1794840225000.0}]},"accounts":[{"no":1,"level":"flat","state":"Flat","since_sec":null,"lines":["no position",""]}],"attention":0,"positions":[],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"exit_reason":"manual","outcome":"win","result":"+$44.34","tags":[{"level":"pause","text":"Entry 20 s after a loss"},{"level":"pause","text":"Entry during the pause, 100 s before it ended"}],"accounts":[1]},{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"exit_reason":"manual no stop","outcome":"loss","result":"\u22120.95 R","tags":[{"level":"violation","text":"Position without a stop for 60 s"},{"level":"pause","text":"Loss 2 in a row. Pause 120 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","outcome":"loss","result":"\u2212$77.23","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 -\u003e 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","outcome":"win","result":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840245000.0,"text":"Entry during the pause, 100 s before it ended","accounts":"Account 1","level":"pause"},{"time_ms":1794840245000.0,"text":"Entry 20 s after a loss","accounts":"Account 1","level":"pause"},{"time_ms":1794840225000.0,"text":"Loss 2 in a row. Pause 120 s","accounts":"Account 1","level":"pause"},{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 -\u003e 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null},"closed_ms":null,"hint":{"risk_usd":null,"loaded":false,"markets":[]}}}</script>
+<script id="data" type="application/json">{"day":"2026-11-16","now_ms":1794840600000,"status":{"mode":"report","recording":false,"stopped":true,"account_age_sec":null,"tick_age_sec":null,"market_down":false,"markets":["composite:XYZ100"],"clock_offset_ms":-120},"accounts":[{"no":1,"summary":{"closed":4,"open":0,"won":2,"lost":2,"outcomes":{"win":2,"loss":2,"scratch":0},"net_usd":35.526299000000016,"net_r":2.8663391799999998,"trades_with_r":2,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":168.0,"no_stop_trades":3,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":80.0,"exit_reason":"STOP","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":26827.68,"duration_sec":125.0,"result_usd_net":-37.221905,"result_r":-0.9500231,"mae_usd":34.54,"mae_r":0.88157223,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"no_stop_sec":85.0,"exit_reason":"MANUAL_NO_STOP","entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":4,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26830.39,"avg_exit":26806.88,"duration_sec":140.0,"result_usd_net":44.338137,"result_r":null,"mae_usd":9.46,"mae_r":null,"mfe_usd":34.6,"mfe_r":null,"initial_risk_usd":null,"no_stop_sec":3.0,"exit_reason":"MANUAL","entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"open":false,"incomplete":[],"entry_known":true,"outcome":"win","pause_entry":false}],"positions":[],"fills":10,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840225000.0,"account":1,"rule":"loss_streak","code":"loss_streak","severity":"pause","message":"Loss 2 in a row. Pause 120 s","trade_no":3,"symbol":"XYZ100","data":{"streak":2,"countdown_sec":120}},{"time_ms":1794840245000.0,"account":1,"rule":"fast_reentry","code":"fast_reentry","severity":"pause","message":"Entry 20 s after a loss","trade_no":4,"symbol":"XYZ100","data":{"after_sec":20.0,"loss_trade_no":3,"loss_usd":-37.221905}},{"time_ms":1794840245000.0,"account":1,"rule":"loss_streak","code":"entry_in_countdown","severity":"pause","message":"Entry during the pause, 100 s before it ended","trade_no":4,"symbol":"XYZ100","data":{"left_sec":100.0,"streak":2}}],"settings":{"changes":[],"alerts_off":[],"second_unreachable":[]},"rules":{"trade_limit":null,"stop_within_sec":null,"day_closed":true,"marked":null},"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"day":"Day result: +$35.53 on account 1","zone":null,"level":"ok","label":"Process mode \u00b7 calm","phrase":"In order","sub":["No alert is active. No open positions."],"facts":[{"label":"Without a rule break","value":"1 of 4"},{"label":"Since the last loss","since_ms":1794840225000.0}]},"accounts":[{"no":1,"level":"flat","state":"Flat","since_sec":null,"lines":["no position",""]}],"attention":0,"positions":[],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"exit_reason":"manual","outcome":"win","result":"+$44.34","tags":[{"level":"pause","text":"Entry 20 s after a loss"},{"level":"pause","text":"Entry during the pause, 100 s before it ended"}],"accounts":[1]},{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"exit_reason":"manual no stop","outcome":"loss","result":"\u22120.95 R","tags":[{"level":"violation","text":"Position without a stop for 60 s"},{"level":"pause","text":"Loss 2 in a row. Pause 120 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","outcome":"loss","result":"\u2212$77.23","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 -\u003e 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","outcome":"win","result":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840245000.0,"text":"Entry during the pause, 100 s before it ended","accounts":"Account 1","level":"pause"},{"time_ms":1794840245000.0,"text":"Entry 20 s after a loss","accounts":"Account 1","level":"pause"},{"time_ms":1794840225000.0,"text":"Loss 2 in a row. Pause 120 s","accounts":"Account 1","level":"pause"},{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 -\u003e 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null},"closed_ms":null,"hint":{"risk_usd":null,"loaded":false,"markets":[]}},"chronology":{"start_ms":1794839440000.0,"accounts":[1],"trades":4,"open":0,"result":35.526299000000016,"peak":105.636908,"path":[{"time_ms":1794839770000.0,"result":105.636908},{"time_ms":1794839990000.0,"result":28.410067000000012},{"time_ms":1794840225000.0,"result":-8.811837999999987},{"time_ms":1794840385000.0,"result":35.526299000000016}],"entries":[1794839440000.0,1794839850000.0,1794840100000.0,1794840245000.0],"pauses":[{"start_ms":1794840225000.0,"end_ms":1794840345000.0,"kind":"streak"}],"events":[{"time_ms":1794839770000.0,"kind":"peak","level":"flat","title":"Peak of the day","text":""},{"time_ms":1794839900000.0,"kind":"sign","level":"violation","title":"First sign, also the first rule break","text":"size increase, 50 s after the entry"},{"time_ms":1794840245000.0,"kind":"last","level":"flat","title":"Last entry","text":""}],"alerts_known":true,"sign_to_last_sec":345.0,"rule_break":true,"pause_entries":[1794840245000.0],"break_entries":[],"urges":null,"limit":null,"flagged":[]},"day_ends":{"days":[{"day":"2026-11-16","result":35.526299000000016,"category":"unknown","flagged":false}],"missing":[]}}</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -281,13 +333,161 @@ function render() {
   $("accounts").style.display = accounts.length > 1 ? "" : "none";
 
   kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, rules);
-  const cards = positions.length ? positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no)))
-    : [`<article class="card"><div class="cap">Open position</div><div class="empty" style="margin-top:8px">Flat.</div></article>`];
-  $("live").innerHTML = cards.join("") + resultCard(trades.filter(t => !t.open), byTrade) + alertCard(feed);
+  const ends = endsCard(view.day_ends);
+  $("day").innerHTML = view.chronology ? dayCards(view.chronology, ends) : ends;
+  // a position still open at the end of the log (or now, in a live view); nothing when flat
+  $("live").hidden = !positions.length;
+  $("live").innerHTML = positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no))).join("");
   table(trades, byTrade);
+  alertList(feed);
   $("more").innerHTML = scatterCard(trades.filter(t => !t.open && t.result_r != null && t.mae_r != null)) +
     sessionCard(st, trades) + legendCard();
   $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Live from events_${view.day}.jsonl`;
+}
+
+// ---- the day (stage 10d): one chronology over all accounts, facts only; unknown is never a zero
+const UNKNOWN = "unknown";
+const usd0 = (x, sign = true) => Math.abs(x) >= 100 ? (x < 0 ? "−$" : sign ? "+$" : "$") + num(Math.abs(x), 0) : usd(x, sign);
+const tickUsd = x => x === 0 ? "$0" : (x < 0 ? "−$" : "+$") + num(Math.abs(x), Math.abs(x) < 1 ? 2 : Number.isInteger(x) ? 0 : 1);
+const hm = ms => clock(ms).slice(0, 5);
+const factRows = rows => `<dl class="facts">${rows.filter(Boolean).map(([k, v, s]) =>
+  `<div><dt>${k}${s ? `<small>${s}</small>` : ""}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+function times(list) {  // a button pressed many times in a row: the first three and the last
+  const t = list.map(clock);
+  return `<span class="m" style="white-space:normal">${t.length > 4 ? `${t.slice(0, 3).join(" · ")} … ${t[t.length - 1]}` : t.join(" · ")}</span>`;
+}
+function niceStep(span, most) {  // 1, 2 or 5 times a power of ten, at most `most` steps
+  const p = 10 ** Math.floor(Math.log10(span / most));
+  return [1, 2, 5, 10].map(k => k * p).find(s => span / s <= most);
+}
+
+function pathChart(c) {
+  const W = 800, H = 320, L = 72, R = 784, T = 28, B = 262;
+  const ends = [...c.path.map(p => p.time_ms), ...c.entries, ...c.events.map(e => e.time_ms)];
+  const t1 = Math.max(...ends), pad = Math.max(60000, (t1 - c.start_ms) * .05), a = c.start_ms - pad, b = t1 + pad;
+  const X = t => L + (Math.min(b, t) - a) / (b - a) * (R - L);
+  const vals = [0, ...c.path.map(p => p.result)], min = Math.min(...vals), max = Math.max(...vals);
+  const step = niceStep(max - min || 1, 7);
+  const lo = Math.floor(min / step + 1e-9) * step;
+  const hi = Math.max(lo + step, Math.ceil(max / step - 1e-9) * step);
+  const Y = v => T + (hi - v) / (hi - lo) * (B - T);
+  let o = "";
+  const band = (from, to, cls, text) => {
+    const x = X(from), w = Math.max(2, X(to) - x);
+    o += `<rect x="${x}" y="${T}" width="${w}" height="${B - T}" class="w-${cls}"><title>${text}</title></rect>`;
+    if (w > text.length * 6.1) o += `<text x="${x + w / 2}" y="${T + 16}" text-anchor="middle" class="wt-${cls}">${text}</text>`;
+  };
+  if (c.limit) band(c.limit.time_ms, b, "limit", "after the daily limit");
+  for (const p of c.pauses) band(p.start_ms, p.end_ms ?? b, "pause", p.kind === "break" ? "break" : "pause");
+  for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
+    const v = Math.round((lo + i * step) / step) * step;
+    o += `<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? "ax" : "gl"}"/>` +
+      `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="mono">${tickUsd(+v.toFixed(6))}</text>`;
+  }
+  const M = 60000, every = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240].find(m => (b - a) / (m * M) <= 10) || 360;
+  for (let t = Math.ceil(a / (every * M)) * every * M; t <= b; t += every * M)
+    if (X(t) > L + 14) o += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle" class="mono">${hm(t)}</text>`;
+  let d = `M${X(c.start_ms)} ${Y(0)}`, level = 0;
+  for (const p of c.path) d += `H${X(p.time_ms)}V${Y(p.result)}`;
+  o += `<path d="${d}H${X(b)}" class="path"/>`;
+  for (const t of c.entries) o += `<path d="M${X(t)} ${B + 15}v10" class="tick"><title>Entry ${clock(t)}</title></path>`;
+  o += `<text x="${L - 8}" y="${B + 25}" text-anchor="end">entries</text>`;
+  let last = null;
+  c.events.forEach((e, i) => {
+    for (const p of c.path) if (p.time_ms <= e.time_ms) level = p.result;
+    const x = X(e.time_ms);
+    let y = Y(level);
+    // close in time: the next number goes above the one before it, or below at the top
+    if (last && Math.abs(x - last.x) < 23 && Math.abs(y - last.y) < 23) y = last.y - 24 > T ? last.y - 24 : last.y + 24;
+    last = {x, y};
+    o += `<circle cx="${x}" cy="${y}" r="11" class="ball ${e.level}"><title>${clock(e.time_ms)} ${esc(e.title)}</title></circle>` +
+      `<text x="${x}" y="${y + 4}" text-anchor="middle" class="n">${i + 1}</text>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Closed result of the day over time, with the numbered moments of the list">${o}</svg>`;
+}
+
+function dayCards(c, ends) {
+  const many = c.accounts.length > 1;
+  const sign = c.sign_to_last_sec;
+  const [fig, under] = !c.alerts_known ? [UNKNOWN, "alerts did not run on this day"]
+    : sign == null ? ["no sign", "no fast re-entry, size increase or risk above the base"]
+    : sign === 0 ? ["0 min", "no entry after the sign"] : [words(sign), ""];
+  const list = c.events.map((e, i) => `<li><span class="no ${e.level}">${i + 1}</span>
+    <span class="t">${clock(e.time_ms)}<span>min ${Math.max(0, Math.floor((e.time_ms - c.start_ms) / 60000))}</span></span>
+    <span><b>${esc(e.title)}</b><small>${e.kind === "peak" ? `<span class="m">${usd0(c.peak)}</span> closed` : esc(e.text)}</small></span></li>`).join("");
+  const flagged = c.flagged.length ? `<p class="note">${plural(c.flagged.length, "trade")} with a gap in the recording (` +
+    c.flagged.map(f => `trade ${f.trade_no}${many ? `, account ${f.account}` : ""}`).join("; ") + "): the results here can be off.</p>" : "";
+  const day = `<section class="card"><div class="card-h"><div><h2>The day, minute by minute</h2>
+    <p>Closed result after fees${many ? ", all accounts, copies of one entry counted once" : ""}. Minutes count from the first entry.</p></div>
+    <div class="fig">First sign to the last entry<b>${fig}</b>${under}</div></div>
+    <div class="split"><div>${pathChart(c)}${flagged}</div><ol class="events">${list}</ol></div></section>`;
+
+  const l = c.limit, open = n => n ? `${n} still open` : "";
+  const after = l ? `<section class="card"><h2>After the daily limit</h2>${factRows([
+    ["Reached at", clock(l.time_ms), esc(l.text ? `your limit: ${l.text}` : "")],
+    ["Closed result at that moment", usd0(l.result_then)],
+    ["Entries after it", l.entries_after, l.first_after_sec != null ? `the first one ${words(l.first_after_sec)} later` : ""],
+    l.entries_after ? ["Result of those entries", usd0(l.result_after), open(l.open_after)] : null,
+    ["Day result", c.result == null ? DASH : usd0(c.result), open(c.open)],
+  ])}</section>` : "";
+
+  const u = c.urges, followed = u ? u.followed.filter(Boolean).length : 0;
+  const pauses = `<section class="card"><h2>Pauses and urges</h2>${factRows([
+    !c.alerts_known ? ["First sign, rule breaks, daily limit", UNKNOWN, "alerts did not run"] : null,
+    c.pause_entries ? ["Entries during a pause", c.pause_entries.length, times(c.pause_entries)] : ["Entries during a pause or a break", UNKNOWN, "alerts did not run"],
+    c.break_entries ? ["Entries during a break", c.break_entries.length, times(c.break_entries)] : null,
+    c.alerts_known && !c.rule_break ? ["First rule break", "none"] : null,
+    u ? ["Urge presses", u.times.length, times(u.times)] : ["Urge presses", UNKNOWN, "no presses were recorded"],
+    u && u.times.length ? [`Followed by an entry within ${u.window_min} min`, `${followed} of ${u.times.length}`, times(u.entries)] : null,
+  ])}</section>`;
+  if (l) return day + `<div class="half">${after}${pauses}</div>` + ends;
+  return day + (ends ? `<div class="split pair">${ends}${pauses}</div>` : `<div class="half">${pauses}</div>`);
+}
+
+const ENDS = [
+  ["plus", "Zero or more, limit not reached"], ["loss", "Loss, stopped before the limit"],
+  ["kept", "Limit reached, no entry after it"], ["after", "Limit reached, entries after it"],
+  ["unknown", "Limit unknown: alerts did not run, or no daily limit was set"],
+];
+function endsChart(days) {
+  const W = 640, H = 250, L = 38, R = 606, B = 200, vals = days.map(d => d.result);
+  const min = Math.min(0, ...vals), max = Math.max(0, ...vals), step = niceStep(max - min || 1, 6);
+  const lo = Math.floor(min / step), hi = Math.max(lo + 1, Math.floor(max / step) + 1);  // in steps
+  const bw = (R - L) / (hi - lo), X = i => L + (i - lo) * bw, bins = new Map();
+  for (const d of days) {
+    const i = Math.floor(d.result / step);
+    if (!bins.has(i)) bins.set(i, []);
+    bins.get(i).push(d);
+  }
+  const high = Math.max(...[...bins.values()].map(b => b.length));
+  const pitch = Math.min(40, (B - 16) / high), h = pitch - Math.min(8, pitch * .25), w = Math.min(72, bw - 10);
+  let o = `<line x1="${X(0)}" x2="${X(0)}" y1="10" y2="${B}" class="gl"/><line x1="${L}" x2="${R}" y1="${B}" y2="${B}" class="ax"/>`;
+  for (let i = lo; i <= hi; i++) o += `<line x1="${X(i)}" x2="${X(i)}" y1="${B}" y2="${B + 5}" class="ax"/>` +
+    `<text x="${X(i)}" y="${B + 22}" text-anchor="middle" class="mono">${tickUsd(+(i * step).toFixed(6))}</text>`;
+  o += `<text x="${(L + R) / 2}" y="${H - 6}" text-anchor="middle">day result after fees, all accounts</text>`;
+  for (const [i, list] of bins) list.forEach((d, n) => {
+    const cx = X(i) + bw / 2, y = B - 8 - n * pitch - h, name = ENDS.find(e => e[0] === d.category)[1];
+    o += `<g><title>${d.day}: ${usd(d.result, true)}. ${name}${d.flagged ? ". A trade has a gap in the recording" : ""}</title>` +
+      `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${h}" rx="${Math.min(8, h / 3)}" class="c-${d.category}"/>` +
+      (h >= 15 && w >= 46 ? `<text x="${cx}" y="${y + h / 2 + 4.5}" text-anchor="middle" class="d ${d.category}">${d.day.slice(5)}${d.flagged ? "*" : ""}</text>` : "") + "</g>";
+    if (d.day === view.day) o += `<rect x="${cx - w / 2 - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="${Math.min(11, h / 3 + 3)}" class="this"/>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Recorded days by their result">${o}</svg>`;
+}
+function endsCard(e) {
+  if (!e || !e.days.length) return "";
+  const count = k => e.days.filter(d => d.category === k).length;
+  const rows = ENDS.filter(([k]) => k !== "unknown" || count(k)).map(([k, name]) =>
+    `<tr><th scope="row"><span${k === "loss" ? ' class="main"' : ""}><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" rx="5" class="c-${k}"/></svg>${name}</span></th><td class="m">${count(k)}</td></tr>`).join("");
+  const here = e.days.some(d => d.day === view.day) ? " This day is outlined." : "";
+  const notes = [
+    e.days.some(d => d.flagged) ? "* a trade of the day has a gap in the recording: its result can be off." : "",
+    e.missing.length ? `Not counted, no trades table yet: ${e.missing.map(esc).join(", ")}. Run <span class="m">rebuild --day</span> for ${e.missing.length === 1 ? "it" : "each"}.` : "",
+  ].filter(Boolean).map(n => `<p class="note">${n}</p>`).join("");
+  return `<section class="card"><div class="card-h"><div><h2>Where your days end</h2>
+    <p>${plural(e.days.length, "recorded day")} with closed trades, up to this one.${here}</p></div></div>
+    <div class="split" style="align-items:center"><div>${endsChart(e.days)}</div>
+    <table class="cats"><thead><tr><th scope="col">Category</th><th scope="col">Days</th></tr></thead><tbody>${rows}</tbody></table></div>${notes}</section>`;
 }
 
 function header(st, accounts) {
@@ -431,49 +631,16 @@ function grid(lo, hi, Y, left, right) {
 }
 const rRange = vals => [Math.min(-1, Math.floor(Math.min(0, ...vals))), Math.max(1, Math.ceil(Math.max(0, ...vals)))];
 
-function resultCard(closed, byTrade) {
-  const W = 420, H = 230, left = 44, right = 410, top = 16, bot = 178;
-  let o;
-  if (!closed.length) o = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">no closed trades</text>`;
-  else {
-    const [lo, hi] = rRange(closed.map(t => t.result_r).filter(r => r != null));
-    const Y = v => top + (hi - v) / (hi - lo) * (bot - top);
-    o = grid(lo, hi, Y, left, right);
-    const bw = (right - left) / Math.max(closed.length, 5);
-    closed.forEach((t, i) => {
-      const cx = left + bw * (i + .5), w = Math.min(36, bw * .55), r = t.result_r;
-      const title = `<title>Trade ${t.trade_no}: ${r == null ? "no stop at entry, no R" : `${num(r, 2, true)} R`}${t.outcome === "scratch" ? ", scratch" : ""}</title>`.replace(/<span[^>]*>|<\/span>/g, "");
-      if (r == null) {  // no R: a dashed outline on the side of its USD result, never a bar of 0
-        const down = (t.result_usd_net || 0) < 0;
-        o += `<rect x="${cx - w / 2}" y="${down ? Y(0) : Y(0) - 14}" width="${w}" height="14" class="nor">${title}</rect>`;
-      }
-      else if (t.outcome === "scratch") o += `<polygon points="${cx},${Y(r) - 6} ${cx + 6},${Y(r)} ${cx},${Y(r) + 6} ${cx - 6},${Y(r)}" class="hollow">${title}</polygon>`;
-      else if (r > 0) o += `<rect x="${cx - w / 2}" y="${Y(r)}" width="${w}" height="${Math.max(1.5, Y(0) - Y(r))}" class="f-win">${title}</rect>`;
-      else o += `<rect x="${cx - w / 2}" y="${Y(0)}" width="${w}" height="${Math.max(1.5, Y(r) - Y(0))}" class="hollow">${title}</rect>`;
-      if (closed.length <= 30 || i % 5 === 0) o += `<text x="${cx}" y="${bot + 18}" text-anchor="middle">${t.trade_no}</text>`;
-      const marks = (byTrade.get(t.trade_no) || []).filter(a => BREAKS.has(level(a.severity))).slice(0, 4);
-      marks.forEach((a, j) => {
-        const x = cx - marks.length * 8 + j * 16 + 3, lv = level(a.severity);
-        const cls = lv === "pause" ? "pause-o" : lv === "limit" ? "f-limit" : "f-bad";
-        o += `<rect x="${x}" y="${bot + 28}" width="10" height="10" class="${cls}"><title>Trade ${t.trade_no}: ${LEVEL_NAME[lv].toLowerCase()}, ${esc(a.message)}</title></rect>`;
-      });
-    });
-  }
-  return `<article class="card"><div class="cap">Result per trade, R</div>
-    <svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Result per trade in R">${o}</svg>
-    <div class="small">Bars: result. Squares under a trade: rules broken in it, a separate channel.</div></article>`;
-}
-
-function alertCard(feed) {
-  let body;
-  if (feed == null) body = '<div class="empty">Alerts did not run for this day.</div>';
-  else if (!feed.length) body = '<div class="empty">No alerts.</div>';
-  else body = `<ul class="feed">${feed.slice(-50).reverse().map(a => {
+// every alert of the account, oldest first: the day-level ones are not in the trades table
+function alertList(feed) {
+  $("alerts").hidden = feed == null;
+  if (feed == null) return;
+  $("alerts-n").textContent = `All alerts · ${feed.length}`;
+  $("alerts-list").innerHTML = feed.length ? feed.map(a => {
     const lv = level(a.severity);
-    return `<li class="lvl ${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${esc(a.message)}</span>` +
-      `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : ""}</span></li>`;
-  }).join("")}</ul>`;
-  return `<article class="card"><div class="cap">Alerts${feed && feed.length ? ` · ${feed.length}` : ""}</div>${body}</article>`;
+    return `<li class="${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${LEVEL_NAME[lv]} · ${esc(a.message)}</span>` +
+      `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : "the day"}</span></li>`;
+  }).join("") : '<li class="info">No alerts.</li>';
 }
 
 function table(trades, byTrade) {

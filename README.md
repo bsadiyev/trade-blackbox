@@ -163,9 +163,10 @@ A complete example on synthetic data (raw log, fills, trades, HTML report): [exa
 **Dashboard.** In the program: "Open the live dashboard" on the app page. From source: `record --dashboard` (or
 `python -m blackbox dashboard` next to a running `record`). A local page
 that follows the session: five figures on top (open risk at the stop, time without a stop, day result in R,
-clean trades, trades against your limit), open positions as a tape in R, result per trade with rule-break marks,
-the alert feed and the trades table with rule tags. When `record` stops, and on `rebuild`, the same page is saved
-as `report_<day>.html`. Local files only: no key, no network. Demo on a synthetic session:
+clean trades, trades against your limit), open positions as a tape in R, the alert feed and the trades with rule tags.
+When `record` stops, and on `rebuild`, the day report is saved as `report_<day>.html`: the same figures, the day
+minute by minute, what happened after a daily limit, where your recorded days ended, the trades table and every alert.
+Local files only: no key, no network. Demo on a synthetic session:
 [live screen](https://bsadiyev.github.io/trade-blackbox/demo/), [day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html).
 
 **Alerts.** `record` runs them live: a console line, a Windows sound per level and the dashboard feed;
