@@ -45,6 +45,7 @@ from .config import (
 )
 from .dashboard import LiveView, session_page
 from .days import trading_day_start_ms
+from .logfiles import log_file
 from .market_stream import parse_market
 from .presses import KINDS
 
@@ -688,7 +689,7 @@ class App:
         day = today if raw in (None, "") else raw
         if not isinstance(day, str) or not DAY_NAME.fullmatch(day) or day > today:
             return None
-        log = self.store.settings().data_path() / f"events_{day}.jsonl"
+        log = log_file(self.store.settings().data_path(), day)
         return day if log.is_file() else None
 
     def checkout_state(self, raw_day: Any) -> tuple[int, dict[str, Any]]:
@@ -698,7 +699,7 @@ class App:
         from .alerts.live import read_alert_file
         from .checkout import checkout_path, facts, read_checkout
         from .presses import press_path, read_presses
-        from .rebuild import read_log
+        from .rebuild import builder_for, read_log
         from .view import day_view
 
         day = self._checkout_day(raw_day)
@@ -711,8 +712,10 @@ class App:
             view = self.live().current()
         else:
             alerts = read_alert_file(data / f"alerts_{day}.jsonl")
-            log = data / f"events_{day}.jsonl"
-            view = day_view(read_log(log), day, alerts=alerts, presses=presses)
+            log = log_file(data, day)
+            view = day_view(
+                read_log(log), day, alerts=alerts, presses=presses, builder=builder_for(log)
+            )
         return 200, {
             "ok": True,
             "day": day,

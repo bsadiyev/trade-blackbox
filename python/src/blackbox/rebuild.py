@@ -15,6 +15,11 @@ stream stopped.
 Tick gaps: while the market data socket is down (a market `disconnect` meta, or a restart, until the
 next tick) MAE/MFE cannot see the price. A trade open during such a gap gets `incomplete=tick_gap`.
 
+Midnight (D62): when the recorder ran across New York midnight, the new day's log opens with a
+`rotate` meta. `rebuild_log` then reads the day before as well, as far back as the entry of a trade
+that was still open, so a trade closed on the new day carries its whole life. It belongs to the
+table of every day in which it had a fill.
+
 Times are the server's (`fill.time`, order times, tick `time`), never `recv_ms`:
 the PC clock may be off.
 Excursions use `mark` ticks plus fill prices (D23). Formats: docs/data-schema.md.
@@ -28,14 +33,16 @@ import gzip
 import json
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from .days import trading_day
+from .logfiles import log_file
 
 EPS = 1e-9
 PRICE_SOURCE = "mark"
+MAX_DAYS_BACK = 14  # how far back the entry of a trade open across midnight is looked for
 CLOSED_STATUSES = {"filled", "canceled", "cancelled", "rejected", "expired"}
 CLOSE_REASON_EXIT = {
     "stop_loss": "STOP",
@@ -69,14 +76,17 @@ TRADE_COLUMNS = [
 # --------------------------------------------------------------------------- reading
 
 
-def read_log(path: Path) -> Iterator[dict]:
+def read_log(path: Path, market: bool = True) -> Iterator[dict]:
     """Yield `{"recv_ms", "src", "frame"}` records; `.gz` is read transparently.
 
     A line that does not parse (e.g. cut off when the process was killed) is skipped.
+    `market=False` leaves out the market data, most of a day's log, without parsing it.
     """
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8") as fh:
         for line in fh:
+            if not market and '"src":"market"' in line[:48]:
+                continue
             try:
                 rec = json.loads(line)
             except ValueError:
@@ -175,6 +185,7 @@ class Trade:
     # gap (D26): last time the stream was known to be live, and when the gap was noticed
     gap_from: float | None = None
     gap_to: float | None = None
+    carried: bool = False  # opened before the New York midnight that starts this day's log
 
     @property
     def open(self) -> bool:
@@ -284,11 +295,16 @@ class _Builder:
         self.market_down = False  # a market disconnect was logged and no tick came since
         self.tick_gaps: list[tuple[float, float]] = []  # (last tick before, first tick after)
         self.gap_trades: list[tuple[tuple[str, str], Trade]] = []
+        self.rotated = False  # a `rotate` was read: the next record belongs to the new day
+        self.days = 0  # how many times a new day began
+        self.waiting: set[int] = set()  # ids of carried trades without a fill in the new day yet
 
     # ---- input
 
     def feed(self, rec: dict) -> None:
         src, frame = rec.get("src"), rec.get("frame")
+        if self.rotated:  # only now: the same line also ends the old day's log
+            self.start_day()
         if not isinstance(frame, dict):
             return
         if src == "account":
@@ -312,6 +328,33 @@ class _Builder:
         elif src == "meta" and frame.get("type") == "disconnect":
             if frame.get("stream") == "market":
                 self.market_down = True
+        elif src == "meta" and frame.get("type") == "rotate":
+            self.rotated = True
+
+    def start_day(self) -> None:
+        """New York midnight: the tables start empty, the open trades, orders and gaps go on.
+        Trades are numbered from 1 again, in the order of their first fill in the new day."""
+        self.flush()
+        self.rotated = False
+        self.days += 1
+        self.fills, self.trades, self.gap_trades = [], [], []
+        self.skipped_replays = 0
+        first: dict[tuple[str, str], float] = {}  # earliest entry still open, by market
+        for trade in self.open.values():
+            trade.carried = True
+            key = (trade.provider, trade.symbol)
+            first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
+        self.waiting = {id(t) for t in self.open.values()}
+        self.ticks = {
+            k: [x for x in v if x[0] >= first[k]] for k, v in self.ticks.items() if k in first
+        }
+
+    def _into_day(self, trade: Trade) -> None:
+        """A trade open since an earlier day enters this day's table with its first change."""
+        if id(trade) in self.waiting:
+            self.waiting.discard(id(trade))
+            trade.no = len(self.trades) + 1
+            self.trades.append(trade)
 
     def finish(self) -> Result:
         if not self.keep_ticks:
@@ -343,6 +386,7 @@ class _Builder:
 
     def _gap_close(self, key, trade: Trade, gap_from: float | None, gap_to: float | None) -> None:
         """Close a trade whose position vanished while the stream was not watching."""
+        self._into_day(trade)
         trade.incomplete.add("gap")
         trade.gap_from = gap_from if gap_from is not None else trade.last_t
         trade.gap_to = gap_to
@@ -519,6 +563,7 @@ class _Builder:
     def _apply(self, key, row: FillRow, before: float, after: float, order_type) -> None:
         trade = self.open.get(key)
         if trade is not None:
+            self._into_day(trade)
             trade.advance(row.time_ms)
         if before == 0.0:
             if trade is not None:  # still open here, yet the firm says flat: its exit was missed
@@ -766,6 +811,81 @@ def rebuild(records: Iterable[dict]) -> Result:
     return builder.finish()
 
 
+# --------------------------------------------------------------------------- across midnight (D62)
+
+
+def _day_before(log_path: Path) -> Path | None:
+    """The log `record` was writing until midnight, when this one is its continuation. None when
+    the recorder was started later: what happened in between is unknown, so nothing is joined."""
+    for rec in read_log(log_path):
+        frame = rec["frame"]
+        if rec.get("src") != "meta" or not isinstance(frame, dict):
+            return None
+        if frame.get("type") != "rotate" or log_path.name.split(".")[0] != (
+            f"events_{frame.get('to_day')}"
+        ):
+            return None
+        try:
+            day = date.fromisoformat(str(frame.get("from_day")))
+        except ValueError:
+            return None
+        before = log_file(log_path.parent, day)
+        return before if before.is_file() else None
+    return None
+
+
+def _without_prices(path: Path) -> _Builder:
+    builder = _Builder(keep_ticks=False)
+    for rec in read_log(path, market=False):
+        builder.feed(rec)
+    builder.flush()
+    return builder
+
+
+def logs_before(log_path: Path) -> list[Path]:
+    """The earlier logs needed for the trades open when this day began, oldest first: back to the
+    day of their entry, as long as the recorder ran through every midnight in between."""
+    path = _day_before(log_path)
+    if path is None:
+        return []
+    first: dict[tuple[str, str], Trade] = {}
+    for t in _without_prices(log_path).trades:
+        first.setdefault((t.account_id, t.market_id), t)
+    wanted = {key for key, t in first.items() if t.entry_order_id is None}
+    logs: list[Path] = []
+    needed = 0
+    while path is not None and len(logs) < MAX_DAYS_BACK:
+        still_open = _without_prices(path).open
+        if not logs:  # also one closed unseen on the new day, in a gap: that log has no fill of it
+            wanted |= set(still_open)
+        logs.append(path)
+        found = {k for k in wanted if k in still_open and still_open[k].entry_order_id is not None}
+        if found:
+            needed = len(logs)
+            wanted -= found
+        if not wanted:
+            break
+        path = _day_before(path)
+    return logs[:needed][::-1]
+
+
+def builder_for(log_path: Path) -> _Builder:
+    """A builder that already knows the trades open when the day of `log_path` began."""
+    builder = _Builder()
+    for path in logs_before(log_path):
+        for rec in read_log(path):
+            builder.feed(rec)
+    return builder
+
+
+def rebuild_log(log_path: Path) -> Result:
+    """Fills and trades of one day's log, with trades open across midnight in one piece."""
+    builder = builder_for(log_path)
+    for rec in read_log(log_path):
+        builder.feed(rec)
+    return builder.finish()
+
+
 # --------------------------------------------------------------------------- output
 
 
@@ -906,7 +1026,7 @@ def write_csv(path: Path, columns: list[str], rows: Iterable[dict[str, str]]) ->
 
 
 def rebuild_file(log_path: Path, out_dir: Path, day: str) -> tuple[Path, Path, Result]:
-    result = rebuild(read_log(log_path))
+    result = rebuild_log(log_path)
     fills_path = out_dir / f"fills_{day}.csv"
     trades_path = out_dir / f"trades_{day}.csv"
     write_csv(fills_path, FILL_COLUMNS, (fill_row(f) for f in result.fills))

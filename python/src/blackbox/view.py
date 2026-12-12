@@ -146,6 +146,7 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     out["open"] = t.exit_time is None
     out["incomplete"] = [x for x in row["incomplete"].split(",") if x and x != "open"]
     out["entry_known"] = t.entry_order_id is not None
+    out["carried"] = t.carried  # opened on an earlier trading day (D62)
     # win / loss / scratch with the bands of the alert settings (D30, D33); "unknown" when flagged
     out["outcome"] = None if out["open"] else classify(t, outcome).kind
     return out
@@ -221,14 +222,16 @@ def day_view(
     alerts: dict[str, Any] | None = None,
     presses: list[dict] | None = None,
     process_mode: bool = True,
+    builder: _Builder | None = None,
 ) -> dict[str, Any]:
     """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log.
     `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day.
-    `presses`: `read_presses` of `presses_<day>.jsonl` (stage 10a); None = no presses file."""
+    `presses`: `read_presses` of `presses_<day>.jsonl` (stage 10a); None = no presses file.
+    `builder`: `builder_for` the day's log, with the trades open across midnight (D62)."""
     outcome = {p.name: p.default for p in OUTCOME_PARAMS}
     if alerts and alerts.get("outcome"):
         outcome.update(alerts["outcome"])
-    builder, status = _Builder(), _Status()
+    builder, status = builder or _Builder(), _Status()
     for rec in records:
         builder.feed(rec)
         status.feed(rec)

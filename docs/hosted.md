@@ -114,12 +114,15 @@ sandbox log of 2026-12-11 (one market, `composite:XYZ100`):
 So before the server runs for long:
 
 1. The session screen stops keeping every record of the day in memory (`LogTail`, `LiveView`). The worker already
-   holds the state; the page gets it from there.
+   holds the state; the page gets it from there. This is part of H3: no page is open on the server in H2.
 2. The log of a finished day is compressed, and every reader opens both forms.
-3. A trade open across New York midnight, split and flagged today, is joined from the two logs. With recording that
-   never stops this is no longer rare.
+3. A trade open across New York midnight is joined from the two logs (done in H2, D62). With recording that never
+   stops this is no longer rare.
 4. A position opened between sessions has no price in the first moments, until the subscription starts. That stretch is
    flagged like any other gap in the ticks, never filled in.
+
+In H2 there is no website and so no "Start session": prices of one market are recorded around the clock, which is also
+the harder test. Recording them only during a session or an open position comes with H3.
 
 **Updates.** A restart during a trade flags the trade. A new version therefore restarts each worker when its trader
 has no open position.

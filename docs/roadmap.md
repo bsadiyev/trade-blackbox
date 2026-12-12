@@ -96,7 +96,7 @@ beta finds goes into the shared code.
 |---|---|---|---|
 | H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | done (2026-12-13, PR #55): `docs/hosted.md` |
 | H1. Request limit | `GET` requests within the firm's hourly limit (D60) | Claude | done (2026-12-13, PR #54) |
-| H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | planned |
+| H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | in progress. Part A (2026-12-13, D62): compressed logs, trades across midnight. Part B: the day closed by itself after midnight, a Telegram message when the account stream is down. Part C: the server, then seven days of recording |
 | H3. Website | HTTPS, sign-in with Telegram, the four tabs, the session screen and reports, for one allowed user | Claude builds, owner tests | planned |
 | H4. Many traders | A worker per trader, one bot, deletion and download, backups, the partner key | Claude builds | planned |
 | H5. Closed beta | Up to 5 traders. Only with the firm's written approval as an API partner | owner | planned |

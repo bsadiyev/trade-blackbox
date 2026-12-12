@@ -6,6 +6,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | File | Written by | Status |
 |---|---|---|
 | `events_<day>.jsonl` | ingest (`record`) | implemented (stage 1) |
+| `events_<day>.jsonl.gz` | `compress`, for a finished day, in place of the file above: the same lines | implemented (stage H2, D62) |
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
@@ -128,8 +129,8 @@ Definitions:
 - `exit_reason`: from the firm's `close_reason` (`stop_loss` → `STOP`, `take_profit` → `TAKE`, `liquidation`,
   `reversal`, `system`); `user` → `MANUAL`, or `MANUAL_NO_STOP` if no stop was working at the exit.
   Without a `position/closed` frame: from the exit order type.
-- `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in this
-  log), `no_ticks` (no tick for the market during the trade), `open` (still open at the end of the log),
+- `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in the
+  recorded logs), `no_ticks` (no tick for the market during the trade), `open` (still open at the end of the log),
   `gap` (the stream missed part of the trade during an outage, D26: the position vanished from a later snapshot,
   changed size there, or a new entry arrived while it was open). A `gap` trade has its exit from a REST fill when
   one exists, otherwise empty exit columns; its excursions stop at the last stream frame before the gap.
@@ -137,7 +138,15 @@ Definitions:
   `disconnect` or a restart to the first tick after it; MAE/MFE miss that stretch).
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
-- Known limit: a trade open across New York midnight is split between two files; each part is flagged.
+- **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with
+  `rotate`): the day of the entry lists it as `open`. The day it closes lists it whole, entry, fees, MAE/MFE and risk
+  included, with `trading_day` of its entry; its result counts on that day. A day in between lists it only if it had a
+  fill then. `fills_<day>.csv` holds the fills of its own day only. `trade_no` starts from 1 every day, in the order of
+  the first fill of that day. `rebuild` needs the logs back to the entry (up to 14 days) in the same folder.
+- Known limits: if the recorder was stopped at midnight, nothing is joined and the new day's part is flagged
+  `restart`. A position held through a whole day without a fill is not in that day's table. The live session screen
+  still shows only the new day's part; the report has the whole trade. Alert rules do not judge a trade opened on an
+  earlier trading day.
 
 ## Alerts: `alerts_<day>.jsonl`
 

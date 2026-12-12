@@ -34,6 +34,7 @@ MODULES = (
     "blackbox.config",
     "blackbox.dashboard",
     "blackbox.days",
+    "blackbox.logfiles",
     "blackbox.market_stream",
     "blackbox.presses",
     "blackbox.rawlog",

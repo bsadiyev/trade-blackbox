@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Trades across midnight, compressed logs (stage H2, part A)
+- A trade held across New York midnight is whole on the day it closed: entry, fees, MAE/MFE and risk from both logs. It
+  was split in two flagged parts. Only when recording ran through midnight; otherwise the flag stays (D62).
+- New command `compress`: raw logs of finished days become `.jsonl.gz`, about 17 times smaller. Every command and the
+  app read both forms. The plain file is deleted only after the compressed copy was read back and compared.
+- When `record` runs past midnight, alerts number trades and accounts as the new day's table does.
+- The report marks a trade opened on an earlier day and leaves it out of the day's entries.
+- The day summary for Telegram no longer loads the whole log into memory. `events_*.jsonl.gz` is ignored by git.
+
 ### 2026-12-13 — Live alerts no longer keep prices in memory
 - The alert engine stored every price tick from the start of recording and never used one: about 175 MB a day for one
   market, without end. It now skips them. Alerts are the same; MAE/MFE come from `rebuild`, which still reads every

@@ -54,11 +54,16 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `events_<trading-day>.jsonl`, one JSON object per line, append-only, flushed per line.
 - Trading day = midnight `America/New_York` (the firm's daily loss reset).
 - Never edited, never committed. Format: `docs/data-schema.md`.
+- A finished day can be compressed (`logfiles.py`, D62): written to a temporary file, read back, compared byte for byte,
+  and only then the plain file is deleted. `log_file` gives every reader the form that exists.
 
 ### recorder (v0.1, stage 2, `rebuild.py`)
 - Pure function: raw log in → fills and trades tables out. Same input, same output. No key, no network.
 - Rebuilds positions flat-to-flat from fills: the position before each fill is derived from the fill itself
   (`position_side_after`, `position_size_after`, `side`, `size`), so no state is needed to classify it.
+- Across New York midnight (D62) `rebuild_log` first feeds the builder the earlier logs back to the entry of a trade
+  still open then. At the `rotate` marker the tables start empty and the open trades, their stops and prices go on.
+  The live alert engine passes the same marker, so its trade and account numbers match the new day's table.
 - Frames with the same server `time` are one action (a batch: fill, order, brackets, position, balance).
   Stops and risk are evaluated at the end of each batch, so a stop resized after an add is never seen
   half-way. All times are the server's (D24).

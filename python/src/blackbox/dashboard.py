@@ -28,6 +28,7 @@ from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .assets import PREFIX, asset
 from .chronology import chronology, day_ends
 from .days import trading_day
+from .logfiles import log_file
 from .presses import (
     KINDS,
     day_close,
@@ -36,7 +37,7 @@ from .presses import (
     record_press,
     start_presses,
 )
-from .rebuild import read_log
+from .rebuild import builder_for, read_log
 from .session import PAUSE_CODES
 from .view import day_view
 
@@ -72,7 +73,9 @@ def write_report(log_path: Path, out_dir: Path, day: str) -> Path:
         rows = read_alert_rows(log_path.parent / f"alerts_{day}.jsonl")
     alerts = None if rows is None else {"feed": feed(rows), **rules_view(rows)}
     presses = read_presses(press_path(log_path.parent, day))
-    view = day_view(read_log(log_path), day, alerts=alerts, presses=presses)
+    view = day_view(
+        read_log(log_path), day, alerts=alerts, presses=presses, builder=builder_for(log_path)
+    )
     every = None if rows is None else feed(rows, everything=True)
     view["chronology"] = chronology(view, every, presses)
     view["day_ends"] = day_ends(log_path.parent, day, view["trades"], rows)
@@ -93,6 +96,12 @@ class LogTail:
 
     def poll(self) -> int:
         """Read lines appended since the last call; return how many records were added."""
+        if self.path.suffix == ".gz":  # a finished day: read once
+            if not self._offset:
+                self._offset = 1
+                self.records = list(read_log(self.path))
+                return len(self.records)
+            return 0
         try:
             with open(self.path, "rb") as fh:
                 fh.seek(self._offset)
@@ -139,7 +148,7 @@ class LiveView:
         with self.lock:
             now = self.clock()
             day = self.fixed_day or trading_day(now)
-            path = self.data_dir / f"events_{day.isoformat()}.jsonl"
+            path = log_file(self.data_dir, day)
             if self.tail is None or self.tail.path != path:
                 self.tail = LogTail(path)
             self.tail.poll()
