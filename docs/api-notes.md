@@ -180,6 +180,24 @@ Sources: `/errors-and-rate-limits.md`, `/api-reference/accounts/get-a-challenge-
   was refused is not known; do not rely on it.
 - Consequence for the recorder: no periodic `GET`; its own count stays below the hourly limit (D60).
 
+## Partners, third parties and key access — doc, 2026-12-13
+
+Sources: the firm's Terms (`https://myfundedperpetuals.com/terms`, last updated 2026-12-08), `/authentication.md`,
+`/errors-and-rate-limits.md`, `/settings/api-keys.md`. Not legal advice; the text of the Terms decides.
+
+- **Keys and third parties.** Sharing API keys is prohibited, except using one's own key with an "Approved API
+  Partner": a platform the firm has approved in writing through its partner program. Commercial use of the service
+  and use of the firm's trademarks need prior written consent. No clause on redistributing market data was found.
+- **Partner key.** Issued on request to platforms that call the live API for many traders. Sent as
+  `X-MFP-Partner-Key` beside the trader's own `Authorization`; grants no access by itself. Requests with it bypass the
+  per-IP limit and count against the partner's budget, for most partners also a budget per trader. Ignored on the
+  sandbox. Budgets, the way to apply and its role on the WebSockets are not documented.
+- **Access level of a key.** Read Only or Read And Trade, chosen at creation. No endpoint or header tells it; the docs
+  name only the `403` a read-only key gets on a trading request, which this tool never sends.
+- **Revocation** blocks new requests at once; open streams stop within about a minute.
+- Connections, as documented on 2026-12-13: market data 5 per key and 512 per address; account stream 8 per key and
+  about a thousand per address.
+
 ## Seen in sandbox — account risk read, 2026-12-06
 
 Short `record` run (no positions, two sandbox accounts) with the stage 3 build. Field names and types only.

@@ -91,5 +91,6 @@ Trade Blackbox: a read-only trade recorder and behavior alert tool for discretio
 | `docs/decisions.md` | Decision log: what, why, alternatives |
 | `docs/api-notes.md` | Verified and unverified API facts, open questions |
 | `docs/data-schema.md` | Raw log format, trades and fills columns |
+| `docs/hosted.md` | Design of the hosted version: keys, threats, stages H0–H5 |
 | `docs/testing.md` | Sandbox test scenario, fixtures policy, running tests |
 | `docs/runbook.md` | Setup and running on Windows, troubleshooting |

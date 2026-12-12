@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Design of the hosted version
+- `docs/hosted.md` (D61): parts, stored keys, threats, sign-in, recording around the clock, deletion, stages H0–H5.
+- api-notes: the firm's terms on API keys and partners, the partner key, no way to read a key's access level.
+
 ## [0.2.6] — 2026-12-13
 
 `GET` requests within the firm's new hourly limit.
