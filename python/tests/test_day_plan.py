@@ -261,6 +261,9 @@ def test_plan_file_round_trip_no_session_and_first_fill(tmp_path):
     recs = [heartbeat(0), *long_trade(10 * S, "a", 5 * S)]
     log.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
     assert first_fill_ms(log) is not None
+    recs = [arrived(r, 0) for r in long_trade(10 * S, "a", 5 * S)[:1]]  # its batch is still open
+    log.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+    assert first_fill_ms(log) == recs[0]["recv_ms"]
 
 
 # --------------------------------------------------------------------------- the app

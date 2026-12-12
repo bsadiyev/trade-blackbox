@@ -209,7 +209,8 @@ function rowNote(row, values) {
     const length = row.inputs[1] ? values[row.inputs[1].id] : null;
     const until = start && length != null ? `Until <span class="m">${hhmm(start, length)}</span>. ` : "";
     if (plan.entered) return until + (start ? "The start can't move after the first entry." : "The session counts from the first entry.");
-    return until + "No start time: the session, its break and warm-up count from the first entry.";
+    return until + (start ? "The session, its break and warm-up count from this time."
+      : "No start time: the session, its break and warm-up count from the first entry.");
   }
   if (row.key === "break") {
     const after = values[row.inputs[0].id], length = values[row.inputs[1].id];

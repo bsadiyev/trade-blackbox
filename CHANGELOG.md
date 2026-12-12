@@ -29,6 +29,8 @@ Every entry carries the date the change was made.
 - Plan chips follow the mock-ups' order and wording (Session 09:30–11:30, Break 10:30–10:40, Risk zone, Trade
   limit). Roadmap: 10b before the session, 10c after it ("End the day", check-out, "after a limit"), 10d the
   chronology, 10e the style for the other pages.
+- Fixed on the session screen: the "Not recording" strip stayed visible after recording had started (its style
+  overrode `hidden`; since 0.2.1). Found in the 0.2.2 sandbox check.
 - Docs: D55, `data-schema.md` (plan file, `no_session` line, `plan` line, new codes), `architecture.md`,
   `testing.md` (0.2.2 scenario), runbook, `alerts.example.toml`. The sample alert file, report and demo are
   regenerated.

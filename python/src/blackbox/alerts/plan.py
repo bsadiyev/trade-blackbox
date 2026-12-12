@@ -331,6 +331,7 @@ def first_fill_ms(log_path: Path) -> int | None:
     if not log_path.is_file():
         return None
     builder = _Builder()
+    last = 0  # PC time of the last frame read: a fill still in the pending batch came by then
     with open(log_path, "rb") as fh:
         for line in fh:
             if b'"src":"market"' in line:
@@ -342,10 +343,11 @@ def first_fill_ms(log_path: Path) -> int | None:
             if not isinstance(rec, dict):
                 continue
             builder.feed(rec)
+            last = int(rec.get("recv_ms") or last)
             if builder.fills:
-                return int(rec.get("recv_ms") or 0)
+                return last
     builder.flush()
-    return 0 if builder.fills else None
+    return last if builder.fills else None
 
 
 # --------------------------------------------------------------------------- the form
