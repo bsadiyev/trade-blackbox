@@ -1,6 +1,6 @@
 # Hosted version: design
 
-Status: proposed on 2026-12-13 (D61); merging it is the approval. No code yet. Stages are in
+Status: approved on 2026-12-13 (D61, PR #55). Stages are in
 [roadmap.md](roadmap.md), facts about the API and the firm's terms in [api-notes.md](api-notes.md).
 
 ## What it is

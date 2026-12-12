@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Live alerts no longer keep prices in memory
+- The alert engine stored every price tick from the start of recording and never used one: about 175 MB a day for one
+  market, without end. It now skips them. Alerts are the same; MAE/MFE come from `rebuild`, which still reads every
+  tick. Found while sizing the server of stage H2.
+
 ### 2026-12-13 — Design of the hosted version
 - `docs/hosted.md` (D61): parts, stored keys, threats, sign-in, recording around the clock, deletion, stages H0–H5.
 - api-notes: the firm's terms on API keys and partners, the partner key, no way to read a key's access level.

@@ -257,8 +257,12 @@ Listener = Callable[[TradeEvent], None]
 
 
 class _Builder:
-    def __init__(self, listener: Listener | None = None) -> None:
+    """`keep_ticks=False`: trade events only, no prices stored (live alerts). MAE/MFE need them,
+    so `finish` must not be used then."""
+
+    def __init__(self, listener: Listener | None = None, keep_ticks: bool = True) -> None:
         self.listener = listener
+        self.keep_ticks = keep_ticks
         self.events: list[TradeEvent] = []  # queued until the end of the batch
         self.fills: list[FillRow] = []
         self.trades: list[Trade] = []
@@ -296,7 +300,8 @@ class _Builder:
             if isinstance(t, int) and frame.get("type") != "hello":
                 self.last_stream_time = t
         elif src == "market":
-            self._ticks(frame)
+            if self.keep_ticks:
+                self._ticks(frame)
         elif src == "rest":
             self._rest(frame)
         elif src == "meta" and frame.get("type") == "start":
@@ -309,6 +314,8 @@ class _Builder:
                 self.market_down = True
 
     def finish(self) -> Result:
+        if not self.keep_ticks:
+            raise RuntimeError("built without price ticks: no MAE/MFE")
         self.flush()
         self.listener = None  # REST exits applied below come after the stream: no events
         for key, trade in self.gap_trades:

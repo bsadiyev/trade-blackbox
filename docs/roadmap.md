@@ -94,7 +94,7 @@ beta finds goes into the shared code.
 
 | Stage | What | Who | Status |
 |---|---|---|---|
-| H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | in progress (2026-12-13): `docs/hosted.md` |
+| H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | done (2026-12-13, PR #55): `docs/hosted.md` |
 | H1. Request limit | `GET` requests within the firm's hourly limit (D60) | Claude | done (2026-12-13, PR #54) |
 | H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | planned |
 | H3. Website | HTTPS, sign-in with Telegram, the four tabs, the session screen and reports, for one allowed user | Claude builds, owner tests | planned |

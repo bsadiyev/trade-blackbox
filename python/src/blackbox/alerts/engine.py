@@ -434,7 +434,8 @@ class AlertSession:
         marks: Marks | None = None,
     ) -> None:
         self.engine = Engine(outcome, specs, sink, marks)
-        self.builder = _Builder(listener=self.engine.handle)
+        # No rule reads a price tick. Kept, they grew by about 175 MB a day for one market.
+        self.builder = _Builder(listener=self.engine.handle, keep_ticks=False)
         self.plans: list[dict] = []  # day plan versions not applied yet (`plan.read_plans`)
         self.on_plan = on_plan
         self.add_plans(plans)
