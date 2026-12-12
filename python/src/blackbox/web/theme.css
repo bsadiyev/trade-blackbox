@@ -285,6 +285,11 @@
 .tb-rec.is-off i { background: var(--rec-off); }
 .tb-clock { margin-left: auto; padding: 6px 10px; border-radius: var(--radius-casing-chip);
             background: var(--casing-ink); color: var(--casing-chip-text); font: 14px/1 var(--font-mono); }
+.tb-theme-btn { flex: none; min-width: 56px; min-height: 0; height: auto; margin: 0 0 0 -16px; padding: 7px 10px; border: 0; cursor: pointer;
+                border-radius: var(--radius-casing-chip); background: var(--casing-ink); color: var(--casing-chip-text);
+                font: 600 13px/1 var(--font-sans); }
+.tb-theme-btn:hover { background: #2a2a2a; }
+.tb-theme-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
 .tb-stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--casing) 0 10px, var(--casing-ink) 10px 20px); }
 .tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }

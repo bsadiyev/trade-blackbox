@@ -154,6 +154,11 @@ One Python process on the trader's machine. Read-only.
 
 - The app page (`web/app.html`, stage 10e, D59), the day plan and the check-out are served by `app.styled_page`, which
   puts the asset prefix into the page. An empty field of the kit has the value null: read it through `typed(id)`.
+- The app page has four tabs; the address after `#` names the open one. Connection, Notifications and This PC each
+  send only their own fields to `POST /api/setup`. Rules and Notifications edit two parts of one `alerts.toml`
+  (`NOTIFY` in the script): each saves the whole file with the other part as last read.
+- `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is
+  in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup.
 
 ### alert engine (v0.2, stage 6, `alerts/`, D33)
 - Alerts only; never blocks, closes or cancels anything.

@@ -1,9 +1,9 @@
 """Static files of the local pages: the vendored Web Awesome build and our theme (D52).
 
 Served under `/assets/` by the app page server and by `blackbox dashboard`. Only the files listed
-in `web/vendor/webawesome/manifest.json` and `web/theme.css` are served, read from the package, so
-the same code works from source and in the Windows program. The request path is only a key into
-that table: nothing from it reaches the file system.
+in `web/vendor/webawesome/manifest.json`, `web/theme.css` and `web/theme.js` are served, read from
+the package, so the same code works from source and in the Windows program. The request path is only
+a key into that table: nothing from it reaches the file system.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from importlib import resources
 PREFIX = "/assets/"
 VENDOR = "web/vendor/webawesome"
 THEME = "web/theme.css"
+THEME_JS = "web/theme.js"  # the light / dark switch (D59)
 TYPES = {
     "js": "text/javascript; charset=utf-8",
     "css": "text/css; charset=utf-8",
@@ -32,7 +33,7 @@ def manifest() -> dict:
 @cache
 def table() -> dict[str, str]:
     """Served path below `/assets/` -> resource path inside the package."""
-    out = {"theme.css": THEME}
+    out = {"theme.css": THEME, "theme.js": THEME_JS}
     for name in manifest()["files"]:
         if name.rsplit(".", 1)[-1] in TYPES:
             out[f"webawesome/{name}"] = f"{VENDOR}/{name}"
@@ -60,4 +61,6 @@ def verify() -> str:
             raise RuntimeError(f"{name} does not match the manifest")
     if not root.joinpath(THEME).read_text("utf-8").count(".tb-theme"):
         raise RuntimeError("theme.css is not the expected file")
+    if "tb-theme-btn" not in root.joinpath(THEME_JS).read_text("utf-8"):
+        raise RuntimeError("theme.js is not the expected file")
     return f"Web Awesome {data['version']}, {len(data['files'])} files, theme"

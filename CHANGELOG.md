@@ -6,14 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
-### 2026-12-12 — Stage 10e: the app page in the base style
-- The app page (setup, recording, day reports, Telegram, alert rules) uses the base style of the other screens
-  (D59), light, after mock-up E1: `theme.css` and the vendored Web Awesome in place of its own styles. The order of
-  the sections, the server routes and the settings lock are unchanged.
-- An alert rule is one line: the switch, then the name that opens its settings, each with the control and its help in
-  columns. The switch no longer sits inside the line that opens, so the two are separate for the keyboard.
-- Changes waiting for the next trading day are in a neutral box with a lock. The page fits a phone-wide window.
-- Docs: D59, `architecture.md`, `testing.md`, roadmap.
+### 2026-12-12 — Stage 10e: the app page in tabs, in the base style
+- The app page is split into tabs by how often they are needed (D59): **Session** (start and stop, day plan, screen
+  switches), **Rules**, **Reports**, **Settings**. Each tab has its own address (`#rules`), so a reload or "back" keeps
+  it. The first start shows only the connection.
+- Settings has three cards, each saved on its own: Connection, Notifications, This PC. Everything that exists only
+  because the program runs on this PC (data folder, `.env` import, program messages, closing the app) is in the last.
+- Telegram messages and sounds moved from the rules to Notifications. They stay in `alerts.toml` and under the
+  settings lock; a change the lock holds back is shown where it was made.
+- Review and Save stay in view while the rules scroll; a dot on the tab marks unsaved rule edits.
+- The light / dark switch is back, on the header of every screen: the app page, the session screen, the day plan and
+  the check-out. One choice for all of them, kept in the browser. It was missing from the live screen since 0.2.1.
+- The page uses the base style of the other screens, `theme.css` and the vendored Web Awesome. A rule is one line:
+  the switch, then the name that opens its settings. The page fits a phone-wide window.
+- Docs: D59, `architecture.md`, `runbook.md`, `testing.md`, roadmap. The demo is regenerated.
 
 ## [0.2.4] — 2026-12-12
 
