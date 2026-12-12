@@ -123,6 +123,10 @@ rules there. Nothing to install, recording around the clock, alerts by Telegram 
 - No streak counters ("N clean days in a row"): progress is a rolling share over two weeks (D39).
 - What the streams cannot show (chart timeframes, fatigue, irritation, the reason for an entry) comes only from
   the trader's own input: check-in, check-out, the urge button. Nothing is inferred.
+- **Status lines redesigned** (owner's request, 2026-12-12): the small green, yellow and red lines under the buttons
+  of the app page, the day plan and the check-out ("Saved.", "test message sent", "Checking...", errors). One
+  component for all of them in the base style, easy to notice, with a mark for the kind of message and not colour
+  alone. Mock-ups for the owner's approval first.
 - `history` over all recorded days, with a local cache in `sqlite3` (standard library) so weeks of logs are not
   re-read every time. The raw log stays the source of truth; the cache can be deleted and rebuilt.
 - Honest statistics: every pattern is shown with its sample size, and no conclusion is drawn below a minimum

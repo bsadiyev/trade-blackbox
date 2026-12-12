@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Roadmap: status lines redesign
+- A redesign of the small status lines under the buttons of the app page, the day plan and the check-out planned for
+  v0.3.
+
 ## [0.2.5] — 2026-12-12
 
 Stage 10e, the app page in tabs and the light / dark switch on every screen.
