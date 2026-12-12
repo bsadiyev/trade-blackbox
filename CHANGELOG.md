@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-12-12
+
+Stage 10b, before the session: the day plan, the risk zone and the break on schedule.
+
+### 2026-12-12 — Release 0.2.2
+- Package version 0.2.2. Release text in `.github/release-notes/v0.2.2.md`; README, roadmap and runbook updated.
+- The 0.2.2 scenario was checked on the sandbox; the risk zone by replaying three recorded sandbox days, since the
+  session of the day closed at a loss.
+
 ### 2026-12-12 — Stage 10b: day plan, risk zone, break on schedule
 - Day plan (D55), built to the approved mock-ups: the first "Start recording" of a trading day opens a "Today's
   plan" screen (`/plan/`, base style). Rows: base risk, daily limits, risk zone, pause after losses, session
@@ -538,7 +547,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.2
 [0.2.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.1
 [0.2.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.0
 [0.1.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.1.0

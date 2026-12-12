@@ -19,12 +19,13 @@ in the middle of a synthetic session and the [day report](https://bsadiyev.githu
 written when it ended. Both pages come from the current code and the session in [examples/](examples/README.md);
 a test fails if they drift from what the dashboard shows and `rebuild` writes.
 
-**What works today (v0.2.1).** A Windows program: download the zip from
+**What works today (v0.2.2).** A Windows program: download the zip from
 [Releases](https://github.com/bsadiyev/trade-blackbox/releases/latest), unzip, double-click `TradeBlackbox.exe`.
 No Python, no install. Setup, recording, alert rules and reports happen on a local page in the browser.
 It follows the account stream and prices, rebuilds every trade from fills (MAE / MFE in USD and R, risk at the
 stop after adds, time without a stop) and warns while it happens: fast re-entry after a loss, a losing streak,
-no stop, size added after the entry, your own daily limits. Sound, the live dashboard and Telegram with your own bot.
+no stop, size added after the entry, your own daily limits. A day plan before the first entry can only tighten
+your rules for the day. Sound, the live dashboard and Telegram with your own bot.
 Checked on MyFundedPerps sandbox sessions: the recorder and live alerts; the program on a PC without Python.
 Checked in the beta that runs on this release: habits on the profit side and across accounts (size against your
 base, giveback from the day's peak, bursts, same-side chains), the settings lock and Telegram.
@@ -90,7 +91,7 @@ through how they execute.
 |---|---|---|
 | `quantower/TradeLogger.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
 | `quantower/BehaviorAlerter.cs` | Quantower (C#) | Working prototype, used on live futures sessions |
-| `python/` | MyFundedPerps API + WebSocket streams | **v0.2.1 released** (2026-12-11): the session screen with one large signal, the pause screen and a position size card, on top of v0.2.0 (2026-12-10): recorder, dashboard and reports, behavior alerts and the trader's own rules under a settings lock, sound and Telegram, the app page and the Windows program `TradeBlackbox.exe`. Live alerts checked on the sandbox; the patterns beyond the loss branch and Telegram are checked during the beta. See [docs/roadmap.md](docs/roadmap.md) |
+| `python/` | MyFundedPerps API + WebSocket streams | **v0.2.2 released** (2026-12-12): the day plan, the risk zone and the break on schedule, on top of v0.2.1 (2026-12-11), the session screen with one large signal, the pause screen and a position size card, and of v0.2.0 (2026-12-10): recorder, dashboard and reports, behavior alerts and the trader's own rules under a settings lock, sound and Telegram, the app page and the Windows program `TradeBlackbox.exe`. Live alerts checked on the sandbox; the patterns beyond the loss branch and Telegram are checked during the beta. See [docs/roadmap.md](docs/roadmap.md) |
 
 The Quantower modules are where the ideas were tested. The Python version carries them over to the MyFundedPerps API
 and adds the dashboard, the trader's own rules, the settings lock, Telegram and the Windows program.
@@ -262,7 +263,7 @@ Python service for [MyFundedPerps](https://myfundedperpetuals.com) using the pub
 
 1. **Ingest** (v0.1.0, done). Account stream (fills, orders, positions) plus market data ticks, written to an append-only raw event log. Sequence numbers, resume and REST backfill cover disconnects. Account risk snapshots come from REST.
 2. **Recorder** (v0.1.0, done). Trades and fills tables are recomputed from the raw log, so every metric can be rebuilt and tested by replay. MAE / MFE in USD and R.
-3. **Behavior guard** (v0.2.0, released 2026-12-10; v0.2.1 with the session screen, 2026-12-11). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. Habits on the profit side of the day and across accounts, and settings that loosen only from the next trading day. One Windows program with setup in the browser. Next: a beta with a few traders on this release to work out the bugs and the interface, fixes as 0.2.x.
+3. **Behavior guard** (v0.2.0, released 2026-12-10; v0.2.1 with the session screen, 2026-12-11; v0.2.2 with the day plan, 2026-12-12). The same rules as BehaviorAlerter plus the trader's own rules, as sound, a dashboard feed and Telegram. Habits on the profit side of the day and across accounts, and settings that loosen only from the next trading day. One Windows program with setup in the browser. Next: a beta with a few traders on this release to work out the bugs and the interface, fixes as 0.2.x.
 4. **Hosted version** (right after the beta). Connect a read-only key on a website and set the rules in the browser: nothing to install, recording around the clock. The Windows program stays for those who keep the key on their own PC.
 5. **Daily review** (v0.3). Optional check-in and check-out, rules kept, the result of trades that broke a rule against clean ones, history over all days. A process mode with the state in place of the day result, a pause screen, days closed on a small loss as the main measure, no streak counters.
 6. **Behavior profile** (v0.4). Patterns over weeks, personal thresholds and thresholds from the account's own risk rules, a weekly goal.
