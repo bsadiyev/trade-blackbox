@@ -18,19 +18,21 @@ from . import __version__
 from .account_stream import AccountStream, FatalStreamError
 from .days import trading_day, trading_day_start_ms
 from .market_stream import Market, MarketStream
-from .rawlog import RawLog
+from .rawlog import RawLog, now_ms
 from .reconnect import Sleep
 from .rest import RestReader
 from .risk_poll import HOURLY_CAP, RiskPoller
 
 if TYPE_CHECKING:
     from .alerts.live import LiveAlerts
+    from .unattended import Unattended
 
 MARKETS_RETRY_SEC = 300
 MARKETS_AFTER_MIDNIGHT_MS = 5_000
 
 EXIT_OK = 0
 EXIT_KEY_REFUSED = 3
+UNATTENDED_META = "unattended"  # every day recorded so carries it (D63)
 
 
 @dataclass(frozen=True)
@@ -52,9 +54,12 @@ async def record(
     alerts: LiveAlerts | None = None,
     alerts_off: bool = False,
     telegram_meta: dict | None = None,
+    unattended: Unattended | None = None,
+    clock: Callable[[], int] = now_ms,
 ) -> int:
-    """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code."""
-    log = RawLog(data_dir)
+    """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code.
+    `unattended` (stage H2, D63): closes finished days and reports trouble; no risk snapshots."""
+    log = RawLog(data_dir, clock)
     if alerts is not None:
         day = trading_day(log.clock())
         found = alerts.catch_up(log.path_for(day), day.isoformat())
@@ -81,8 +86,17 @@ async def record(
         log.keep(
             "alert_settings", effective=alerts.lock_record["effective"], first=False, changes=[]
         )
+
+        def new_settings(record: dict) -> None:  # unattended: read again at midnight
+            log.meta("alert_settings", **record)
+            log.keep("alert_settings", effective=record["effective"], first=False, changes=[])
+
+        alerts.on_settings = new_settings
     elif alerts_off:
         log.meta("alerts_off")
+    if unattended is not None:
+        log.meta(UNATTENDED_META)
+        log.keep(UNATTENDED_META)
     if telegram_meta is not None:  # stage 8 (D42): who gets messages; never a token or chat id
         log.meta("telegram", **telegram_meta)
     status(f"recording to {log.path}")
@@ -129,26 +143,42 @@ async def record(
         fills_task = asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills")
         tasks.append(fills_task)
 
-    risk = RiskPoller(rest, hourly_cap=HOURLY_CAP[env], status=status)
+    # Unattended: no risk snapshots. Nothing reads them yet, and a server and a PC recording the
+    # same trader share the firm's hourly limit of GET requests (D60, D63).
+    risk = None
+    if unattended is None:
+        risk = RiskPoller(rest, hourly_cap=HOURLY_CAP[env], status=status)
     account = AccountStream(
         endpoints.account_stream,
         api_key,
         log,
         on_snapshot_end=on_snapshot_end,
-        on_frame=risk.handle_frame,
+        on_frame=risk.handle_frame if risk is not None else unattended.on_frame,
         status=status,
         sleep=sleep,
     )
     account_task = asyncio.create_task(account.run(), name="account-stream")
     tasks.append(account_task)
-    tasks.append(asyncio.create_task(risk.run(), name="risk-snapshots"))
+    if risk is not None:
+        tasks.append(asyncio.create_task(risk.run(), name="risk-snapshots"))
+    if unattended is not None:
+        tasks.append(asyncio.create_task(unattended.run(log), name="unattended"))
     if alerts is not None:
         tasks.append(asyncio.create_task(alerts.run(), name="alerts"))
     if markets:
         market = MarketStream(
             endpoints.market_data, api_key, markets, log, status=status, sleep=sleep
         )
-        tasks.append(asyncio.create_task(market.run(), name="market-data"))
+        market_task = asyncio.create_task(market.run(), name="market-data")
+        tasks.append(market_task)
+        if unattended is not None:
+            # it ends by itself only when the firm refused the connection
+
+            def market_ended(task: asyncio.Task) -> None:
+                if not task.cancelled():
+                    unattended.prices_stopped()
+
+            market_task.add_done_callback(market_ended)
 
     try:
         await account_task

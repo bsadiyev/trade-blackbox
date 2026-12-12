@@ -319,17 +319,21 @@ class Telegram:
         if self.second_reachable:
             self.outbox.put(self.second_chat_id, marked_text(self.name, entry_ms))
 
-    def day_summary(self, summary: list[str], notes: list[str]) -> list[tuple[str, str | None]]:
-        """Send now, on the calling thread (after `record` stopped and the outbox closed).
-        Returns (recipient, error or None) for each recipient it was meant for."""
+    def summary_messages(self, summary: list[str], notes: list[str]) -> list[tuple[str, str, str]]:
+        """The day summary as (recipient, chat id, text), for everyone it is meant for."""
         targets = []
         if self.summary and self.chat_id:
             targets.append(("you", self.chat_id, summary_text(summary, notes)))
         if self.second_reachable:
             text = summary_text(summary, notes, second=True)
             targets.append(("the second recipient", self.second_chat_id, text))
+        return targets
+
+    def day_summary(self, summary: list[str], notes: list[str]) -> list[tuple[str, str | None]]:
+        """Send now, on the calling thread (after `record` stopped and the outbox closed).
+        Returns (recipient, error or None) for each recipient it was meant for."""
         results = []
-        for who, chat_id, text in targets:
+        for who, chat_id, text in self.summary_messages(summary, notes):
             sent = self.outbox.deliver(chat_id, text)
             results.append((who, None if sent else self.outbox.last_error or "not sent"))
         return results

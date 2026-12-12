@@ -204,6 +204,15 @@ def lock_for_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any
     return effective, {"effective": record, "first": first, "changes": changes}
 
 
+def settings_for_new_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any]]:
+    """`new` as at the first start of the day of `log_path`, for a recorder that ran through
+    midnight (D63): nothing of the day before is held, except on a marked day (D57)."""
+    effective, changes, first = in_force(new, None, log_path)
+    record = effective.config_record()
+    del record["type"]
+    return effective, {"effective": record, "first": first, "changes": changes}
+
+
 def describe_change(c: dict[str, Any]) -> str:
     """One line for the console and the report."""
     what = c["rule"] or c.get("section") or "outcome"

@@ -101,6 +101,11 @@ class RawLog:
         """Repeat this `meta` frame, marked `carried`, at the top of every new day file."""
         self._kept[kind] = {"type": kind, **fields, "carried": True}
 
+    def roll(self) -> None:
+        """Switch to the file of the current day now, instead of with the next line."""
+        if self._file is not None:
+            self._ensure_file(self.clock())
+
     def close(self) -> None:
         if self._file is not None:
             self._file.close()

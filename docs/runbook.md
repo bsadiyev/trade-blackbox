@@ -135,16 +135,6 @@ python -m blackbox rebuild --day 2026-12-02
 - `--file PATH` rebuilds any log, also a `.jsonl.gz` one; `--out DIR` writes elsewhere.
 - A trade held across New York midnight is whole on the day it closed, if recording ran through midnight. Keep the log
   of the day before in the same folder.
-
-### Compress old logs
-
-```powershell
-python -m blackbox compress
-```
-
-- Turns the raw log of every finished day into `events_<day>.jsonl.gz`, about 17 times smaller. `--day YYYY-MM-DD` does
-  one day. Every command and the app read both forms.
-- The plain file is deleted only after the compressed one was read back and compared. Today's log is left alone.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
 - Then it prints the day summary, from the same rows as the CSV. Example:
   ```text
@@ -156,6 +146,36 @@ python -m blackbox compress
   `net` is after fees; R counts only trades that had a stop at entry. With several accounts each gets its own
   block, numbered `account 1`, `account 2` in the order of their first trade (ids are never shown).
   An `incomplete` line lists the flags of rows that cannot be fully trusted.
+
+### Compress old logs
+
+```powershell
+python -m blackbox compress
+```
+
+- Turns the raw log of every finished day into `events_<day>.jsonl.gz`, about 17 times smaller. `--day YYYY-MM-DD` does
+  one day. Every command and the app read both forms.
+- The plain file is deleted only after the compressed one was read back and compared. Today's log is left alone.
+
+### Record unattended
+
+```powershell
+python -m blackbox record --market composite:XYZ100 --unattended
+```
+
+For a computer that records around the clock with nobody at the screen (stage H2). On your own PC use plain `record`
+or the app.
+
+- At 00:03 New York time (10:03 at UTC+5) the finished day is closed: tables, report, the day summary to Telegram, then
+  the log is compressed. If the program was off at that time, the day is closed at the next start. Only days
+  recorded with this option are touched.
+- The summary comes every day, with no trades too. If it does not come, look at the computer. Keep the summary on.
+- Telegram also tells: no account stream for 5 minutes, the stream back, prices refused, the key refused, a day that
+  could not be closed. With the whole connection down one message comes afterwards, with the time it lasted.
+- When the key is refused, recording stops with exit code 3. Whatever starts the program must not restart it then.
+- `alerts.toml` is read again at New York midnight, so a looser rule applies from the new day without a restart.
+- Stopping does not close the day: start it again and it goes on. No account risk snapshots are read.
+- Not together with `--dashboard` or `--no-rebuild`.
 
 ### Alerts over a recorded day
 

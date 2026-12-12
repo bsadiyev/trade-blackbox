@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Recording unattended (stage H2, part B)
+- New option `record --unattended` for a computer that records around the clock (D63). Plain `record` and the app work
+  as before.
+- A few minutes after New York midnight the finished day gets its tables, report and Telegram summary, and its log is
+  compressed. A day missed because the computer was off is closed at the next start.
+- Telegram messages when the account stream is silent for 5 minutes, when it is back, when prices or the key are
+  refused and when a day could not be closed. With the whole connection down, one message comes afterwards.
+- `alerts.toml` is read again at New York midnight, so a looser rule no longer waits for a restart in this mode.
+- No account risk snapshots in this mode: a server and a PC share the firm's hourly request limit.
+- A PC clock set back by a moment over midnight no longer starts the new day's table twice.
+
 ### 2026-12-13 — Trades across midnight, compressed logs (stage H2, part A)
 - A trade held across New York midnight is whole on the day it closed: entry, fees, MAE/MFE and risk from both logs. It
   was split in two flagged parts. Only when recording ran through midnight; otherwise the flag stays (D62).

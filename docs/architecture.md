@@ -57,6 +57,16 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - A finished day can be compressed (`logfiles.py`, D62): written to a temporary file, read back, compared byte for byte,
   and only then the plain file is deleted. `log_file` gives every reader the form that exists.
 
+### unattended recording (stage H2 part B, `unattended.py`, D63)
+- `record --unattended` adds one task beside the streams. It watches the time of the last account frame, and three
+  minutes after New York midnight (and at every start) closes the finished days whose log is still uncompressed and
+  carries the `unattended` record: rebuild and report, messages, compression last. An interrupted closing is
+  therefore simply done again; the summary can then come twice.
+- The rebuild and the compression run in a separate process, so frames are written without delay and the memory is
+  given back when it ends.
+- `Notices` repeats a message every minute for up to a day. Alerts keep their own queue, where a late one is dropped.
+- `LiveAlerts` asks for the settings of the new day at its first account frame, before that frame is judged.
+
 ### recorder (v0.1, stage 2, `rebuild.py`)
 - Pure function: raw log in → fills and trades tables out. Same input, same output. No key, no network.
 - Rebuilds positions flat-to-flat from fills: the position before each fill is derived from the fill itself

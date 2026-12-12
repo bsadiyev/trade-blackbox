@@ -98,6 +98,15 @@ def read_log(path: Path, market: bool = True) -> Iterator[dict]:
 # --------------------------------------------------------------------------- model
 
 
+def _rotate_to(rec: dict, back: bool = False) -> str | None:
+    """The day a `rotate` record opens, when it is a later one (`back`: an earlier one)."""
+    frame = rec.get("frame")
+    if rec.get("src") != "meta" or not isinstance(frame, dict) or frame.get("type") != "rotate":
+        return None
+    old, new = str(frame.get("from_day")), str(frame.get("to_day"))
+    return new if (new < old if back else new > old) else None
+
+
 def _num(x: Any) -> float | None:
     return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
 
@@ -295,7 +304,8 @@ class _Builder:
         self.market_down = False  # a market disconnect was logged and no tick came since
         self.tick_gaps: list[tuple[float, float]] = []  # (last tick before, first tick after)
         self.gap_trades: list[tuple[tuple[str, str], Trade]] = []
-        self.rotated = False  # a `rotate` was read: the next record belongs to the new day
+        self.rotated: str | None = None  # day of a `rotate` just read: the next record opens it
+        self.day = ""  # the day begun with the last `rotate`
         self.days = 0  # how many times a new day began
         self.waiting: set[int] = set()  # ids of carried trades without a fill in the new day yet
 
@@ -304,7 +314,12 @@ class _Builder:
     def feed(self, rec: dict) -> None:
         src, frame = rec.get("src"), rec.get("frame")
         if self.rotated:  # only now: the same line also ends the old day's log
-            self.start_day()
+            if _rotate_to(rec, back=True):  # the PC clock was set back over midnight
+                self.rotated = None
+            elif self.rotated > self.day:
+                self.start_day(self.rotated)
+            else:
+                self.rotated = None
         if not isinstance(frame, dict):
             return
         if src == "account":
@@ -329,13 +344,13 @@ class _Builder:
             if frame.get("stream") == "market":
                 self.market_down = True
         elif src == "meta" and frame.get("type") == "rotate":
-            self.rotated = True
+            self.rotated = _rotate_to(rec)
 
-    def start_day(self) -> None:
+    def start_day(self, day: str) -> None:
         """New York midnight: the tables start empty, the open trades, orders and gaps go on.
         Trades are numbered from 1 again, in the order of their first fill in the new day."""
         self.flush()
-        self.rotated = False
+        self.rotated, self.day = None, day
         self.days += 1
         self.fills, self.trades, self.gap_trades = [], [], []
         self.skipped_replays = 0
