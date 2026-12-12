@@ -19,9 +19,12 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import httpx
+
+from .days import NEW_YORK
 
 if TYPE_CHECKING:
     from .alerts.engine import Alert
@@ -261,6 +264,22 @@ def alert_text(alert: Alert, *, second: bool = False) -> str:
     return "\n".join(lines)
 
 
+def marked_text(name: str, entry_ms: float) -> str:
+    """The message to the second recipient at the first entry on a marked day (D57). No account,
+    no amount, no pronoun."""
+    who = name or "the trader"
+    start = name or "The trader"
+    at = datetime.fromtimestamp(entry_ms / 1000, NEW_YORK).strftime("%H:%M")
+    return "\n\n".join(
+        [
+            f"This is a message {who} set up in Trade Blackbox.",
+            f"Yesterday's trading broke the rules {who} had set. {start} asked that you be told "
+            f"about a trade the next day, and opened one today at {at}, New York time.",
+            f"You could message {who}.",
+        ]
+    )
+
+
 def summary_text(summary: Iterable[str], notes: Iterable[str], *, second: bool = False) -> str:
     head = "Trade Blackbox, day summary" + (" (as second recipient)" if second else "")
     lines = [head, *summary]
@@ -275,13 +294,15 @@ def summary_text(summary: Iterable[str], notes: Iterable[str], *, second: bool =
 class Telegram:
     """Who gets what (D38, D42). The trader: alerts of rules whose `channels` include "telegram",
     and the day summary when `summary` is on. The second recipient, when `second_recipient` is on
-    and TG_SECOND_CHAT_ID is set: `limit` alerts (whatever the rule's channels) and the summary."""
+    and TG_SECOND_CHAT_ID is set: `limit` alerts (whatever the rule's channels), the summary and,
+    when `after_violations` is set to "message", one message on a marked day (D57)."""
 
     outbox: Outbox
     chat_id: str
     second_chat_id: str
     summary: bool
     second_on: bool
+    name: str = ""  # the trader's name in the message about a marked day; "" = "the trader"
 
     @property
     def second_reachable(self) -> bool:
@@ -292,6 +313,11 @@ class Telegram:
             self.outbox.put(self.chat_id, alert_text(alert))
         if self.second_reachable and alert.severity == "limit":
             self.outbox.put(self.second_chat_id, alert_text(alert, second=True))
+
+    def marked_day(self, entry_ms: float) -> None:
+        """The one message of a marked day, at its first entry (the caller keeps it to one)."""
+        if self.second_reachable:
+            self.outbox.put(self.second_chat_id, marked_text(self.name, entry_ms))
 
     def day_summary(self, summary: list[str], notes: list[str]) -> list[tuple[str, str | None]]:
         """Send now, on the calling thread (after `record` stopped and the outbox closed).

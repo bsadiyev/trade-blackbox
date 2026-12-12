@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterable
 from pathlib import Path
 
-from .engine import Alert, AlertSession
+from .engine import Alert, AlertSession, Marks
 from .params import SettingsError
 from .settings import DEFAULT_FILE, Settings, describe, load, parse
 
@@ -29,11 +29,13 @@ def replay(
     settings: Settings,
     plans: Iterable[dict] = (),
     closes: dict[str, float] | None = None,
+    marks: Marks | None = None,
 ) -> list[Alert]:
     """Run the rules over a finished log, in the order the frames were received. `plans`: the
     day plan versions (`plan.read_plans`), applied from the time each was saved (stage 10b).
-    `closes`: trading day -> server time the trader closed it (stage 10c)."""
-    session = AlertSession(settings.outcome, settings.rules, plans=plans)
+    `closes`: trading day -> server time the trader closed it (stage 10c).
+    `marks`: why a day is marked after the day before it (`marked.mark`)."""
+    session = AlertSession(settings.outcome, settings.rules, plans=plans, marks=marks)
     for day, at in (closes or {}).items():
         session.engine.close_day(day, at)
     for rec in records:

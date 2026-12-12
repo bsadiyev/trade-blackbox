@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Stage 10c part B: after a day of violations
+- New behavior pattern `after_violations` (D57), off by default. A trading day is marked when the day before it had
+  an entry after a daily limit, or at least `violations` violations (3 by default). A limit that was kept marks
+  nothing. Every broken rule counts, each time; copies of one action on several accounts count once.
+- The trader picks the step, `action`: `reminder` (the day plan says why today is marked and "No session today" is
+  the main button), `alert` (every entry that day, on any account, is a violation, `entry_on_marked_day`), `message`
+  (the same, plus one Telegram message to the second recipient at the first entry).
+- Turning it off or down waits until the marked day is over, also when recording has not started yet that day; a
+  stricter setting applies at once. With `message`, turning the second recipient off waits too.
+- Session screen: the calm state says the day is marked; the violation is held while its position is open.
+- "Your name for the message" in the app's Telegram settings (`TG_YOUR_NAME` in `.env`), optional; without it the
+  message says "the trader". The message has no account, amount or pronoun.
+- Docs: D57, `data-schema.md` (`marked` line), `architecture.md`, `runbook.md`, `testing.md`, roadmap,
+  `alerts.example.toml`, `.env.example`. The sample alert file and the demo are regenerated.
+
 ### 2026-12-12 — Stage 10c part A: closing the day and the check-out
 - "End the day" on the session screen (D56), two presses and no undo that trading day. Recording goes on, an open
   position can be managed and closed, the size hint and "Tighten today's plan" are hidden. The press is a line of kind

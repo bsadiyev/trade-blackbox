@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Mapping
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 
 from . import __version__
@@ -156,6 +157,10 @@ def _record(
         "second_recipient": bool(tg_settings["second_recipient"]),
         "second_reachable": telegram is not None and telegram.second_reachable,
     }
+    if live is not None and live.mark_action == "message" and not telegram_meta["second_reachable"]:
+        print(
+            "telegram: after_violations is set to message, but the second recipient is not reached"
+        )
     if dashboard_port is not None:
         _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
     endpoints = Endpoints(
@@ -242,6 +247,7 @@ def _telegram(tg_cfg, tg_settings: dict, status):
         second_chat_id=tg_cfg.second_chat_id,
         summary=bool(tg_settings["summary"]),
         second_on=second_on,
+        name=tg_cfg.name,
     )
     you = "alerts" + (", day summary" if telegram.summary else "") if tg_cfg.chat_id else None
     if you is None:
@@ -507,12 +513,13 @@ def _alerts(args: argparse.Namespace) -> int:
     if settings is None:
         return 2
     from .alerts.plan import plan_path, read_plans
+    from .marked import mark
     from .presses import close_time, press_path, read_presses
 
     plans = read_plans(plan_path(log_path.parent, day_text))
     closed_at = close_time(read_presses(press_path(log_path.parent, day_text)))
     closes = {day_text: closed_at} if closed_at is not None else {}
-    alerts = replay(read_log(log_path), settings, plans, closes)
+    alerts = replay(read_log(log_path), settings, plans, closes, partial(mark, log_path.parent))
     out_dir = Path(args.out) if args.out else data_dir
     out_path = out_dir / f"alerts_{day_text}.jsonl"
     write_alerts(out_path, settings, alerts, plans)

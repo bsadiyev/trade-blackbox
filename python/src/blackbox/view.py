@@ -271,6 +271,7 @@ def day_view(
             "trade_limit": alerts["trade_limit"] if alerts else None,
             "stop_within_sec": alerts["stop_within_sec"] if alerts else None,
             "day_closed": bool(alerts and alerts.get("day_closed")),
+            "marked": alerts.get("marked") if alerts else None,
         },
         "plan": (alerts.get("plan") or []) if alerts else [],
     }

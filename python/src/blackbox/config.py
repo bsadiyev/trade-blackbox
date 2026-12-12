@@ -119,6 +119,7 @@ def load_config(environ: Mapping[str, str] | None = None) -> Config:
 
 _TOKEN = re.compile(r"^(\d{3,15}):[A-Za-z0-9_-]{30,}$")
 _CHAT_ID = re.compile(r"^-?\d{1,20}$")
+NAME_MAX = 40
 
 
 def mask_token(token: str) -> str:
@@ -135,6 +136,7 @@ class TelegramConfig:
     token: str = field(repr=False)
     chat_id: str = field(default="", repr=False)
     second_chat_id: str = field(default="", repr=False)
+    name: str = field(default="", repr=False)  # the trader's name for the second recipient
 
     def masked_token(self) -> str:
         return mask_token(self.token)
@@ -142,7 +144,7 @@ class TelegramConfig:
     def __repr__(self) -> str:
         return (
             f"TelegramConfig(token={self.masked_token()!r}, chat_id={bool(self.chat_id)}, "
-            f"second_chat_id={bool(self.second_chat_id)})"
+            f"second_chat_id={bool(self.second_chat_id)}, name={bool(self.name)})"
         )
 
     __str__ = __repr__
@@ -173,4 +175,7 @@ def load_telegram_config(environ: Mapping[str, str] | None = None) -> TelegramCo
                 f"{name} must be a number (see `python -m blackbox telegram chat-id`)"
             )
         ids[name] = value
-    return TelegramConfig(token, ids["TG_CHAT_ID"], ids["TG_SECOND_CHAT_ID"])
+    name = " ".join(environ.get("TG_YOUR_NAME", "").split())
+    if len(name) > NAME_MAX:
+        raise ConfigError(f"TG_YOUR_NAME: at most {NAME_MAX} characters")
+    return TelegramConfig(token, ids["TG_CHAT_ID"], ids["TG_SECOND_CHAT_ID"], name)

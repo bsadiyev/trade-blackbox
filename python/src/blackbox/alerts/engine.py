@@ -117,6 +117,10 @@ class ClosedTrade:
     outcome: Outcome
 
 
+# (trading day, the trader's number of violations) -> why the day is marked, or None (`marked.mark`)
+Marks = Callable[[str, int], "dict[str, Any] | None"]
+
+
 @dataclass
 class DayShared:
     """One trading day across all accounts (D37): the `pause` and `limit` states only.
@@ -126,6 +130,10 @@ class DayShared:
     pauses: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (until, rule)
     limits: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (time, rule)
     closed_at: float | None = None  # the trader closed the day (stage 10c), server time
+    marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
+
+    def mark(self, threshold: int) -> dict[str, Any] | None:
+        return self.marks(self.day, threshold) if self.marks is not None else None
 
     def note(self, alert: Alert) -> None:
         if alert.template == "cross_account":
@@ -311,8 +319,10 @@ class Engine:
         outcome: dict,
         specs: Iterable[RuleSpec],
         sink: Callable[[Alert], None] | None = None,
+        marks: Marks | None = None,
     ) -> None:
         self.outcome = outcome
+        self.marks = marks
         self.specs = [s for s in specs if s.settings["enabled"]]
         self.sink = sink
         self.alerts: list[Alert] = []
@@ -338,7 +348,7 @@ class Engine:
 
     def close_day(self, day: str, at: float) -> None:
         """The trader closed trading day `day` at server time `at` (stage 10c): all accounts."""
-        shared = self.shared.setdefault(day, DayShared(day))
+        shared = self.shared.setdefault(day, DayShared(day, marks=self.marks))
         if shared.closed_at is None:
             shared.closed_at = at
 
@@ -349,7 +359,7 @@ class Engine:
             no = self.numbers.setdefault(account_id, len(self.numbers) + 1)
             specs = self.day_specs.get(day, self.specs)
             rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
-            shared = self.shared.setdefault(day, DayShared(day))
+            shared = self.shared.setdefault(day, DayShared(day, marks=self.marks))
             current = _Day(Context(no, day, shared, now=t), rules)
             self.days[account_id] = current
         return current
@@ -421,8 +431,9 @@ class AlertSession:
         sink: Callable[[Alert], None] | None = None,
         plans: Iterable[dict] = (),
         on_plan: Callable[[dict, dict], None] | None = None,
+        marks: Marks | None = None,
     ) -> None:
-        self.engine = Engine(outcome, specs, sink)
+        self.engine = Engine(outcome, specs, sink, marks)
         self.builder = _Builder(listener=self.engine.handle)
         self.plans: list[dict] = []  # day plan versions not applied yet (`plan.read_plans`)
         self.on_plan = on_plan

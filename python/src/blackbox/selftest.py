@@ -25,6 +25,7 @@ MODULES = (
     "blackbox.alerts.settings",
     "blackbox.alerts.sound",
     "blackbox.anonymize",
+    "blackbox.marked",
     "blackbox.app",
     "blackbox.appstore",
     "blackbox.assets",
