@@ -159,6 +159,12 @@ stricter than the settings, and with a start time the session start of `session_
 `warmup`), by rule name. `record` writes it when the plan applies; `alerts --replay` writes one per plan version
 after the config line. The dashboard reads the last one over the config's settings.
 
+On a marked day (stage 10c, D57) `record` writes one `marked` line when `after_violations` is on: `day` and `weekday`
+of the day before, `violations`, `after_limit` (an entry after a daily limit was among them), `last_ms` (the last
+violation), `action`, and `message` (true when the second recipient can be reached). The session screen reads it. A
+replay does not write it. Whether a day is marked comes from the day before's `alerts_<day>.jsonl`, so a replay with
+`after_violations` on needs that file beside the log to give the same alerts.
+
 ```json
 {"type": "plan", "recv_ms": 1796977945558, "trading_day": "2026-12-11", "start": "09:30",
  "rules": {"max_trades": {"max": 3.0},
@@ -218,6 +224,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 | `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press) |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close (once per order; not the rest of the entry order) |
+| `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
 
 One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
 (`loss_streak`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
@@ -229,7 +236,8 @@ state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`,
 Stage 10b: `risk_zone` — `result`, `threshold`; `scheduled_break` — `countdown_sec`, `after_min`;
 `entry_in_break` — `left_sec`. A `scheduled_break` alert is a pause with a countdown, so it is noted in the day
 context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation`, on by default; both its codes carry
-`after_sec`, the time since the close.
+`after_sec`, the time since the close. `after_violations` (D57) is a `violation`, off by default:
+`violations_before`, `after_limit`.
 
 Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
 by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the

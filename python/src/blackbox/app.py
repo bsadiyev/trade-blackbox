@@ -376,6 +376,7 @@ class App:
                 "data_dir": str(data_dir),
                 "tg_chat_id": s.tg_chat_id,
                 "tg_second_chat_id": s.tg_second_chat_id,
+                "tg_name": s.tg_name,
                 "process_mode": s.process_mode,
                 "day_plan": s.day_plan,
             },
@@ -421,6 +422,7 @@ class App:
             tg_second_chat_id=str(
                 body.get("tg_second_chat_id", old.tg_second_chat_id) or ""
             ).strip(),
+            tg_name=" ".join(str(body.get("tg_name", old.tg_name) or "").split()),
             process_mode=old.process_mode,
             day_plan=old.day_plan,
         )
@@ -430,7 +432,7 @@ class App:
             return False, f"API key: {exc}. Enter the key again."
         if body.get("clear_telegram"):
             token = ""
-            new.tg_chat_id = new.tg_second_chat_id = ""
+            new.tg_chat_id = new.tg_second_chat_id = new.tg_name = ""
         else:
             try:
                 token = str(body.get("tg_token") or "").strip() or self.store.secret("TG_BOT_TOKEN")
@@ -443,6 +445,7 @@ class App:
             "TG_BOT_TOKEN": token,
             "TG_CHAT_ID": new.tg_chat_id,
             "TG_SECOND_CHAT_ID": new.tg_second_chat_id,
+            "TG_YOUR_NAME": new.tg_name,
         }
         try:
             load_config(environ)
@@ -473,6 +476,7 @@ class App:
             "TG_BOT_TOKEN": ("tg_token", "bot token"),
             "TG_CHAT_ID": ("tg_chat_id", "your chat id"),
             "TG_SECOND_CHAT_ID": ("tg_second_chat_id", "second chat id"),
+            "TG_YOUR_NAME": ("tg_name", "your name"),
         }
         body, taken = {}, []
         for name, (field_name, label) in fields.items():
@@ -580,17 +584,14 @@ class App:
     # ---- day plan (stage 10b, D55)
 
     def _plan_ceiling(self):
-        """The rules in force today: the file under the settings lock, as `record` starts with
-        them. The day plan may only match them or be stricter."""
+        """The settings in force today: the file under the settings lock, as `record` starts with
+        them. The day plan may only match the rules or be stricter."""
         from .alerts.editor import current, lock_records
-        from .alerts.lock import apply_lock, last_lock, settings_from_record
+        from .alerts.lock import in_force, last_lock
 
         settings, error = current(self.store.alerts_path)
         _, _, log = self._rules_day()
-        previous = last_lock(lock_records(log))
-        locked = settings_from_record(previous["effective"]) if previous else None
-        if locked is not None:
-            settings, _ = apply_lock(locked, settings)
+        settings, _, _ = in_force(settings, last_lock(lock_records(log)), log)
         return [s for s in settings.rules if s.settings["enabled"]], error
 
     def _plan_now(self):
@@ -634,9 +635,21 @@ class App:
             "rows": form(ceiling, today, last, entered),
             "state": {k: state.get(k) for k in STATE},
             "last_note": last_note(data, day),  # from the last check-out (stage 10c)
+            "marked": self._marked(ceiling, data, day),
             "error": error,
             "recording": self.recorder.state != "idle",
         }
+
+    @staticmethod
+    def _marked(ceiling, data: Path, day) -> dict[str, Any] | None:
+        """Today marked after a day of violations (stage 10c part B, D57), for the plan screen."""
+        from .marked import RULE, consequence, mark, reason
+
+        rule = next((s.settings for s in ceiling if s.name == RULE), None)
+        found = mark(data, day.isoformat(), rule["violations"]) if rule else None
+        if found is None:
+            return None
+        return {**found, "reason": reason(found), "consequence": consequence(rule["action"])}
 
     def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from .alerts.plan import check, save

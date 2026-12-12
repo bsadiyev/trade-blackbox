@@ -11,14 +11,22 @@ if any one loosens, the rule keeps the locked settings until the next trading da
 on, or added, is stricter; turned off, or removed, is looser. Outcome bands have no order: any
 change waits. Sounds are not rules and always apply. In `[telegram]` (stage 8, D42) the second
 recipient is locked like a rule setting; the trader's own summary always applies.
+
+On a marked day (D57) `after_violations` is also held at the first start: the settings in force
+the day before apply if they mark the day and the new ones are looser.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ..marked import RULE as MARK_RULE
+from ..marked import alerts_before, mark
 from ..rebuild import read_log
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec
 from .params import Param, SettingsError, compare
@@ -143,18 +151,57 @@ def last_lock(records: Iterable[dict]) -> dict[str, Any] | None:
     return found
 
 
+def _mark_lock(log_path: Path) -> Settings | None:
+    """The settings in force the day before the day of `log_path`, if they mark that day."""
+    m = re.fullmatch(r"events_(\d{4}-\d\d-\d\d)", log_path.stem)
+    if m is None:
+        return None
+    day = date.fromisoformat(m.group(1)).isoformat()
+    try:
+        with open(alerts_before(log_path.parent, day), encoding="utf-8") as fh:
+            config = json.loads(fh.readline())  # the config line: what the alerts were made with
+    except (OSError, ValueError):
+        return None
+    before = settings_from_record(config) if isinstance(config, dict) else None
+    if before is None:
+        return None
+    rule = next((s.settings for s in before.rules if s.name == MARK_RULE), None)
+    if not rule or not rule["enabled"]:
+        return None
+    return before if mark(log_path.parent, day, rule["violations"]) else None
+
+
+def in_force(
+    new: Settings, previous: dict[str, Any] | None, log_path: Path
+) -> tuple[Settings, list[dict[str, Any]], bool]:
+    """`new` under the lock: against `previous`, the day's last `alert_settings` record, or, at the
+    day's first start, against the day before on a marked day. Returns the settings in force, the
+    changes, and whether nothing was locked."""
+    locked = settings_from_record(previous["effective"]) if previous else None
+    if locked is None:
+        before = _mark_lock(log_path)
+        if before is None:
+            return new, [], True
+        # only what the mark rests on is held; every other setting is free at a day's first start
+        held = next(s for s in before.rules if s.name == MARK_RULE)
+        telegram = dict(new.telegram)
+        if held.settings["action"] == "message":
+            telegram["second_recipient"] = before.telegram["second_recipient"]
+        rules = [held if s.name == MARK_RULE else s for s in new.rules]
+        locked = Settings(new.outcome, rules, new.source, new.sound, telegram)
+        effective, changes = apply_lock(locked, new)
+        return effective, changes, not changes
+    return (*apply_lock(locked, new), False)
+
+
 def lock_for_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any]]:
     """Lock `new` against the day's log. Returns the settings in force and the `alert_settings`
     record to write (without its `type`)."""
     previous = last_lock(read_log(log_path)) if log_path.is_file() else None
-    locked = settings_from_record(previous["effective"]) if previous else None
-    if locked is None:
-        effective, changes = new, []
-    else:
-        effective, changes = apply_lock(locked, new)
+    effective, changes, first = in_force(new, previous, log_path)
     record = effective.config_record()
     del record["type"]
-    return effective, {"effective": record, "first": locked is None, "changes": changes}
+    return effective, {"effective": record, "first": first, "changes": changes}
 
 
 def describe_change(c: dict[str, Any]) -> str:

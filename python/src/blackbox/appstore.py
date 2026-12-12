@@ -141,6 +141,7 @@ class AppSettings:
     data_dir: str = ""
     tg_chat_id: str = ""
     tg_second_chat_id: str = ""
+    tg_name: str = ""  # the trader's name in the message to the second recipient (stage 10c)
     process_mode: bool = True  # session screen: the state large, the day result small (stage 10a)
     day_plan: bool = True  # the day plan before the first start of a trading day (stage 10b)
 
@@ -224,6 +225,7 @@ class AppStore:
             "TG_BOT_TOKEN": self.secret("TG_BOT_TOKEN"),
             "TG_CHAT_ID": s.tg_chat_id,
             "TG_SECOND_CHAT_ID": s.tg_second_chat_id,
+            "TG_YOUR_NAME": s.tg_name,
         }
 
     def problems(self) -> list[str]:

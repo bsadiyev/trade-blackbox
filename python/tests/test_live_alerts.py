@@ -284,7 +284,12 @@ def test_view_and_live_page_carry_the_feed(tmp_path):
     file = {"feed": [{"code": "x"}], "outcome": None, "trade_limit": 8, "stop_within_sec": 30}
     view = day_view([], "2026-12-02", alerts=file)
     assert view["alerts"] == [{"code": "x"}]
-    assert view["rules"] == {"trade_limit": 8, "stop_within_sec": 30, "day_closed": False}
+    assert view["rules"] == {
+        "trade_limit": 8,
+        "stop_within_sec": 30,
+        "day_closed": False,
+        "marked": None,
+    }
     assert day_view([], "2026-12-02")["alerts"] is None
     clock = Clock(T0)
     day = trading_day(T0)
@@ -358,6 +363,7 @@ def test_rules_view_reads_the_trader_limits():
         "trade_limit": None,
         "stop_within_sec": None,
         "day_closed": False,
+        "marked": None,
         "base_risk_usd": None,
         "plan": [],
     }

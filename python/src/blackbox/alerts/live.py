@@ -23,6 +23,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from ..days import trading_day
+from ..marked import CODE as MARKED_CODE
+from ..marked import RULE as MARK_RULE
+from ..marked import consequence, mark, reason
 from ..presses import close_time, press_path, read_presses
 from ..rawlog import now_ms
 from ..rebuild import read_log
@@ -70,8 +73,20 @@ class LiveAlerts:
         self.clock = clock
         self.channels = {s.name: set(s.settings["channels"]) for s in settings.rules}
         self.session = AlertSession(
-            settings.outcome, settings.rules, sink=self._sink, on_plan=self._plan_applied
+            settings.outcome,
+            settings.rules,
+            sink=self._sink,
+            on_plan=self._plan_applied,
+            marks=self._mark,
         )
+        # the day after a day of violations (stage 10c part B): the rule's settings when it is on
+        self.mark_rule = next(
+            (s.settings for s in settings.rules if s.name == MARK_RULE and s.settings["enabled"]),
+            None,
+        )
+        self.marks: dict[tuple[str, int], dict[str, Any] | None] = {}
+        self.marks_noted: set[str] = set()  # trading days whose mark was looked at
+        self.marks_told: set[str] = set()  # marked days that had their first entry
         self.plan_seen: dict[str, int] = {}  # trading day -> plan versions handed to the session
         self.plan_checked = 0  # PC time of the last look at the plan and presses files
         self.closes_seen: set[str] = set()  # trading days whose close the session knows
@@ -90,6 +105,7 @@ class LiveAlerts:
         before = self.count
         self._load_plans(day)
         self._load_close(day)
+        self._note_mark(day)
         if log_path.is_file():
             for rec in read_log(log_path):
                 self.on_record(rec)
@@ -122,6 +138,39 @@ class LiveAlerts:
         self.session.engine.close_day(day, at)
         if self.notify_from is not None:
             self.status("day closed by you: a new entry today is reported as a violation")
+
+    # ---- the day after a day of violations (stage 10c part B, D57)
+
+    @property
+    def mark_action(self) -> str | None:
+        return self.mark_rule["action"] if self.mark_rule else None
+
+    def _mark(self, day: str, threshold: int) -> dict[str, Any] | None:
+        key = (day, threshold)
+        if key not in self.marks:
+            self.marks[key] = mark(self.data_dir, day, threshold)
+        return self.marks[key]
+
+    def _note_mark(self, day: str) -> None:
+        """Write why the day is marked to its alert file, once, for the session screen. Only when
+        the day before is over: its own alert file is closed by the first line of this one."""
+        if day in self.marks_noted:
+            return
+        self.marks_noted.add(day)
+        found = self._mark(day, self.mark_rule["violations"]) if self.mark_rule else None
+        if found is None:
+            return
+        told = self.telegram is not None and self.telegram.second_reachable
+        row = {
+            "type": "marked",
+            **found,
+            "action": self.mark_action,
+            "message": self.mark_action == "message" and told,
+        }
+        fh = self._file(day)
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        fh.flush()
+        self.status(f"today is marked: yesterday {reason(found)}; {consequence(self.mark_action)}")
 
     def _plan_applied(self, version: dict, applied: dict) -> None:
         fh = self._file(version["day"])
@@ -187,6 +236,9 @@ class LiveAlerts:
                 self.session.apply_plans(now)
             if self.offset is not None:
                 self.session.advance(float(now - self.offset - MARGIN_MS))
+            clock = self.session.engine.now
+            if clock:  # past midnight on the server's clock, with every earlier alert written
+                self._note_mark(trading_day(int(clock)).isoformat())
         except Exception as exc:
             self._fail(exc)
 
@@ -205,6 +257,9 @@ class LiveAlerts:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()
         self.count += 1
+        first_marked = alert.code == MARKED_CODE and row["trading_day"] not in self.marks_told
+        if first_marked:
+            self.marks_told.add(row["trading_day"])  # also when found in the log after a restart
         if self.notify_from is None or alert.time < self.notify_from:
             return
         channels = self.channels.get(alert.rule, set())
@@ -214,6 +269,8 @@ class LiveAlerts:
             self.sound.play(alert.severity)
         if self.telegram is not None:
             self.telegram.alert(alert, to_trader="telegram" in channels)
+            if first_marked and self.mark_action == "message":
+                self.telegram.marked_day(alert.time)
 
     def _file(self, day: str) -> TextIO:
         """First use in this run rewrites the file: the catch-up replays the day from its start."""
@@ -249,9 +306,9 @@ def _ms(stamp: Any) -> float | None:
         return None
 
 
-def feed(rows: Iterable[dict]) -> list[dict[str, Any]]:
+def feed(rows: Iterable[dict], everything: bool = False) -> list[dict[str, Any]]:
     """Alerts for the dashboard from the lines of `alerts_<day>.jsonl`: rules whose `channels`
-    include "dashboard", oldest first."""
+    include "dashboard" (with `everything`, all rules), oldest first."""
     channels: dict[str, list] = {}
     out = []
     for row in rows:
@@ -261,7 +318,9 @@ def feed(rows: Iterable[dict]) -> list[dict[str, Any]]:
                 name: (r.get("params") or {}).get("channels", []) for name, r in rules.items()
             }
             out = []  # one config per file; a new one starts over
-        elif row.get("type") == "alert" and "dashboard" in channels.get(row.get("rule"), []):
+        elif row.get("type") == "alert" and (
+            everything or "dashboard" in channels.get(row.get("rule"), [])
+        ):
             out.append(
                 {
                     "time_ms": _ms(row.get("time_utc")),
@@ -382,9 +441,12 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     trader set them (D35); the plan chips of the session screen (D53)."""
     config: dict = {}
     plan: dict = {}
+    marked = None
     for row in rows:
         if row.get("type") == "config":
-            config, plan = row, {}
+            config, plan, marked = row, {}, None
+        elif row.get("type") == "marked":
+            marked = {k: v for k, v in row.items() if k != "type"}
         elif row.get("type") == "plan" and isinstance(row.get("rules"), dict):
             plan = row["rules"]  # the day plan in force: its values over the config's (stage 10b)
     if plan and isinstance(config.get("rules"), dict):
@@ -420,13 +482,13 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "stop_within_sec": min(stops) if stops else None,
         "base_risk_usd": base,
         "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
+        "marked": marked,  # why today is marked after yesterday (stage 10c part B)
         "plan": plan_chips(config.get("rules") or {}),
     }
 
 
-def read_alert_file(path: Path) -> dict[str, Any] | None:
-    """One day's alert file for the dashboard: `feed` plus `rules_view`; None when there is no
-    file (alerts did not run that day)."""
+def read_alert_rows(path: Path) -> list[dict] | None:
+    """The lines of one day's alert file; None when there is no file (alerts did not run)."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.readlines()
@@ -440,4 +502,10 @@ def read_alert_file(path: Path) -> dict[str, Any] | None:
             continue  # a line still being written
         if isinstance(row, dict):
             rows.append(row)
-    return {"feed": feed(rows), **rules_view(rows)}
+    return rows
+
+
+def read_alert_file(path: Path) -> dict[str, Any] | None:
+    """One day's alert file for the dashboard: `feed` plus `rules_view`, or None."""
+    rows = read_alert_rows(path)
+    return None if rows is None else {"feed": feed(rows), **rules_view(rows)}

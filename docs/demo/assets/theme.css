@@ -420,6 +420,15 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-dp-head h1 { margin: 0; color: var(--text); }
 .tb-dp-head p { margin: 8px 0 0; font-size: 15px; color: var(--text-2); }
 .tb-dp-head .tb-dp-day { font: 13px/1.4 var(--font-mono); color: var(--text-2); white-space: nowrap; }
+/* why today is marked after a day of violations (stage 10c part B) */
+.tb-flags { display: flex; flex-direction: column; gap: var(--space-xs); }
+.tb-flags[hidden] { display: none; }
+.tb-flag { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; border-radius: var(--radius-field); background: var(--limit-wash); box-shadow: inset 0 0 0 1px var(--limit-line); font-size: 15px; color: var(--text); }
+.tb-flag .tb-s { margin: 0 0 0 auto; color: var(--limit-sub); }
+@media (max-width: 700px) {
+  .tb-flag > span:not(.tb-s) { flex: 1 1 0; min-width: 0; }
+  .tb-flag .tb-s { margin: 0; flex: 0 0 100%; }
+}
 .tb-dp-last { gap: 6px; }
 .tb-dp-last q { font-size: 17px; line-height: 1.45; color: var(--text-soft); quotes: none; }
 .tb-dp-banner { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius-field);

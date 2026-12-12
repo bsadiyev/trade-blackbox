@@ -220,7 +220,7 @@ What arrives:
   recording or the other alerts.
 
 Second recipient (optional, D38): a person you choose (a mentor, a trading partner) gets `limit` alerts and the day
-summary, nothing else. They open the bot and send `/start`; `telegram chat-id` then lists their id: put it in `.env`
+summary, and with `[rules.after_violations]` set to `message` one message on a marked day (D57), nothing else. They open the bot and send `/start`; `telegram chat-id` then lists their id: put it in `.env`
 as `TG_SECOND_CHAT_ID=...` and set `second_recipient = true` under `[telegram]` in `alerts.toml`. Turning it on
 works at once; turning it off, like any looser setting, waits until the next trading day. If it is on but the chat
 id or the token is missing at a start, `record` says so and the report lists it under Session.
@@ -293,6 +293,12 @@ python -m blackbox app
 - Check-out: the button on the closed day, or "check-out" beside a day report on the app page. It shows the facts of
   the day and takes two optional answers: irritation 0-10 and one line for the next session, shown in the next day
   plan. They are kept in `checkout_<day>.jsonl` in the data folder.
+- After a day of violations (0.2.3, D57): off until you turn on "After a day of violations" in your alert rules. The
+  next trading day is marked when a day had an entry after a daily limit, or as many violations as your number (3 by
+  default). `action` is how far it goes: `reminder` (the day plan says so, "No session today" comes first), `alert`
+  (every entry that day is a violation), `message` (the same, and your second recipient gets one message at the first
+  entry). Turning it off or down takes effect after the marked day. "Your name for the message" is in the Telegram
+  settings (`TG_YOUR_NAME` in `.env`); without it the message says "the trader".
 - Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),
   data in the data folder as before. The key and the bot token in `secrets.json` are encrypted by Windows for
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.
