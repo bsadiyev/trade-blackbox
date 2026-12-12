@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — README for a first visit
+- The README opens with the status (a working product on the MyFundedPerps API), links to the demo, the report and the
+  download, one session in pictures, and a table of what is used from the API. Screenshots of v0.2.5 on demo data.
+- Corrected: a tighter rule applies at the next start of recording; the beta is the author's own; thresholds from the
+  account's risk rules are planned for v0.4.
+- The Quantower modules are described in `docs/quantower.md`. `docs/images/social-preview.png` is the picture for links
+  to the repository.
+
 ### 2026-12-12 — Roadmap: status lines redesign
 - A redesign of the small status lines under the buttons of the app page, the day plan and the check-out planned for
   v0.3.
