@@ -19,7 +19,7 @@ from blackbox.alerts.live import LiveAlerts, console_line, feed, read_alert_file
 from blackbox.alerts.sound import SYSTEM_SOUNDS, Sound
 from blackbox.days import trading_day
 from blackbox.rawlog import now_ms
-from blackbox.rebuild import read_log
+from blackbox.rebuild import _Builder, read_log, rebuild
 from blackbox.view import day_view
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -97,6 +97,25 @@ def test_live_run_gives_the_replay_alerts(tmp_path, name):
     live.close()
     assert sorted(map(key, file_alerts(tmp_path))) == sorted(map(key, expected))
     assert not live.failed
+
+
+def test_price_ticks_are_not_kept_in_memory(tmp_path):
+    """Recording around the clock: a day of prices must not stay in the alert engine."""
+    records = list(read_log(FIXTURES / "scenario_2026-12-05.jsonl.gz"))
+    assert rebuild(records).trades
+    kept = _Builder()
+    for rec in records:
+        kept.feed(rec)
+    assert sum(map(len, kept.ticks.values())) > 100  # the log does carry prices
+    clock = Clock(records[0]["recv_ms"] - 1)
+    live, _ = make(tmp_path, clock=clock)
+    run_live(live, clock, records)
+    live.close()
+    builder = live.session.builder
+    assert not live.failed and builder.trades
+    assert builder.ticks == {}
+    with pytest.raises(RuntimeError, match="no MAE/MFE"):
+        builder.finish()
 
 
 # --------------------------------------------------------------------------- timing

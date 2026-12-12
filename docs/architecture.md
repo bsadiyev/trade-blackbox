@@ -22,6 +22,8 @@ One Python process on the trader's machine. Read-only.
                                             dashboard (v0.2) ──► browser, 127.0.0.1 only
 ```
 
+The alert engine inside `record` skips price ticks: no rule reads them, and recording can run for days.
+
 ## Components
 
 ### ingest (v0.1, stage 1 and 3)
