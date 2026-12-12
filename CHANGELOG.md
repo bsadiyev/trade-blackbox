@@ -18,7 +18,9 @@ Every entry carries the date the change was made.
 - "Where your days end": the recorded days up to this one by result, with days closed on a loss before the limit as
   their own category. Days without alerts or without a daily limit are "unknown"; days never rebuilt are named.
 - The chronology covers all accounts, copies of one entry counted once. What was not recorded is shown as unknown.
-- The report uses the colours of the base style, light and dark. Its other parts are unchanged.
+- The report no longer repeats the trades table: the cards "Result per trade" and "Alerts" are gone, every alert of
+  the day is in a folded list below the table. "Open position" shows only when a position was open at the end.
+- The report uses the colours of the base style, light and dark.
 - Docs: D58, `data-schema.md`, `architecture.md`, `runbook.md`, `testing.md`, roadmap. The sample report and the demo
   are regenerated.
 

@@ -71,6 +71,7 @@
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; min-width: 0; }
   .card.alert { border-color: var(--violation); }
   .grid5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+  [hidden] { display: none !important; }
   .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 12px; }
   .kpi .v { font: 28px/1.2 var(--mono); font-variant-numeric: tabular-nums; margin-top: 8px; white-space: nowrap; }
   .kpi .v small { font: 18px var(--sans); color: var(--dim); }
@@ -94,21 +95,22 @@
   svg .big { font: 13px var(--mono); fill: var(--text); }
   .ax { stroke: var(--axis); } .gl { stroke: var(--line); }
   .f-win { fill: var(--win); } .f-set { fill: var(--set); } .f-bad { fill: var(--violation); } .f-dim { fill: var(--dim); }
-  .f-limit { fill: var(--limit); }
   .t-set { fill: var(--set); } .t-bad { fill: var(--violation); }
   .hollow { fill: none; stroke: var(--flat); stroke-width: 1.5; }
-  .nor { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 3 3; }
   .now { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
   .entry { stroke: var(--text); stroke-width: 1.5; }
-  .pause-o { fill: none; stroke: var(--pause); stroke-width: 1.5; }
 
   /* alert feed */
-  .feed { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
-          max-height: 320px; overflow-y: auto; }
+  .feed { list-style: none; margin: 8px 0 0; padding: 0; }
+  .feed li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--row); font-size: 14px; }
+  .feed svg { flex: none; } .feed .t { font: 13px var(--mono); color: var(--dim); }
+  .feed .x { margin-left: auto; font-size: 13px; color: var(--dim); white-space: nowrap; }
+  .feed .info { color: var(--dim); } .feed .pause svg { color: var(--pause); }
+  .feed .violation svg { color: var(--violation); } .feed .limit svg { color: var(--limit); }
+  #alerts summary { cursor: pointer; font-size: 15px; font-weight: 600; }
+  #alerts summary:focus-visible { outline: 2px solid var(--set); outline-offset: 4px; border-radius: 4px; }
   .lvl { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
   .lvl svg { flex: none; }
-  .lvl .t { font: 12px var(--mono); opacity: .85; }
-  .lvl .x { margin-left: auto; font-size: 12px; opacity: .85; white-space: nowrap; }
   .lvl.info { border: 1px solid var(--line); color: var(--dim); }
   .lvl.pause { border: 1.5px solid var(--pause); }
   .lvl.pause svg { color: var(--pause); }
@@ -227,6 +229,7 @@
       <tbody id="trades"></tbody>
     </table></div>
   </section>
+  <details class="card" id="alerts"><summary id="alerts-n"></summary><ul class="feed" id="alerts-list"></ul></details>
   <section class="grid3" id="more"></section>
   <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. Same numbers as trades_&lt;day&gt;.csv</span></footer>
 </main>
@@ -332,10 +335,11 @@ function render() {
   kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, rules);
   const ends = endsCard(view.day_ends);
   $("day").innerHTML = view.chronology ? dayCards(view.chronology, ends) : ends;
-  const cards = positions.length ? positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no)))
-    : [`<article class="card"><div class="cap">Open position</div><div class="empty" style="margin-top:8px">Flat.</div></article>`];
-  $("live").innerHTML = cards.join("") + resultCard(trades.filter(t => !t.open), byTrade) + alertCard(feed);
+  // a position still open at the end of the log (or now, in a live view); nothing when flat
+  $("live").hidden = !positions.length;
+  $("live").innerHTML = positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no))).join("");
   table(trades, byTrade);
+  alertList(feed);
   $("more").innerHTML = scatterCard(trades.filter(t => !t.open && t.result_r != null && t.mae_r != null)) +
     sessionCard(st, trades) + legendCard();
   $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Live from events_${view.day}.jsonl`;
@@ -627,49 +631,16 @@ function grid(lo, hi, Y, left, right) {
 }
 const rRange = vals => [Math.min(-1, Math.floor(Math.min(0, ...vals))), Math.max(1, Math.ceil(Math.max(0, ...vals)))];
 
-function resultCard(closed, byTrade) {
-  const W = 420, H = 230, left = 44, right = 410, top = 16, bot = 178;
-  let o;
-  if (!closed.length) o = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">no closed trades</text>`;
-  else {
-    const [lo, hi] = rRange(closed.map(t => t.result_r).filter(r => r != null));
-    const Y = v => top + (hi - v) / (hi - lo) * (bot - top);
-    o = grid(lo, hi, Y, left, right);
-    const bw = (right - left) / Math.max(closed.length, 5);
-    closed.forEach((t, i) => {
-      const cx = left + bw * (i + .5), w = Math.min(36, bw * .55), r = t.result_r;
-      const title = `<title>Trade ${t.trade_no}: ${r == null ? "no stop at entry, no R" : `${num(r, 2, true)} R`}${t.outcome === "scratch" ? ", scratch" : ""}</title>`.replace(/<span[^>]*>|<\/span>/g, "");
-      if (r == null) {  // no R: a dashed outline on the side of its USD result, never a bar of 0
-        const down = (t.result_usd_net || 0) < 0;
-        o += `<rect x="${cx - w / 2}" y="${down ? Y(0) : Y(0) - 14}" width="${w}" height="14" class="nor">${title}</rect>`;
-      }
-      else if (t.outcome === "scratch") o += `<polygon points="${cx},${Y(r) - 6} ${cx + 6},${Y(r)} ${cx},${Y(r) + 6} ${cx - 6},${Y(r)}" class="hollow">${title}</polygon>`;
-      else if (r > 0) o += `<rect x="${cx - w / 2}" y="${Y(r)}" width="${w}" height="${Math.max(1.5, Y(0) - Y(r))}" class="f-win">${title}</rect>`;
-      else o += `<rect x="${cx - w / 2}" y="${Y(0)}" width="${w}" height="${Math.max(1.5, Y(r) - Y(0))}" class="hollow">${title}</rect>`;
-      if (closed.length <= 30 || i % 5 === 0) o += `<text x="${cx}" y="${bot + 18}" text-anchor="middle">${t.trade_no}</text>`;
-      const marks = (byTrade.get(t.trade_no) || []).filter(a => BREAKS.has(level(a.severity))).slice(0, 4);
-      marks.forEach((a, j) => {
-        const x = cx - marks.length * 8 + j * 16 + 3, lv = level(a.severity);
-        const cls = lv === "pause" ? "pause-o" : lv === "limit" ? "f-limit" : "f-bad";
-        o += `<rect x="${x}" y="${bot + 28}" width="10" height="10" class="${cls}"><title>Trade ${t.trade_no}: ${LEVEL_NAME[lv].toLowerCase()}, ${esc(a.message)}</title></rect>`;
-      });
-    });
-  }
-  return `<article class="card"><div class="cap">Result per trade, R</div>
-    <svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Result per trade in R">${o}</svg>
-    <div class="small">Bars: result. Squares under a trade: rules broken in it, a separate channel.</div></article>`;
-}
-
-function alertCard(feed) {
-  let body;
-  if (feed == null) body = '<div class="empty">Alerts did not run for this day.</div>';
-  else if (!feed.length) body = '<div class="empty">No alerts.</div>';
-  else body = `<ul class="feed">${feed.slice(-50).reverse().map(a => {
+// every alert of the account, oldest first: the day-level ones are not in the trades table
+function alertList(feed) {
+  $("alerts").hidden = feed == null;
+  if (feed == null) return;
+  $("alerts-n").textContent = `All alerts · ${feed.length}`;
+  $("alerts-list").innerHTML = feed.length ? feed.map(a => {
     const lv = level(a.severity);
-    return `<li class="lvl ${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${esc(a.message)}</span>` +
-      `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : ""}</span></li>`;
-  }).join("")}</ul>`;
-  return `<article class="card"><div class="cap">Alerts${feed && feed.length ? ` · ${feed.length}` : ""}</div>${body}</article>`;
+    return `<li class="${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${LEVEL_NAME[lv]} · ${esc(a.message)}</span>` +
+      `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : "the day"}</span></li>`;
+  }).join("") : '<li class="info">No alerts.</li>';
 }
 
 function table(trades, byTrade) {
