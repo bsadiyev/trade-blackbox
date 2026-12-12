@@ -803,13 +803,9 @@ class App:
         return 404, {"ok": False, "message": "not found"}
 
 
-def app_page() -> str:
-    return resources.files("blackbox").joinpath("web/app.html").read_text("utf-8")
-
-
 def styled_page(name: str) -> str:
-    """A screen in the base style, with the theme and Web Awesome under `/assets/`: the day plan
-    (`plan.html`, stage 10b) and the check-out (`checkout.html`, stage 10c)."""
+    """A screen in the base style, with the theme and Web Awesome under `/assets/`: the app page
+    (`app.html`, 10e), the day plan (`plan.html`, 10b), the check-out (`checkout.html`, 10c)."""
     from .dashboard import ASSETS
 
     page = resources.files("blackbox").joinpath(f"web/{name}").read_text("utf-8")
@@ -870,7 +866,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if not self._cookie_ok():
                 return self._text(403, "Forbidden: open the page with the link from the program.")
             if route == "/":
-                return self._send(200, "text/html; charset=utf-8", app_page().encode("utf-8"))
+                page = styled_page("app.html")
+                return self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
             if route == "/api/state":
                 return self._json(200, app.state())
             if route == "/api/rules":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 import threading
 import time
@@ -582,3 +583,64 @@ def test_assets_are_served_with_their_types_and_the_page_headers(served):
     assert icon.status_code == 200 and icon.headers["Content-Type"] == "image/svg+xml"
     for path in ("/assets/webawesome/manifest.json", "/assets/../app.py", "/assets/nothing.js"):
         assert client.get(path, headers=_cookie(app)).status_code == 404
+
+
+def test_app_page_is_in_the_base_style_without_outside_requests(served):
+    app, client, _, _ = served
+    page = client.get("/", headers=_cookie(app)).text
+    assert 'class="wa-light tb-theme"' in page and "__BLACKBOX_ASSETS__" not in page
+    loaded = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(/[^"]+|https?:[^"]+)"', page)
+    assert sorted(loaded) == [
+        "/assets/theme.css",
+        "/assets/theme.js",
+        "/assets/webawesome/webawesome.css",
+        "/assets/webawesome/webawesome.js",
+    ]
+    for path in loaded:
+        assert client.get(path, headers=_cookie(app)).status_code == 200
+
+
+def test_app_page_script_finds_every_element_and_reads_empty_fields(served):
+    app, client, _, _ = served
+    page = client.get("/", headers=_cookie(app)).text
+    used = set(re.findall(r'(?:\$|typed)\("(\w+)"\)', page))
+    ids = re.findall(r'\bid="(\w+)"', page)
+    assert len(used) > 40 and used <= set(ids)
+    assert len(ids) == len(set(ids))
+    # an empty Web Awesome field is null, not "": typed() is the one place that reads text
+    assert ".value.trim()" not in page and ".value.split(" not in page
+
+
+def test_app_page_tabs_and_the_notification_parts(served):
+    app, client, _, _ = served
+    page = client.get("/", headers=_cookie(app)).text
+    tabs = re.findall(r'<wa-tab panel="(\w+)"', page)
+    assert tabs == ["session", "rules", "reports", "settings"]
+    assert tabs == re.findall(r'<wa-tab-panel name="(\w+)"', page)
+    # what exists only because the program runs on this PC sits in one card (D59)
+    card = page[page.index('id="pcCard"') : page.index("</wa-tab-group>")]
+    assert all(f'id="{i}"' in card for i in ("dataDir", "importEnv", "console", "quitBtn"))
+    rules = client.get("/api/rules", headers=_cookie(app)).json()
+    assert {"telegram", "sound"} <= set(rules["current"])  # NOTIFY in the page's script
+
+
+def test_each_settings_card_saves_only_its_own_fields(served, tmp_path):
+    app, client, _, _ = served
+    assert _setup(app, client, tmp_path).json()["ok"] is True
+    before = app.store.settings()
+    assert _post(app, client, "/api/setup", {"markets": ["binance:ETHUSDT"]}).json()["ok"] is True
+    after = app.store.settings()
+    assert after.markets == ["binance:ETHUSDT"]
+    assert after.data_dir == before.data_dir and after.env == before.env
+    assert app.store.secret("FP_API_KEY") == TEST_KEY
+
+
+def test_every_screen_has_the_theme_switch(served):
+    app, client, _, _ = served
+    for path in ("/", "/plan/", "/checkout/", "/dashboard/"):
+        page = client.get(path, headers=_cookie(app)).text
+        head = page[: page.index("</head>")]
+        assert '<script src="/assets/theme.js"></script>' in head, path  # before anything is drawn
+        assert page.count('class="tb-theme-btn"') == 1, path
+    js = client.get("/assets/theme.js", headers=_cookie(app))
+    assert js.status_code == 200 and "bb-theme" in js.text

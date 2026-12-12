@@ -1,232 +1,293 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" class="wa-light tb-theme">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Blackbox</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
-<!-- The app page (stage 9, D43): setup on the first start, then start / stop recording, the live dashboard
-     and the day reports. Same casing and colours as the dashboard (D32, D35). No external requests.
-     Every text from the server is set with textContent, never as HTML. -->
+<!-- The app page (stage 9, D43): setup on the first start, then start / stop recording, the live dashboard,
+     the day reports and the alert rules, in tabs by how often they are needed (stage 10e, D59): Session, Rules,
+     Reports, Settings. What belongs to this PC only is one card, "This PC". Base style: theme.css with the
+     vendored Web Awesome. No outside requests. Every text from the server is set with textContent, never as HTML. -->
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
+<script src="__BLACKBOX_ASSETS__theme.js"></script>
 <style>
-  :root {
-    --bg: #0a0c0f; --panel: #11151a; --line: #1f262e; --row: #1a2027;
-    --text: #e9edf1; --dim: #8f99a5; --win: #3fd68b; --set: #4cc3ff; --pause: #ffb02e;
-    --violation: #ff5a4f; --brand: #ff5f15;
-    --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
-    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
-    --mono: "Cascadia Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
-    color-scheme: dark;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
-  .casing { background: var(--brand); color: #111; }
-  .bar { max-width: 1100px; margin: 0 auto; padding: 11px clamp(14px, 4vw, 40px);
-         display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-  .brand { font: 700 22px/1 var(--casing); letter-spacing: .08em; text-transform: uppercase; }
-  .rec { display: inline-flex; align-items: center; gap: 7px; background: #111; color: #e9edf1; border-radius: 3px;
-         padding: 7px 10px; font: 700 12px/1 var(--casing); letter-spacing: .16em; }
-  .rec i { width: 9px; height: 9px; border-radius: 50%; background: #5c6169; }
-  .rec.on i { background: #ff5a4f; animation: blink 1.6s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .rec.on i { animation: none; } }
-  .bar .push { margin-left: auto; font-size: 13px; font-weight: 600; }
-  .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111 10px 20px); }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px clamp(14px, 4vw, 40px) 40px;
-          display: flex; flex-direction: column; gap: 18px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
-  h2 { margin: 0 0 12px; font: 700 15px/1.2 var(--casing); letter-spacing: .12em; text-transform: uppercase; }
-  h3 { margin: 18px 0 8px; font-size: 14px; }
-  .dim { color: var(--dim); } .small { font-size: 13px; color: var(--dim); }
-  .ok { color: var(--win); } .bad { color: var(--violation); } .warn { color: var(--pause); }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  label { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--dim); }
-  input[type=text], input[type=password] {
-    width: 100%; max-width: 560px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--text); font: 14px var(--mono); }
-  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
-  button { font: 600 14px var(--sans); color: var(--text); background: var(--row); border: 1px solid var(--line);
-           border-radius: 6px; padding: 8px 14px; cursor: pointer; }
-  button:hover { border-color: var(--dim); }
-  button.primary { background: var(--brand); color: #111; border-color: var(--brand); }
-  button:disabled { opacity: .45; cursor: default; }
-  a { color: var(--set); }
-  .msg { min-height: 1.4em; margin-top: 8px; font-size: 14px; }
-  pre { margin: 0; max-height: 320px; overflow: auto; background: var(--bg); border: 1px solid var(--line);
-        border-radius: 6px; padding: 10px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; }
-  .picker { max-height: 260px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px;
-            padding: 6px 10px; max-width: 560px; }
-  .picker label, label.inline { display: flex; gap: 8px; align-items: center; margin: 4px 0; color: var(--text); font-size: 14px; }
-  .picker label.off { color: var(--dim); }
-  .picker code { font-family: var(--mono); }
-  .chats div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
-  .reports .day { display: inline-block; margin: 0 22px 6px 0; }
-  .reports a { font-family: var(--mono); }
-  .reports a.small { margin-left: 8px; font-family: inherit; }
-  .env label { display: inline-flex; gap: 6px; margin: 0 18px 0 0; color: var(--text); font-size: 14px; }
-  details > summary { cursor: pointer; font-weight: 600; }
-  details.rule { border-top: 1px solid var(--line); padding: 8px 0; }
-  details.rule > summary { font-weight: 600; }
-  details.rule .param { margin-left: 22px; }
-  details.rule .param input[type=number] { max-width: 180px; }
-  select { padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 14px var(--sans); }
-  #rulesPreview ul { margin: 6px 0; padding-left: 20px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font-sans); }
+  /* every label, value and hint of the kit in the text colours of the theme */
+  .app { --wa-form-control-label-color: var(--text); --wa-form-control-value-color: var(--text);
+         --wa-form-control-hint-color: var(--text-2); max-width: 1100px; margin: 0 auto; box-sizing: border-box; }
+  .app .tb-card { gap: var(--space-m); }
+  .app h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; }
+  .app h3 { margin: 12px 0 0; font-size: 15px; color: var(--text); }
+  .app p { margin: 0; }
+  .app p.tb-s, .app div.tb-s { margin: 0; line-height: 1.45; }
+  .app code { font: 13px/1.4 var(--font-mono); padding: 0; background: none; color: inherit; overflow-wrap: anywhere; }
+  .app a { color: var(--wa-color-text-link); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-s); align-items: center; }
+  .narrow { max-width: 560px; }
+  .ok { color: var(--ok); } .bad { color: var(--violation); } .warn { color: var(--pause-ink); }
+  .app .tb-s.bad { color: var(--violation); }
+  .msg { font-size: 14px; } .msg:empty, .app p:empty, .app .tb-s:empty { display: none; }
+  .mono::part(input) { font-family: var(--font-mono); font-size: 14px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  summary { cursor: pointer; border-radius: var(--radius-casing-chip); }
+  summary:focus-visible, .app a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  pre { margin: 8px 0 0; max-height: 320px; overflow: auto; background: var(--surface-2); color: var(--text-soft);
+        border-radius: var(--radius-field); padding: 12px 14px; font: 12.5px/1.5 var(--font-mono);
+        white-space: pre-wrap; overflow-wrap: anywhere; }
+  .picker { max-height: 280px; overflow: auto; border-radius: var(--radius-field); background: var(--surface-2);
+            padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  #picker { display: flex; flex-direction: column; gap: var(--space-s); }
+  .chats { display: flex; flex-direction: column; gap: var(--space-s); }
+  .chats:empty { display: none; }
+  .reports { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  .reports .day { display: inline-flex; align-items: baseline; gap: 10px; font: 15px/1.4 var(--font-mono); }
+  .reports .day .out { font: 13px/1.4 var(--font-sans); }
+  /* one alert rule: the switch beside a line that opens its numbers */
+  .rule { display: flex; align-items: flex-start; gap: var(--space-m); border-top: 1px solid var(--divider); padding: 12px 0; }
+  .rule:first-child { border-top: 0; }
+  .rule wa-switch { flex: none; margin-top: 1px; }
+  /* plain lines: the kit's own box around <details> is too heavy for a list of rules */
+  .app details { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+  .app summary { margin: 0; padding: 0; background: none; font-size: 15px; font-weight: 600; justify-content: flex-start;
+                 gap: 4px 10px; flex-wrap: wrap; }
+  .app summary::after { margin-left: auto; }
+  .rule details { flex: 1; min-width: 0; }
+  .rule summary code { font-weight: 400; color: var(--text-2); }
+  .tb-dp-banner { align-items: flex-start; }
+  .tb-dp-banner > svg { margin-top: 4px; }
+  .rule .about { margin-top: 6px; }
+  .rule .tb-pt { --pt-cols: 170px 270px minmax(0, 1fr); }
+  .rule .tb-pr-val { white-space: normal; flex-wrap: wrap; min-width: 0; }
+  .rule .tb-pr-val > wa-number-input { width: 120px; }
+  .rule .tb-pr-val > wa-select, .rule .tb-pr-val > wa-input { width: 100%; }
+  .rule .tb-pr-name { font: 600 13px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+  .tb-pr wa-select::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                                               clip-path: inset(50%); white-space: nowrap; }
+  .tb-pr wa-select::part(display-input) { color: var(--value); }
+  .app ul { margin: 6px 0 0; padding-left: 20px; }
+  .foot { font-size: 13px; color: var(--text-2); }
+  /* tabs by how often they are needed: every day, regularly, after the session, once */
+  #tabs { --indicator-color: var(--text); --track-color: var(--line); }
+  #tabs.is-setup::part(nav) { display: none; }
+  #tabs wa-tab { font-size: 16px; font-weight: 600; }
+  #tabs wa-tab[active]::part(base) { color: var(--text); }
+  #tabs wa-tab-panel { --padding: 0; }
+  #importFirst:empty, #dataFirst:empty { display: none; }
+  #tabs wa-tab-panel::part(base) { padding: var(--space-l) 0 0; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-l); }
+  .app form { display: flex; flex-direction: column; gap: var(--space-m); }
+  #rulesDirty { width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
+  /* Review and Save stay in view while the list of rules scrolls */
+  .savebar { position: sticky; bottom: 0; z-index: 2; margin: 0 calc(-1 * var(--space-card)); padding: 14px var(--space-card);
+             background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card);
+             display: flex; flex-direction: column; gap: var(--space-s); }
+  .app .tb-card.has-bar { padding-bottom: 0; }
+  #rulesPreview { max-height: 34vh; overflow: auto; }
+  #rulesPreview:empty { display: none; }
   [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    .tb-casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
+    .app { padding: 16px 12px 32px; }
+    .app .tb-card { padding: 18px 16px; }
+    .savebar { margin: 0 -16px; padding: 12px 16px; }
+    #tabs wa-tab { font-size: 15px; }
+    #tabs wa-tab::part(base) { padding-inline: 12px; }
+    .rule .tb-pt { --pt-cols: minmax(0, 1fr); }
+    .rule .tb-pr { row-gap: 6px; padding: 12px 0; }
+  }
 </style>
 </head>
 <body>
-<header class="casing">
-  <div class="bar">
-    <span class="brand">Trade Blackbox</span>
-    <span class="rec" id="rec"><i></i><span id="recText">IDLE</span></span>
-    <span class="push" id="envText"></span>
-  </div>
-</header>
-<div class="stripes"></div>
-<main class="wrap">
+<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">IDLE</span></span><span class="tb-clock" id="envText"></span><button type="button" class="tb-theme-btn"></button></header>
+<div class="tb-stripes"></div>
+<main class="tb-dayplan app">
 
-  <section class="card" id="welcome" hidden>
+  <section class="tb-card" id="welcome" hidden>
     <h2>Welcome</h2>
     <p>Trade Blackbox records your account stream into files on this PC and warns you while a habit repeats.
        It is read-only: it never places, changes or cancels orders. A read-only API key is enough.</p>
-    <p class="small">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
+    <p class="tb-s">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
        and never shown again in full.</p>
   </section>
 
-  <section class="card" id="recordCard" hidden>
+  <wa-tab-group id="tabs" active="session">
+    <wa-tab panel="session">Session</wa-tab>
+    <wa-tab panel="rules">Rules<span id="rulesDirty" role="img" aria-label="unsaved changes" hidden></span></wa-tab>
+    <wa-tab panel="reports">Reports</wa-tab>
+    <wa-tab panel="settings">Settings</wa-tab>
+
+    <wa-tab-panel name="session"><div class="stack">
+  <section class="tb-card">
     <h2>Recording</h2>
     <div class="row">
-      <button class="primary" id="startBtn" type="button">Start recording</button>
-      <button id="stopBtn" type="button">Stop</button>
-      <a href="/dashboard/" target="_blank" rel="noopener">Open the live dashboard</a>
+      <wa-button id="startBtn" variant="neutral" appearance="accent" pill>Start recording</wa-button>
+      <wa-button id="stopBtn" variant="neutral" appearance="filled" pill>Stop</wa-button>
+      <wa-button variant="brand" appearance="plain" pill href="/dashboard/" target="_blank" rel="noopener">Open the live dashboard</wa-button>
     </div>
-    <label class="small"><input type="checkbox" id="processMode"> Process mode on the session screen: the state
-      large, the day result small</label>
-    <label class="small"><input type="checkbox" id="dayPlanOn"> Show the day plan at the first Start: it opens
-      once a trading day, before the session screen</label>
-    <p class="small" id="planLine"></p>
-    <p class="small" id="recInfo"></p>
+    <p class="tb-s" id="recInfo"></p>
     <div class="msg" id="recMsg" role="status"></div>
+  </section>
+  <section class="tb-card">
+    <h2>Day plan and session screen</h2>
+    <p id="planLine"></p>
+    <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen.">Show the day plan at the first Start</wa-switch>
+    <wa-switch id="processMode" hint="The state large, the day result small.">Process mode on the session screen</wa-switch>
+  </section>
+    </div></wa-tab-panel>
+
+    <wa-tab-panel name="rules">
+  <section class="tb-card has-bar">
+    <h2>Alert rules</h2>
+    <p class="tb-s">A change that tightens a rule applies at the next start; one that loosens it waits until the next
+       trading day (settings lock). Review shows which is which.</p>
+    <p class="tb-s" id="rulesDay"></p>
+    <div id="rulesPending" class="tb-dp-banner" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+      <div id="rulesPendingText"></div>
+    </div>
+    <p class="tb-s bad" id="rulesError"></p>
+    <h3 class="tb-sec">Your limits and rules</h3>
+    <p class="tb-s">Off until you switch them on. Open a line to set its numbers.</p>
+    <div id="ownRules"></div>
+    <div id="otherBox" hidden>
+      <h3 class="tb-sec">Other rules from your file</h3>
+      <div id="otherRules"></div>
+    </div>
+    <h3 class="tb-sec">Behavior patterns</h3>
+    <div id="patterns"></div>
+    <h3 class="tb-sec">How results are counted</h3>
+    <div id="otherSettings"></div>
+    <p class="tb-s">File: <code id="rulesFile"></code></p>
+    <div class="savebar">
+      <div id="rulesPreview"></div>
+      <div class="row">
+        <wa-button id="reviewRules" variant="neutral" appearance="filled" pill>Review changes</wa-button>
+        <wa-button id="saveRules" variant="neutral" appearance="accent" pill disabled>Save rules</wa-button>
+        <wa-button id="undoRules" variant="neutral" appearance="plain" pill>Undo edits</wa-button>
+        <wa-button id="defaultRules" variant="neutral" appearance="plain" pill>Defaults</wa-button>
+      </div>
+      <div class="msg" id="rulesMsg" role="status"></div>
+    </div>
+  </section>
+    </wa-tab-panel>
+
+    <wa-tab-panel name="reports">
+  <section class="tb-card">
+    <h2>Day reports</h2>
+    <div class="reports" id="reports"></div>
+    <p class="tb-s">A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
+  </section>
+    </wa-tab-panel>
+
+    <wa-tab-panel name="settings"><div class="stack">
+  <section class="tb-card">
+    <h2>Connection</h2>
+    <form id="setup" autocomplete="off">
+      <div id="importFirst"></div>
+      <wa-radio-group id="env" label="Account environment" orientation="horizontal" value="sandbox">
+        <wa-radio value="sandbox">Sandbox</wa-radio>
+        <wa-radio value="live">Live</wa-radio>
+      </wa-radio-group>
+      <wa-input type="password" id="apiKey" class="narrow mono" label="API key (read-only key is enough)" autocomplete="off" spellcheck="false"></wa-input>
+      <div class="tb-s" id="keyHint"></div>
+      <div class="row"><wa-button id="checkKey" variant="neutral" appearance="filled" pill>Check the saved key</wa-button></div>
+
+      <wa-input id="markets" class="narrow mono" label="Markets for price ticks, comma-separated (provider:SYMBOL)" placeholder="composite:XYZ100" autocomplete="off" spellcheck="false">
+        <span slot="hint">The markets you trade, as the API names them: NAS100 (Composite) is
+          <code>composite:XYZ100</code>, BTC on Binance is <code>binance:BTCUSDT</code>.
+          Prices for MAE / MFE come from these. Several markets are fine.</span>
+      </wa-input>
+      <div class="row">
+        <wa-button id="loadMarkets" variant="neutral" appearance="filled" pill>Pick from the MyFundedPerps list</wa-button>
+      </div>
+      <div id="picker" class="narrow" hidden>
+        <wa-input id="marketSearch" class="mono" label="Search markets" placeholder="XYZ100, BTC, ETH" autocomplete="off" spellcheck="false"></wa-input>
+        <wa-checkbox id="allVenues">All venues</wa-checkbox>
+        <div class="picker" id="marketList" role="group" aria-label="Markets"></div>
+        <div class="tb-s" id="pickerNote"></div>
+      </div>
+
+      <div id="dataFirst"></div>
+      <div class="row"><wa-button id="saveBtn" type="submit" variant="neutral" appearance="accent" pill>Save connection</wa-button></div>
+      <div class="msg" id="setupMsg" role="status"></div>
+    </form>
+  </section>
+
+  <section class="tb-card" id="notifyCard">
+    <h2>Notifications</h2>
+    <h3 class="tb-sec">Telegram bot (optional)</h3>
+    <form id="tgForm" autocomplete="off">
+      <p class="tb-s">Use a bot you already have, or create one with @BotFather (/newbot). Paste its token,
+         save, send /start to the bot, then press "Find chats". Keep the token to yourself: anyone with it can
+         write as your bot.</p>
+      <wa-input type="password" id="tgToken" class="narrow mono" label="Bot token" autocomplete="off" spellcheck="false"></wa-input>
+      <div class="tb-s" id="tgHint"></div>
+      <wa-input id="tgChat" class="narrow mono" label="Your chat id" autocomplete="off" spellcheck="false"></wa-input>
+      <wa-input id="tgSecond" class="narrow mono" label="Second recipient's chat id" autocomplete="off" spellcheck="false">
+        <span slot="hint">Gets limit alerts and the day summary when <code>second_recipient</code> is on
+          below.</span>
+      </wa-input>
+      <wa-input id="tgName" class="narrow" label="Your name for the message (optional)" maxlength="40" autocomplete="off" spellcheck="false"
+        hint="Used in the message to the second recipient after a day of violations. Without it, the message says &quot;the trader&quot;."></wa-input>
+      <div class="row">
+        <wa-button id="findChats" variant="neutral" appearance="filled" pill>Find chats</wa-button>
+        <wa-button id="testTg" variant="neutral" appearance="filled" pill>Send a test message</wa-button>
+        <wa-button id="clearTg" variant="neutral" appearance="plain" pill>Remove Telegram</wa-button>
+      </div>
+      <div class="chats" id="chats"></div>
+
+      <div class="row"><wa-button id="saveTg" type="submit" variant="neutral" appearance="accent" pill>Save Telegram</wa-button></div>
+      <div class="msg" id="tgMsg" role="status"></div>
+    </form>
+    <h3 class="tb-sec">What is sent, and sounds</h3>
+    <p class="tb-s">Which alerts go to Telegram or make a sound is set per rule, in "channels" on the Rules tab.</p>
+    <div id="notifyPending" class="tb-dp-banner" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+      <div id="notifyPendingText"></div>
+    </div>
+    <div id="notifyRules"></div>
+    <div class="row"><wa-button id="saveNotify" variant="neutral" appearance="accent" pill disabled>Save notifications</wa-button></div>
+    <div class="msg" id="notifyMsg" role="status"></div>
+  </section>
+
+  <section class="tb-card" id="pcCard">
+    <h2>This PC</h2>
+    <form id="pcForm" autocomplete="off">
+      <div id="dataBox">
+      <wa-input id="dataDir" class="narrow mono" label="Data folder (raw logs, trades, reports)" autocomplete="off" spellcheck="false"></wa-input>
+      </div>
+      <div class="row"><wa-button id="savePc" type="submit" variant="neutral" appearance="accent" pill>Save folder</wa-button></div>
+      <div id="importBox">
+      <div id="dotenvBox" class="tb-dp-banner" style="flex-wrap:wrap" hidden>
+        <p class="tb-s">Found <code id="dotenvPath"></code>: the settings the commands use. Take the key, the data
+           folder and Telegram from it, without typing them again (markets stay as set here). The alert rules
+           (<code>alerts.toml</code> in the same folder) are copied too, unless the app already has its own.</p>
+        <wa-button id="importEnv" variant="neutral" appearance="filled" pill>Import from .env</wa-button>
+      </div>
+      </div>
+      <div class="msg" id="pcMsg" role="status"></div>
+    </form>
+    <p class="tb-s">Settings folder: <code id="homeText"></code></p>
     <details>
       <summary>Program messages</summary>
       <pre id="console"></pre>
     </details>
+    <div class="row"><wa-button id="quitBtn" variant="neutral" appearance="filled" pill>Close the app</wa-button></div>
   </section>
+    </div></wa-tab-panel>
+  </wa-tab-group>
 
-  <section class="card" id="reportsCard" hidden>
-    <h2>Day reports</h2>
-    <div class="reports" id="reports"></div>
-    <p class="small">A report is written when recording stops. Files are in <span id="dataDirText"></span>.</p>
-  </section>
-
-  <section class="card" id="setupCard">
-    <h2>Settings</h2>
-    <form id="setup" autocomplete="off">
-      <div id="dotenvBox" hidden>
-        <p class="small">Found <code id="dotenvPath"></code>: the settings the commands use. Take the key, the data
-           folder and Telegram from it, without typing them again (markets stay as set here). The alert rules
-           (<code>alerts.toml</code> in the same folder) are copied too, unless the app already has its own.</p>
-        <div class="row"><button type="button" id="importEnv">Import from .env</button></div>
-      </div>
-      <h3>MyFundedPerps</h3>
-      <div class="env">
-        <label><input type="radio" name="env" value="sandbox" checked> Sandbox</label>
-        <label><input type="radio" name="env" value="live"> Live</label>
-      </div>
-      <label for="apiKey">API key (read-only key is enough)</label>
-      <input type="password" id="apiKey" spellcheck="false">
-      <div class="small" id="keyHint"></div>
-      <div class="row" style="margin-top:8px"><button type="button" id="checkKey">Check the saved key</button></div>
-
-      <label for="markets">Markets for price ticks, comma-separated (provider:SYMBOL)</label>
-      <input type="text" id="markets" spellcheck="false" placeholder="composite:XYZ100">
-      <div class="small">The markets you trade, as the API names them: NAS100 (Composite) is
-        <code>composite:XYZ100</code>, BTC on Binance is <code>binance:BTCUSDT</code>.
-        Prices for MAE / MFE come from these. Several markets are fine.</div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" id="loadMarkets">Pick from the MyFundedPerps list</button>
-      </div>
-      <div id="picker" hidden>
-        <div class="row" style="margin-top:8px">
-          <input type="text" id="marketSearch" spellcheck="false" placeholder="search: XYZ100, BTC, ETH" aria-label="Search markets">
-          <label class="inline"><input type="checkbox" id="allVenues"> all venues</label>
-        </div>
-        <div class="picker" id="marketList" role="group" aria-label="Markets"></div>
-        <div class="small" id="pickerNote"></div>
-      </div>
-
-      <label for="dataDir">Data folder (raw logs, trades, reports)</label>
-      <input type="text" id="dataDir" spellcheck="false">
-
-      <h3>Telegram (optional)</h3>
-      <p class="small">Use a bot you already have, or create one with @BotFather (/newbot). Paste its token,
-         save, send /start to the bot, then press "Find chats". Keep the token to yourself: anyone with it can
-         write as your bot.</p>
-      <label for="tgToken">Bot token</label>
-      <input type="password" id="tgToken" spellcheck="false">
-      <div class="small" id="tgHint"></div>
-      <label for="tgChat">Your chat id</label>
-      <input type="text" id="tgChat" spellcheck="false">
-      <label for="tgSecond">Second recipient's chat id (gets limit alerts and the day summary when
-        <code>second_recipient</code> is on in the alert settings)</label>
-      <input type="text" id="tgSecond" spellcheck="false">
-      <label for="tgName">Your name for the message (optional)</label>
-      <input type="text" id="tgName" maxlength="40" spellcheck="false">
-      <div class="small">Used in the message to the second recipient after a day of violations. Without it, the
-        message says "the trader".</div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" id="findChats">Find chats</button>
-        <button type="button" id="testTg">Send a test message</button>
-        <button type="button" id="clearTg">Remove Telegram</button>
-      </div>
-      <div class="chats" id="chats"></div>
-
-      <div class="row" style="margin-top:18px"><button class="primary" type="submit" id="saveBtn">Save settings</button></div>
-      <div class="msg" id="setupMsg" role="status"></div>
-    </form>
-    <p class="small">Alert rules: <span id="alertsFile"></span>, set in the "Alert rules" section.</p>
-  </section>
-
-  <section class="card" id="rulesCard" hidden>
-    <h2>Alert rules</h2>
-    <p class="small">File: <span id="rulesFile"></span>. A change that tightens a rule applies at the next start;
-       one that loosens it waits until the next trading day (settings lock). Review shows which is which.</p>
-    <p class="small" id="rulesDay"></p>
-    <div id="rulesPending" class="warn small" hidden></div>
-    <p class="bad small" id="rulesError"></p>
-    <h3>Your limits and rules</h3>
-    <p class="small">Off until you switch them on. Open a line to set its numbers.</p>
-    <div id="ownRules"></div>
-    <div id="otherBox" hidden>
-      <h3>Other rules from your file</h3>
-      <div id="otherRules"></div>
-    </div>
-    <h3>Behavior patterns</h3>
-    <div id="patterns"></div>
-    <h3>Other settings</h3>
-    <div id="otherSettings"></div>
-    <div class="row" style="margin-top:18px">
-      <button type="button" id="reviewRules">Review changes</button>
-      <button class="primary" type="button" id="saveRules" disabled>Save rules</button>
-      <button type="button" id="undoRules">Undo edits</button>
-      <button type="button" id="defaultRules">Defaults</button>
-    </div>
-    <div class="msg" id="rulesMsg" role="status"></div>
-    <div id="rulesPreview"></div>
-  </section>
-
-  <section class="row small">
-    <span>Read-only: never places, changes or cancels orders.</span>
-    <span id="homeText"></span>
-    <button type="button" id="quitBtn" style="margin-left:auto">Close the app</button>
-  </section>
+  <p class="foot">Read-only: never places, changes or cancels orders.</p>
 </main>
 
+<script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+const typed = (id) => ($(id).value || "").trim();  // an empty field of the kit is null
 let state = null;
-let formFilled = false;
 
 async function post(path, body) {
   try {
@@ -247,35 +308,65 @@ function say(el, ok, text) {
   el.className = "msg " + (ok ? "ok" : "bad");
 }
 
-function fillForm(s) {
-  document.querySelector(`input[name=env][value=${s.settings.env === "live" ? "live" : "sandbox"}]`).checked = true;
-  $("markets").value = s.settings.markets.join(", ");
-  $("dataDir").value = s.settings.data_dir;
-  $("tgChat").value = s.settings.tg_chat_id;
-  $("tgSecond").value = s.settings.tg_second_chat_id;
-  $("tgName").value = s.settings.tg_name;
-  formFilled = true;
+// Each block of the settings is filled and saved on its own: saving one keeps what is typed in the others.
+const FILL = {
+  connection(s) {
+    $("env").value = s.settings.env === "live" ? "live" : "sandbox";
+    $("markets").value = s.settings.markets.join(", ");
+  },
+  telegram(s) {
+    $("tgChat").value = s.settings.tg_chat_id;
+    $("tgSecond").value = s.settings.tg_second_chat_id;
+    $("tgName").value = s.settings.tg_name;
+  },
+  pc(s) { $("dataDir").value = s.settings.data_dir; },
+};
+let toFill = new Set(Object.keys(FILL));
+
+// ---------------------------------------------------------------- tabs: each has its own address (#rules)
+const TABS = ["session", "rules", "reports", "settings"];
+let configured = null;
+
+function showTab() {
+  const name = location.hash.slice(1);
+  $("tabs").active = !configured ? "settings" : TABS.includes(name) ? name : "session";
 }
+
+function layout(ready) {
+  // the first start: only the connection, with the .env import and the data folder in the same form
+  if (ready === configured) return;
+  configured = ready;
+  $("welcome").hidden = ready;
+  $("notifyCard").hidden = $("pcCard").hidden = !ready;
+  $("tabs").classList.toggle("is-setup", !ready);
+  if (ready) { $("savePc").parentElement.before($("dataBox")); $("savePc").parentElement.after($("importBox")); }
+  else { $("importFirst").append($("importBox")); $("dataFirst").append($("dataBox")); }
+  if (ready) loadPlan();
+  showTab();
+}
+
+$("tabs").addEventListener("wa-tab-show", (e) => {
+  scrollTo(0, 0);
+  if (configured && location.hash.slice(1) !== e.detail.name && (location.hash || e.detail.name !== "session"))
+    location.hash = e.detail.name;
+});
+addEventListener("hashchange", showTab);
 
 function render(s) {
   $("processMode").checked = s.settings.process_mode !== false;
   $("dayPlanOn").checked = s.settings.day_plan !== false;
-  const firstRender = state === null;
   state = s;
-  if (firstRender && s.configured) loadPlan();
-  if (!formFilled) fillForm(s);
+  layout(s.configured);
+  for (const block of toFill) FILL[block](s);
+  toFill.clear();
   const rec = s.recording.state;
-  $("rec").classList.toggle("on", rec === "recording");
+  $("rec").classList.toggle("is-off", rec !== "recording");
   $("recText").textContent = rec === "recording" ? "REC" : rec === "stopping" ? "STOPPING" : "IDLE";
   $("envText").textContent = (s.settings.env === "live" ? "LIVE" : "SANDBOX") + " · v" + s.version;
-  $("welcome").hidden = s.configured;
-  $("recordCard").hidden = !s.configured;
-  $("reportsCard").hidden = !s.configured;
-  $("rulesCard").hidden = !s.configured;
   $("protection").textContent = "encryption: " + s.protection;
   $("startBtn").disabled = rec !== "idle";
   $("stopBtn").disabled = rec !== "recording";
-  $("saveBtn").disabled = rec !== "idle";
+  for (const id of ["saveBtn", "saveTg", "savePc"]) $(id).disabled = rec !== "idle";
   let info = "";
   if (rec !== "idle" && s.recording.since_ms) {
     info = "Since " + new Date(s.recording.since_ms).toLocaleTimeString() + ". Markets: " +
@@ -283,7 +374,7 @@ function render(s) {
     if (rec === "stopping") info += " Stopping: rebuilding the day and sending the summary.";
   } else if (s.recording.last_exit !== null) {
     info = s.recording.last_exit === 0 ? "Last run ended normally." :
-           "Last run ended with code " + s.recording.last_exit + ": see the program messages.";
+           "Last run ended with code " + s.recording.last_exit + ": see Program messages in Settings, This PC.";
   }
   $("recInfo").textContent = info;
   const con = $("console");
@@ -293,20 +384,19 @@ function render(s) {
 
   $("keyHint").textContent = s.key.error ? "Saved key cannot be read: " + s.key.error :
     s.key.saved ? "Saved: " + s.key.masked + ". Leave empty to keep it." : "No key saved yet.";
-  $("keyHint").className = "small" + (s.key.error ? " bad" : "");
+  $("keyHint").className = "tb-s" + (s.key.error ? " bad" : "");
   $("tgHint").textContent = s.telegram.error ? "Saved token cannot be read: " + s.telegram.error :
     s.telegram.saved ? "Saved: " + s.telegram.masked + ". Leave empty to keep it." : "Telegram is off.";
   $("dotenvBox").hidden = !s.dotenv || s.recording.state !== "idle";
   $("dotenvPath").textContent = s.dotenv || "";
-  $("alertsFile").textContent = s.alerts_file + (s.alerts_file_exists ? "" : " (not created: default rules apply)");
   $("dataDirText").textContent = s.settings.data_dir;
-  $("homeText").textContent = "Settings folder: " + s.home;
+  $("homeText").textContent = s.home;
 
   const reports = $("reports");
   reports.replaceChildren();
   if (!s.reports.length) {
     const span = document.createElement("span");
-    span.className = "dim";
+    span.className = "tb-s";
     span.textContent = "No reports yet.";
     reports.append(span);
   }
@@ -318,7 +408,7 @@ function render(s) {
     a.textContent = day;
     const out = document.createElement("a");  // the check-out of that day (stage 10c)
     out.href = "/checkout/?day=" + day;
-    out.className = "small";
+    out.className = "out";
     out.textContent = "check-out";
     out.setAttribute("aria-label", "Check-out of " + day);
     const box = document.createElement("span");
@@ -344,35 +434,49 @@ async function refresh() {
   }
 }
 
-$("setup").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const body = {
-    env: document.querySelector("input[name=env]:checked").value,
-    markets: $("markets").value.split(",").map((m) => m.trim()).filter(Boolean),
-    data_dir: $("dataDir").value.trim(),
-    tg_chat_id: $("tgChat").value.trim(),
-    tg_second_chat_id: $("tgSecond").value.trim(),
-    tg_name: $("tgName").value.trim(),
-  };
-  if ($("apiKey").value.trim()) body.api_key = $("apiKey").value.trim();
-  if ($("tgToken").value.trim()) body.tg_token = $("tgToken").value.trim();
+async function saveBlock(block, msg, body, secret) {
   const r = await post("/api/setup", body);
-  say($("setupMsg"), r.ok, r.ok ? "Saved." : r.message);
-  if (r.ok) { $("apiKey").value = ""; $("tgToken").value = ""; formFilled = false; }
-  refresh();
+  say($(msg), r.ok, r.ok ? "Saved." : r.message);
+  if (r.ok) {
+    if (secret) $(secret).value = "";
+    toFill.add(block);
+    if (!rulesDirty() && !notifyDirty()) loadRules();  // the data folder decides what the lock holds back
+  }
+  await refresh();
+}
+
+$("setup").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const body = {env: $("env").value, markets: chosen()};
+  if (typed("apiKey")) body.api_key = typed("apiKey");
+  if (!configured) body.data_dir = typed("dataDir");
+  saveBlock("connection", "setupMsg", body, "apiKey");
+});
+
+$("tgForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const body = {tg_chat_id: typed("tgChat"), tg_second_chat_id: typed("tgSecond"), tg_name: typed("tgName")};
+  if (typed("tgToken")) body.tg_token = typed("tgToken");
+  saveBlock("telegram", "tgMsg", body, "tgToken");
+});
+
+$("pcForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  saveBlock("pc", "pcMsg", {data_dir: typed("dataDir")});
 });
 
 $("importEnv").addEventListener("click", async () => {
+  const msg = configured ? "pcMsg" : "setupMsg";
   const r = await post("/api/import-env");
-  say($("setupMsg"), r.ok, r.message);
-  formFilled = false;
+  say($(msg), r.ok, r.message);
+  if (r.ok) { toFill = new Set(Object.keys(FILL)); if (!rulesDirty() && !notifyDirty()) loadRules(); }
   refresh();
 });
 
 let markets = [];
 
 function chosen() {
-  return $("markets").value.split(",").map((m) => m.trim()).filter(Boolean);
+  return typed("markets").split(",").map((m) => m.trim()).filter(Boolean);
 }
 
 function setChosen(list) {
@@ -382,7 +486,7 @@ function setChosen(list) {
 function drawMarkets() {
   const box = $("marketList");
   box.replaceChildren();
-  const q = $("marketSearch").value.trim().toLowerCase();
+  const q = typed("marketSearch").toLowerCase();
   const all = $("allVenues").checked;
   const picked = new Set(chosen());
   let shown = 0;
@@ -390,28 +494,19 @@ function drawMarkets() {
     const match = !q || m.symbol.toLowerCase().includes(q) || m.market.toLowerCase().includes(q);
     if (!match || (!all && !m.default_venue && !picked.has(m.market))) continue;
     if (++shown > 200) break;
-    const label = document.createElement("label");
-    const box1 = document.createElement("input");
-    box1.type = "checkbox";
-    box1.checked = picked.has(m.market);
-    box1.disabled = !m.supported;
-    box1.addEventListener("change", () => {
+    const line = el("wa-checkbox");
+    line.checked = picked.has(m.market);
+    line.disabled = !m.supported;
+    line.addEventListener("change", () => {
       const list = chosen().filter((x) => x !== m.market);
-      if (box1.checked) list.push(m.market);
+      if (line.checked) list.push(m.market);
       setChosen(list);
     });
-    const name = document.createElement("span");
-    name.textContent = m.symbol + " ";
-    const code = document.createElement("code");
-    code.textContent = m.market;
-    const venue = document.createElement("span");
-    venue.className = "dim";
-    venue.textContent = m.supported ? (m.default_venue ? "" : " (other venue)") : " (not supported yet)";
-    if (!m.supported) label.className = "off";
-    label.append(box1, name, code, venue);
-    box.append(label);
+    const venue = m.supported ? (m.default_venue ? "" : " (other venue)") : " (not supported yet)";
+    line.append(m.symbol + " ", el("code", "", m.market), venue);
+    box.append(line);
   }
-  $("pickerNote").textContent = shown ? "Ticks the boxes into the field above; press Save settings to keep them." :
+  $("pickerNote").textContent = shown ? "Ticks the boxes into the field above; press Save connection to keep them." :
     "No market matches.";
 }
 
@@ -438,22 +533,20 @@ $("findChats").addEventListener("click", async () => {
   const box = $("chats");
   box.replaceChildren();
   const r = await post("/api/telegram/chats");
-  if (!r.ok) { say($("setupMsg"), false, r.message); return; }
+  if (!r.ok) { say($("tgMsg"), false, r.message); return; }
   const chats = r.data.chats;
   if (!chats.length) {
-    say($("setupMsg"), false, "No messages yet. Open @" + r.data.bot + " in Telegram, send /start, press Find chats again.");
+    say($("tgMsg"), false, "No messages yet. Open @" + r.data.bot + " in Telegram, send /start, press Find chats again.");
     return;
   }
-  say($("setupMsg"), true, "Chats that wrote to @" + r.data.bot + ":");
+  say($("tgMsg"), true, "Chats that wrote to @" + r.data.bot + ":");
   for (const c of chats) {
-    const row = document.createElement("div");
-    const label = document.createElement("span");
+    const row = el("div", "row");
+    const label = el("span", "m");
     label.textContent = c.id + "  " + c.type + "  " + c.name + (c.username ? " @" + c.username : "");
-    const mine = document.createElement("button");
-    mine.type = "button"; mine.textContent = "Use as mine";
+    const mine = pill("Use as mine");
     mine.addEventListener("click", () => { $("tgChat").value = c.id; });
-    const second = document.createElement("button");
-    second.type = "button"; second.textContent = "Use as second recipient";
+    const second = pill("Use as second recipient");
     second.addEventListener("click", () => { $("tgSecond").value = c.id; });
     row.append(label, mine, second);
     box.append(row);
@@ -462,14 +555,14 @@ $("findChats").addEventListener("click", async () => {
 
 $("testTg").addEventListener("click", async () => {
   const r = await post("/api/telegram/test");
-  say($("setupMsg"), r.ok, r.message + (r.ok ? "" : " (save the settings first)"));
+  say($("tgMsg"), r.ok, r.message + (r.ok ? "" : " (save the settings first)"));
 });
 
 $("clearTg").addEventListener("click", async () => {
   if (!confirm("Remove the bot token and the chat ids from this PC?")) return;
   const r = await post("/api/setup", {clear_telegram: true});
-  say($("setupMsg"), r.ok, r.ok ? "Telegram removed." : r.message);
-  formFilled = false;
+  say($("tgMsg"), r.ok, r.ok ? "Telegram removed." : r.message);
+  toFill.add("telegram");
   refresh();
 });
 
@@ -533,90 +626,126 @@ function el(tag, cls, text) {
   return e;
 }
 
+const NOTIFY = ["telegram", "sound"];  // the parts of the rules file shown in Settings, Notifications
+
+function withParts(base, parts) {  // `base` with its notification parts taken from `parts`
+  const out = structuredClone(base);
+  for (const k of NOTIFY) out[k] = structuredClone(parts[k]);
+  return out;
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const rulesDirty = () => !!rules && !same(payload(), rules.current);
+const notifyDirty = () => !!rules && NOTIFY.some((k) => !same(form[k], rules.current[k]));
+
 function touched() {
   reviewed = false;
   $("saveRules").disabled = true;
   $("rulesPreview").replaceChildren();
+  $("rulesDirty").hidden = !rulesDirty();
 }
 
-function field(p, values) {
-  const wrap = el("div", "param");
-  const id = "f" + Math.random().toString(36).slice(2);
-  const label = el("label", "", p.name);
-  label.htmlFor = id;
-  const help = el("div", "small", p.help + " Allowed: " + p.allowed + ".");
+function notifyTouched() {
+  $("saveNotify").disabled = !notifyDirty();
+}
+
+function pill(text) {
+  const b = el("wa-button", "", text);
+  b.variant = "neutral"; b.appearance = "filled"; b.pill = true; b.size = "s";
+  return b;
+}
+
+// one setting: its name, the control and what it does; the control carries the name as its label
+function field(p, values, changed = touched) {
+  const row = el("div", "tb-pr");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", p.name);
+  const val = el("div", "tb-pr-val");
   const v = values[p.name];
+  const set = (x) => { values[p.name] = x; changed(); };
   let input;
   if (p.kind === "bool") {
-    input = el("input"); input.type = "checkbox"; input.checked = !!v;
-    input.addEventListener("change", () => { values[p.name] = input.checked; touched(); });
+    input = el("wa-switch");
+    input.checked = !!v;
+    input.append(el("span", "sr", p.name));
+    input.addEventListener("change", () => set(input.checked));
+    val.append(input);
   } else if (p.kind === "choice") {
-    input = el("select");
-    for (const c of p.choices) { const o = el("option", "", c); o.value = c; input.append(o); }
+    input = el("wa-select");
+    for (const c of p.choices) { const o = el("wa-option", "", c); o.value = c; input.append(o); }
     input.value = v;
-    input.addEventListener("change", () => { values[p.name] = input.value; touched(); });
+    input.addEventListener("change", () => set(input.value));
+    val.append(input);
   } else if (p.kind === "choices") {
-    input = el("div", "row");
     for (const c of p.choices) {
-      const l = el("label", "inline");
-      const b = el("input"); b.type = "checkbox"; b.checked = (v || []).includes(c);
+      const b = el("wa-checkbox", "", c);
+      b.checked = (v || []).includes(c);
       b.addEventListener("change", () => {
-        const set = new Set(values[p.name] || []);
-        if (b.checked) set.add(c); else set.delete(c);
-        values[p.name] = p.choices.filter((x) => set.has(x));
-        touched();
+        const chosenNow = new Set(values[p.name] || []);
+        if (b.checked) chosenNow.add(c); else chosenNow.delete(c);
+        set(p.choices.filter((x) => chosenNow.has(x)));
       });
-      l.append(b, document.createTextNode(c));
-      input.append(l);
+      val.append(b);
     }
   } else if (p.kind === "int" || p.kind === "float") {
-    input = el("input"); input.type = "number"; input.step = p.kind === "int" ? "1" : "any";
+    input = el("wa-number-input");
+    input.withoutSteppers = true;
+    input.step = p.kind === "int" ? 1 : "any";
     if (p.min !== null) input.min = p.min;
     if (p.max !== null) input.max = p.max;
-    input.value = v;
+    input.value = v === null || v === undefined ? "" : String(v);
     input.addEventListener("input", () => {
-      values[p.name] = input.value === "" ? null : Number(input.value); touched();
+      const raw = String(input.value ?? "");
+      set(raw === "" ? null : Number(raw));
     });
+    val.append(input);
   } else {
-    input = el("input"); input.type = "text"; input.spellcheck = false; input.value = v;
+    input = el("wa-input");
+    input.spellcheck = false;
+    input.value = v;
     if (p.kind === "time") input.placeholder = "HH:MM";
-    input.addEventListener("input", () => { values[p.name] = input.value.trim(); touched(); });
+    input.addEventListener("input", () => set((input.value || "").trim()));
+    val.append(input);
   }
-  input.id = id;
-  wrap.append(label, input, help);
-  return wrap;
+  if (input && p.kind !== "bool") input.label = p.name;
+  row.append(el("div", "tb-pr-name", p.name), val, el("div", "tb-pr-ceil", p.help + " Allowed: " + p.allowed + "."));
+  return row;
 }
 
 function ruleBox(name, values, tpl, removable, slot) {
-  const box = el("details", "rule");
-  const sum = el("summary");
-  const on = el("input"); on.type = "checkbox"; on.checked = !!values.enabled;
-  on.setAttribute("aria-label", "Rule " + name + " on");
-  on.addEventListener("click", (ev) => ev.stopPropagation());
+  const box = el("div", "rule");
+  const title = slot ? slot.title : tpl.title;
+  const on = el("wa-switch");
+  on.checked = !!values.enabled;
+  on.append(el("span", "sr", "Rule " + title + " on"));
   on.addEventListener("change", () => { values.enabled = on.checked; touched(); });
-  const title = el("span", "", " " + (slot ? slot.title : tpl.title) + " ");
-  const code = el("code", "dim", name === tpl.template ? name : name + " (" + tpl.template + ")");
-  sum.append(on, title, code);
-  box.append(sum, el("p", "small", tpl.description));
+  const more = el("details");
+  const sum = el("summary", "", title + " ");
+  sum.append(el("code", "", name === tpl.template ? name : name + " (" + tpl.template + ")"));
+  more.append(sum, el("p", "tb-s about", tpl.description));
   const fixed = slot ? slot.fixed : {};
   // the rule's own numbers first, then how loud and where (common to every rule)
   const common = ["enabled", "severity", "channels"];
   const shown = tpl.params.filter((p) => p.name !== "enabled" && !(p.name in fixed));
   shown.sort((a, b) => common.includes(a.name) - common.includes(b.name));
-  for (const p of shown) box.append(field(p, values));
+  const table = el("div", "tb-pt");
+  for (const p of shown) table.append(field(p, values));
+  more.append(table);
   if (removable) {
-    const rm = el("button", "", "Remove this rule");
-    rm.type = "button";
+    const rm = pill("Remove this rule");
     rm.addEventListener("click", () => { delete form.rules[name]; touched(); drawRules(); });
-    box.append(rm);
+    more.append(rm);
   }
+  box.append(on, more);
   return box;
 }
 
-function section(title, params, values) {
-  const box = el("details", "rule");
-  box.append(el("summary", "", title));
-  for (const p of params) box.append(field(p, values));
+function section(title, params, values, changed) {
+  const box = el("div", "rule");
+  const more = el("details");
+  const table = el("div", "tb-pt");
+  for (const p of params) table.append(field(p, values, changed));
+  more.append(el("summary", "", title), table);
+  box.append(more);
   return box;
 }
 
@@ -659,13 +788,20 @@ function drawRules() {
   }
   $("otherBox").hidden = n === 0;
   other.append(section("Loss / scratch / win bands", rules.schema.outcome, form.outcome));
-  other.append(section("Sounds (.wav files; empty = the Windows sound)", rules.schema.sound, form.sound));
-  other.append(section("Telegram", rules.schema.telegram, form.telegram));
+}
+
+function drawNotify() {
+  const tg = section("Telegram messages", rules.schema.telegram, form.telegram, notifyTouched);
+  tg.querySelector("details").open = true;
+  $("notifyRules").replaceChildren(tg,
+    section("Sounds (.wav files; empty = the Windows sound)", rules.schema.sound, form.sound, notifyTouched));
+  notifyTouched();
 }
 
 function payload() {
-  // the form, plus the own-rule lines switched on that are not in the file yet
-  const out = structuredClone(form);
+  // the rules of the form, plus the own-rule lines switched on that are not in the file yet; the
+  // notification parts stay as saved
+  const out = withParts(form, rules.current);
   for (const [name, values] of Object.entries(slotRules)) {
     if (values.enabled && !out.rules[name]) out.rules[name] = structuredClone(values);
   }
@@ -682,15 +818,20 @@ function drawDay() {
   if (!rules) return;
   $("rulesDay").textContent = "Trading day " + rules.day + " ends in " + untilText(rules.next_start_ms) +
     " (" + localStart(rules.next_start_ms) + ", midnight in New York).";
-  const box = $("rulesPending");
+  // each held-back change is shown where it was made
+  drawPending("rulesPending", rules.pending.filter((c) => c.section !== "telegram"));
+  drawPending("notifyPending", rules.pending.filter((c) => c.section === "telegram"));
+}
+
+function drawPending(id, changes) {
+  const box = $(id + "Text");
   box.replaceChildren();
-  box.hidden = !rules.pending.length;
-  if (rules.pending.length) {
-    box.append(el("div", "", "Waiting for the next trading day (saved, held back by the settings lock):"));
-    const ul = el("ul");
-    for (const c of rules.pending) ul.append(el("li", "", c.text.replace(/ \(looser\): from the next trading day$/, "")));
-    box.append(ul);
-  }
+  $(id).hidden = !changes.length;
+  if (!changes.length) return;
+  box.append(el("div", "", "Waiting for the next trading day (saved, held back by the settings lock):"));
+  const ul = el("ul");
+  for (const c of changes) ul.append(el("li", "", c.text.replace(/ \(looser\): from the next trading day$/, "")));
+  box.append(ul);
 }
 
 let dayChecking = false;
@@ -709,18 +850,24 @@ async function checkDay() {
   drawDay();
 }
 
-async function loadRules() {
+// `keep`: what stays as edited in the form, "rules" or "notify"; the rest is read from the file
+async function loadRules(keep) {
   const r = await fetch("/api/rules", {cache: "no-store"});
   if (!r.ok) return;
-  rules = await r.json();
+  const fresh = await r.json();
+  const edited = form;
+  rules = fresh;
   form = structuredClone(rules.current);
-  slotRules = {};
+  if (keep === "rules") form = withParts(edited, rules.current);
+  else slotRules = {};
+  if (keep === "notify") form = withParts(form, edited);
   drawDay();
   $("rulesFile").textContent = rules.file + (rules.exists ? "" : " (not created yet: the defaults apply)");
   $("rulesError").textContent = rules.error ? "This file cannot be read, so the form shows the defaults. " +
     "Saving replaces it (the old file is kept as alerts.toml.bak). " + rules.error : "";
-  touched();
   drawRules();
+  drawNotify();
+  touched();
 }
 
 function localStart(ms) {
@@ -737,16 +884,15 @@ function showPreview(r) {
   box.replaceChildren();
   const pv = r.preview;
   if (pv.first) {
-    box.append(el("p", "", "No recording with alerts yet today: all settings apply at the next start."));
+    box.append(el("p", "tb-s", "No recording with alerts yet today: all settings apply at the next start."));
   } else if (!pv.changes.length) {
-    box.append(el("p", "", "No change against the rules in force today."));
+    box.append(el("p", "tb-s", "No change against the rules in force today."));
   } else {
-    box.append(el("p", "", "Against the rules in force in the trading day " + rules.day +
+    box.append(el("p", "tb-s", "Against the rules in force in the trading day " + rules.day +
       " (it ends at midnight in New York, " + localStart(r.next_start_ms) + "):"));
     const ul = el("ul");
     for (const c of pv.changes) {
-      const li = el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + localStart(r.next_start_ms)));
-      ul.append(li);
+      ul.append(el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + localStart(r.next_start_ms))));
     }
     box.append(ul);
   }
@@ -754,6 +900,15 @@ function showPreview(r) {
     box.append(el("p", "warn", "Recording is running: saved rules apply when recording starts again."));
   }
 }
+
+$("saveNotify").addEventListener("click", async () => {
+  if (rules.error) { say($("notifyMsg"), false, "The rules file cannot be read: see the Rules tab first."); return; }
+  const r = await post("/api/rules/save", {settings: withParts(rules.current, form)});
+  say($("notifyMsg"), r.ok, r.ok ? "Saved." + (state && state.recording.state !== "idle" ?
+    " Recording is running: it applies when recording starts again." : "") : r.message);
+  if (!r.ok) return;
+  await loadRules("rules");
+});
 
 $("reviewRules").addEventListener("click", async () => {
   const r = await post("/api/rules/preview", {settings: payload()});
@@ -768,13 +923,13 @@ $("saveRules").addEventListener("click", async () => {
   if (!reviewed) return;
   const r = await post("/api/rules/save", {settings: payload()});
   say($("rulesMsg"), r.ok, r.message);
-  if (r.ok) await loadRules();
+  if (r.ok) await loadRules("notify");
 });
 
-$("undoRules").addEventListener("click", async () => { await loadRules(); say($("rulesMsg"), true, "Edits undone."); });
+$("undoRules").addEventListener("click", async () => { await loadRules("notify"); say($("rulesMsg"), true, "Edits undone."); });
 $("defaultRules").addEventListener("click", () => {
-  if (!confirm("Put every setting back to its default in the form? Nothing is saved until you press Save.")) return;
-  form = structuredClone(rules.defaults);
+  if (!confirm("Put every rule back to its default in the form? Nothing is saved until you press Save.")) return;
+  form = withParts(rules.defaults, form);
   slotRules = {};
   touched();
   drawRules();

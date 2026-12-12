@@ -105,8 +105,8 @@ You need Windows 10 or 11 and a **read-only** MyFundedPerps API key (Settings â†
    [Releases](https://github.com/bsadiyev/trade-blackbox/releases/latest) and unzip it.
 2. Double-click `TradeBlackbox.exe` in the unzipped folder. The program is not code-signed yet: if Windows
    SmartScreen says "Windows protected your PC", choose **More info â†’ Run anyway**.
-3. The app page opens in the browser. Paste the key, pick the markets you trade, save; set your rules in
-   "Alert rules" and, if you like, Telegram.
+3. The app page opens in the browser. Paste the key, pick the markets you trade, save; set your rules on
+   the **Rules** tab and, if you like, Telegram in **Settings**.
 4. Before a session press **Start recording**, trade as usual, press **Stop** after it: the day is rebuilt and its
    report is on the page. Keep the console window open while you trade.
 

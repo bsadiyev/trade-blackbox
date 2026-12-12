@@ -266,21 +266,23 @@ python -m blackbox app
 ```
 - The console prints `page: http://127.0.0.1:8760/?t=...` and opens it. Keep the console window open while you
   trade. The link works for this run only; a second start opens the running instance.
-- First start: the setup page. Choose sandbox or live, paste the read-only API key, add the markets you trade
+- The page has four tabs: Session (start, stop, day plan), Rules, Reports, Settings (Connection, Notifications, This
+  PC; each card has its own Save). "Light" / "Dark" in the header of any screen switches the theme of all of them.
+- First start: only the connection is shown. Choose sandbox or live, paste the read-only API key, add the markets you trade
   (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. With a saved key,
   "Pick from the MyFundedPerps list" loads the firm's market list: search, tick the markets you trade (several are
   fine), save. Each market adds its ticks to the raw log (NAS100: about 47 000 lines an hour). "Check the saved key" makes one `GET /accounts` and shows only
   whether the key was accepted.
 - Already set up for the commands? If the app is started in the folder with your `.env`, the page offers
-  "Import from .env": it takes the key, the data folder and the Telegram settings through the same checks as the
+  "Import from .env" (later in Settings, This PC): it takes the key, the data folder and the Telegram settings through the same checks as the
   form and shows only what it took, never the values. Markets are entered on the page. `alerts.toml` from the same
   folder is copied to the app's folder when the app has none yet; after that the app keeps its own copy (edit
   `%APPDATA%\TradeBlackbox\alerts.toml`; the console line `alerts: N rules from ...` says which file is in use).
-- Telegram on the page: use the bot you already have (or create one with @BotFather) and paste its token, save, send `/start` to the bot, press "Find chats",
+- Telegram (Settings, Notifications): use the bot you already have (or create one with @BotFather) and paste its token, save, send `/start` to the bot, press "Find chats",
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
 - Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
-  "Open the live dashboard", day reports. Settings cannot change while recording.
-- "Process mode" under the dashboard link: on, the session screen shows the state large and the day result small;
+  "Open the live dashboard", day reports on the Reports tab. The settings cards cannot change while recording.
+- "Process mode" on the Session tab: on, the session screen shows the state large and the day result small;
   off, the day result large. It applies at once, also while recording.
 - Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Today's plan" screen, filled in
   from yesterday's plan (or your alert rules). Change a number to make it stricter for today; a value above your
@@ -289,7 +291,7 @@ python -m blackbox app
   starts nothing; a later Start opens the plan again. Until the day's first entry the plan can be changed; after it,
   "Tighten today's plan" on the session screen opens it to tighten only, and a saved change applies within a
   second. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
-  at the first Start" under the dashboard link. The risk zone and the break are off until you turn them on in your
+  at the first Start" on the Session tab. The risk zone and the break are off until you turn them on in your
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "Close the day". There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
@@ -309,20 +311,21 @@ python -m blackbox app
   your Windows user: another user or another PC cannot read them, so after moving to a new PC enter them again.
   To remove everything, close the app and delete that folder.
 - The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
-  `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in "Alert rules".
-- "Alert rules" on the page (stage 9b, D45): every behavior pattern with its switch, level, channels and
+  `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in Rules.
+- The Rules tab (stage 9b, D45; tabs in 10e, D59): every behavior pattern with its switch, level, channels and
   settings; your limits and rules in the same list (max trades, max losing trades, max loss in USD or R per day,
   stop within N seconds, no adding to a losing position, trading hours: off until switched on); rules with other
-  names from a hand-edited file, listed as they are; bands, sounds, Telegram.
+  names from a hand-edited file, listed as they are; the loss / scratch / win bands. Sounds, the day
+  summary and the second recipient are in Settings, Notifications, with their own Save and the same lock.
   "Review changes" shows, against the rules in force today, what applies at the next start (tighter) and what waits
   for the next trading day (looser), with the time that day starts on your clock (midnight in New York: 10:00 at
   UTC+5 in winter, 09:00 in summer); only then "Save rules" is enabled. The top of the section counts down to the
   next trading day and lists the saved changes waiting for it. Saved rules apply when recording starts
   (again): a running recording keeps the rules it started with. The file is written with only the values that
   differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not carried
-  over). "Undo edits" reloads the saved file; "Defaults" fills the form with the defaults, saved only on "Save".
-- `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" on
-  the page or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
+  over). A dot on the tab marks unsaved edits. "Undo edits" reloads the saved rules; "Defaults" fills the form with the default rules, saved only on "Save".
+- `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" in
+  Settings, This PC, or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
   `python -m blackbox rebuild` later).
 
 ### Make a test fixture (sandbox logs only)

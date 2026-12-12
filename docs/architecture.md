@@ -152,6 +152,15 @@ One Python process on the trader's machine. Read-only.
 - Web Awesome's icon libraries resolve to `/assets/webawesome/icons/`, so components never fetch a data: URL (blocked
   by the CSP) or the Font Awesome CDN. The day report stays self-contained and does not use the kit.
 
+- The app page (`web/app.html`, stage 10e, D59), the day plan and the check-out are served by `app.styled_page`, which
+  puts the asset prefix into the page. An empty field of the kit has the value null: read it through `typed(id)`.
+- The app page has four tabs; the address after `#` names the open one. Connection, Notifications and This PC each
+  send only their own fields to `POST /api/setup`. Rules and Notifications edit two parts of one `alerts.toml`
+  (`NOTIFY` in the script): each saves the whole file with the other part as last read.
+- `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is
+  in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup. The day report cannot load
+  it, so `web/dashboard.html` holds a copy of the header's styles and of the switch: change both together.
+
 ### alert engine (v0.2, stage 6, `alerts/`, D33)
 - Alerts only; never blocks, closes or cancels anything.
 - Input: `TradeEvent`s from the same `rebuild` builder that writes the CSV (`entry`, `add`, `reduce`, `exit`,
