@@ -14,6 +14,7 @@ Every entry carries the date the change was made.
 - When `record` runs past midnight, alerts number trades and accounts as the new day's table does.
 - The report marks a trade opened on an earlier day and leaves it out of the day's entries.
 - The day summary for Telegram no longer loads the whole log into memory. `events_*.jsonl.gz` is ignored by git.
+- Tests: waiting for the recorder no longer fails when the CI machine freezes for longer than the timeout.
 
 ### 2026-12-13 — Live alerts no longer keep prices in memory
 - The alert engine stored every price tick from the start of recording and never used one: about 175 MB a day for one
