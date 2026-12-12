@@ -6,6 +6,9 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-12 — Roadmap: Telegram messages redesign
+- A redesign of the Telegram messages (alerts, day summary, second recipient, test message) planned for v0.3.
+
 ## [0.2.5] — 2026-12-12
 
 Stage 10e, the app page in tabs and the light / dark switch on every screen.

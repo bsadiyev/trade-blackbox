@@ -123,6 +123,10 @@ rules there. Nothing to install, recording around the clock, alerts by Telegram 
 - No streak counters ("N clean days in a row"): progress is a rolling share over two weeks (D39).
 - What the streams cannot show (chart timeframes, fatigue, irritation, the reason for an entry) comes only from
   the trader's own input: check-in, check-out, the urge button. Nothing is inferred.
+- **Telegram messages redesigned** (owner's request, 2026-12-12): the alerts, the day summary, the messages to the
+  second recipient and the test message, in the wording and levels of the session screen: what happened first, then
+  the numbers, readable in the phone's notification. Mock-ups for the owner's approval first. What is sent and to
+  whom does not change.
 - `history` over all recorded days, with a local cache in `sqlite3` (standard library) so weeks of logs are not
   re-read every time. The raw log stays the source of truth; the cache can be deleted and rebuilt.
 - Honest statistics: every pattern is shown with its sample size, and no conclusion is drawn below a minimum
