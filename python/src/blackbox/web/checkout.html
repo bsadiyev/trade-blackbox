@@ -15,8 +15,8 @@
   .tb-dayplan[hidden] { display: none; }
   .tb-scale .tb-steps button { padding: 0; }  /* Web Awesome pads a plain button */
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
-  .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
-  .msg.is-bad { color: var(--violation); }
+  #stored b { color: var(--text); }
+  .msg { font-size: 13px; color: var(--violation); min-height: 18px; }
   @media (max-width: 1000px) {
     .tb-dayplan { max-width: none; padding: 24px 20px 40px; }
     .tb-scale .tb-steps { flex-wrap: wrap; }
@@ -44,7 +44,7 @@
   <section class="tb-card" aria-label="Keep in mind next session">
     <wa-input id="note" label="Keep in mind next session · optional, one line" placeholder="One line" hint="It shows in your next day plan." maxlength="200" autocomplete="off"></wa-input>
   </section>
-  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill size="large">Save</wa-button><span class="tb-note" id="stored">Stored on this PC, beside the recording.</span><a href="/">Back to the app page</a></div>
+  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill size="large">Save</wa-button><span class="tb-note" id="stored" role="status">Stored on this PC, beside the recording.</span><a href="/">Back to the app page</a></div>
   <div class="msg" id="msg" role="status"></div>
 </main>
 
@@ -92,6 +92,7 @@ function steps() {
   $("steps").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
     const n = Number(b.dataset.n);
     irritation = irritation === n ? null : n;  // a second tap takes the answer back
+    changed();
     $("steps").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(irritation === Number(x.dataset.n))));
   }));
 }
@@ -109,8 +110,16 @@ async function save() {
     r = {ok: false, message: "The program does not answer: is its window still open?"};
   }
   busy = false;
-  $("msg").textContent = r.ok ? `Saved at ${clockAt(r.at_ms)}.` : r.message;
-  $("msg").className = "msg" + (r.ok ? "" : " is-bad");
+  if (r.ok) saved(r.at_ms);
+  $("msg").textContent = r.ok ? "" : r.message;
+}
+
+// beside the button, where the eye is after the press; gone again when an answer changes
+function saved(ms) {
+  $("stored").innerHTML = `<b>✓ Saved</b> at <span class="m">${clockAt(ms)}</span>. Saving again replaces the answers.`;
+}
+function changed() {
+  $("stored").textContent = "Not saved yet.";
 }
 
 async function load() {
@@ -132,12 +141,13 @@ async function load() {
   steps();
   if (out.saved) {
     if (out.saved.note) $("note").setAttribute("value", out.saved.note);
-    $("stored").textContent = `Saved at ${clockAt(out.saved.recv_ms)}. Saving again replaces the answers.`;
+    saved(out.saved.recv_ms);
   }
   $("page").hidden = false;
 }
 $("anchors").innerHTML = ANCHORS.map(([n, t]) => `<div class="tb-anchor"><span class="m">${n}</span><span>${esc(t)}</span></div>`).join("");
 $("save").addEventListener("click", save);
+$("note").addEventListener("input", changed);
 setInterval(() => { $("clock").textContent = `${clockAt(Date.now())} NY`; }, 1000);
 $("clock").textContent = `${clockAt(Date.now())} NY`;
 load();
