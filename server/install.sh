@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install or repair Trade Blackbox on an Ubuntu server (stage H2, D64; the website: stage H3 part D, D69).
+# Install or repair Trade Blackbox on an Ubuntu server (stage H2, D64; the website: stage H3 part D, D69;
+# the supervisor of API keys: stage H4 part A, D70).
 # Run as root from the cloned repository:
 #   sudo /opt/blackbox/src/server/install.sh [--owner LOGIN] [--domain NAME]
 # --domain installs the website too: the service blackbox-site and Caddy for HTTPS on that name.
@@ -96,6 +97,28 @@ if [[ $SITE -eq 1 ]]; then
             echo "!! /etc/caddy/Caddyfile was not written by this script: left as it is (see docs/server.md)"
         fi
     fi
+    echo "== supervisor of API keys (D70)"
+    id blackbox-keys >/dev/null 2>&1 || useradd --system --gid blackbox --home-dir /var/lib/blackbox-keys \
+        --no-create-home --shell /usr/sbin/nologin blackbox-keys
+    if [[ ! -e "$ETC/keys.env" ]]; then
+        install -o root -g root -m 0600 "$SRC/server/keys.env.example" "$ETC/keys.env"
+        echo "   $ETC/keys.env created: connecting keys is off until BLACKBOX_KEYS is set in it"
+    fi
+    chmod 0600 "$ETC/keys.env"
+    chown root:root "$ETC/keys.env"
+    if [[ ! -e "$ETC/supervisor.key" ]]; then
+        "$APP/venv/bin/blackbox" supervisor --keygen "$ETC"
+        echo "   new key pair in $ETC. Losing supervisor.key means every trader pastes the key again;"
+        echo "   it is never in the backups, by design"
+    fi
+    chown root:root "$ETC/supervisor.key" "$ETC/supervisor.pub"
+    chmod 0600 "$ETC/supervisor.key"
+    chmod 0644 "$ETC/supervisor.pub"
+    install -o root -g root -m 0644 "$SRC/server/blackbox-supervisor.service" \
+        /etc/systemd/system/blackbox-supervisor.service
+    systemctl daemon-reload
+    systemctl enable blackbox-supervisor.service >/dev/null
+    systemctl restart blackbox-supervisor.service
     systemctl restart blackbox-site.service
     if grep -Eq '^BLACKBOX_SMTP_HOST=.+' "$ETC/site.env"; then
         echo "   website started"

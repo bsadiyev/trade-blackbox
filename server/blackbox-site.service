@@ -14,6 +14,10 @@ Type=simple
 User=blackbox
 Group=blackbox
 EnvironmentFile=/etc/blackbox/site.env
+# API keys (stage H4, D70): which may be connected; the site seals them with the supervisor's public key
+EnvironmentFile=-/etc/blackbox/keys.env
+Environment=BLACKBOX_KEYS_PUBLIC=/etc/blackbox/supervisor.pub
+Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock
 Environment=BLACKBOX_SITE_HOME=/var/lib/blackbox/site
 Environment=FP_DATA_DIR=/var/lib/blackbox
 Environment=PYTHONUNBUFFERED=1
@@ -40,6 +44,7 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
+ProtectProc=invisible
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes

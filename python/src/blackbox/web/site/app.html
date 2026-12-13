@@ -18,12 +18,44 @@
 <div class="tb-stripes"></div>
 <main class="page wide">
 <h1>Account</h1>
-<p class="lead">Your account is ready. In the demo your rules are kept with the account; recording with your own read-only key comes with a later update.</p>
+<p class="lead">Your account is ready. In the demo your rules are kept with the account.</p>
 
 <section class="tb-card" aria-labelledby="hDemo">
 <h2 id="hDemo">Demo session</h2>
 <p>A recorded sandbox day, replayed on the live session screen: trades, alerts, pauses and the day plan as they happen. Change the rules and replay the day to see what they do.</p>
 <div class="row"><wa-button href="/demo/dashboard/" variant="neutral" appearance="accent" pill>Open the session screen</wa-button><wa-button href="/demo/" appearance="outlined" pill>Rules and reports</wa-button></div>
+</section>
+
+<section class="tb-card" aria-labelledby="hKey">
+<h2 id="hKey">API key</h2>
+<p id="keyClosed" hidden>Connecting a key is not open on this server yet. The demo works without one.</p>
+<div id="keyOn" hidden class="narrow">
+<p class="ok">Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span id="keyAdded"></span></p>
+<p>The firm accepted the key. Recording around the clock with it comes in an update of the server that follows soon.</p>
+<p>The site keeps only this mask; the key itself is kept encrypted and is never shown again. To stop its use at once, revoke it at the firm too.</p>
+<p class="msg" id="dropMsg"></p>
+<div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button></div>
+</div>
+<div id="keyForm" hidden class="narrow">
+<div class="notice" id="notice" data-notice="__NOTICE_VERSION__">
+<p><b>Before you connect a key</b></p>
+<ul>
+<li>Trade Blackbox is an independent tool. It is not made, endorsed or supported by your prop firm.</li>
+<li>Use a <b>Read Only</b> key: at the firm, in API Key Settings, choose the access level Read Only when you create it. This tool only reads; it never places, changes or cancels orders.</li>
+<li>You are responsible for using the key within the terms of the firm that issued it.</li>
+<li>The key is stored encrypted, and it is in the server's memory while recording runs: whoever fully controls the server could read it. You can revoke the key at the firm at any time, in API Key Settings; recording stops as soon as the firm refuses it.</li>
+<li>No promise of results: the tool records and warns. It does not trade and does not decide for you.</li>
+</ul>
+<p class="when" id="noticeSeen" hidden></p>
+</div>
+<wa-checkbox id="tickNotice">I have read this notice and accept it</wa-checkbox>
+<wa-checkbox id="tickReadOnly">My key is Read Only</wa-checkbox>
+<wa-radio-group id="keyEnv2" label="Environment" orientation="horizontal"></wa-radio-group>
+<p class="msg" id="liveNeeds" hidden>A live key needs the second step at sign-in: turn it on below first.</p>
+<wa-input id="keyText" type="password" label="API key" autocomplete="off" spellcheck="false" password-toggle hint="Paste the whole key. It is checked with the firm by one read request."></wa-input>
+<p class="msg" id="keyMsg"></p>
+<div><wa-button id="keyGo" variant="neutral" appearance="accent" pill disabled>Connect the key</wa-button></div>
+</div>
 </section>
 
 <section class="tb-card" aria-labelledby="hEmail">

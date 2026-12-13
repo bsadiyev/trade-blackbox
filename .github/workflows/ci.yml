@@ -114,6 +114,29 @@ jobs:
           sudo journalctl -u blackbox-site --no-pager | tail -n 20
           sudo /opt/blackbox/src/server/install.sh  # again, without --domain: the website stays
           systemctl is-active blackbox-site
+      - name: The supervisor of API keys (stage H4 part A, D70)
+        run: |
+          systemctl is-active blackbox-supervisor
+          test "$(sudo stat -c '%a %U' /etc/blackbox/supervisor.key)" = "600 root"
+          test "$(sudo stat -c '%a %U' /etc/blackbox/keys.env)" = "600 root"
+          test "$(sudo stat -c '%a %U' /var/lib/blackbox-keys)" = "700 blackbox-keys"
+          test "$(sudo stat -c '%a %U %G' /run/blackbox-keys/supervisor.sock)" = "660 blackbox-keys blackbox"
+          ping='from blackbox.site.supervisor import SupervisorClient as C; print(C("/run/blackbox-keys/supervisor.sock").ask({"op": "ping"}))'
+          sudo -u blackbox /opt/blackbox/venv/bin/python -c "$ping" | grep -q "'ok': True"
+          if sudo -u nobody /opt/blackbox/venv/bin/python -c "$ping"; then exit 1; fi  # only the website's group
+          if sudo -u blackbox cat /etc/blackbox/supervisor.key; then exit 1; fi  # the website never reads it
+          echo 'BLACKBOX_KEYS=sandbox' | sudo tee /etc/blackbox/keys.env >/dev/null
+          sudo systemctl restart blackbox-supervisor blackbox-site
+          for _ in $(seq 1 60); do
+            if curl -skf -o /dev/null https://localhost/; then break; fi
+            sleep 1
+          done
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/key)" = 401  # sign in first
+          sudo journalctl -u blackbox-supervisor -u blackbox-site --no-pager | tail -n 20
+          sudo journalctl -u blackbox-supervisor --no-pager | grep -q 'keys sandbox'
+          sudo /opt/blackbox/src/server/install.sh  # again: the key pair and the setting stay
+          sudo grep -qx 'BLACKBOX_KEYS=sandbox' /etc/blackbox/keys.env
+          systemctl is-active blackbox-supervisor
       - name: Update to a commit
         run: |
           sudo /opt/blackbox/src/server/update.sh "$(git rev-parse HEAD)"

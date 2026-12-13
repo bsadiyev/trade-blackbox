@@ -37,7 +37,9 @@ from .. import assets
 from ..dashboard import ASSETS, session_page
 from ..presses import KINDS
 from .accounts import AccountError, Accounts, Session
+from .connect import KeyService
 from .demo import Demo, DemoError, Demos
+from .keys import NOTICE_VERSION
 
 COOKIE = "__Host-tb"
 DEMO_COOKIE = "__Host-tbdemo"
@@ -105,10 +107,17 @@ def site_asset(route: str) -> tuple[str, bytes] | None:
 
 
 class Site:
-    def __init__(self, accounts: Accounts, site_url: str, demos: Demos | None = None) -> None:
+    def __init__(
+        self,
+        accounts: Accounts,
+        site_url: str,
+        demos: Demos | None = None,
+        keys: KeyService | None = None,
+    ) -> None:
         self.accounts = accounts
         self.origin = site_url.rstrip("/")
         self.demos = demos
+        self.keys = keys or KeyService(accounts, (), None, None)
 
     # ---- helpers
 
@@ -186,6 +195,7 @@ class Site:
         if name in ("start", "create", "signin") and signed_in:
             return self._secure(RedirectResponse("/app", 303))
         html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
+        html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp()
         return self._secure(response)
@@ -466,6 +476,24 @@ class Site:
         self.accounts.totp_disable(s, self._str(data, "password"), self._str(data, "code"))
         return self._json({"ok": True})
 
+    # ---- the API key (stage H4 part A, D70): write-only, the page sees the mask
+
+    def api_key(self, request, data, s) -> Response:
+        return self._json(self.keys.state(s))
+
+    def api_key_connect(self, request, data, s) -> Response:
+        state = self.keys.connect(
+            s,
+            self._str(data, "env"),
+            self._str(data, "key"),
+            data.get("notice"),
+            data.get("read_only"),
+        )
+        return self._json({"ok": True, **state})
+
+    def api_key_disconnect(self, request, data, s) -> Response:
+        return self._json({"ok": True, **self.keys.disconnect(s)})
+
 
 # what the pages of the demo read and send
 DEMO_GET = {"view", "state", "rules", "plan", "checkout"}
@@ -499,6 +527,9 @@ API = {
     "second/qr": "GET",
     "second/enable": "POST",
     "second/disable": "POST",
+    "key": "GET",
+    "key/connect": "POST",
+    "key/disconnect": "POST",
 }
 PUBLIC = {"register", "resend", "confirm", "signin", "signin/code", "reset", "reset/finish"}
 
@@ -511,9 +542,15 @@ async def _headers(request: Request, call_next) -> Response:
     return response
 
 
-def create_app(accounts: Accounts, site_url: str, demos: Demos | None = None) -> Starlette:
-    """`demos`: the open demos; None = no demo on this site."""
-    site = Site(accounts, site_url, demos)
+def create_app(
+    accounts: Accounts,
+    site_url: str,
+    demos: Demos | None = None,
+    keys: KeyService | None = None,
+) -> Starlette:
+    """`demos`: the open demos; None = no demo on this site. `keys`: connecting API keys; None =
+    keys off."""
+    site = Site(accounts, site_url, demos, keys)
     routes = [
         Route("/", site.page, methods=["GET"]),
         Route("/demo", lambda _r: site._secure(RedirectResponse("/demo/", 308)), methods=["GET"]),

@@ -642,6 +642,8 @@ class Accounts:
             user, code
         ):
             raise AccountError("The password or the code is wrong.", 401)
+        if self.store.one("SELECT 1 FROM api_keys WHERE user_id = ? AND env = 'live'", s.user_id):
+            raise AccountError("A live key needs the second step: disconnect the key first.", 409)
         with self.store.tx() as db:
             db.execute(
                 "UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0 WHERE "

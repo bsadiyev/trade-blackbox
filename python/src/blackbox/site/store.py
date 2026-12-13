@@ -66,6 +66,22 @@ STEPS = [
         PRIMARY KEY (user_id, device)
     );
     """,
+    # stage H4 part A (D70): the notice before a key, and what the site knows of a connected key.
+    # The key itself is never here: the supervisor keeps it, sealed, in a folder of its own.
+    """
+    CREATE TABLE notices (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        confirmed_ms INTEGER NOT NULL,
+        PRIMARY KEY (user_id, version)
+    );
+    CREATE TABLE api_keys (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        env TEXT NOT NULL,
+        masked TEXT NOT NULL,
+        added_ms INTEGER NOT NULL
+    );
+    """,
 ]
 
 
