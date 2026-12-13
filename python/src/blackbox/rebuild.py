@@ -884,6 +884,16 @@ def logs_before(log_path: Path) -> list[Path]:
     return logs[:needed][::-1]
 
 
+def open_trades(log_path: Path) -> list[Trade]:
+    """Trades still open at the end of the log, also those opened on an earlier day (no prices)."""
+    builder = _Builder(keep_ticks=False)
+    for path in [*logs_before(log_path), log_path]:
+        for rec in read_log(path, market=False):
+            builder.feed(rec)
+    builder.flush()
+    return list(builder.open.values())
+
+
 def builder_for(log_path: Path) -> _Builder:
     """A builder that already knows the trades open when the day of `log_path` began."""
     builder = _Builder()

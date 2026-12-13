@@ -1,0 +1,123 @@
+# Server (Linux)
+
+Recording around the clock on a Linux server, for one trader, with nobody at the screen (stage H2, D63, D64).
+The program on the PC stays as it is; this is a second, independent recorder of the same account.
+
+The server runs `record --unattended` as a systemd service. Every day after New York midnight it closes the day
+(tables, report, Telegram summary, compressed log) and tells by Telegram when recording breaks. Nothing on the server
+listens on the network.
+
+## 1. What the server's administrator sets up
+
+- Ubuntu 24.04 LTS (it has Python 3.12). With two disks: a mirror (RAID 1).
+- A login for the trader with `sudo`, by SSH key only.
+- The clock synchronized (`timedatectl` shows `System clock synchronized: yes`; Ubuntu does it by default).
+- No open ports beyond SSH: the program only connects out, to the firm and to Telegram.
+
+Whoever has `root` on the server can read the API key in `/etc/blackbox/blackbox.env`. With a sandbox key that is
+acceptable; a live key belongs only on a server that only the trader administers.
+
+## 2. Check that the firm answers from this server
+
+Before anything else, from the server:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://sandbox.myfundedperpetuals.com/v1/accounts
+curl -s -o /dev/null -w '%{http_code}\n' https://developers.myfundedperpetuals.com/v1/accounts
+```
+
+`401` on both: the firm answers, and refuses only because no key was sent. `403`, `000` or a timeout: the firm does
+not serve this address, and the server will not do.
+
+## 3. Install
+
+```bash
+sudo git clone https://github.com/bsadiyev/trade-blackbox.git /opt/blackbox/src
+sudo /opt/blackbox/src/server/install.sh --owner "$USER"
+```
+
+It creates the user `blackbox` (no login), the program in `/opt/blackbox/venv`, the settings in `/etc/blackbox/` and
+the data folder `/var/lib/blackbox`, runs the self-test and installs the service. `--owner` lets your login read the
+recorded days (from the next login). Running it again repairs the installation and keeps the key, the settings and the
+days.
+
+Then the key, Telegram and the markets:
+
+```bash
+sudo nano /etc/blackbox/blackbox.env
+sudo systemctl start blackbox
+journalctl -u blackbox -f
+```
+
+The file is readable by root only. Use a **read-only** key. Without Telegram nobody is told when recording breaks.
+The first lines of the journal show the key masked, the alert rules and Telegram; then the streams connect.
+
+| Path | What |
+|---|---|
+| `/etc/blackbox/blackbox.env` | key, Telegram, `BLACKBOX_RECORD_ARGS` (markets). Root only |
+| `/etc/blackbox/alerts.toml` | alert rules, as `alerts.toml` on the PC |
+| `/var/lib/blackbox/` | raw logs, tables, reports, alerts |
+| `/opt/blackbox/` | the code (`src`) and the program (`venv`) |
+
+## 4. Every day
+
+- The day summary comes to Telegram after 00:03 New York time (10:03 at UTC+5), with no trades too. If it does not
+  come, look at the server.
+- The state at any time:
+  ```bash
+  sudo -u blackbox FP_DATA_DIR=/var/lib/blackbox /opt/blackbox/venv/bin/blackbox status
+  systemctl status blackbox
+  journalctl -u blackbox --since today
+  ```
+  `status` reads local files only: today's log, how long ago the last account frame came (a heartbeat comes every
+  15 s), open trades, days not closed yet.
+- Alert rules: `sudo nano /etc/blackbox/alerts.toml`. Stricter settings apply at the next start
+  (`sudo systemctl restart blackbox`), looser ones from the next New York day, as on the PC (D38).
+
+## 5. Update
+
+```bash
+sudo /opt/blackbox/src/server/update.sh v0.2.7
+```
+
+A release tag (or a commit). It refuses while a trade is open, because a restart during a trade flags it; `--force`
+restarts anyway. It fetches the code, reinstalls, restarts and shows the service state. Going back is the same
+command with the earlier tag.
+
+## 6. Logs to the PC
+
+On the PC, in PowerShell (Windows has `scp`):
+
+```powershell
+scp "LOGIN@SERVER:/var/lib/blackbox/events_2026-12-14.jsonl.gz" "$HOME\Documents\TradeBlackbox\"
+```
+
+Every command on the PC reads the compressed form: `python -m blackbox rebuild --day 2026-12-14` gives the same trades
+as the server. Raw logs stay out of the repository, as on the PC.
+
+## 7. Trouble
+
+| Telegram or journal | Cause | Fix |
+|---|---|---|
+| `The firm refused the API key` | key revoked or expired | New read-only key in `blackbox.env`, `sudo systemctl start blackbox`. The service does not retry by itself |
+| `Config error: ...` in the journal, service `failed` | a wrong value in `blackbox.env` or `alerts.toml` | Fix it, `sudo systemctl start blackbox` |
+| `No connection to the account stream since ...` | network of the server or of the firm | Nothing: it reconnects by itself and reports when it is back |
+| `prices are no longer recorded` | the firm refused the market data socket | `sudo systemctl restart blackbox`; if it repeats, see `api-notes.md` |
+| `Day ... could not be closed` | see `journalctl -u blackbox` | It is tried again after the next midnight; the raw log is intact |
+| `the clock is not synchronized` at install | no time sync | Ask the administrator; days are closed by this clock |
+
+## 8. Moving to another server, removing
+
+To move: install on the new server (sections 2 and 3), stop the old one, copy `/var/lib/blackbox/` and
+`/etc/blackbox/alerts.toml`, start the new one. Two recorders of one key at the same time are harmless, but they
+share the firm's hourly limit of `GET` requests (D60).
+
+To remove:
+
+```bash
+sudo systemctl disable --now blackbox
+sudo rm /etc/systemd/system/blackbox.service && sudo systemctl daemon-reload
+sudo rm -r /opt/blackbox /etc/blackbox   # the key goes with it
+sudo rm -r /var/lib/blackbox             # the recorded days: copy them first if you want them
+sudo userdel blackbox
+```

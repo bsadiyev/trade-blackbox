@@ -48,3 +48,45 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
+
+  server:
+    # The server install of stage H2 (D64) on Ubuntu 24.04 with systemd, as on the server. No call to the firm.
+    name: server install (ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          sudo mkdir -p /opt/blackbox
+          sudo cp -a "$GITHUB_WORKSPACE" /opt/blackbox/src
+          sudo /opt/blackbox/src/server/install.sh --owner "$USER"
+          systemctl is-enabled blackbox
+          test "$(systemctl is-active blackbox || true)" = inactive  # no key yet: not started
+          test "$(sudo stat -c '%a %U' /etc/blackbox/blackbox.env)" = "600 root"
+          ! cat /etc/blackbox/blackbox.env 2>/dev/null  # not even the owner reads the key file
+      - name: A wrong setting is not restarted in a loop
+        run: |
+          echo 'FP_API_KEY=notakey4ci' | sudo tee -a /etc/blackbox/blackbox.env >/dev/null
+          sudo systemctl start blackbox
+          sleep 45
+          test "$(systemctl show blackbox -p ExecMainStatus --value)" = 2
+          test "$(systemctl show blackbox -p NRestarts --value)" = 0
+          sudo journalctl -u blackbox --no-pager
+          ! sudo journalctl -u blackbox --no-pager | grep -q notakey4ci
+      - name: The program works inside the unit's sandbox
+        run: |
+          mapfile -t lines < <(sed -n '/^\[Service\]/,/^\[Install\]/p' server/blackbox.service \
+            | grep -E '^(User|Group|UMask|NoNewPrivileges|Protect|Private|Restrict|Lock|Capability|SystemCall|MemoryMax|StateDirectory)')
+          props=(-p WorkingDirectory=/var/lib/blackbox -p Environment=FP_DATA_DIR=/var/lib/blackbox)
+          for line in "${lines[@]}"; do props+=(-p "$line"); done
+          sudo systemd-run --wait --pipe --quiet "${props[@]}" /opt/blackbox/venv/bin/python -c '
+          import asyncio, pathlib
+          from blackbox.unattended import in_process
+          assert asyncio.run(in_process(abs, -5)) == 5
+          pathlib.Path("/var/lib/blackbox/write-check").write_text("ok")
+          print("separate process and data folder: ok")'
+          sudo systemd-run --wait --pipe --quiet "${props[@]}" /opt/blackbox/venv/bin/blackbox status
+      - name: Update to a commit
+        run: |
+          sudo /opt/blackbox/src/server/update.sh "$(git rev-parse HEAD)"
+          test "$(sudo git -C /opt/blackbox/src rev-parse HEAD)" = "$(git rev-parse HEAD)"

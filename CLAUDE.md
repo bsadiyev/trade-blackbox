@@ -94,3 +94,4 @@ Trade Blackbox: a read-only trade recorder and behavior alert tool for discretio
 | `docs/hosted.md` | Design of the hosted version: keys, threats, stages H0–H5 |
 | `docs/testing.md` | Sandbox test scenario, fixtures policy, running tests |
 | `docs/runbook.md` | Setup and running on Windows, troubleshooting |
+| `docs/server.md` | Install, update and run the recorder on a Linux server |

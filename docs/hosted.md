@@ -176,6 +176,6 @@ The author's beta on the Windows program goes on beside H2 and H3; what it finds
 |---|---|---|
 | Partner approval, and the questions of the letter | owner asks the firm | H5; the answer can change H4 |
 | Server: provider, country, monthly price. About 2 CPU cores, 4 GB of memory, 80 GB of disk to start | owner chooses and pays, Claude compares | H2 |
-| Does the firm's API answer from that server's address | Claude checks on the server | H2, before paying for a long term |
+| Does the firm's API answer from that server's address | checked on the server ([server.md](server.md), section 2) | H2, before paying for a long term |
 | A domain name, without the firm's name in it | owner | H3 |
 | Law on personal data | owner, with a specialist | H5 |

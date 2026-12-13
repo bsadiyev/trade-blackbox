@@ -164,7 +164,7 @@ python -m blackbox record --market composite:XYZ100 --unattended
 ```
 
 For a computer that records around the clock with nobody at the screen (stage H2). On your own PC use plain `record`
-or the app.
+or the app. On a Linux server it runs as a service: [server.md](server.md).
 
 - At 00:03 New York time (10:03 at UTC+5) the finished day is closed: tables, report, the day summary to Telegram, then
   the log is compressed. If the program was off at that time, the day is closed at the next start. Only days

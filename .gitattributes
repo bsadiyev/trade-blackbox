@@ -4,3 +4,5 @@ examples/sample/* -text
 docs/demo/** -text
 # The vendored Web Awesome build is checked byte for byte against its manifest (D52): keep it as built.
 python/src/blackbox/web/vendor/** -text
+# Shell scripts and the unit file run on Linux: keep LF line endings on every checkout.
+server/** text eol=lf

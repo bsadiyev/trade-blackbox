@@ -494,6 +494,33 @@ def _dashboard(day: str | None, port: int, open_browser: bool) -> int:
     return 0
 
 
+def _status() -> int:
+    """The state of the recorded days, from local files only: for a server (stage H2, D64)."""
+    from .rebuild import open_trades, read_log
+    from .unattended import open_days
+
+    data_dir = _local_data_dir()
+    now = int(time.time() * 1000)
+    today = trading_day(now).isoformat()
+    print(f"data folder: {data_dir}")
+    log = log_file(data_dir, today)
+    if not log.is_file():
+        print(f"today {today}: no log yet")
+        print("open trades: 0")
+    else:
+        last = None
+        for rec in read_log(log, market=False):
+            if rec.get("src") == "account":
+                last = rec.get("recv_ms")
+        size = log.stat().st_size / 1_000_000
+        seen = "none yet" if last is None else f"{max(0, round((now - last) / 1000))} s ago"
+        print(f"today {today}: log {size:.1f} MB, last account frame {seen}")
+        print(f"open trades: {len(open_trades(log))}")
+    waiting = open_days(data_dir, today)
+    print(f"days not closed: {', '.join(waiting) if waiting else 'none'}")
+    return 0
+
+
 def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
     """Rebuild fills and trades CSV and the HTML report from a raw log. Local files only."""
     data_dir = _local_data_dir()
@@ -663,6 +690,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate the configuration; makes no network calls")
     sub.add_parser(
+        "status",
+        help="today's log, last account frame, open trades, days not closed; local files only",
+    )
+    sub.add_parser(
         "self-test", help="check that the program has its modules and data; no network calls"
     )
     app = sub.add_parser(
@@ -787,6 +818,8 @@ def main(argv: list[str] | None = None) -> int:
             args.config,
             unattended=args.unattended,
         )
+    if args.command == "status":
+        return _status()
     if args.command == "dashboard":
         return _dashboard(args.day, args.port, not args.no_browser)
     if args.command == "rebuild":

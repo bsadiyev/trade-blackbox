@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Server install (stage H2, part C)
+- `server/`: a systemd service for `record --unattended`, `install.sh` and `update.sh` for Ubuntu 24.04 (D64). The key
+  stays in a file only root reads. A refused key or a wrong setting is not restarted in a loop.
+- `update.sh <tag>` waits until no trade is open, so an update never flags a trade; `--force` restarts anyway.
+- New command `status`: today's log, the last account frame, open trades and days not closed; local files only.
+- `docs/server.md`: what the administrator sets up, checking that the firm answers, install, every day, update, logs
+  to the PC, trouble, moving.
+- CI installs the service on Ubuntu 24.04 with systemd at every pull request.
+
 ### 2026-12-13 — Recording unattended (stage H2, part B)
 - New option `record --unattended` for a computer that records around the clock (D63). Plain `record` and the app work
   as before.

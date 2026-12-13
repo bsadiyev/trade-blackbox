@@ -1,0 +1,53 @@
+# Trade Blackbox recorder on a Linux server (stage H2, D64). Installed by server/install.sh.
+# The API key and the Telegram settings are in /etc/blackbox/blackbox.env (root only), never here.
+[Unit]
+Description=Trade Blackbox recorder (read-only)
+Documentation=https://github.com/bsadiyev/trade-blackbox/blob/main/docs/server.md
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+StartLimitIntervalSec=1800
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=blackbox
+Group=blackbox
+EnvironmentFile=/etc/blackbox/blackbox.env
+Environment=FP_DATA_DIR=/var/lib/blackbox
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/var/lib/blackbox
+ExecStart=/opt/blackbox/venv/bin/blackbox record --unattended --config /etc/blackbox/alerts.toml $BLACKBOX_RECORD_ARGS
+# Any end but these starts it again: 2 = a setting is wrong, 3 = the firm refused the key.
+Restart=always
+RestartSec=30
+RestartPreventExitStatus=2 3
+# SIGTERM to the recorder only: it closes the log as on Ctrl+C. A day being closed in its child process is
+# stopped after that and done again at the next start.
+KillMode=mixed
+TimeoutStopSec=60
+MemoryMax=3G
+
+StateDirectory=blackbox
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
