@@ -31,6 +31,10 @@
   .tb-hint .tb-check { font-size: 14px; color: var(--text); }
   .tb-hint #hintBody { display: flex; flex-direction: column; gap: 6px; }
   .tb-hint #hintBody[hidden] { display: none; }
+  .tb-demo { background: var(--value-chip); color: var(--value-ink); border: 1px solid var(--value-border); font-size: 15px; flex-wrap: wrap; }
+  .tb-demo[hidden] { display: none; }
+  .tb-demo #demoText { flex: 1; min-width: 240px; }
+  .tb-demo .tb-act { display: flex; gap: 8px; flex-wrap: wrap; }
   footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   @media (max-width: 1180px) {
     .page { padding: var(--space-l) 20px 40px; }
@@ -51,6 +55,7 @@
 <div class="tb-strip" id="strip" hidden></div>
 
 <main class="page">
+  <div class="tb-dp-banner tb-demo" id="demo" role="status" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5h.01"/></svg><span id="demoText"></span><span class="tb-act" id="demoAct"></span></div>
   <div class="top">
     <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
     <div class="side">
@@ -138,6 +143,7 @@ function casing() {
   strip.hidden = true;
   strip.className = "tb-strip";
   if (embedded) return;  // the demo shows a moment, not a recorder
+  if (view.demo && view.demo.ended) return;  // the site's demo: its banner says the day is over
   const age = st.account_age_sec == null ? null : st.account_age_sec + elapsed();
   let title = "", text = "";
   if (st.stopped || age == null) {
@@ -427,10 +433,67 @@ $("hintStop").addEventListener("input", () => {
   if (m) { stops[m.market_id] = $("hintStop").value; hint(); }
 });
 
+// ---- the website's demo (stage H3 part B): a recorded sandbox day replayed as a live session
+let demoState = "";
+function demo() {
+  const d = view.demo, el = $("demo");
+  if (!d) return;
+  $("rec").querySelector(".rec-label").textContent = "DEMO";
+  el.hidden = false;
+  const hm = ms => clockAt(ms).slice(0, 5);
+  $("demoText").textContent = d.ended
+    ? "Demo · the recorded sandbox day is over. Replay it, or create an account."
+    : `Demo · a recorded sandbox day, replayed at its own pace from ${hm(d.start_ms)} to ${hm(d.end_ms)} New York. Rules at their defaults, base risk $100. Presses work here and are not kept.`;
+  const state = `${d.ended} ${d.signed_in}`;
+  if (state === demoState) return;  // the buttons are rebuilt only when they change
+  demoState = state;
+  const act = $("demoAct");
+  act.replaceChildren();
+  const button = (text, primary, href) => {
+    const b = document.createElement("wa-button");
+    b.textContent = text;
+    b.setAttribute("variant", "neutral");
+    b.setAttribute("appearance", primary ? "accent" : "outlined");
+    b.setAttribute("size", "small");
+    b.setAttribute("pill", "");
+    if (href) b.setAttribute("href", href);
+    act.append(b);
+    return b;
+  };
+  if (d.ended) button("Replay the day", true).addEventListener("click", replay);
+  if (d.signed_in) button("Your account", !d.ended, "/app");
+  else button("Create account", !d.ended, "/create");
+}
+
+async function replay() {
+  try {
+    const r = await fetch("api/restart", {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"}, body: "{}",
+    });
+    if (!r.ok) throw new Error(String(r.status));
+  } catch (e) { /* the next poll starts a new demo if this one is gone */ }
+  await poll(false);
+}
+
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay();
-  $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}` : `Live from events_${view.day}.jsonl`;
+  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
+  $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
+    : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Live from events_${view.day}.jsonl`;
+}
+
+// a demo the site cannot start now (full, or too many from one address): say so in the strip
+function busy(text) {
+  const strip = $("strip");
+  strip.className = "tb-strip is-off";
+  strip.replaceChildren();
+  const b = document.createElement("b");
+  b.textContent = "Demo not started";
+  const t = document.createElement("span");
+  t.textContent = text;
+  strip.append(b, t);
+  strip.hidden = false;
 }
 
 // between polls only the clocks move
@@ -475,13 +538,15 @@ async function press(kind) {
 $("urge").addEventListener("click", () => press("urge"));
 
 async function poll(again = true) {
+  let wait = 2000;
   try {
     const r = await fetch("api/view", {cache: "no-store"});
     if (r.ok) { view = await r.json(); received = Date.now(); render(); }
+    else if (r.status === 429 || r.status === 503) { busy((await r.json()).error || "Try again in a minute."); wait = 30000; }
   } catch (e) {
     $("rec").classList.add("is-off");
   }
-  if (again) setTimeout(poll, 2000);
+  if (again) setTimeout(poll, wait);
 }
 
 if (embedded) { view = embedded; render(); }

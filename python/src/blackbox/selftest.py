@@ -55,6 +55,7 @@ SITE_MODULES = (
     "blackbox.site.accounts",
     "blackbox.site.box",
     "blackbox.site.config",
+    "blackbox.site.demo",
     "blackbox.site.limits",
     "blackbox.site.mail",
     "blackbox.site.passwords",

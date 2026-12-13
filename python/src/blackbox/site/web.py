@@ -7,11 +7,19 @@ Guards, as in the local app (D43) and more:
 - a strict CSP: scripts only from this site, no inline script, no outside request, no framing;
 - links from mail carry their token after `#`, so it reaches no server log and no referrer.
 Every text from the server is set with textContent on the pages, never as HTML.
+
+The demo (part B, D67) is the session screen of the PC under `/demo/`: its one inline script is
+allowed by its SHA-256 in the CSP, nothing else inline runs. A demo is found by a cookie of its
+own, `__Host-tbdemo`, that ends with the browser; it needs no account.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import re
+from functools import cache
 from importlib import resources
 from typing import Any
 
@@ -24,9 +32,13 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from .. import assets
+from ..dashboard import session_page
+from ..presses import KINDS
 from .accounts import AccountError, Accounts, Session
+from .demo import DemoError, Demos
 
 COOKIE = "__Host-tb"
+DEMO_COOKIE = "__Host-tbdemo"
 MAX_BODY = 16_384
 PAGES = ("start", "create", "signin", "reset", "confirm", "app")
 SECURITY = {
@@ -38,10 +50,11 @@ SECURITY = {
 }
 
 
-def csp() -> str:
+def csp(script: str = "") -> str:
+    """`script`: a source added to `script-src`, the hash of the demo page's inline script."""
     return (
         "default-src 'none'; "
-        "script-src 'self'; "
+        f"script-src 'self'{' ' + script if script else ''}; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
         "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -50,6 +63,17 @@ def csp() -> str:
 
 def page_text(name: str) -> str:
     return resources.files("blackbox").joinpath(f"web/site/{name}.html").read_text("utf-8")
+
+
+@cache
+def demo_page() -> tuple[str, str]:
+    """The session screen for the demo and the CSP source that lets its inline script run."""
+    html = session_page(None, assets.PREFIX)
+    inline = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
+    if len(inline) != 1:
+        raise RuntimeError("the session screen must have exactly one inline script")
+    sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode("ascii")
+    return html, f"'sha256-{sha}'"
 
 
 SITE_ASSETS = {"site.css": "text/css; charset=utf-8", "site.js": "text/javascript; charset=utf-8"}
@@ -64,9 +88,10 @@ def site_asset(route: str) -> tuple[str, bytes] | None:
 
 
 class Site:
-    def __init__(self, accounts: Accounts, site_url: str) -> None:
+    def __init__(self, accounts: Accounts, site_url: str, demos: Demos | None = None) -> None:
         self.accounts = accounts
         self.origin = site_url.rstrip("/")
+        self.demos = demos
 
     # ---- helpers
 
@@ -159,6 +184,73 @@ class Site:
         for name, value in SECURITY.items():
             response.headers[name] = value
         return response
+
+    # ---- the demo (part B)
+
+    async def demo_page(self, request: Request) -> Response:
+        if self.demos is None:
+            return self._secure(Response("Not found", 404, media_type="text/plain"))
+        html, script = demo_page()
+        response = Response(html, media_type="text/html; charset=utf-8")
+        response.headers["Content-Security-Policy"] = csp(script)
+        return self._secure(response)
+
+    def _demo_error(self, exc: DemoError) -> Response:
+        response = self._json({"error": exc.message}, exc.status)
+        if exc.retry_after:
+            response.headers["Retry-After"] = str(int(exc.retry_after))
+        return response
+
+    async def demo_view(self, request: Request) -> Response:
+        """The demo's day view now; the first request starts the demo and sets its cookie."""
+        if self.demos is None:
+            return self._json({"error": "Not found."}, 404)
+        demos = self.demos
+
+        def run() -> Response:
+            demo = demos.find(request.cookies.get(DEMO_COOKIE))
+            token = None
+            if demo is None:
+                signed_in = self._session(request) is not None
+                token, demo = demos.start(self._ip(request), signed_in)
+            response = self._json(demo.view(demos.clock()))
+            if token is not None:
+                response.set_cookie(
+                    DEMO_COOKIE, token, path="/", secure=True, httponly=True, samesite="lax"
+                )
+            return response
+
+        try:
+            return await run_in_threadpool(run)
+        except DemoError as exc:
+            return self._demo_error(exc)
+
+    async def demo_action(self, request: Request) -> Response:
+        """A press on the demo's screen, or the day replayed from its start."""
+        if self.demos is None:
+            return self._json({"error": "Not found."}, 404)
+        demos = self.demos
+        action = request.path_params["action"]
+        try:
+            data = await self._body(request)
+        except AccountError as exc:
+            return self._error(exc)
+        demo = demos.find(request.cookies.get(DEMO_COOKIE))
+        if demo is None:
+            return self._json({"error": "This demo has ended. Reload the page."}, 404)
+        try:
+            if action == "press":
+                kind = data.get("kind")
+                if kind not in KINDS:
+                    raise DemoError("Unknown press.", 400)
+                await run_in_threadpool(demo.press, kind, demos.clock())
+            elif action == "restart":
+                await run_in_threadpool(demo.restart, demos.clock())
+            else:
+                return self._json({"error": "Not found."}, 404)
+        except DemoError as exc:
+            return self._demo_error(exc)
+        return self._json({"ok": True})
 
     # ---- API
 
@@ -322,10 +414,15 @@ async def _headers(request: Request, call_next) -> Response:
     return response
 
 
-def create_app(accounts: Accounts, site_url: str) -> Starlette:
-    site = Site(accounts, site_url)
+def create_app(accounts: Accounts, site_url: str, demos: Demos | None = None) -> Starlette:
+    """`demos`: the open demos; None = no demo on this site."""
+    site = Site(accounts, site_url, demos)
     routes = [
         Route("/", site.page, methods=["GET"]),
+        Route("/demo", lambda _r: site._secure(RedirectResponse("/demo/", 308)), methods=["GET"]),
+        Route("/demo/", site.demo_page, methods=["GET"]),
+        Route("/demo/api/view", site.demo_view, methods=["GET"]),
+        Route("/demo/api/{action}", site.demo_action, methods=["POST"]),
         Route("/assets/{path:path}", site.asset, methods=["GET"]),
         Route("/api/{action:path}", site.api, methods=["GET", "POST"]),
         Route("/{name}", site.page, methods=["GET"]),

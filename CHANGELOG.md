@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Website demo (stage H3, part B)
+- `/demo/` on the website: a recorded sandbox day replayed at its own pace on the session screen of the PC: trades,
+  alerts, pauses and the size hint as they happen, with the default rules (D67). No account and no key needed.
+- Presses on the demo screen ("Urge to enter", "I'm back", "End the day") work and the rules see them; nothing is kept.
+  When the recorded day is over, "Replay the day" starts it again.
+- A demo runs only while its page asks for it; at most 10 at once (`BLACKBOX_DEMO_MAX`), starts limited per address.
+- "Try the demo" on the start page; the account page links to it.
+- The session screen shows a demo banner when it plays a demo; the PC program is unchanged otherwise.
+
 ### 2026-12-13 — Website accounts (stage H3, part A)
 - New command `blackbox site`: the website of the hosted version, with the optional `server` extra (D66). The Windows
   program does not include it.
