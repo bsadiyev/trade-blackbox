@@ -8,11 +8,12 @@ the same settings files.
 |---|---|---|
 | `site` | The website (`blackbox site`) | Caddy only, inside Docker's network; the mail service |
 | `supervisor` | Traders' API keys (`blackbox supervisor`, D70) | The website through a socket; the firm's API |
-| `caddy` | HTTPS for the domain, gets and renews the certificate | Ports 80 and 443 of the server |
+| `caddy` | HTTPS for the domain, gets and renews the certificate. Not run behind the server's own web server (section 3) | Ports 80 and 443 of the server |
 | `recorder` | Optional: the recorder of stage H2 with one key from a file | The firm's API |
 
 Every program container runs as a user without rights (`blackbox`, id 10001; the supervisor `blackbox-keys`,
-id 10002), on a read-only file system, without capabilities. Only Caddy publishes ports.
+id 10002), on a read-only file system, without capabilities. Only Caddy publishes ports; behind the server's own
+web server, the website publishes one port to the server itself and nothing else.
 
 ## 1. What the server needs
 
@@ -20,7 +21,8 @@ id 10002), on a read-only file system, without capabilities. Only Caddy publishe
   [docs.docker.com/engine/install](https://docs.docker.com/engine/install/).
 - `git`, and sudo for the person who installs it.
 - **A domain name** without the firm's name in it, its DNS `A` record pointing to the server, ports **80 and 443**
-  reaching the server from the internet (Caddy needs 80 for the certificate).
+  reaching the server from the internet (Caddy needs 80 for the certificate). When nginx or Apache already holds
+  80 and 443 on this server, it stays in front instead of Caddy: section 3, "Behind the server's own web server".
 - **A mail service** with SMTP on the same domain, for registration mail (it can be added later).
 - About 2 GB of free memory and 10 GB of disk to start.
 - No login of the host with the ids 10001 or 10002 (`getent passwd 10001 10002` prints nothing); such a user could
@@ -54,6 +56,50 @@ sudo /opt/blackbox/src/docker/setup.sh
 Check from a PC: `https://blackbox.example.com` opens the start page, "Try the demo" plays the recorded day,
 "Create account" sends the confirmation mail.
 
+A **mail service on this server** itself: `BLACKBOX_SMTP_HOST=host.docker.internal`, the name of the server inside the
+containers. The mail service must accept connections from `172.30.77.0/24`, the network of the containers.
+
+### Behind the server's own web server
+
+When nginx (or Apache) already serves other sites on ports 80 and 443, it stays in front and keeps the certificate;
+Caddy does not run (D72). The website then answers on one port of the server itself, `127.0.0.1:8770` here:
+
+```bash
+sudo /opt/blackbox/src/docker/setup.sh --domain blackbox.example.com --behind-proxy 8770
+```
+
+The choice is kept for later runs and updates; `--behind-proxy off` goes back to Caddy. Give nginx a `server` for the
+domain (certificate with certbot as for the other sites), then `sudo nginx -t && sudo systemctl reload nginx`:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name blackbox.example.com;
+    ssl_certificate     /etc/letsencrypt/live/blackbox.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/blackbox.example.com/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    client_max_body_size 1m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8770;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+
+server {
+    listen 80;
+    server_name blackbox.example.com;
+    location /.well-known/ { root /usr/share/nginx/html; }   # certbot renewals
+    location / { return 301 https://$host$request_uri; }
+}
+```
+
+`X-Forwarded-For` must be set as above: the website limits sign-in attempts per visitor's address, and it trusts
+that header from nginx only, so one visitor cannot write someone else's address into it. Without it every visitor
+has the address of nginx, and one person guessing passwords locks everyone out.
+
 **Connecting keys** on the website is off until it is opened (see [server.md](server.md), section 10):
 
 ```bash
@@ -66,14 +112,18 @@ sudo /opt/blackbox/src/docker/setup.sh
 
 ## 4. Every day
 
-All commands from `/opt/blackbox/src`, with sudo:
+All commands from `/opt/blackbox/src/docker`, with sudo. `docker/.env`, written by `setup.sh`, tells
+`docker compose` which files and parts belong to this server:
 
 ```bash
-cd /opt/blackbox/src
-sudo docker compose -f docker/compose.yaml ps                      # what runs
-sudo docker compose -f docker/compose.yaml logs -f site supervisor # follow the logs
-sudo docker compose -f docker/compose.yaml restart site            # restart one part
+cd /opt/blackbox/src/docker
+sudo docker compose ps                         # what runs
+sudo docker compose logs -f site supervisor    # follow the logs
+sudo docker compose restart site               # restart one part
 ```
+
+Do not edit `compose.yaml` or `Caddyfile` on the server: an update replaces them. Every choice they need is an
+option of `setup.sh`.
 
 The containers start again by themselves after a crash and after the server restarts. A wrong setting or a key the
 firm refused stops a container on purpose (state `exited (0)`, the reason in its log): fix it, then run `setup.sh`.
@@ -99,7 +149,7 @@ open (`--force` restarts anyway; that trade is then flagged). Going back is the 
 | `/etc/blackbox/supervisor.pub` | the public key the website seals keys with |
 | `/var/lib/blackbox/` | recorded days, and `site/` with `app.db` (accounts) and `secret.key` |
 | `/var/lib/blackbox-keys/` | traders' sealed keys. Not in backups |
-| `/opt/blackbox/src/docker/.env` | the domain, written by `setup.sh` |
+| `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run. Written by `setup.sh` |
 
 `setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`
 and the pair, run `setup.sh`: every trader connects the key again. `app.db` and `secret.key` belong together.
@@ -114,16 +164,19 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | `site` is `exited (0)`, log `Config error: ...` | a wrong value in `site.env` or `keys.env` | Fix it, run `setup.sh` |
 | `supervisor` is `exited (0)`, log `Config error: ... private key` | `supervisor.key` missing or damaged | See section 6 |
 | `recorder` is `exited (0)`, log `The firm refused the API key` | key revoked or expired | New read-only key in `blackbox.env`, run `setup.sh` |
-| `setup.sh`: `Ports 80/443 are in use by another program` | another web server (nginx, Apache) already serves this host | Stop it, or give this tool its own server; the program holding the port is printed below the message |
+| `setup.sh`: `Ports 80/443 are in use by another program` | another web server (nginx, Apache) already serves this host | Keep it in front: `--behind-proxy PORT` (section 3). The program holding the port is printed below the message |
+| `setup.sh`: `Port N is in use by another program` | `--behind-proxy` with a port another program holds | Another port |
+| nginx: `502 Bad Gateway` | `site` not running, or another port in nginx than in `--behind-proxy` | `docker compose ps`; the same port in both |
+| `update.sh`: `Your local changes ... would be overwritten` | `compose.yaml` or `Caddyfile` edited on the server | `git -C /opt/blackbox/src checkout docker/`, then the options of `setup.sh` |
 | Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |
 | `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
-| Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ... ps`, its log, `setup.sh` |
+| Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ps`, its log, `setup.sh` |
 
 ## 8. Remove
 
 ```bash
-cd /opt/blackbox/src
-sudo docker compose -f docker/compose.yaml --profile recorder down --volumes --rmi all
+cd /opt/blackbox/src/docker
+sudo docker compose --profile caddy --profile recorder down --volumes --rmi all
 sudo rm -r /etc/blackbox /var/lib/blackbox-keys   # settings and traders' sealed keys
 sudo rm -r /var/lib/blackbox                      # accounts and recorded days: copy them first if needed
 sudo rm -r /opt/blackbox

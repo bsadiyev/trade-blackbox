@@ -34,11 +34,33 @@ def test_scripts_have_unix_line_ends_and_run_as_programs(name):
 
 
 def test_compose_holds_no_secret_and_publishes_only_caddy():
+    for name in ("compose.yaml", "compose.proxy.yaml"):
+        for secret in ("FP_API_KEY", "SMTP_PASSWORD", "TG_BOT_TOKEN", "fp_test_", "fp_live_"):
+            assert secret not in text(name)
     compose = text("compose.yaml")
-    for secret in ("FP_API_KEY", "SMTP_PASSWORD", "TG_BOT_TOKEN", "fp_test_", "fp_live_"):
-        assert secret not in compose
     assert compose.count("ports:") == 1  # Caddy's 80 and 443 only
     assert '"80:80"' in compose and '"443:443"' in compose
+    # Caddy does not run behind the server's own web server
+    assert "\n  caddy:\n    profiles: [caddy]\n" in compose
+
+
+def test_behind_a_proxy_the_website_is_published_to_this_server_only():
+    proxy = text("compose.proxy.yaml")
+    assert proxy.count("ports:") == 1
+    assert '- "127.0.0.1:${BLACKBOX_PROXY_PORT:?' in proxy
+    # the host's web server comes from the host's address on the network of the containers
+    gateway = re.search(r"subnet: (\d+\.\d+\.\d+)\.0/24", text("compose.yaml")).group(1) + ".1"
+    assert f"FORWARDED_ALLOW_IPS: {gateway}\n" in proxy
+    assert f'"host.docker.internal:{gateway}"' in text("compose.yaml")
+
+
+def test_setup_keeps_the_mode_in_the_compose_dotenv():
+    setup = text("setup.sh")
+    assert "--behind-proxy) PROXY_PORT=" in setup
+    assert "COMPOSE_FILE=compose.yaml:compose.proxy.yaml" in setup
+    assert "COMPOSE_PROFILES=" in setup
+    assert 'compose() { (cd "$SRC/docker" && docker compose "$@"); }' in setup
+    assert 'compose() { (cd "$SRC/docker" && docker compose "$@"); }' in text("update.sh")
 
 
 def test_the_supervisor_gets_the_private_key_and_the_website_does_not():

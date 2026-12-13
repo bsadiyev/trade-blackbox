@@ -1,7 +1,8 @@
 # Trade Blackbox in Docker (D71), for a server whose system has no Python 3.12. See docs/docker.md.
-# Run from the repository root, as root:
-#   docker compose -f docker/compose.yaml up -d                       # the website, its supervisor, Caddy
-#   docker compose -f docker/compose.yaml --profile recorder up -d    # also the recorder of stage H2
+# docker/setup.sh writes docker/.env (not in git): the domain, COMPOSE_FILE and COMPOSE_PROFILES. Then, as root:
+#   cd /opt/blackbox/src/docker && docker compose ps      # or logs -f, restart site, ...
+# Profiles: caddy (Caddy in front, ports 80 and 443) unless setup.sh --behind-proxy PORT, where the server's own
+# web server is in front (compose.proxy.yaml); recorder (stage H2) once blackbox.env has the API key.
 # Settings and secrets live on the host in /etc/blackbox (docker/setup.sh creates them), data in /var/lib/blackbox,
 # traders' sealed keys in /var/lib/blackbox-keys. The domain is in docker/.env (not in git). Nothing secret is here.
 name: blackbox
@@ -26,6 +27,8 @@ services:
   site:
     <<: *program
     command: [blackbox, site, --host, "0.0.0.0", --port, "8770"]
+    extra_hosts:
+      - "host.docker.internal:172.30.77.1"  # this server, for a mail service on it (docs/docker.md)
     env_file:
       - /etc/blackbox/site.env
       - /etc/blackbox/keys.env
@@ -85,6 +88,7 @@ services:
     mem_limit: 3g
 
   caddy:
+    profiles: [caddy]
     image: caddy:2.8
     restart: unless-stopped
     ports:
