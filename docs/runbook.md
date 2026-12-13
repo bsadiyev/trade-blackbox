@@ -374,8 +374,10 @@ blackbox site
 
 Data goes to `<data folder>/site`: `app.db`, `secret.key` (the key that encrypts second-step secrets; keep it with
 the database, never in the repository) and `mail/` with one `.eml` file per message. Links in those files are encoded
-(`=3D` stands for `=`); open the file in a mail program or copy the link from it there. Settings for a server
-(`BLACKBOX_SITE_URL`, `BLACKBOX_SITE_HOME`, `BLACKBOX_SMTP_*`) are listed in `python/src/blackbox/site/config.py`;
+(`=3D` stands for `=`); open the file in a mail program or copy the link from it there. The demo is at
+`http://127.0.0.1:8770/demo/`; each open demo writes its alerts and presses to `<home>/demo/` and deletes them when
+its page is closed. Settings for a server
+(`BLACKBOX_SITE_URL`, `BLACKBOX_SITE_HOME`, `BLACKBOX_SMTP_*`, `BLACKBOX_DEMO_MAX`) are listed in `python/src/blackbox/site/config.py`;
 the server install comes with H3 part D.
 
 ### Make a test fixture (sandbox logs only)

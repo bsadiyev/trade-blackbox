@@ -5,7 +5,8 @@
 - `BLACKBOX_SITE_HOME`: folder of `app.db`, the key file and, without SMTP, the mail folder
   (default `<data folder>/site`);
 - `BLACKBOX_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`: the mail service
-  (none: each message is written to `<home>/mail`).
+  (none: each message is written to `<home>/mail`);
+- `BLACKBOX_DEMO_MAX`: how many demos may run at once (default 10, 0 = no demo).
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ class SiteConfig:
     smtp_user: str = ""
     smtp_password: str = field(default="", repr=False)
     smtp_from: str = ""
+    demo_max: int = 10
 
     @property
     def db_path(self) -> Path:
@@ -59,6 +61,12 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         port = int(env.get("BLACKBOX_SMTP_PORT", "587") or 587)
     except ValueError:
         raise ConfigError("BLACKBOX_SMTP_PORT must be a number") from None
+    try:
+        demo_max = int(env.get("BLACKBOX_DEMO_MAX", "10") or 10)
+    except ValueError:
+        raise ConfigError("BLACKBOX_DEMO_MAX must be a number") from None
+    if demo_max < 0:
+        raise ConfigError("BLACKBOX_DEMO_MAX must be 0 or more")
     return SiteConfig(
         url,
         home,
@@ -67,6 +75,7 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         env.get("BLACKBOX_SMTP_USER", "").strip(),
         env.get("BLACKBOX_SMTP_PASSWORD", ""),
         sender,
+        demo_max,
     )
 
 
@@ -74,6 +83,7 @@ def build(cfg: SiteConfig, *, status=print):
     """The site's app from its settings."""
     from .accounts import Accounts, MailQueue
     from .box import Box, load_key
+    from .demo import Demos
     from .mail import FolderMailer, SmtpMailer
     from .store import Store
     from .web import create_app
@@ -88,4 +98,5 @@ def build(cfg: SiteConfig, *, status=print):
     accounts = Accounts(
         Store(cfg.db_path), MailQueue(mailer, status=status), Box(load_key(cfg.key_path)), cfg.url
     )
-    return create_app(accounts, cfg.url)
+    demos = Demos(cfg.home, max_demos=cfg.demo_max) if cfg.demo_max else None
+    return create_app(accounts, cfg.url, demos)
