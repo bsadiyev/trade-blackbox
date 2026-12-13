@@ -86,27 +86,27 @@ and a short survey after two weeks, as first planned (D51).
 
 ## Hosted version — beside the author's beta (D49, D61)
 
-The same recorder, alerts and rules as a service: the trader connects a read-only key on a website and sets the
-rules there. Nothing to install, recording around the clock, alerts by Telegram and in the browser.
+The same recorder, alerts and rules as a service: anyone registers on a website by email and sees it at work on demo
+data; a trader connects a read-only key and sets the rules there. Nothing to install, recording around the clock,
+alerts in the browser and, when linked, in Telegram.
 
-Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta, for the owner's own sandbox key only; what the
-beta finds goes into the shared code.
+Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta; what the beta finds goes into the shared code.
 
 | Stage | What | Who | Status |
 |---|---|---|---|
-| H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | done (2026-12-13, PR #55): `docs/hosted.md` |
+| H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | done (2026-12-13, PR #55): `docs/hosted.md`; registration and sign-in by email, the demo (2026-12-13, D65) |
 | H1. Request limit | `GET` requests within the firm's hourly limit (D60) | Claude | done (2026-12-13, PR #54) |
 | H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | in progress. Part A (2026-12-13, D62): compressed logs, trades across midnight. Part B (2026-12-13, D63): `record --unattended` closes the day by itself after midnight and tells by Telegram when recording breaks. Part C (2026-12-13, D64): install, service and updates on a Linux server ([server.md](server.md)). Next: install on a server, then seven days of recording |
-| H3. Website | HTTPS, sign-in with Telegram, the four tabs, the session screen and reports, for one allowed user | Claude builds, owner tests | planned |
-| H4. Many traders | A worker per trader, one bot, deletion and download, backups, the partner key | Claude builds | planned |
-| H5. Closed beta | Up to 5 traders. Only with the firm's written approval as an API partner | owner | planned |
+| H3. Website | HTTPS, open registration and sign-in by email, the demo, the four tabs, the session screen and reports | Claude builds, owner tests | planned |
+| H4. Keys for every trader | The notice before a key, a worker per trader, one bot, deletion and download, backups, the partner key | Claude builds | planned |
+| H5. Ready for many users | Privacy page, terms of use, the plan for a leak | owner | planned |
 
 - Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the app page
   becomes the website. The raw log stays the source of truth, per trader.
 - Security design first, before any key is stored: keys encrypted at rest, never in URLs or logs, read-only keys
   only, a trader can delete the key and all data at any time.
-- The firm's written approval as an API partner before any other trader's key: its terms allow no exception for a
-  small or free test (api-notes, "Partners, third parties and key access").
+- Before a key is connected, the trader reads and confirms a notice: an independent tool, a read-only key, the
+  firm's terms on keys are the trader's to keep, how to revoke the key.
 - The Windows program stays for traders who keep the key on their own PC.
 
 ## v0.3 — Daily review

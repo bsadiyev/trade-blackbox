@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Hosted version: registration by email and a demo
+- `docs/hosted.md` (D65): open registration and sign-in by email and password, with an optional second factor;
+  Telegram only for alerts. Every account starts on a demo of recorded sandbox days, with no key. A key is connected
+  only after the trader confirms a notice; which keys can be connected is a server setting.
+- Roadmap stages H3–H5 follow it.
+
 ### 2026-12-13 — Server install (stage H2, part C)
 - `server/`: a systemd service for `record --unattended`, `install.sh` and `update.sh` for Ubuntu 24.04 (D64). The key
   stays in a file only root reads. A refused key or a wrong setting is not restarted in a loop.
