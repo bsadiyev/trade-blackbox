@@ -3,10 +3,21 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(
        display: flex; flex-direction: column; }
 .page { --wa-form-control-label-color: var(--text); --wa-form-control-value-color: var(--text);
         --wa-form-control-hint-color: var(--text-2); flex: 1; }
-.tb-casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
+.tb-casing { padding: 11px 16px; gap: 8px; flex-wrap: wrap; }
 .tb-casing .grow { flex: 1; }
-.tb-casing wa-button::part(base) { color: var(--casing-ink, #111); border-color: currentColor; }
 .tb-casing a.nav { color: var(--casing-ink, var(--text)); text-decoration: none; font-size: 14px; }
+/* the right side of the casing: chips of one height, one shape and one gap */
+.tb-casing .tb-clock, .tb-casing .tb-theme-btn, .tb-casing .tb-chip-btn {
+  box-sizing: border-box; height: 28px; margin: 0; display: inline-flex; align-items: center; }
+.tb-casing .tb-clock { font-size: 13px; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                       display: inline-block; line-height: 16px; }
+.tb-casing .tb-clock:empty { display: none; }
+.tb-chip-btn { padding: 0 10px; border: 1.5px solid var(--casing-ink); border-radius: var(--radius-casing-chip);
+               background: transparent; color: var(--casing-ink); font: 600 13px/1 var(--font-sans); cursor: pointer;
+               text-decoration: none; }
+.tb-chip-btn:hover { background: var(--casing-ink); color: var(--casing-chip-text); }
+.tb-chip-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
+.tb-chip-btn:disabled { opacity: 0.6; cursor: default; }
 a { color: var(--value); } a:hover { color: var(--value-ink); }
 a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .auth { display: flex; justify-content: center; align-items: flex-start; padding: 64px var(--space-page) 40px; }
@@ -51,5 +62,8 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   .auth .tb-card { padding: 24px 20px; }
   .hero { padding-top: 40px; } .hero h1 { font-size: 32px; }
   .wide { padding: 18px 12px; }
+  .tb-casing { padding: 11px 12px; flex-wrap: nowrap; }
+  .tb-casing .wordmark { font-size: 18px; white-space: nowrap; }
+  .tb-casing #who { display: none; }  /* the address is on the page itself */
 }
 .note { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }

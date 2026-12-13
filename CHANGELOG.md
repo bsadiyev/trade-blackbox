@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Website header
+- The right side of the website's header is one row of equal chips: the address, "Sign out" (or "Sign in") and the
+  theme switch have one height, one shape and an even gap; the theme switch no longer sticks to its neighbour.
+- On a phone the header stays on one line; the address is left out there (it is on the account page).
+
 ### 2026-12-13 — Website on the server (stage H3, part D)
 - `server/install.sh --domain NAME` installs the website too: the service `blackbox-site` on this computer only, and
   Caddy in front of it with HTTPS (D69). `update.sh` updates and restarts it with the recorder.
