@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Docker setup with an old bash
+- `docker/setup.sh` stopped before its last messages with `profiles[*]: unbound variable` on bash older than 4.4,
+  when no optional part (Caddy, recorder) runs. The containers were already up and `docker/.env` was right; the
+  script now finishes.
+
 ### 2026-12-13 — Updates with an old git
 - `server/update.sh` and `docker/update.sh` stopped at `Unknown option: -C` with git older than 1.8.5 (still shipped by
   some long-term server systems). They no longer use `git -C`; the same in `docs/docker.md`.

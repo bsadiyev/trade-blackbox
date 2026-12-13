@@ -85,7 +85,7 @@ if grep -Eq '^FP_API_KEY=.+' "$ETC/blackbox.env"; then profiles+=(recorder); fi
     else
         printf 'COMPOSE_FILE=compose.yaml\n'
     fi
-    printf 'COMPOSE_PROFILES=%s\n' "$(IFS=,; echo "${profiles[*]}")"
+    printf 'COMPOSE_PROFILES=%s\n' "$(IFS=,; echo "${profiles[*]:-}")"
 } > "$DOTENV"
 
 echo "== image"
@@ -129,7 +129,7 @@ compose ps
 if ! grep -Eq '^BLACKBOX_SMTP_HOST=.+' "$ETC/site.env"; then
     echo "   no mail service yet: sudo nano $ETC/site.env, then run this script again"
 fi
-if [[ " ${profiles[*]} " != *" recorder "* ]]; then
+if [[ " ${profiles[*]:-} " != *" recorder "* ]]; then
     echo "   recorder not started: FP_API_KEY is empty in $ETC/blackbox.env (not needed for the website)"
 fi
 if [[ -n "$PROXY_PORT" ]]; then
