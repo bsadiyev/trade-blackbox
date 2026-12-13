@@ -77,6 +77,8 @@ v0.2.3 released 2026-12-12: stage 10c, closing the day, the check-out and the da
 v0.2.4 released 2026-12-12: stage 10d, the day chronology in the report.
 v0.2.5 released 2026-12-12: stage 10e, the app page in tabs, a light / dark switch on every screen.
 v0.2.6 released 2026-12-13: `GET` requests within the firm's hourly limit (D60).
+v0.3.0 released 2026-12-13: the hosted version's server side (H2, H3, H4 part A); trades across midnight and compressed
+logs in the Windows program.
 
 **Next step (2026-12-12).** An update to the Builders Program with screenshots of the new screens: 10a–10e are
 released. The author's beta (stage 10) goes on with this release.

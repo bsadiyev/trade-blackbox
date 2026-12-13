@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-13
+
+The hosted version's server side (website, accounts, demo, API keys, server and Docker install); in the Windows
+program: trades across midnight, compressed logs and less memory for live alerts.
+
+### 2026-12-13 — Release 0.3.0
+- Package version 0.3.0. Release text in `.github/release-notes/v0.3.0.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+- Dates on the website and on the app page are written in English ("13 Dec 2026") whatever the browser's language;
+  they followed the browser's language before.
+
 ### 2026-12-13 — Mail to a mail service without encryption
 - `BLACKBOX_SMTP_SECURITY` in `site.env`: `tls`, `starttls` or `none`. Without it nothing changes (465 = TLS,
   other ports = STARTTLS). `none` sends without encryption and is accepted only for a mail service on this server
@@ -793,7 +804,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.0
 [0.2.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.6
 [0.2.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.5
 [0.2.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.4

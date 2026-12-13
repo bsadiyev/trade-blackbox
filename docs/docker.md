@@ -133,7 +133,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 ## 5. Update
 
 ```bash
-sudo /opt/blackbox/src/docker/update.sh v0.2.7      # a release tag, or a commit
+sudo /opt/blackbox/src/docker/update.sh v0.3.0      # a release tag, or a commit
 ```
 
 It builds the image of that version and restarts what changed. When the recorder runs, it waits until no trade is
