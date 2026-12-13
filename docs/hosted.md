@@ -28,7 +28,7 @@ Not in this version: payments, a mobile app, other firms, the review layers of v
   - No promise of results: the tool records and warns; it does not trade and does not decide.
 
   The confirmation is stored with its time and the version of the notice; a new version asks again.
-- Which keys can be connected is a setting of the server: none (demo only), sandbox keys, or sandbox and live keys.
+- Which keys can be connected (sandbox, live) is a setting of the server, so either can be stopped at once if needed.
 
 ## Parts
 
@@ -182,9 +182,9 @@ The second factor (HMAC, RFC 6238) and mail (`smtplib`) come from the standard l
 | H0 | This design | Merged |
 | H1 | `GET` requests within the hourly limit (D60) | Done: PR #54 |
 | H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Seven days in a row recorded: every disconnect recovered by itself, no day lost, memory flat. The same log gives the same trades on the server and in the Windows program |
-| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports; keys switched off | Anyone can register and run the demo; the owner runs a whole session from the browser and the phone with the PC off |
-| H4 | Many traders: the key notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; `/security-review` findings closed |
-| H5 | Keys switched on for everyone | The privacy page, the terms of use with the key notice, the plan for a leak |
+| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Anyone can register and run the demo; the owner runs a whole session from the browser and the phone with the PC off |
+| H4 | Keys for every trader: the notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; `/security-review` findings closed |
+| H5 | Ready for many users | The privacy page, the terms of use with the key notice, the plan for a leak |
 
 The author's beta on the Windows program goes on beside H2 and H3; what it finds goes into the shared code.
 
