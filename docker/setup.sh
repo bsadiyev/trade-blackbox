@@ -2,8 +2,11 @@
 # Set up or repair Trade Blackbox in Docker (D71), on a server with Docker Engine and the compose plugin.
 # Run as root from the cloned repository:
 #   sudo /opt/blackbox/src/docker/setup.sh --domain blackbox.example.com
+#   sudo /opt/blackbox/src/docker/setup.sh --domain blackbox.example.com --behind-proxy 8770
 # It writes the settings to /etc/blackbox, creates the supervisor's key pair, builds the image and starts the
 # website, the supervisor and Caddy; the recorder of stage H2 too once FP_API_KEY is set in blackbox.env.
+# --behind-proxy PORT: the server's own web server (nginx) keeps ports 80 and 443 and passes the website on to
+# 127.0.0.1:PORT; Caddy does not run (D72). --behind-proxy off goes back to Caddy. Both are kept for later runs.
 # Safe to run again: it keeps the settings, the key pair, the accounts, the sealed keys and the recorded days.
 set -euo pipefail
 
@@ -13,10 +16,12 @@ DATA=/var/lib/blackbox
 KEYS=/var/lib/blackbox-keys
 DOTENV="$SRC/docker/.env"
 DOMAIN=""
+PROXY_PORT=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --domain) DOMAIN="$2"; shift 2 ;;
+        --behind-proxy) PROXY_PORT="$2"; shift 2 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -26,11 +31,19 @@ docker compose version >/dev/null 2>&1 || { echo "Docker with the compose plugin
 if [[ -z "$DOMAIN" && -e "$DOTENV" ]]; then
     DOMAIN="$(sed -n 's/^BLACKBOX_DOMAIN=//p' "$DOTENV")"
 fi
+if [[ -z "$PROXY_PORT" && -e "$DOTENV" ]]; then
+    PROXY_PORT="$(sed -n 's/^BLACKBOX_PROXY_PORT=//p' "$DOTENV")"
+fi
+[[ "$PROXY_PORT" == off ]] && PROXY_PORT=""
+if [[ -n "$PROXY_PORT" ]] && ! [[ "$PROXY_PORT" =~ ^[0-9]+$ && "$PROXY_PORT" -ge 1024 && "$PROXY_PORT" -le 65535 ]]; then
+    echo "--behind-proxy: a port number from 1024 to 65535, or off" >&2; exit 2
+fi
 [[ -n "$DOMAIN" ]] || { echo "the first run needs --domain NAME" >&2; exit 2; }
 if ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
     echo "--domain: a host name such as blackbox.example.com, without https:// or a path" >&2; exit 2
 fi
-compose() { docker compose -f "$SRC/docker/compose.yaml" "$@"; }
+# docker/.env, written below, says which files and profiles: plain `docker compose` in docker/ then does the same.
+compose() { docker compose --project-directory "$SRC/docker" "$@"; }
 
 echo "== folders and settings"
 # 10001 = blackbox, 10002 = blackbox-keys inside the image (docker/Dockerfile). A login of the host with one of these
@@ -60,7 +73,20 @@ if [[ ! -e "$ETC/alerts.toml" ]]; then
 fi
 chown root:10001 "$ETC/alerts.toml"
 chmod 0640 "$ETC/alerts.toml"
-printf 'BLACKBOX_DOMAIN=%s\n' "$DOMAIN" > "$DOTENV"
+profiles=()
+if [[ -z "$PROXY_PORT" ]]; then profiles+=(caddy); fi
+if grep -Eq '^FP_API_KEY=.+' "$ETC/blackbox.env"; then profiles+=(recorder); fi
+{
+    printf '# written by docker/setup.sh; change it by running setup.sh again\n'
+    printf 'BLACKBOX_DOMAIN=%s\n' "$DOMAIN"
+    if [[ -n "$PROXY_PORT" ]]; then
+        printf 'BLACKBOX_PROXY_PORT=%s\n' "$PROXY_PORT"
+        printf 'COMPOSE_FILE=compose.yaml:compose.proxy.yaml\n'
+    else
+        printf 'COMPOSE_FILE=compose.yaml\n'
+    fi
+    printf 'COMPOSE_PROFILES=%s\n' "$(IFS=,; echo "${profiles[*]}")"
+} > "$DOTENV"
 
 echo "== image"
 compose build --pull
@@ -78,25 +104,35 @@ chown root:root "$ETC/supervisor.pub"
 chmod 0644 "$ETC/supervisor.pub"
 
 echo "== start"
-# Caddy needs ports 80 and 443 of the host. Say so plainly if another program holds them.
-if [[ -z "$(compose ps -q caddy 2>/dev/null)" ]] && command -v ss >/dev/null; then
-    busy=$(ss -Hltnp '( sport = :80 or sport = :443 )' || true)
+# Caddy needs ports 80 and 443 of the host, the website behind a proxy its own port. Say so plainly if another
+# program holds them, before Docker fails with a bare "address already in use".
+if [[ -n "$PROXY_PORT" ]]; then
+    ours=$(compose ps -q site 2>/dev/null || true); filter="( sport = :$PROXY_PORT )"
+    want="Port $PROXY_PORT is in use by another program; choose another --behind-proxy port"
+else
+    ours=$(compose ps -q caddy 2>/dev/null || true); filter="( sport = :80 or sport = :443 )"
+    want="Ports 80/443 are in use by another program; stop it or move it, or use --behind-proxy PORT"
+fi
+if [[ -z "$ours" ]] && command -v ss >/dev/null; then
+    busy=$(ss -Hltnp "$filter" || true)
     if [[ -n "$busy" ]]; then
-        echo "Ports 80/443 are in use by another program; stop it or move it, then run setup.sh again:" >&2
+        echo "$want, then run setup.sh again:" >&2
         echo "$busy" >&2
         exit 1
     fi
 fi
-profiles=()
-if grep -Eq '^FP_API_KEY=.+' "$ETC/blackbox.env"; then
-    profiles=(--profile recorder)
+if [[ -n "$PROXY_PORT" ]]; then
+    compose --profile caddy rm -sf caddy >/dev/null 2>&1 || true  # from an earlier run without --behind-proxy
 fi
-compose "${profiles[@]}" up -d --remove-orphans
-compose "${profiles[@]}" ps
+compose up -d --remove-orphans
+compose ps
 if ! grep -Eq '^BLACKBOX_SMTP_HOST=.+' "$ETC/site.env"; then
     echo "   no mail service yet: sudo nano $ETC/site.env, then run this script again"
 fi
-if [[ ${#profiles[@]} -eq 0 ]]; then
+if [[ " ${profiles[*]} " != *" recorder "* ]]; then
     echo "   recorder not started: FP_API_KEY is empty in $ETC/blackbox.env (not needed for the website)"
 fi
-echo "== done: https://$DOMAIN ; logs: docker compose -f $SRC/docker/compose.yaml logs -f"
+if [[ -n "$PROXY_PORT" ]]; then
+    echo "   the website answers on 127.0.0.1:$PROXY_PORT: pass https://$DOMAIN on to it (docs/docker.md, section 3)"
+fi
+echo "== done: https://$DOMAIN ; logs: cd $SRC/docker && docker compose logs -f"

@@ -1,0 +1,11 @@
+# Added to compose.yaml by docker/setup.sh --behind-proxy PORT (D72): the server's own web server (nginx, Apache)
+# holds ports 80 and 443 and the certificate, and passes the website on to 127.0.0.1:PORT. Caddy does not run.
+# The website is reachable from this server only. The web server reaches it from 172.30.77.1, the host's address on
+# the network of the containers, and passes the visitor's address in X-Forwarded-For (docs/docker.md shows the block).
+services:
+  site:
+    ports:
+      - "127.0.0.1:${BLACKBOX_PROXY_PORT:?run docker/setup.sh --behind-proxy PORT}:8770"
+    environment:
+      # the visitor's address comes from the server's web server only: limits per address depend on it
+      FORWARDED_ALLOW_IPS: 172.30.77.1

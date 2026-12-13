@@ -147,7 +147,7 @@ jobs:
     name: docker install (ubuntu 24.04)
     runs-on: ubuntu-24.04
     env:
-      DC: docker compose -f docker/compose.yaml
+      DC: docker compose --project-directory docker  # files and profiles from docker/.env, as on a server
     steps:
       - uses: actions/checkout@v4
       - name: Busy ports are refused
@@ -171,6 +171,7 @@ jobs:
           test "$(sudo stat -c '%a %u' /var/lib/blackbox-keys)" = "700 10002"
           test "$(sudo stat -c '%a %u' /var/lib/blackbox)" = "750 10001"
           grep -qx 'BLACKBOX_DOMAIN=localhost' docker/.env
+          grep -qx 'COMPOSE_PROFILES=caddy' docker/.env
           sudo $DC ps
           for s in site supervisor caddy; do test -n "$(sudo $DC ps --status running -q $s)"; done
           test -z "$(sudo $DC --profile recorder ps -a -q recorder)"  # no key: no recorder
@@ -228,7 +229,50 @@ jobs:
           done
           test $ready -eq 1
           test -n "$(sudo $DC ps --status running -q supervisor)"
+      - name: Behind the server's own nginx (D72)
+        run: |
+          sudo docker/setup.sh --behind-proxy 8770
+          grep -qx 'BLACKBOX_PROXY_PORT=8770' docker/.env
+          grep -qx 'COMPOSE_PROFILES=recorder' docker/.env
+          test -z "$(sudo docker ps -q -f name=blackbox-caddy)"  # Caddy is gone
+          ss -ltn | grep -q '127\.0\.0\.1:8770 '
+          if ss -ltn | grep -qE '(0\.0\.0\.0|\*|\[::\]):8770 '; then exit 1; fi  # this server only
+          if ss -ltn | grep -qE ':443 '; then exit 1; fi
+          sudo apt-get install -y -q nginx >/dev/null
+          printf '%s\n' 'server {' '  listen 8080;' '  location / {' \
+            '    proxy_pass http://127.0.0.1:8770;' '    proxy_set_header Host $host;' \
+            '    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;' \
+            '    proxy_set_header X-Forwarded-Proto https;' '  }' '}' | sudo tee /etc/nginx/conf.d/blackbox.conf
+          sudo systemctl restart nginx
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:8080/; then ready=1; break; fi
+            sleep 1
+          done
+          if [[ $ready -ne 1 ]]; then sudo $DC logs --no-color | tail -n 80; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/demo/api/view)" = 200
+          curl -s -o /dev/null -H 'X-Forwarded-For: 203.0.113.9' http://127.0.0.1:8080/
+          logs=$(sudo $DC logs --no-color --since "$since" site)
+          echo "$logs" | tail -n 5
+          echo "$logs" | grep -q ' 127\.0\.0\.1:'  # the visitor as nginx saw it
+          if echo "$logs" | grep -q '172\.30\.77\.1:'; then exit 1; fi  # never the address of nginx
+          if echo "$logs" | grep -q '203\.0\.113\.9'; then exit 1; fi  # never an address the visitor wrote
       - name: Update to a commit
         run: |
           sudo docker/update.sh "$(git rev-parse HEAD)"
           test -n "$(sudo $DC ps --status running -q site)"
+          grep -qx 'BLACKBOX_PROXY_PORT=8770' docker/.env  # the mode is kept
+          test -z "$(sudo docker ps -q -f name=blackbox-caddy)"
+      - name: Back to Caddy
+        run: |
+          sudo systemctl stop nginx
+          sudo docker/setup.sh --behind-proxy off
+          grep -qx 'COMPOSE_PROFILES=caddy,recorder' docker/.env
+          if ss -ltn | grep -q ':8770 '; then exit 1; fi
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -skf -o /dev/null https://localhost/; then ready=1; break; fi
+            sleep 1
+          done
+          test $ready -eq 1

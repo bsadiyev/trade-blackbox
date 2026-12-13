@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Docker behind the server's own nginx
+- `docker/setup.sh --behind-proxy PORT`: when nginx or Apache already holds ports 80 and 443, it stays in front and
+  Caddy does not run; the website answers on `127.0.0.1:PORT` and gets the visitor's address from nginx (D72).
+  `--behind-proxy off` goes back to Caddy. `docs/docker.md` has the nginx block.
+- `docker/.env` now says which compose files and parts run: `cd docker && docker compose ps` works as is, and
+  `update.sh` keeps the choice. Nothing in `compose.yaml` or `Caddyfile` needs editing on the server.
+- The website can reach a mail service on the server itself as `host.docker.internal`.
+- CI runs the Docker install behind nginx and checks that the website sees the visitor, not nginx.
+
 ### 2026-12-13 — Docker setup: busy ports
 - `docker/setup.sh` stops with a clear message, naming the program, when ports 80/443 are held by another
   program, instead of failing inside Docker. CI checks it (its runner had a program on port 443).

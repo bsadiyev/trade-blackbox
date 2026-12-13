@@ -17,7 +17,7 @@ for arg in "$@"; do
 done
 [[ -n "$REF" ]] || { echo "usage: update.sh <tag or commit> [--force]" >&2; exit 2; }
 [[ $EUID -eq 0 ]] || { echo "run it with sudo" >&2; exit 1; }
-compose() { docker compose -f "$SRC/docker/compose.yaml" --profile recorder "$@"; }
+compose() { docker compose --project-directory "$SRC/docker" "$@"; }  # files and profiles from docker/.env
 
 if [[ $FORCE -eq 0 ]] && [[ -n "$(compose ps --status running -q recorder 2>/dev/null)" ]]; then
     state="$(compose exec -T recorder blackbox status)"
