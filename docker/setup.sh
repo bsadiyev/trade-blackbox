@@ -43,7 +43,7 @@ if ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
     echo "--domain: a host name such as blackbox.example.com, without https:// or a path" >&2; exit 2
 fi
 # docker/.env, written below, says which files and profiles: plain `docker compose` in docker/ then does the same.
-compose() { docker compose --project-directory "$SRC/docker" "$@"; }
+compose() { (cd "$SRC/docker" && docker compose "$@"); }
 
 echo "== folders and settings"
 # 10001 = blackbox, 10002 = blackbox-keys inside the image (docker/Dockerfile). A login of the host with one of these

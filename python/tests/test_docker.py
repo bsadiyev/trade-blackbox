@@ -59,8 +59,8 @@ def test_setup_keeps_the_mode_in_the_compose_dotenv():
     assert "--behind-proxy) PROXY_PORT=" in setup
     assert "COMPOSE_FILE=compose.yaml:compose.proxy.yaml" in setup
     assert "COMPOSE_PROFILES=" in setup
-    assert 'compose() { docker compose --project-directory "$SRC/docker" "$@"; }' in setup
-    assert 'docker compose --project-directory "$SRC/docker" "$@"; }' in text("update.sh")
+    assert 'compose() { (cd "$SRC/docker" && docker compose "$@"); }' in setup
+    assert 'compose() { (cd "$SRC/docker" && docker compose "$@"); }' in text("update.sh")
 
 
 def test_the_supervisor_gets_the_private_key_and_the_website_does_not():
