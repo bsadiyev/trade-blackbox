@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Website header
+- The right side of the website's header is one row of equal chips: the address, "Sign out" (or "Sign in") and the
+  theme switch have one height, one shape and an even gap; the theme switch no longer sticks to its neighbour.
+- On a phone the header stays on one line; the address is left out there (it is on the account page).
+
 ### 2026-12-13 — API keys on the website (stage H4, part A)
 - The account page has an "API key" section: a notice to read and accept, a tick box that the key is Read Only, the
   environment and the key. After connecting, the page shows only the mask (D70).
