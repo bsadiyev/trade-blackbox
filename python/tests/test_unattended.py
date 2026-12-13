@@ -430,3 +430,22 @@ def test_command_line(tmp_path, monkeypatch, capsys):
         [sys.executable, "-m", "blackbox", "record", "--help"], capture_output=True, text=True
     )
     assert "--unattended" in out.stdout
+
+
+def test_status_counts_open_trades_also_from_the_day_before(tmp_path, monkeypatch, capsys):
+    write(tmp_path, *overnight()[:8])  # trade 2 open over midnight, no fill of it on day 2 yet
+    mark_unattended(tmp_path, DAY1)
+    monkeypatch.setenv("FP_DATA_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("time.time", lambda: (MIDNIGHT + 30 * S) / 1000)
+    assert main(["status"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert f"today {DAY2}: log" in out[1] and "last account frame" in out[1]
+    assert out[2:] == ["open trades: 1", f"days not closed: {DAY1}"]
+
+
+def test_status_without_a_log(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FP_DATA_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert main(["status"]) == 0
+    assert capsys.readouterr().out.splitlines()[2:] == ["open trades: 0", "days not closed: none"]
