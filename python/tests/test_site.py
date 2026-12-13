@@ -513,6 +513,91 @@ def test_site_config_and_secrets_not_in_repr(tmp_path):
         load_site_config({"BLACKBOX_SMTP_HOST": "smtp.example"})
 
 
+@pytest.mark.parametrize(
+    ("host", "allowed"),
+    [
+        ("host.docker.internal", True),
+        ("localhost", True),
+        ("127.0.0.1", True),
+        ("172.30.77.1", True),
+        ("10.1.2.3", True),
+        ("192.168.0.5", True),
+        ("::1", True),
+        ("smtp.example", False),  # a name could point anywhere: not looked up
+        ("203.0.113.7", False),
+        ("8.8.8.8", False),
+        ("169.254.1.1", False),
+    ],
+)
+def test_mail_without_encryption_only_to_this_server_or_a_private_network(host, allowed):
+    from blackbox.config import ConfigError
+
+    env = {
+        "BLACKBOX_SMTP_HOST": host,
+        "BLACKBOX_SMTP_PORT": "25",
+        "BLACKBOX_SMTP_SECURITY": "none",
+        "BLACKBOX_SMTP_FROM": "a@site.example",
+    }
+    if allowed:
+        assert load_site_config(env).smtp_security == "none"
+    else:
+        with pytest.raises(ConfigError, match="private network"):
+            load_site_config(env)
+
+
+def test_mail_security_defaults_by_port_and_rejects_other_words():
+    from blackbox.config import ConfigError
+
+    base = {"BLACKBOX_SMTP_HOST": "smtp.example", "BLACKBOX_SMTP_FROM": "a@site.example"}
+    assert load_site_config(base).smtp_security == "starttls"
+    assert load_site_config({**base, "BLACKBOX_SMTP_PORT": "465"}).smtp_security == "tls"
+    env = {**base, "BLACKBOX_SMTP_PORT": "2525", "BLACKBOX_SMTP_SECURITY": "TLS"}
+    assert load_site_config(env).smtp_security == "tls"
+    with pytest.raises(ConfigError, match="tls, starttls or none"):
+        load_site_config({**base, "BLACKBOX_SMTP_SECURITY": "ssl"})
+
+
+@pytest.mark.parametrize(
+    ("security", "port", "calls"),
+    [
+        ("none", 25, ["SMTP", "login", "send"]),
+        ("starttls", 587, ["SMTP", "starttls", "login", "send"]),
+        ("tls", 465, ["SMTP_SSL", "login", "send"]),
+        (None, 465, ["SMTP_SSL", "login", "send"]),
+        (None, 587, ["SMTP", "starttls", "login", "send"]),
+    ],
+)
+def test_smtp_mailer_encrypts_as_set(monkeypatch, security, port, calls):
+    import smtplib
+
+    seen: list[str] = []
+
+    class Fake:
+        def __init__(self, kind):
+            seen.append(kind)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def starttls(self, context=None):
+            seen.append("starttls")
+
+        def login(self, user, password):
+            seen.append("login")
+
+        def send_message(self, msg):
+            seen.append("send")
+
+    monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: Fake("SMTP"))
+    monkeypatch.setattr(smtplib, "SMTP_SSL", lambda *a, **k: Fake("SMTP_SSL"))
+    mailer = SmtpMailer("127.0.0.1", port, "u", "pw", "a@site.example", security=security)
+    mailer.send("b@site.example", "Subject", "Body")
+    assert seen == calls
+
+
 def test_schema_is_versioned(tmp_path):
     from blackbox.site.store import STEPS
 

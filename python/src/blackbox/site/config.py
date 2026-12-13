@@ -6,6 +6,8 @@
   (default `<data folder>/site`);
 - `BLACKBOX_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`: the mail service
   (none: each message is written to `<home>/mail`);
+- `BLACKBOX_SMTP_SECURITY`: `tls` (default on port 465), `starttls` (default otherwise) or `none`,
+  without encryption: only for a mail service on this server or in a private network;
 - `BLACKBOX_DEMO_MAX`: how many demos may run at once (default 10, 0 = no demo);
 - `BLACKBOX_KEYS`: which API keys traders may connect: empty (default, none), `sandbox`, `live` or
   `sandbox,live` (D70). The supervisor reads the same setting;
@@ -16,6 +18,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -24,6 +27,24 @@ from pathlib import Path
 from ..config import ConfigError, default_data_dir
 
 DEFAULT_PORT = 8770
+SMTP_SECURITY = ("tls", "starttls", "none")
+LOCAL_MAIL_NAMES = ("localhost", "host.docker.internal")
+LOCAL_MAIL_NETWORKS = tuple(
+    ipaddress.ip_network(n)
+    for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7")
+)
+
+
+def is_local_host(host: str) -> bool:
+    """This server or a private network: where mail may go without encryption. Names are not
+    looked up: only the two names that always mean this server."""
+    if host.lower() in LOCAL_MAIL_NAMES:
+        return True
+    try:
+        address = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return any(address in network for network in LOCAL_MAIL_NETWORKS)
 
 
 @dataclass(frozen=True)
@@ -35,6 +56,7 @@ class SiteConfig:
     smtp_user: str = ""
     smtp_password: str = field(default="", repr=False)
     smtp_from: str = ""
+    smtp_security: str = "starttls"
     demo_max: int = 10
     keys: tuple[str, ...] = ()
     keys_public: Path | None = None
@@ -69,6 +91,16 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         port = int(env.get("BLACKBOX_SMTP_PORT", "587") or 587)
     except ValueError:
         raise ConfigError("BLACKBOX_SMTP_PORT must be a number") from None
+    security = env.get("BLACKBOX_SMTP_SECURITY", "").strip().lower()
+    security = security or ("tls" if port == 465 else "starttls")
+    if security not in SMTP_SECURITY:
+        raise ConfigError("BLACKBOX_SMTP_SECURITY must be tls, starttls or none")
+    if host and security == "none" and not is_local_host(host):
+        raise ConfigError(
+            "BLACKBOX_SMTP_SECURITY=none only for a mail service on this server or in a private "
+            "network (localhost, host.docker.internal, 127.x, 10.x, 172.16-31.x, 192.168.x): "
+            "the password and the mail would cross the internet unencrypted"
+        )
     try:
         demo_max = int(env.get("BLACKBOX_DEMO_MAX", "10") or 10)
     except ValueError:
@@ -88,6 +120,7 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         env.get("BLACKBOX_SMTP_USER", "").strip(),
         env.get("BLACKBOX_SMTP_PASSWORD", ""),
         sender,
+        security,
         demo_max,
         keys,
         public,
@@ -128,7 +161,12 @@ def build(cfg: SiteConfig, *, status=print):
 
     if cfg.smtp_host:
         mailer = SmtpMailer(
-            cfg.smtp_host, cfg.smtp_port, cfg.smtp_user, cfg.smtp_password, cfg.smtp_from
+            cfg.smtp_host,
+            cfg.smtp_port,
+            cfg.smtp_user,
+            cfg.smtp_password,
+            cfg.smtp_from,
+            security=cfg.smtp_security,
         )
     else:
         mailer = FolderMailer(cfg.mail_dir)

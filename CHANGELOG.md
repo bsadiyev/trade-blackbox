@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Mail to a mail service without encryption
+- `BLACKBOX_SMTP_SECURITY` in `site.env`: `tls`, `starttls` or `none`. Without it nothing changes (465 = TLS,
+  other ports = STARTTLS). `none` sends without encryption and is accepted only for a mail service on this server
+  or in a private network (`localhost`, `host.docker.internal`, 127.x, 10.x, 172.16-31.x, 192.168.x); for any
+  other host the website does not start and says why.
+
 ### 2026-12-13 — Docker behind the server's own nginx
 - `docker/setup.sh --behind-proxy PORT`: when nginx or Apache already holds ports 80 and 443, it stays in front and
   Caddy does not run; the website answers on `127.0.0.1:PORT` and gets the visitor's address from nginx (D72).

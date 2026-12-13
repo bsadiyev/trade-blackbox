@@ -1,7 +1,9 @@
 """Mail of the site: links and notices only, never a key or trade data (D65).
 
-`SmtpMailer` sends through the mail service over SMTP with STARTTLS. `FolderMailer` writes each
-message as a `.eml` file: for development and tests, where nothing leaves the computer.
+`SmtpMailer` sends through the mail service over SMTP with TLS or STARTTLS, or unencrypted to a
+mail service on this server or in a private network (the settings check that).
+`FolderMailer` writes each message as a `.eml` file: for development and tests, where nothing
+leaves the computer.
 """
 
 from __future__ import annotations
@@ -50,23 +52,37 @@ class FolderMailer:
 
 
 class SmtpMailer:
-    def __init__(self, host: str, port: int, user: str, password: str, sender: str) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        user: str,
+        password: str,
+        sender: str,
+        *,
+        security: str | None = None,
+    ) -> None:
         self.host, self.port, self.user, self.sender = host, port, user, sender
+        self.security = security or ("tls" if port == 465 else "starttls")
         self._password = password
 
     def __repr__(self) -> str:  # never the password
-        return f"SmtpMailer(host={self.host!r}, port={self.port}, user={bool(self.user)})"
+        return (
+            f"SmtpMailer(host={self.host!r}, port={self.port}, security={self.security!r}, "
+            f"user={bool(self.user)})"
+        )
 
     def send(self, to: str, subject: str, body: str) -> None:
         msg = message(self.sender, to, subject, body)
         context = ssl.create_default_context()
-        if self.port == 465:
+        if self.security == "tls":
             server: smtplib.SMTP = smtplib.SMTP_SSL(
                 self.host, self.port, context=context, timeout=20
             )
         else:
             server = smtplib.SMTP(self.host, self.port, timeout=20)
-            server.starttls(context=context)
+            if self.security == "starttls":
+                server.starttls(context=context)
         with server:
             if self.user:
                 server.login(self.user, self._password)
