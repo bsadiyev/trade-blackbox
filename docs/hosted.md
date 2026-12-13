@@ -19,7 +19,9 @@ Not in this version: payments, a mobile app, other firms, the review layers of v
   own pace as a live session: the session screen, the rules firing, the alerts, the day plan, the check-out and the
   reports. The trader can change the rules and see the effect. No key is needed. The same demo opens without an
   account from the start page, with nothing saved. Built in H3 part B (D67): the sandbox day of 2026-12-02 on the
-  session screen; the rules, the day plan, the check-out and the reports of the demo come with the screens of part C.
+  session screen. Part C1 (D68): the tabs of the app on the demo, under `/demo/`: the rules, the day plan, the
+  check-out and the report of the day. Saved rules apply when the day is replayed; a signed-in trader's rules are kept
+  with the account (`users/<id>/`), a guest's go with the demo.
 - **Connecting a key.** Before the field for the key, a notice the trader must read and confirm with a tick box:
   - Trade Blackbox is an independent tool, not made, endorsed or supported by the firm.
   - Use a **Read Only** key. The tool only reads; it never places, changes or cancels orders.

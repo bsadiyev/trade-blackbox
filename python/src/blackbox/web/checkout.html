@@ -45,12 +45,12 @@
   <section class="tb-card" aria-label="Keep in mind next session">
     <wa-input id="note" label="Keep in mind next session · optional, one line" placeholder="One line" hint="It shows in your next day plan." maxlength="200" autocomplete="off"></wa-input>
   </section>
-  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill size="large">Save</wa-button><span class="tb-note" id="stored" role="status">Stored on this PC, beside the recording.</span><a href="/">Back to the app page</a></div>
+  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill size="large">Save</wa-button><span class="tb-note" id="stored" role="status">Stored on this PC, beside the recording.</span><a href="../">Back to the app page</a></div>
   <div class="msg" id="msg" role="status"></div>
 </main>
 
 <main class="tb-dayplan" id="none" hidden>
-  <section class="tb-card tb-dp-done"><div class="signal-m" style="color:var(--text)" id="noneText"></div><div class="tb-s"><a href="/">Back to the app page</a></div></section>
+  <section class="tb-card tb-dp-done"><div class="signal-m" style="color:var(--text)" id="noneText"></div><div class="tb-s"><a href="../">Back to the app page</a></div></section>
 </main>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
@@ -103,7 +103,7 @@ async function save() {
   busy = true;
   let r;
   try {
-    const res = await fetch("/api/checkout/save", {method: "POST", cache: "no-store",
+    const res = await fetch("../api/checkout/save", {method: "POST", cache: "no-store",
       headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
       body: JSON.stringify({day: out.day, irritation, note: $("note").value || null})});
     r = await res.json();
@@ -126,7 +126,7 @@ function changed() {
 async function load() {
   const day = new URLSearchParams(location.search).get("day");
   try {
-    const r = await fetch("/api/checkout" + (day ? "?day=" + encodeURIComponent(day) : ""), {cache: "no-store"});
+    const r = await fetch("../api/checkout" + (day ? "?day=" + encodeURIComponent(day) : ""), {cache: "no-store"});
     const data = await r.json();
     if (!r.ok) { $("noneText").textContent = data.message; $("none").hidden = false; return; }
     out = data;
@@ -136,6 +136,8 @@ async function load() {
     return;
   }
   $("rec").classList.toggle("is-off", !out.recording);
+  if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
+  if (out.site) $("stored").textContent = "Kept with this demo replay.";
   $("day").innerHTML = `${esc(out.weekday)} <span class="m">${esc(out.day)}</span>`;
   irritation = out.saved ? out.saved.irritation : null;
   facts();
@@ -149,7 +151,8 @@ async function load() {
 $("anchors").innerHTML = ANCHORS.map(([n, t]) => `<div class="tb-anchor"><span class="m">${n}</span><span>${esc(t)}</span></div>`).join("");
 $("save").addEventListener("click", save);
 $("note").addEventListener("input", changed);
-setInterval(() => { $("clock").textContent = `${clockAt(Date.now())} NY`; }, 1000);
+let skew = 0;
+setInterval(() => { $("clock").textContent = `${clockAt(Date.now() + skew)} NY`; }, 1000);
 $("clock").textContent = `${clockAt(Date.now())} NY`;
 load();
 </script>

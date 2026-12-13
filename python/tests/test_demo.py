@@ -71,7 +71,7 @@ def test_the_demo_plays_from_before_the_first_fill_to_the_recorder_stop(day):
 def test_the_demo_fires_what_a_replay_of_the_day_fires(demos, day):
     """The live loop of `record` on the demo's clock gives the alerts of `alerts --replay`."""
     found, clock = demos
-    _token, demo = found.start("10.0.0.1", False)
+    _token, demo = found.start("10.0.0.1")
     first = demo.view(clock())
     assert first["trades"] == [] and first["alerts"] == []
     assert first["demo"] == {
@@ -93,7 +93,7 @@ def test_the_demo_fires_what_a_replay_of_the_day_fires(demos, day):
 def test_an_alert_comes_while_the_page_watches(demos):
     """Timers fire at their time, not at the next frame: the no-stop note of the first trade."""
     found, clock = demos
-    _token, demo = found.start("10.0.0.1", False)
+    _token, demo = found.start("10.0.0.1")
     seen_at = None
     for second in range(0, 400, 2):
         clock.t = 1000.0 + second
@@ -109,12 +109,12 @@ def test_an_alert_comes_while_the_page_watches(demos):
 
 def test_presses_go_to_the_demo_folder_and_a_replay_starts_over(demos, day):
     found, clock = demos
-    _token, demo = found.start("10.0.0.1", False)
+    _token, demo = found.start("10.0.0.1")
     clock.t += 120
     demo.press("urge", clock())
     demo.press("close", clock())
     demo.press("close", clock())  # the first close stays
-    presses = read_presses(press_path(demo.folder, day.day))
+    presses = read_presses(press_path(demo.data, day.day))
     assert [p["kind"] for p in presses] == ["urge", "close"]
     view = demo.view(clock())
     assert view["session"]["urges"]["count"] == 1
@@ -127,12 +127,12 @@ def test_presses_go_to_the_demo_folder_and_a_replay_starts_over(demos, day):
     demo.restart(clock())
     view = demo.view(clock())
     assert view["trades"] == [] and not view["demo"]["ended"]
-    assert read_presses(press_path(demo.folder, day.day)) is None
+    assert read_presses(press_path(demo.data, day.day)) is None
 
 
 def test_a_demo_not_asked_for_stops_and_its_folder_goes(demos):
     found, clock = demos
-    token, demo = found.start("10.0.0.1", False)
+    token, demo = found.start("10.0.0.1")
     assert found.find(token) is demo and demo.folder.is_dir()
     clock.t += LEASE_SEC - 1
     demo.view(clock())  # the page asks: the lease starts again
@@ -146,15 +146,15 @@ def test_a_demo_not_asked_for_stops_and_its_folder_goes(demos):
 def test_demos_at_once_and_per_address_are_limited(demos):
     found, clock = demos
     for _ in range(STARTS_PER_MINUTE):
-        found.start("10.0.0.1", False)
+        found.start("10.0.0.1")
     with pytest.raises(DemoError) as exc:
-        found.start("10.0.0.1", False)
+        found.start("10.0.0.1")
     assert exc.value.status == 429
     with pytest.raises(DemoError) as exc:
-        found.start("10.0.0.2", False)  # the site is full
+        found.start("10.0.0.2")  # the site is full
     assert exc.value.status == 503
     clock.t += LEASE_SEC + 1
-    found.start("10.0.0.2", True)  # the old ones were not asked for: stopped
+    found.start("10.0.0.2", 7)  # the old ones were not asked for: stopped
     assert found.count() == 1
 
 
@@ -263,3 +263,184 @@ def test_a_full_site_says_so(web):
     r = client().get("/demo/api/view")
     assert r.status_code == 503 and r.headers["retry-after"] == "60"
     assert "full" in r.json()["error"]
+
+
+# ---- the screens of the app on the demo (part C, D68)
+
+
+def _play(demo, clock, seconds: int = 1200) -> dict:
+    """Poll every half minute for `seconds`; the last view."""
+    view = demo.view(clock())
+    for _ in range(seconds // 30):
+        clock.t += 30
+        view = demo.view(clock())
+    return view
+
+
+def _rules_without(demo, name: str) -> dict:
+    settings = demo.rules_state()["current"]
+    settings["rules"][name]["enabled"] = False
+    return {"settings": settings}
+
+
+def test_saved_rules_apply_when_the_day_is_replayed(demos):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    status, answer = demo.rules_action(True, _rules_without(demo, "fast_reentry"))
+    assert status == 200 and "replayed" in answer["message"]
+    assert not demo.rules_state()["current"]["rules"]["fast_reentry"]["enabled"]
+    view = _play(demo, clock)
+    assert "fast_reentry" in {a["code"] for a in view["alerts"]}  # this replay kept its rules
+    demo.restart(clock())
+    view = _play(demo, clock)
+    assert view["demo"]["ended"]
+    assert "fast_reentry" not in {a["code"] for a in view["alerts"]}
+    assert demo.rules_path.parent == demo.folder  # a guest's rules go with the demo
+    status, answer = demo.rules_action(False, {"settings": "nonsense"})
+    assert status == 400 and not answer["ok"]
+
+
+def test_a_signed_in_trader_keeps_the_rules_for_the_next_demo(demos, tmp_path):
+    found, clock = demos
+    token, demo = found.start("10.0.0.1", 7)
+    assert demo.rules_path == tmp_path / "users" / "7" / "alerts.toml"
+    demo.rules_action(True, _rules_without(demo, "loss_streak"))
+    assert found.find(token, 7) is demo
+    assert found.find(token, 8) is None and found.find(token) is None
+    clock.t += LEASE_SEC + 1
+    assert found.find(token, 7) is None and not demo.folder.exists()
+    assert demo.rules_path.is_file()  # kept with the account
+    _token, again = found.start("10.0.0.1", 7)
+    assert not again.rules_state()["current"]["rules"]["loss_streak"]["enabled"]
+    view = _play(again, clock)
+    assert "loss_streak" not in {a["code"] for a in view["alerts"]}
+    _token, guest = found.start("10.0.0.1")
+    assert guest.rules_state()["current"]["rules"]["loss_streak"]["enabled"]
+
+
+def test_the_day_plan_of_the_demo_applies_and_tightens_after_the_first_entry(demos):
+    from blackbox.alerts.plan import body_values
+
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    plan = demo.plan_state(clock())
+    assert plan["source"] == "settings" and not plan["entered"] and plan["recording"]
+    assert plan["now_ms"] == demo.day.start_ms and plan["site"] is True
+    body = {"rules": body_values(plan["rows"]), "state": {"sleep": 4}, "start": None}
+    status, answer = demo.plan_save(body, clock())
+    assert status == 200, answer
+    clock.t += 2
+    demo.view(clock())
+    plan = demo.plan_state(clock())
+    assert plan["source"] == "today" and plan["state"]["sleep"] == 4
+    alerts = (demo.data / f"alerts_{demo.day.day}.jsonl").read_text("utf-8")
+    assert '"type": "plan"' in alerts or '"type":"plan"' in alerts  # the rules got it
+    clock.t += 120  # past the first fill
+    assert demo.plan_state(clock())["entered"]
+    status, answer = demo.plan_no_session(clock())
+    assert status == 200 and answer["at_ms"] == demo.vnow
+    clock.t += 2000
+    with pytest.raises(DemoError):
+        demo.plan_save(body, clock())  # the day is over
+
+
+def test_the_check_out_and_the_report_of_the_demo(demos, day):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    status, out = demo.checkout_state(None, clock())
+    assert status == 200 and out["day"] == day.day and out["facts"]["trades"] == 0
+    with pytest.raises(DemoError):
+        demo.checkout_state("2026-12-01", clock())
+    assert demo.state(clock())["reports"] == []
+    assert demo.report(f"report_{day.day}.html", clock()) is None  # not before the day is over
+    _play(demo, clock)
+    status, out = demo.checkout_state(day.day, clock())
+    assert out["facts"]["trades"] == 9 and out["saved"] is None
+    status, saved = demo.checkout_save({"day": day.day, "irritation": 3, "note": "Wait"}, clock())
+    assert status == 200 and saved["at_ms"] == day.end_ms
+    assert demo.checkout_state(None, clock())[1]["saved"]["note"] == "Wait"
+    assert demo.checkout_save({"day": day.day, "irritation": 99}, clock())[0] == 400
+    state = demo.state(clock())
+    assert state["reports"] == [f"report_{day.day}.html"] and state["site"]["ended"]
+    html = demo.report(f"report_{day.day}.html", clock())
+    assert html is not None and "Wait" not in html and day.day in html
+    assert demo.report("report_2026-12-01.html", clock()) is None
+
+
+def test_the_process_mode_of_the_demo(demos):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    assert demo.state(clock())["settings"]["process_mode"] is True
+    assert demo.set_display({"process_mode": False})[0] == 200
+    assert demo.state(clock())["settings"]["process_mode"] is False
+    assert demo.set_display({"process_mode": "no"})[0] == 400
+    assert demo.set_display({"day_plan": False})[0] == 400
+
+
+def test_the_state_carries_no_path_of_the_server(demos, tmp_path):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1", 7)
+    text = str(demo.state(clock())) + str(demo.rules_state())
+    assert str(tmp_path) not in text and "users" not in text
+    demo.rules_path.write_text("not = [valid", encoding="utf-8")
+    error = demo.rules_state()["error"]
+    assert error and str(tmp_path) not in error
+
+
+def test_the_pages_of_the_app_link_by_relative_paths():
+    """The same pages serve the PC under / and the demo under /demo/: no absolute link inside."""
+    for name in ("app.html", "plan.html", "checkout.html", "session.html"):
+        text = (PACKAGE / "web" / name).read_text("utf-8")
+        assert not re.search(r"""["'`]/(api|dashboard|plan|checkout|reports)/""", text), name
+        assert 'href="/"' not in text, name
+
+
+def test_every_page_of_the_demo_runs_only_its_own_script(web):
+    client, _found, _clock = web
+    c = client()
+    for path in ("/demo/", "/demo/dashboard/", "/demo/plan/", "/demo/checkout/"):
+        r = c.get(path)
+        assert r.status_code == 200, path
+        inline = re.findall(r"<script>(.*?)</script>", r.text, flags=re.S)
+        assert len(inline) == 1, path
+        sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode()
+        assert f"script-src 'self' 'sha256-{sha}';" in r.headers["content-security-policy"]
+    r = c.get("/demo/plan", follow_redirects=False)
+    assert r.status_code == 308 and r.headers["location"] == "/demo/plan/"
+    assert c.get("/demo/other/").status_code == 404
+    assert c.get("/demo/api/other").status_code == 404
+
+
+def test_the_screens_over_http(web, day):
+    client, found, clock = web
+    c = client()
+    ok = {"X-Blackbox": "1", "Origin": SITE}
+    state = c.get("/demo/api/state").json()
+    assert state["site"]["demo"] and not state["site"]["signed_in"]
+    assert c.get("/demo/dashboard/api/view").json()["plan_page"] is True  # the same demo
+    assert found.count() == 1
+    rules = c.get("/demo/api/rules").json()
+    assert rules["site"] is True and rules["file"] == "alerts.toml"
+    settings = rules["current"]
+    settings["rules"]["fast_reentry"]["enabled"] = False
+    assert c.post("/demo/api/rules/preview", json={"settings": settings}, headers=ok).json()["ok"]
+    assert c.post("/demo/api/rules/save", json={"settings": settings}, headers=ok).json()["ok"]
+    plan = c.get("/demo/api/plan").json()
+    assert plan["site"] is True
+    assert c.post("/demo/api/display", json={"process_mode": False}, headers=ok).json()["ok"]
+    assert c.get("/demo/api/checkout").json()["day"] == day.day
+    assert c.get("/demo/api/checkout?day=2026-12-01").status_code == 404
+    name = f"report_{day.day}.html"
+    assert c.get(f"/demo/reports/{name}").status_code == 404
+    for _ in range(40):
+        clock.t += 30
+        c.get("/demo/api/state")
+    r = c.get(f"/demo/reports/{name}")
+    assert r.status_code == 200
+    inline = re.findall(r"<script>(.*?)</script>", r.text, flags=re.S)
+    sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode()
+    assert f"'sha256-{sha}'" in r.headers["content-security-policy"]
+    body = {"day": day.day, "irritation": 2, "note": None}
+    assert c.post("/demo/api/checkout/save", json=body, headers=ok).json()["ok"]
+    assert c.post("/demo/dashboard/api/restart", json={}, headers=ok).json() == {"ok": True}
+    assert client().post("/demo/api/rules/save", json={}, headers=ok).status_code == 404

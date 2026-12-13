@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Website screens on the demo (stage H3, part C1)
+- The demo has the tabs of the app (D68): Session, Rules, Reports, Settings under `/demo/`, with the day plan, the
+  check-out and the report of the recorded day.
+- Rules changed in the demo apply when the day is replayed. A signed-in account keeps its demo rules and the process
+  mode; a guest's go when the demo ends.
+- The day plan and the check-out work in the demo as on the PC; the report opens when the recorded day is over.
+- "Try the demo" opens the session screen; its banner links to the rules and reports. The pages fit a phone.
+- The pages of the PC app link by relative paths; the PC program behaves as before.
+
 ### 2026-12-13 — Website demo (stage H3, part B)
 - `/demo/` on the website: a recorded sandbox day replayed at its own pace on the session screen of the PC: trades,
   alerts, pauses and the size hint as they happen, with the default rules (D67). No account and no key needed.

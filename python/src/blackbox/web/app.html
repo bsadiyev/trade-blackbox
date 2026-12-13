@@ -120,11 +120,12 @@
 
     <wa-tab-panel name="session"><div class="stack">
   <section class="tb-card">
-    <h2>Recording</h2>
+    <h2 id="recTitle">Recording</h2>
     <div class="row">
       <wa-button id="startBtn" variant="neutral" appearance="accent" pill>Start recording</wa-button>
       <wa-button id="stopBtn" variant="neutral" appearance="filled" pill>Stop</wa-button>
-      <wa-button variant="brand" appearance="plain" pill href="/dashboard/" target="_blank" rel="noopener">Open the live dashboard</wa-button>
+      <wa-button variant="brand" appearance="plain" pill id="openScreen" href="dashboard/" target="_blank" rel="noopener">Open the live dashboard</wa-button>
+      <wa-button id="replayBtn" variant="neutral" appearance="filled" pill hidden>Replay the day</wa-button>
     </div>
     <p class="tb-s" id="recInfo"></p>
     <div class="msg" id="recMsg" role="status"></div>
@@ -140,7 +141,7 @@
     <wa-tab-panel name="rules">
   <section class="tb-card has-bar">
     <h2>Alert rules</h2>
-    <p class="tb-s">A change that tightens a rule applies at the next start; one that loosens it waits until the next
+    <p class="tb-s" id="lockNote">A change that tightens a rule applies at the next start; one that loosens it waits until the next
        trading day (settings lock). Review shows which is which.</p>
     <p class="tb-s" id="rulesDay"></p>
     <div id="rulesPending" class="tb-dp-banner" hidden>
@@ -159,7 +160,7 @@
     <div id="patterns"></div>
     <h3 class="tb-sec">How results are counted</h3>
     <div id="otherSettings"></div>
-    <p class="tb-s">File: <code id="rulesFile"></code></p>
+    <p class="tb-s" id="rulesFileLine">File: <code id="rulesFile"></code></p>
     <div class="savebar">
       <div id="rulesPreview"></div>
       <div class="row">
@@ -177,12 +178,17 @@
   <section class="tb-card">
     <h2>Day reports</h2>
     <div class="reports" id="reports"></div>
-    <p class="tb-s">A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
+    <p class="tb-s" id="reportsNote">A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
   </section>
     </wa-tab-panel>
 
     <wa-tab-panel name="settings"><div class="stack">
-  <section class="tb-card">
+  <section class="tb-card" id="siteCard" hidden>
+    <h2>Account</h2>
+    <p id="siteText"></p>
+    <div class="row" id="siteLinks"></div>
+  </section>
+  <section class="tb-card" id="connCard">
     <h2>Connection</h2>
     <form id="setup" autocomplete="off">
       <div id="importFirst"></div>
@@ -353,6 +359,7 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
 addEventListener("hashchange", showTab);
 
 function render(s) {
+  if (s.site) return renderSite(s);
   $("processMode").checked = s.settings.process_mode !== false;
   $("dayPlanOn").checked = s.settings.day_plan !== false;
   state = s;
@@ -392,22 +399,27 @@ function render(s) {
   $("dataDirText").textContent = s.settings.data_dir;
   $("homeText").textContent = s.home;
 
+  drawReports(s.reports);
+  if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
+}
+
+function drawReports(list) {
   const reports = $("reports");
   reports.replaceChildren();
-  if (!s.reports.length) {
+  if (!list.length) {
     const span = document.createElement("span");
     span.className = "tb-s";
     span.textContent = "No reports yet.";
     reports.append(span);
   }
-  for (const name of s.reports) {
+  for (const name of list) {
     const a = document.createElement("a");
-    a.href = "/reports/" + encodeURIComponent(name);
+    a.href = "reports/" + encodeURIComponent(name);
     a.target = "_blank"; a.rel = "noopener";
     const day = name.slice(7, 17);
     a.textContent = day;
     const out = document.createElement("a");  // the check-out of that day (stage 10c)
-    out.href = "/checkout/?day=" + day;
+    out.href = "checkout/?day=" + day;
     out.className = "out";
     out.textContent = "check-out";
     out.setAttribute("aria-label", "Check-out of " + day);
@@ -416,18 +428,22 @@ function render(s) {
     box.append(a, out);
     reports.append(box);
   }
-  if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
 }
 
 $("processMode").addEventListener("change", async (e) => {
-  const r = await post("/api/display", {process_mode: e.target.checked});
+  const r = await post("api/display", {process_mode: e.target.checked});
   say($("recMsg"), r.ok, r.message);
 });
 
 async function refresh() {
   try {
-    const r = await fetch("/api/state", {cache: "no-store"});
+    const r = await fetch("api/state", {cache: "no-store"});
     if (r.status === 403) { document.body.textContent = "Open the page with the link in the program window."; return; }
+    if (r.status === 429 || r.status === 503) {  // the website's demo cannot start now
+      $("recText").textContent = "DEMO";
+      say($("recMsg"), false, (await r.json()).error || "Try again in a minute.");
+      return;
+    }
     render(await r.json());
   } catch (e) {
     $("recText").textContent = "NO CONNECTION";
@@ -435,7 +451,7 @@ async function refresh() {
 }
 
 async function saveBlock(block, msg, body, secret) {
-  const r = await post("/api/setup", body);
+  const r = await post("api/setup", body);
   say($(msg), r.ok, r.ok ? "Saved." : r.message);
   if (r.ok) {
     if (secret) $(secret).value = "";
@@ -467,7 +483,7 @@ $("pcForm").addEventListener("submit", (ev) => {
 
 $("importEnv").addEventListener("click", async () => {
   const msg = configured ? "pcMsg" : "setupMsg";
-  const r = await post("/api/import-env");
+  const r = await post("api/import-env");
   say($(msg), r.ok, r.message);
   if (r.ok) { toFill = new Set(Object.keys(FILL)); if (!rulesDirty() && !notifyDirty()) loadRules(); }
   refresh();
@@ -512,7 +528,7 @@ function drawMarkets() {
 
 $("loadMarkets").addEventListener("click", async () => {
   say($("setupMsg"), true, "Loading the market list...");
-  const r = await post("/api/markets");
+  const r = await post("api/markets");
   if (!r.ok) { say($("setupMsg"), false, r.message + " (save a working key first)"); return; }
   markets = r.data.markets;
   say($("setupMsg"), true, markets.length + " markets from " + r.data.env + ".");
@@ -525,14 +541,14 @@ $("markets").addEventListener("input", () => { if (markets.length) drawMarkets()
 
 $("checkKey").addEventListener("click", async () => {
   say($("setupMsg"), true, "Checking...");
-  const r = await post("/api/key/check");
+  const r = await post("api/key/check");
   say($("setupMsg"), r.ok, r.message);
 });
 
 $("findChats").addEventListener("click", async () => {
   const box = $("chats");
   box.replaceChildren();
-  const r = await post("/api/telegram/chats");
+  const r = await post("api/telegram/chats");
   if (!r.ok) { say($("tgMsg"), false, r.message); return; }
   const chats = r.data.chats;
   if (!chats.length) {
@@ -554,33 +570,89 @@ $("findChats").addEventListener("click", async () => {
 });
 
 $("testTg").addEventListener("click", async () => {
-  const r = await post("/api/telegram/test");
+  const r = await post("api/telegram/test");
   say($("tgMsg"), r.ok, r.message + (r.ok ? "" : " (save the settings first)"));
 });
 
 $("clearTg").addEventListener("click", async () => {
   if (!confirm("Remove the bot token and the chat ids from this PC?")) return;
-  const r = await post("/api/setup", {clear_telegram: true});
+  const r = await post("api/setup", {clear_telegram: true});
   say($("tgMsg"), r.ok, r.ok ? "Telegram removed." : r.message);
   toFill.add("telegram");
   refresh();
 });
 
 $("startBtn").addEventListener("click", async () => {
-  const r = await post("/api/record/start");
+  const r = await post("api/record/start");
   if (r.need_plan) {  // the first start of a trading day opens the day plan (stage 10b)
-    location.href = "/plan/";
+    location.href = "plan/";
     return;
   }
   say($("recMsg"), r.ok, r.ok ? "Recording started." : r.message);
   refresh();
 });
 
+// ---------------------------------------------------------------- the website's demo (stage H3 part C, D68)
+// The same tabs on a recorded sandbox day: what belongs to a PC (recording, the key, Telegram, the folders)
+// is hidden, the Settings tab points to the account. `s.site` comes only from the website.
+let siteShown = false;
+function renderSite(s) {
+  state = s;
+  const d = s.site;
+  if (!siteShown) {
+    siteShown = true;
+    configured = true;
+    for (const id of ["startBtn", "stopBtn", "dayPlanOn", "connCard", "notifyCard", "pcCard", "rulesFileLine", "lockNote"]) $(id).hidden = true;
+    $("replayBtn").hidden = $("siteCard").hidden = false;
+    $("recTitle").textContent = "Demo session";
+    $("openScreen").textContent = "Open the session screen";
+    $("openScreen").removeAttribute("target");
+    $("openScreen").setAttribute("variant", "neutral");
+    $("openScreen").setAttribute("appearance", "accent");
+    $("reportsNote").textContent = "The report of the demo day is ready when the recorded day is over.";
+    $("siteText").textContent = d.signed_in
+      ? "Your rules and the process mode are kept with your account. The email address, the password, the second step and the devices are on the account page."
+      : "What you change in the demo is gone when the demo ends. With an account your rules are kept, and later a read-only key can be connected.";
+    const links = $("siteLinks");
+    const go = (text, href, main) => {
+      const b = el("wa-button", "", text);
+      b.setAttribute("variant", "neutral");
+      b.setAttribute("appearance", main ? "accent" : "outlined");
+      b.setAttribute("pill", "");
+      b.setAttribute("href", href);
+      links.append(b);
+    };
+    if (d.signed_in) go("Account settings", "/app", true);
+    else { go("Create account", "/create", true); go("Sign in", "/signin", false); }
+    loadPlan();
+    showTab();
+  }
+  $("processMode").checked = s.settings.process_mode !== false;
+  $("rec").classList.toggle("is-off", d.ended);
+  $("recText").textContent = "DEMO";
+  $("envText").textContent = "SANDBOX DEMO · v" + s.version;
+  const hm = (ms) => new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    timeZone: "America/New_York"}).format(new Date(ms));
+  $("recInfo").textContent = d.ended
+    ? "The recorded sandbox day " + d.day + " is over. Replay it to see it again with your rules."
+    : "A recorded sandbox day, " + d.day + ", replayed from " + hm(d.start_ms) + " to " + hm(d.end_ms) +
+      " New York; now " + hm(d.now_ms) + ". Rules saved on the Rules tab apply when the day is replayed.";
+  drawReports(s.reports);
+}
+
+$("replayBtn").addEventListener("click", async () => {
+  if (state && state.site && !state.site.ended && !confirm("Start the recorded day again from its beginning?")) return;
+  const r = await post("dashboard/api/restart");
+  say($("recMsg"), r.ok, r.ok ? "The day starts again, with the saved rules." : r.message);
+  await refresh();
+  loadPlan();
+});
+
 // ---------------------------------------------------------------- day plan (stage 10b, D55)
 // The plan has its own screen, /plan/: here only a line about today's plan.
 async function loadPlan() {
   try {
-    const r = await fetch("/api/plan", {cache: "no-store"});
+    const r = await fetch("api/plan", {cache: "no-store"});
     if (!r.ok) return;
     const p = await r.json();
     const line = $("planLine");
@@ -590,19 +662,19 @@ async function loadPlan() {
     if (!p.saved_ms && p.no_session_ms) text = `No session today, noted at ${at(p.no_session_ms)}. `;
     line.append(text);
     const a = el("a", "", p.saved_ms ? "Open the plan" : "Set the plan");
-    a.href = "/plan/";
+    a.href = "plan/";
     line.append(a);
   } catch (e) { /* the state refresh reports a lost connection */ }
 }
 
 $("dayPlanOn").addEventListener("change", async (e) => {
-  const r = await post("/api/display", {day_plan: e.target.checked});
+  const r = await post("api/display", {day_plan: e.target.checked});
   say($("recMsg"), r.ok, r.message);
   loadPlan();
 });
 
 $("stopBtn").addEventListener("click", async () => {
-  const r = await post("/api/record/stop");
+  const r = await post("api/record/stop");
   say($("recMsg"), r.ok, r.ok ? "Stopping..." : r.message);
   refresh();
 });
@@ -610,7 +682,7 @@ $("stopBtn").addEventListener("click", async () => {
 $("quitBtn").addEventListener("click", async () => {
   const rec = state && state.recording.state !== "idle";
   if (!confirm(rec ? "Recording is running. Stop it and close the app?" : "Close the app?")) return;
-  await post("/api/quit");
+  await post("api/quit");
   document.body.textContent = "Trade Blackbox is closing. You can close this tab.";
 });
 
@@ -816,6 +888,10 @@ function untilText(ms) {
 
 function drawDay() {
   if (!rules) return;
+  if (rules.site) {
+    $("rulesDay").textContent = "Demo: saved rules apply when the recorded day is replayed (Session tab, Replay the day).";
+    return;
+  }
   $("rulesDay").textContent = "Trading day " + rules.day + " ends in " + untilText(rules.next_start_ms) +
     " (" + localStart(rules.next_start_ms) + ", midnight in New York).";
   // each held-back change is shown where it was made
@@ -840,7 +916,7 @@ async function checkDay() {
   if (!rules || dayChecking || Date.now() < rules.next_start_ms) return drawDay();
   dayChecking = true;
   try {
-    const r = await fetch("/api/rules", {cache: "no-store"});
+    const r = await fetch("api/rules", {cache: "no-store"});
     if (r.ok) {
       const fresh = await r.json();
       Object.assign(rules, {day: fresh.day, next_day: fresh.next_day,
@@ -852,7 +928,7 @@ async function checkDay() {
 
 // `keep`: what stays as edited in the form, "rules" or "notify"; the rest is read from the file
 async function loadRules(keep) {
-  const r = await fetch("/api/rules", {cache: "no-store"});
+  const r = await fetch("api/rules", {cache: "no-store"});
   if (!r.ok) return;
   const fresh = await r.json();
   const edited = form;
@@ -883,6 +959,10 @@ function showPreview(r) {
   const box = $("rulesPreview");
   box.replaceChildren();
   const pv = r.preview;
+  if (rules.site) {
+    box.append(el("p", "tb-s", "In the demo every saved setting applies when the day is replayed."));
+    return;
+  }
   if (pv.first) {
     box.append(el("p", "tb-s", "No recording with alerts yet today: all settings apply at the next start."));
   } else if (!pv.changes.length) {
@@ -903,7 +983,7 @@ function showPreview(r) {
 
 $("saveNotify").addEventListener("click", async () => {
   if (rules.error) { say($("notifyMsg"), false, "The rules file cannot be read: see the Rules tab first."); return; }
-  const r = await post("/api/rules/save", {settings: withParts(rules.current, form)});
+  const r = await post("api/rules/save", {settings: withParts(rules.current, form)});
   say($("notifyMsg"), r.ok, r.ok ? "Saved." + (state && state.recording.state !== "idle" ?
     " Recording is running: it applies when recording starts again." : "") : r.message);
   if (!r.ok) return;
@@ -911,7 +991,7 @@ $("saveNotify").addEventListener("click", async () => {
 });
 
 $("reviewRules").addEventListener("click", async () => {
-  const r = await post("/api/rules/preview", {settings: payload()});
+  const r = await post("api/rules/preview", {settings: payload()});
   if (!r.ok) { say($("rulesMsg"), false, r.message); return; }
   say($("rulesMsg"), true, "");
   showPreview(r);
@@ -921,7 +1001,7 @@ $("reviewRules").addEventListener("click", async () => {
 
 $("saveRules").addEventListener("click", async () => {
   if (!reviewed) return;
-  const r = await post("/api/rules/save", {settings: payload()});
+  const r = await post("api/rules/save", {settings: payload()});
   say($("rulesMsg"), r.ok, r.message);
   if (r.ok) await loadRules("notify");
 });
