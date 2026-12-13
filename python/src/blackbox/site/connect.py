@@ -1,0 +1,137 @@
+"""Connecting a trader's API key on the website (stage H4 part A, D70).
+
+The website checks the form of the key, seals it with the supervisor's public key and hands it over;
+from then on it keeps only the environment, the mask and the time. It cannot open the key again.
+The trader comes from the web session only, never from the request.
+"""
+
+from __future__ import annotations
+
+import base64
+from typing import Any
+
+from nacl.public import PublicKey
+
+from .accounts import AccountError, Accounts, Session
+from .keys import NOTICE_VERSION, KeyFormError, check_key, masked, seal
+from .supervisor import BUSY, REFUSED, UNREACHABLE, SupervisorClient, SupervisorDown
+
+DOWN = "The recording service does not answer. Try again in a minute."
+WHY = {
+    REFUSED: "The firm refused this key. Check that it is active and of the chosen environment.",
+    BUSY: "The firm asks to slow down. Try again in a few minutes.",
+    UNREACHABLE: "The firm did not answer the check. Try again in a few minutes.",
+    "env": "Keys of this environment cannot be connected on this server.",
+}
+
+
+class KeyService:
+    def __init__(
+        self,
+        accounts: Accounts,
+        allowed: tuple[str, ...],
+        public: PublicKey | None,
+        supervisor: SupervisorClient | None,
+    ) -> None:
+        if allowed and (public is None or supervisor is None):
+            raise ValueError("keys need the supervisor's public key and address")
+        self.accounts = accounts
+        self.store = accounts.store
+        self.allowed = allowed
+        self.public = public
+        self.supervisor = supervisor
+
+    def _row(self, user_id: int) -> Any:
+        return self.store.one("SELECT * FROM api_keys WHERE user_id = ?", user_id)
+
+    def state(self, s: Session) -> dict[str, Any]:
+        row = self._row(s.user_id)
+        notice = self.store.one(
+            "SELECT confirmed_ms FROM notices WHERE user_id = ? AND version = ?",
+            s.user_id,
+            NOTICE_VERSION,
+        )
+        return {
+            "allowed": list(self.allowed),
+            "notice_version": NOTICE_VERSION,
+            "notice_confirmed_ms": notice["confirmed_ms"] if notice else None,
+            "second_step": s.totp_on,
+            "key": (
+                {"env": row["env"], "masked": row["masked"], "added_ms": row["added_ms"]}
+                if row
+                else None
+            ),
+        }
+
+    def connect(self, s: Session, env: str, text: str, notice: Any, read_only: Any) -> dict:
+        if not self.allowed:
+            raise AccountError("Connecting keys is not open on this server yet.", 403)
+        if env not in self.allowed:
+            raise AccountError(WHY["env"], 403)
+        if notice != NOTICE_VERSION:
+            raise AccountError("The notice has changed. Reload the page and read it again.", 409)
+        if read_only is not True:
+            raise AccountError("Confirm that the key is Read Only.")
+        if env == "live" and not s.totp_on:
+            raise AccountError("Turn on the second step at sign-in before connecting a live key.")
+        if self._row(s.user_id) is not None:
+            raise AccountError("A key is connected already. Disconnect it first.", 409)
+        try:
+            key = check_key(text, env)
+        except KeyFormError as exc:
+            raise AccountError(str(exc)) from None
+        self.accounts._limit(f"key:{s.user_id}", 5, 3600)
+        now = self.accounts.now()
+        with self.store.tx() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO notices (user_id, version, confirmed_ms) VALUES (?,?,?)",
+                (s.user_id, NOTICE_VERSION, now),
+            )
+        assert self.public is not None and self.supervisor is not None
+        sealed = base64.b64encode(seal(self.public, s.user_id, env, key)).decode("ascii")
+        mask = masked(key)
+        del key, text
+        try:
+            answer = self.supervisor.ask(
+                {"op": "put", "uid": s.user_id, "env": env, "sealed": sealed}
+            )
+        except SupervisorDown:
+            raise AccountError(DOWN, 503) from None
+        if not answer.get("ok"):
+            reason = answer.get("reason")
+            raise AccountError(WHY.get(reason, "The key could not be connected."), 400)
+        with self.store.tx() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
+                (s.user_id, env, mask, self.accounts.now()),
+            )
+        self.accounts.mail.send(
+            s.email,
+            "An API key was connected to Trade Blackbox",
+            f"A {env} key ({mask}) was connected to your account.\n\n"
+            "If you did not do this, revoke the key at the firm now (API Key Settings) and reset "
+            f"your password: {self.accounts.site_url}/reset",
+        )
+        return self.state(s)
+
+    def disconnect(self, s: Session) -> dict:
+        row = self._row(s.user_id)
+        if row is None:
+            return self.state(s)
+        try:
+            answer = (
+                self.supervisor.ask({"op": "drop", "uid": s.user_id}) if self.supervisor else {}
+            )
+        except SupervisorDown:
+            raise AccountError(DOWN, 503) from None
+        if self.supervisor is not None and not answer.get("ok"):
+            raise AccountError(DOWN, 503)
+        with self.store.tx() as db:
+            db.execute("DELETE FROM api_keys WHERE user_id = ?", (s.user_id,))
+        self.accounts.mail.send(
+            s.email,
+            "The API key was disconnected from Trade Blackbox",
+            f"The {row['env']} key ({row['masked']}) was removed from your account; your recorded "
+            "data stays. To be sure it is never used again, revoke it at the firm too.",
+        )
+        return self.state(s)

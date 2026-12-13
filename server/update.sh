@@ -34,5 +34,5 @@ echo "== code at $(git -C "$APP/src" describe --tags --always)"
 "$APP/src/server/install.sh"  # restarts the website too, when it is installed
 systemctl --no-pager --lines=15 status blackbox.service || true
 if [[ -e /etc/systemd/system/blackbox-site.service ]]; then
-    systemctl --no-pager --lines=5 status blackbox-site.service || true
+    systemctl --no-pager --lines=5 status blackbox-site.service blackbox-supervisor.service || true
 fi

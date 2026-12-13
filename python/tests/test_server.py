@@ -95,12 +95,41 @@ def test_the_site_listens_on_this_computer_only_behind_caddy():
 
 def test_the_site_unit_keeps_the_settings_out_and_stops_on_a_wrong_one():
     service = site_unit()["Service"]
-    assert service["EnvironmentFile"] == "/etc/blackbox/site.env"
-    assert service["Environment"].count("BLACKBOX_SITE_HOME") <= 1
     assert service["User"] == "blackbox" and service["NoNewPrivileges"] == "yes"
     assert service["Restart"] == "always" and service["RestartPreventExitStatus"] == "2"
     text = (SERVER / "blackbox-site.service").read_text(encoding="utf-8")
+    assert "\nEnvironmentFile=/etc/blackbox/site.env\n" in text
+    assert "\nEnvironmentFile=-/etc/blackbox/keys.env\n" in text  # stage H4: which keys
+    assert text.count("BLACKBOX_SITE_HOME") == 1
     assert "SMTP" not in text and "FP_API_KEY" not in text
+    assert "supervisor.key" not in text  # the website never gets the private key
+
+
+# ---- the supervisor of API keys (stage H4 part A, D70)
+
+
+def test_the_supervisor_has_its_own_user_and_the_private_key_as_a_credential():
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read(SERVER / "blackbox-supervisor.service", encoding="utf-8")
+    service = parser["Service"]
+    assert service["User"] == "blackbox-keys" and service["Group"] == "blackbox"
+    assert service["LoadCredential"] == "supervisor.key:/etc/blackbox/supervisor.key"
+    assert service["StateDirectoryMode"] == "0700" and service["UMask"] == "0077"
+    assert service["RuntimeDirectoryMode"] == "0750"  # the website's group reaches the socket only
+    assert "--keys-dir /var/lib/blackbox-keys" in service["ExecStart"]
+    assert service["EnvironmentFile"] == "/etc/blackbox/keys.env"
+    text = (SERVER / "blackbox-supervisor.service").read_text(encoding="utf-8")
+    assert "site.env" not in text  # no mail password in the supervisor
+
+
+def test_keys_are_off_in_the_example_and_install_never_replaces_the_key_pair():
+    lines = (SERVER / "keys.env.example").read_text(encoding="utf-8").splitlines()
+    assert [line for line in lines if line and not line.startswith("#")] == ["BLACKBOX_KEYS="]
+    text = (SERVER / "install.sh").read_text(encoding="utf-8")
+    assert 'if [[ ! -e "$ETC/supervisor.key" ]]; then' in text
+    assert 'chmod 0600 "$ETC/supervisor.key"' in text
+    assert 'if [[ ! -e "$ETC/keys.env" ]]; then' in text
 
 
 def test_the_site_env_example_has_no_values_for_secrets():

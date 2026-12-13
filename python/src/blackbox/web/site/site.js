@@ -206,12 +206,82 @@
         $("secondSetup").hidden = true;
         $("secondCodes").hidden = false;
       });
-      $("codesDone").addEventListener("click", () => { $("secondCodes").hidden = true; show(); });
+      $("codesDone").addEventListener("click", () => { $("secondCodes").hidden = true; show(); showKey(); });
+
+      // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
+      let keyState = null;
+      const day = (ms) => new Date(ms).toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"});
+      const keyReady = () => {
+        if (!keyState) return;
+        const env = $("keyEnv2").value;
+        const liveBlocked = env === "live" && !keyState.second_step;
+        $("liveNeeds").hidden = !liveBlocked;
+        $("keyGo").disabled = !($("tickNotice").checked && $("tickReadOnly").checked && env && !liveBlocked && raw("keyText").trim());
+      };
+      const showKey = async () => {
+        const k = await call("key", null, "GET");
+        if (k.status === 401 || !Array.isArray(k.allowed)) return;
+        keyState = k;
+        $("keyClosed").hidden = k.allowed.length > 0 || !!k.key;
+        $("keyOn").hidden = !k.key;
+        $("keyForm").hidden = !!k.key || k.allowed.length === 0;
+        if (k.key) {
+          $("keyEnv").textContent = k.key.env;
+          $("keyMask").textContent = k.key.masked;
+          $("keyAdded").textContent = day(k.key.added_ms);
+          return;
+        }
+        const same = String(k.notice_version) === $("notice").dataset.notice;
+        if (k.notice_confirmed_ms && same) {
+          $("noticeSeen").textContent = "Accepted by you: " + day(k.notice_confirmed_ms);
+          $("noticeSeen").hidden = false;
+          $("tickNotice").checked = true;
+        }
+        const group = $("keyEnv2");
+        const was = group.value;
+        group.replaceChildren(...k.allowed.map((env) => {
+          const r = document.createElement("wa-radio");
+          r.value = env;
+          r.textContent = env === "live" ? "Live" : "Sandbox";
+          return r;
+        }));
+        group.value = k.allowed.includes(was) ? was : k.allowed[0];
+        keyReady();
+      };
+      await showKey();
+      for (const id of ["tickNotice", "tickReadOnly", "keyEnv2"]) $(id).addEventListener("change", keyReady);
+      $("keyText").addEventListener("input", keyReady);
+      onSubmit("keyForm", "keyGo", async () => {
+        say("keyMsg", true, "Checking the key with the firm…");
+        const r = await call("key/connect", {
+          env: $("keyEnv2").value, key: raw("keyText"),
+          notice: Number($("notice").dataset.notice), read_only: $("tickReadOnly").checked,
+        });
+        if (!r.ok) return say("keyMsg", false, r.error);
+        $("keyText").value = "";
+        say("keyMsg", true, "");
+        showKey();
+      });
+      $("keyDrop").addEventListener("click", () => {
+        $("keyDrop").hidden = true;
+        $("keyDropSure").hidden = false;
+        say("dropMsg", false, "The key is removed from this site; your recorded data stays.");
+      });
+      $("keyDropSure").addEventListener("click", async () => {
+        busy($("keyDropSure"), true);
+        const r = await call("key/disconnect", {});
+        busy($("keyDropSure"), false);
+        if (!r.ok) return say("dropMsg", false, r.error);
+        $("keyDrop").hidden = false;
+        $("keyDropSure").hidden = true;
+        say("dropMsg", true, "");
+        showKey();
+      });
       onSubmit("secondOn", "secondDisable", async () => {
         const r = await call("second/disable", {password: raw("offPw"), code: val("offCode")});
         if (!r.ok) return say("offMsg", false, r.error);
         $("offPw").value = ""; $("offCode").value = "";
-        show();
+        show(); showKey();
       });
     },
   };

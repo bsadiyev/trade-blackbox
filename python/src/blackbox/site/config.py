@@ -6,7 +6,12 @@
   (default `<data folder>/site`);
 - `BLACKBOX_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`: the mail service
   (none: each message is written to `<home>/mail`);
-- `BLACKBOX_DEMO_MAX`: how many demos may run at once (default 10, 0 = no demo).
+- `BLACKBOX_DEMO_MAX`: how many demos may run at once (default 10, 0 = no demo);
+- `BLACKBOX_KEYS`: which API keys traders may connect: empty (default, none), `sandbox`, `live` or
+  `sandbox,live` (D70). The supervisor reads the same setting;
+- `BLACKBOX_KEYS_PUBLIC`: the supervisor's public key file, needed when keys are on;
+- `BLACKBOX_SUPERVISOR`: the supervisor's socket (default `/run/blackbox-keys/supervisor.sock`;
+  `127.0.0.1:8779` on Windows).
 """
 
 from __future__ import annotations
@@ -31,6 +36,9 @@ class SiteConfig:
     smtp_password: str = field(default="", repr=False)
     smtp_from: str = ""
     demo_max: int = 10
+    keys: tuple[str, ...] = ()
+    keys_public: Path | None = None
+    supervisor: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -67,6 +75,11 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         raise ConfigError("BLACKBOX_DEMO_MAX must be a number") from None
     if demo_max < 0:
         raise ConfigError("BLACKBOX_DEMO_MAX must be 0 or more")
+    keys, public, supervisor = load_keys_settings(env)
+    if keys and public is None:
+        raise ConfigError(
+            "BLACKBOX_KEYS_PUBLIC (the supervisor's public key) is needed with keys on"
+        )
     return SiteConfig(
         url,
         home,
@@ -76,16 +89,41 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         env.get("BLACKBOX_SMTP_PASSWORD", ""),
         sender,
         demo_max,
+        keys,
+        public,
+        supervisor,
     )
+
+
+def load_keys_settings(env: Mapping[str, str]) -> tuple[tuple[str, ...], Path | None, str]:
+    """(allowed environments, public key file or None, supervisor address), shared with the
+    supervisor."""
+    from .keys import parse_envs
+    from .supervisor import default_address, parse_address
+
+    try:
+        keys = parse_envs(env.get("BLACKBOX_KEYS", ""))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from None
+    raw = env.get("BLACKBOX_KEYS_PUBLIC", "").strip()
+    supervisor = env.get("BLACKBOX_SUPERVISOR", "").strip() or default_address()
+    try:
+        parse_address(supervisor)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from None
+    return keys, Path(raw).expanduser() if raw else None, supervisor
 
 
 def build(cfg: SiteConfig, *, status=print):
     """The site's app from its settings."""
     from .accounts import Accounts, MailQueue
     from .box import Box, load_key
+    from .connect import KeyService
     from .demo import Demos
+    from .keys import load_public
     from .mail import FolderMailer, SmtpMailer
     from .store import Store
+    from .supervisor import SupervisorClient
     from .web import create_app
 
     if cfg.smtp_host:
@@ -99,4 +137,10 @@ def build(cfg: SiteConfig, *, status=print):
         Store(cfg.db_path), MailQueue(mailer, status=status), Box(load_key(cfg.key_path)), cfg.url
     )
     demos = Demos(cfg.home, max_demos=cfg.demo_max) if cfg.demo_max else None
-    return create_app(accounts, cfg.url, demos)
+    try:
+        public = load_public(cfg.keys_public) if cfg.keys else None
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from None
+    keys = KeyService(accounts, cfg.keys, public, SupervisorClient(cfg.supervisor))
+    status(f"site: API keys {', '.join(cfg.keys) if cfg.keys else 'off'}")
+    return create_app(accounts, cfg.url, demos, keys)
