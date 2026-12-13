@@ -63,7 +63,7 @@ jobs:
           systemctl is-enabled blackbox
           test "$(systemctl is-active blackbox || true)" = inactive  # no key yet: not started
           test "$(sudo stat -c '%a %U' /etc/blackbox/blackbox.env)" = "600 root"
-          ! cat /etc/blackbox/blackbox.env 2>/dev/null  # not even the owner reads the key file
+          if cat /etc/blackbox/blackbox.env 2>/dev/null; then exit 1; fi  # not even the owner reads the key file
       - name: A wrong setting is not restarted in a loop
         run: |
           echo 'FP_API_KEY=notakey4ci' | sudo tee -a /etc/blackbox/blackbox.env >/dev/null
@@ -72,7 +72,7 @@ jobs:
           test "$(systemctl show blackbox -p ExecMainStatus --value)" = 2
           test "$(systemctl show blackbox -p NRestarts --value)" = 0
           sudo journalctl -u blackbox --no-pager
-          ! sudo journalctl -u blackbox --no-pager | grep -q notakey4ci
+          if sudo journalctl -u blackbox --no-pager | grep -q notakey4ci; then exit 1; fi
       - name: The program works inside the unit's sandbox
         run: |
           mapfile -t lines < <(sed -n '/^\[Service\]/,/^\[Install\]/p' server/blackbox.service \
@@ -86,7 +86,36 @@ jobs:
           pathlib.Path("/var/lib/blackbox/write-check").write_text("ok")
           print("separate process and data folder: ok")'
           sudo systemd-run --wait --pipe --quiet "${props[@]}" /opt/blackbox/venv/bin/blackbox status
+      - name: The website behind Caddy (stage H3 part D, D69)
+        run: |
+          sudo /opt/blackbox/src/server/install.sh --domain localhost
+          test "$(sudo stat -c '%a %U' /etc/blackbox/site.env)" = "600 root"
+          sudo grep -qx 'BLACKBOX_SITE_URL=https://localhost' /etc/blackbox/site.env
+          systemctl is-active blackbox-site caddy
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -skf -o /dev/null https://localhost/; then ready=1; break; fi
+            sleep 1  # the website starts a moment after its restart: Caddy answers 502 until then
+          done
+          if [[ $ready -ne 1 ]]; then
+            sudo journalctl -u blackbox-site -u caddy --no-pager | tail -n 60
+            exit 1
+          fi
+          head=$(curl -sk -D - -o /dev/null https://localhost/)
+          echo "$head"
+          echo "$head" | grep -q '^HTTP/[0-9.]* 200'
+          echo "$head" | grep -qi '^strict-transport-security: max-age='
+          echo "$head" | grep -qi "^content-security-policy: default-src 'none'"
+          if echo "$head" | grep -qi '^server:'; then exit 1; fi
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/demo/dashboard/)" = 200
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/demo/api/view)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 308  # plain http goes to https
+          if ss -ltn | grep ':8770 ' | grep -v '127.0.0.1:8770'; then exit 1; fi  # the site itself only here
+          sudo journalctl -u blackbox-site --no-pager | tail -n 20
+          sudo /opt/blackbox/src/server/install.sh  # again, without --domain: the website stays
+          systemctl is-active blackbox-site
       - name: Update to a commit
         run: |
           sudo /opt/blackbox/src/server/update.sh "$(git rev-parse HEAD)"
+          systemctl is-active blackbox-site
           test "$(sudo git -C /opt/blackbox/src rev-parse HEAD)" = "$(git rev-parse HEAD)"

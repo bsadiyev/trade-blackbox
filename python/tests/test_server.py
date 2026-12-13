@@ -68,3 +68,60 @@ def test_scripts_stop_on_the_first_error_and_have_unix_line_ends(name):
 def test_update_waits_for_no_open_trade():
     text = (SERVER / "update.sh").read_text(encoding="utf-8")
     assert "grep -qx 'open trades: 0'" in text and "--force" in text
+
+
+# ---- the website (stage H3 part D, D69)
+
+
+def site_unit() -> configparser.ConfigParser:
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read(SERVER / "blackbox-site.service", encoding="utf-8")
+    return parser
+
+
+def test_the_site_listens_on_this_computer_only_behind_caddy():
+    from blackbox.site.config import DEFAULT_PORT
+
+    service = site_unit()["Service"]
+    assert service["ExecStart"].endswith(f"blackbox site --host 127.0.0.1 --port {DEFAULT_PORT}")
+    caddy = (SERVER / "Caddyfile.template").read_text(encoding="utf-8")
+    assert f"reverse_proxy 127.0.0.1:{DEFAULT_PORT}" in caddy
+    assert "Strict-Transport-Security" in caddy and "\t\t-Server\n" in caddy and "defer" in caddy
+    rules = [line.strip() for line in caddy.splitlines() if not line.lstrip().startswith("#")]
+    assert not any(line.startswith("log") for line in rules)  # no access log of addresses
+    assert caddy.startswith("# Trade Blackbox: written by")  # install.sh rewrites only its own file
+
+
+def test_the_site_unit_keeps_the_settings_out_and_stops_on_a_wrong_one():
+    service = site_unit()["Service"]
+    assert service["EnvironmentFile"] == "/etc/blackbox/site.env"
+    assert service["Environment"].count("BLACKBOX_SITE_HOME") <= 1
+    assert service["User"] == "blackbox" and service["NoNewPrivileges"] == "yes"
+    assert service["Restart"] == "always" and service["RestartPreventExitStatus"] == "2"
+    text = (SERVER / "blackbox-site.service").read_text(encoding="utf-8")
+    assert "SMTP" not in text and "FP_API_KEY" not in text
+
+
+def test_the_site_env_example_has_no_values_for_secrets():
+    values = {}
+    for line in (SERVER / "site.env.example").read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            values[name] = value
+    assert values["BLACKBOX_SITE_URL"] == "https://__DOMAIN__"  # install.sh --domain fills it in
+    for secret in ("BLACKBOX_SMTP_USER", "BLACKBOX_SMTP_PASSWORD", "BLACKBOX_SMTP_HOST"):
+        assert values[secret] == ""
+    pytest.importorskip("starlette")
+    from blackbox.site.config import load_site_config
+
+    filled = {k: v.replace("__DOMAIN__", "blackbox.example.com") for k, v in values.items()}
+    cfg = load_site_config(filled)
+    assert cfg.url == "https://blackbox.example.com" and cfg.smtp_port == 587
+
+
+def test_install_keeps_the_site_and_never_overwrites_a_foreign_caddyfile():
+    text = (SERVER / "install.sh").read_text(encoding="utf-8")
+    assert '-e "$ETC/site.env" ]] && SITE=1' in text  # installed once: kept on every run
+    assert 'head -n1 /etc/caddy/Caddyfile | grep -qF "$marker"' in text
+    assert 'install --quiet "$SRC/python[server]"' in text

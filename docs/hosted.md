@@ -186,8 +186,8 @@ second-factor secret in `app.db` with a key file of the website (D66).
 |---|---|---|
 | H0 | This design | Merged |
 | H1 | `GET` requests within the hourly limit (D60) | Done: PR #54 |
-| H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Seven days in a row recorded: every disconnect recovered by itself, no day lost, memory flat. The same log gives the same trades on the server and in the Windows program |
-| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Anyone can register and run the demo; the owner runs a whole session from the browser and the phone with the PC off |
+| H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Installed; one New York midnight closed the day by itself and a restart closed the log cleanly (D69, was seven days). The same log gives the same trades on the server and in the Windows program |
+| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Anyone can register and run the demo on the website over HTTPS (D69); the owner's own session in the browser comes with the keys of H4 |
 | H4 | Keys for every trader: the notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; `/security-review` findings closed |
 | H5 | Ready for many users | The privacy page, the terms of use with the key notice, the plan for a leak |
 

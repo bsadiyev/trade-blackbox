@@ -1,0 +1,13 @@
+# Trade Blackbox: written by /opt/blackbox/src/server/install.sh --domain (stage H3 part D, D69).
+# Edit it by running install.sh again; a Caddyfile without this first line is left as it is.
+# Caddy gets and renews the HTTPS certificate by itself; ports 80 and 443 must reach this server.
+# No access log: no record of addresses and paths (docs/hosted.md, "Data and deletion").
+__DOMAIN__ {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		defer
+	}
+	reverse_proxy 127.0.0.1:8770
+}
