@@ -142,3 +142,80 @@ jobs:
           sudo /opt/blackbox/src/server/update.sh "$(git rev-parse HEAD)"
           systemctl is-active blackbox-site
           test "$(sudo git -C /opt/blackbox/src rev-parse HEAD)" = "$(git rev-parse HEAD)"
+  docker:
+    # The Docker install (D71) on Ubuntu 24.04, for servers without Python 3.12. No call to the firm.
+    name: docker install (ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    env:
+      DC: docker compose -f docker/compose.yaml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up
+        run: |
+          sudo docker/setup.sh --domain localhost
+          test "$(sudo stat -c '%a %U' /etc/blackbox/site.env)" = "600 root"
+          test "$(sudo stat -c '%a %u' /etc/blackbox/supervisor.key)" = "400 10002"
+          test "$(sudo stat -c '%a %u' /var/lib/blackbox-keys)" = "700 10002"
+          test "$(sudo stat -c '%a %u' /var/lib/blackbox)" = "750 10001"
+          grep -qx 'BLACKBOX_DOMAIN=localhost' docker/.env
+          sudo $DC ps
+          for s in site supervisor caddy; do test -n "$(sudo $DC ps --status running -q $s)"; done
+          test -z "$(sudo $DC --profile recorder ps -a -q recorder)"  # no key: no recorder
+      - name: The website over HTTPS
+        run: |
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -skf -o /dev/null https://localhost/; then ready=1; break; fi
+            sleep 1
+          done
+          if [[ $ready -ne 1 ]]; then sudo $DC logs --no-color | tail -n 80; exit 1; fi
+          head=$(curl -sk -D - -o /dev/null https://localhost/)
+          echo "$head"
+          echo "$head" | grep -q '^HTTP/[0-9.]* 200'
+          echo "$head" | grep -qi '^strict-transport-security: max-age='
+          echo "$head" | grep -qi "^content-security-policy: default-src 'none'"
+          if echo "$head" | grep -qi '^server:'; then exit 1; fi
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/demo/api/view)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 308
+          if ss -ltn | grep -q ':8770 '; then exit 1; fi  # the site itself is not published
+          logs=$(sudo $DC logs --no-color site)
+          echo "$logs" | tail -n 5
+          echo "$logs" | grep -q '172\.30\.77\.1:'  # the client's address, passed on by Caddy
+          if echo "$logs" | grep -q '172\.30\.77\.10:'; then exit 1; fi  # never Caddy's own
+      - name: The supervisor of API keys
+        run: |
+          ping='from blackbox.site.supervisor import SupervisorClient as C; print(C("/run/blackbox-keys/supervisor.sock").ask({"op": "ping"}))'
+          sudo $DC exec -T site python -c "$ping" | grep -q "'ok': True"
+          if sudo $DC exec -T site cat /run/secrets/supervisor.key; then exit 1; fi  # the website never has it
+          sudo $DC exec -T supervisor test -r /run/secrets/supervisor.key
+          echo 'BLACKBOX_KEYS=sandbox' | sudo tee /etc/blackbox/keys.env >/dev/null
+          sudo docker/setup.sh
+          for _ in $(seq 1 60); do
+            if curl -skf -o /dev/null https://localhost/; then break; fi
+            sleep 1
+          done
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/key)" = 401
+          sudo $DC logs --no-color supervisor | grep -q 'keys sandbox'
+      - name: A wrong key is not restarted in a loop
+        run: |
+          echo 'FP_API_KEY=notakey4ci' | sudo tee -a /etc/blackbox/blackbox.env >/dev/null
+          sudo docker/setup.sh
+          sleep 30
+          id=$(sudo $DC --profile recorder ps -a -q recorder)
+          test "$(sudo docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}' "$id")" = "exited 0 0"
+          sudo docker logs "$id" 2>&1 | tail -n 5
+          if sudo docker logs "$id" 2>&1 | grep -q notakey4ci; then exit 1; fi
+      - name: Back after Docker restarts
+        run: |
+          sudo systemctl restart docker
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -skf -o /dev/null https://localhost/; then ready=1; break; fi
+            sleep 1
+          done
+          test $ready -eq 1
+          test -n "$(sudo $DC ps --status running -q supervisor)"
+      - name: Update to a commit
+        run: |
+          sudo docker/update.sh "$(git rev-parse HEAD)"
+          test -n "$(sudo $DC ps --status running -q site)"

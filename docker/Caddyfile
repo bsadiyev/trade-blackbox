@@ -1,0 +1,12 @@
+# Trade Blackbox in Docker (D71): Caddy in front of the website container. The domain comes from
+# BLACKBOX_DOMAIN in docker/.env, written by docker/setup.sh --domain. Caddy gets and renews the HTTPS certificate by itself; ports 80 and
+# 443 must reach this server. No access log: no record of addresses and paths (docs/hosted.md, "Data and deletion").
+{$BLACKBOX_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		defer
+	}
+	reverse_proxy site:8770
+}

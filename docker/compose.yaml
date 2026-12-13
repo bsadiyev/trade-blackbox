@@ -1,0 +1,120 @@
+# Trade Blackbox in Docker (D71), for a server whose system has no Python 3.12. See docs/docker.md.
+# Run from the repository root, as root:
+#   docker compose -f docker/compose.yaml up -d                       # the website, its supervisor, Caddy
+#   docker compose -f docker/compose.yaml --profile recorder up -d    # also the recorder of stage H2
+# Settings and secrets live on the host in /etc/blackbox (docker/setup.sh creates them), data in /var/lib/blackbox,
+# traders' sealed keys in /var/lib/blackbox-keys. The domain is in docker/.env (not in git). Nothing secret is here.
+name: blackbox
+
+x-program: &program
+  image: trade-blackbox:local
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  restart: on-failure
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: &env
+    PYTHONUNBUFFERED: "1"
+  logging:
+    driver: local
+
+services:
+  site:
+    <<: *program
+    command: [blackbox, site, --host, "0.0.0.0", --port, "8770"]
+    env_file:
+      - /etc/blackbox/site.env
+      - /etc/blackbox/keys.env
+    environment:
+      <<: *env
+      BLACKBOX_SITE_HOME: /data/site
+      FP_DATA_DIR: /data
+      BLACKBOX_KEYS_PUBLIC: /config/supervisor.pub
+      BLACKBOX_SUPERVISOR: /run/blackbox-keys/supervisor.sock
+      # the client's address comes from Caddy only: limits per address depend on it
+      FORWARDED_ALLOW_IPS: 172.30.77.10
+    volumes:
+      - /var/lib/blackbox:/data
+      - /etc/blackbox/supervisor.pub:/config/supervisor.pub:ro
+      - keys-socket:/run/blackbox-keys
+    networks:
+      net:
+        ipv4_address: 172.30.77.20
+    stop_grace_period: 20s
+    mem_limit: 2g
+
+  supervisor:
+    <<: *program
+    user: "10002:10001"
+    command:
+      [blackbox, supervisor, --keys-dir, /keys, --private-key, /run/secrets/supervisor.key]
+    env_file:
+      - /etc/blackbox/keys.env
+    environment:
+      <<: *env
+      BLACKBOX_SUPERVISOR: /run/blackbox-keys/supervisor.sock
+    secrets:
+      - supervisor.key
+    volumes:
+      - /var/lib/blackbox-keys:/keys
+      - keys-socket:/run/blackbox-keys
+    networks:
+      net:
+        ipv4_address: 172.30.77.30
+    stop_grace_period: 20s
+    mem_limit: 1g
+
+  recorder:
+    <<: *program
+    profiles: [recorder]
+    command: [recorder]
+    env_file:
+      - /etc/blackbox/blackbox.env
+    environment:
+      <<: *env
+      FP_DATA_DIR: /data
+    volumes:
+      - /var/lib/blackbox:/data
+      - /etc/blackbox/alerts.toml:/config/alerts.toml:ro
+    networks: [net]
+    stop_grace_period: 60s
+    mem_limit: 3g
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BLACKBOX_DOMAIN: ${BLACKBOX_DOMAIN:?run docker/setup.sh --domain NAME first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      net:
+        ipv4_address: 172.30.77.10
+    depends_on: [site]
+    logging:
+      driver: local
+
+secrets:
+  supervisor.key:
+    file: /etc/blackbox/supervisor.key
+
+volumes:
+  keys-socket:
+  caddy-data:
+  caddy-config:
+
+networks:
+  net:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24

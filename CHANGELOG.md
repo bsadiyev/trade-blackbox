@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Server in Docker
+- A second way to install on a server, for systems without Python 3.12: `docker/` with one image, `compose.yaml`
+  (website, supervisor of API keys, Caddy, optional recorder), `setup.sh --domain NAME` and `update.sh <tag>` (D71).
+- The containers run without rights, on a read-only file system; only Caddy has ports; the supervisor's private key
+  reaches its container only. A wrong setting or a refused key stops a container instead of restarting it in a loop.
+- `docs/docker.md`: what the server needs, install, daily commands, update, files, trouble, removal.
+- CI builds and runs it on Ubuntu 24.04: HTTPS, the supervisor, a wrong key, a Docker restart, an update.
+
 ### 2026-12-13 — Website header
 - The right side of the website's header is one row of equal chips: the address, "Sign out" (or "Sign in") and the
   theme switch have one height, one shape and an even gap; the theme switch no longer sticks to its neighbour.

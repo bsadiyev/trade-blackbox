@@ -51,3 +51,6 @@ desktop.ini
 
 # Build tools for the vendored Web Awesome files (python/packaging/webawesome)
 node_modules/
+
+# Docker install: the domain of this server, written by docker/setup.sh
+docker/.env

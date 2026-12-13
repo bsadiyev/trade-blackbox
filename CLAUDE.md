@@ -95,3 +95,4 @@ Trade Blackbox: a read-only trade recorder and behavior alert tool for discretio
 | `docs/testing.md` | Sandbox test scenario, fixtures policy, running tests |
 | `docs/runbook.md` | Setup and running on Windows, troubleshooting |
 | `docs/server.md` | Install, update and run the recorder on a Linux server |
+| `docs/docker.md` | The same on a server without Python 3.12, in Docker |

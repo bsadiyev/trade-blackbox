@@ -6,3 +6,5 @@ docs/demo/** -text
 python/src/blackbox/web/vendor/** -text
 # Shell scripts and the unit file run on Linux: keep LF line endings on every checkout.
 server/** text eol=lf
+# The files of the Docker install run on Linux: LF too.
+docker/** text eol=lf
