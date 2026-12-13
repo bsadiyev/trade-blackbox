@@ -1,47 +1,57 @@
 # Hosted version: design
 
-Status: approved on 2026-12-13 (D61, PR #55). Stages are in
-[roadmap.md](roadmap.md), facts about the API and the firm's terms in [api-notes.md](api-notes.md).
+Status: approved on 2026-12-13 (D61, PR #55); registration, sign-in and the demo changed the same day (D65).
+Stages are in [roadmap.md](roadmap.md), facts about the API and the firm's terms in [api-notes.md](api-notes.md).
 
 ## What it is
 
-The same recorder, rules, alerts and reports as the Windows program, running on a server: the trader signs in on a
-website, connects a read-only key and sets the rules. Recording goes on around the clock, alerts come by Telegram and
-in the browser. The Windows program stays for traders who keep the key on their own PC.
+The same recorder, rules, alerts and reports as the Windows program, running on a server. Anyone registers on the
+website with an email address and sees the program at work at once, on demo data. A trader who connects a read-only
+key gets recording around the clock, alerts in the browser and, when linked, in Telegram. The Windows program stays
+for traders who keep the key on their own PC.
 
 Not in this version: payments, a mobile app, other firms, the review layers of v0.3 onwards.
 
-## The gate: the firm's approval
+## Registration and the demo
 
-The firm's terms allow a trader to give an API key only to a platform it has approved in writing through its partner
-program, and ask for written consent for commercial use. So:
+- **Open registration** by email address and password (see "Sign-in"). Nothing else is asked.
+- **The demo.** A new account starts on recorded sandbox days, anonymized as the test fixtures are, replayed at their
+  own pace as a live session: the session screen, the rules firing, the alerts, the day plan, the check-out and the
+  reports. The trader can change the rules and see the effect. No key is needed. The same demo opens without an
+  account from the start page, with nothing saved.
+- **Connecting a key.** Before the field for the key, a notice the trader must read and confirm with a tick box:
+  - Trade Blackbox is an independent tool, not made, endorsed or supported by the firm.
+  - Use a **Read Only** key. The tool only reads; it never places, changes or cancels orders.
+  - The trader is responsible for using the key within the terms of the firm that issued it.
+  - The key is stored encrypted and is in the server's memory while recording runs; whoever fully controls the server
+    could read it. How to revoke the key at the firm, and that revoking it stops recording within a minute.
+  - No promise of results: the tool records and warns; it does not trade and does not decide.
 
-- **No other trader's key is accepted before the written approval**, not even for a free test. Until then the server
-  runs with the owner's own sandbox key only.
-- Sign-in is limited to a list of allowed Telegram ids from the first day. Opening it is a setting changed after the
-  approval, not a default.
-- If the firm says no, H2 and H3 still give the owner a recorder that does not depend on the PC, and other traders
-  keep the Windows program.
+  The confirmation is stored with its time and the version of the notice; a new version asks again.
+- Which keys can be connected is a setting of the server: none (demo only), sandbox keys, or sandbox and live keys.
 
 ## Parts
 
 ```text
 browser ── HTTPS ── Caddy ── web ──(local socket)── supervisor ──┬── worker, trader 1 ── MyFundedPerps (read-only)
-                              │                        │         └── worker, trader 2 ── ...
-                           app.db                 private key
-Telegram ── webhook ──────── web                       └── Telegram sender
+                              │                        │         ├── worker, trader 2 ── ...
+                           app.db                 private key    └── demo player, per open demo (no network)
+mail service ── SMTP ─────── web                       └── Telegram sender
+Telegram ── webhook ──────── web
 ```
 
 | Part | Does | Never has |
 |---|---|---|
-| `web` | Sign-in, pages, rules, plan, presses, reports | The private key that opens stored API keys |
+| `web` | Registration, sign-in, pages, rules, plan, presses, reports, mail | The private key that opens stored API keys |
 | `supervisor` | Opens the keys, starts and restarts workers, checks a new key, sends to Telegram | An address reachable from outside |
 | `worker` | One per trader: `record` with the alert engine, then `rebuild` at the end of the day | Another trader's key or folder |
+| demo player | Replays a recorded day into the alert engine of one account, while its page is open | A key, or any connection out |
 
 - One process per trader keeps `record`, `rebuild` and the rules as they are: one trader's crash or slow day does not
   touch another, and the Windows program shares the code.
 - Data: one folder per trader with the files of [data-schema.md](data-schema.md), unchanged. `app.db` (SQLite) holds
-  only what is about the service: users, web sessions, encrypted keys, Telegram links.
+  only what is about the service: users (email, password hash, encrypted second-factor secret), web sessions,
+  one-time mail links, confirmations of the key notice, encrypted keys, Telegram links.
 - One Linux server, systemd units, Caddy for HTTPS. No containers, queue or separate database server until a
   measurement asks for them.
 
@@ -59,7 +69,7 @@ Telegram ── webhook ──────── web                       └�
   and asks the trader to confirm it, and the code keeps its fixed list of `GET` addresses. The firm is asked for a way
   to check.
 - Honest limit: recording around the clock needs the key in memory. Someone with full control of the running server
-  can get it. The page where a key is pasted says so, and says how to revoke the key at the firm.
+  can get it. The notice before the key says so, and says how to revoke the key at the firm.
 
 ## Threats
 
@@ -69,6 +79,9 @@ Telegram ── webhook ──────── web                       └�
 | The website is broken into | It cannot open stored keys; a key pasted during the break-in is exposed, so is the data the site can read |
 | The whole server is taken over | Keys in memory are exposed. Less to attack: SSH by key only, two open ports, automatic security updates, `supervisor` unreachable from outside. A plan to tell traders to revoke their keys is written before H5 |
 | One trader sees another's data | The trader comes from the web session only, never from an address or a form; every route has a test with a second user |
+| Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per account and per address; an optional second factor; a sign-in from a new device is told by mail |
+| Finding out who is registered | Registration, sign-in and reset answer the same way whether the address exists or not; the details go by mail |
+| Mass registration by bots | The address is confirmed before anything runs; registrations limited per address; a demo runs only while its page is open, with a cap on demos at a time |
 | A stolen web session | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Lax`; "sign out everywhere"; the key is write-only on the page |
 | A foreign site sends requests | The checks of D43 stay: JSON body, own header, `Origin`; the strict CSP stays |
 | A key that can trade is connected | See "Read-only cannot be verified" |
@@ -77,15 +90,17 @@ Telegram ── webhook ──────── web                       └�
 
 ## Sign-in
 
-Telegram, through its OpenID Connect sign-in (code flow with PKCE, `state` and `nonce`). The server checks the token's
-signature, issuer, audience and expiry, and keeps the Telegram id and name; the phone number is not requested. The same
-sign-in can ask for permission for the bot to write to the trader.
-
-No passwords and no mail service to run. The cost: a trader needs Telegram, and losing the Telegram account loses the
-access. The key can then still be revoked at the firm.
-
-**Second recipient** (D38): the trader gets a one-time link to the bot. The other person agrees by pressing Start and
-can leave with `/stop`; the trader is told.
+- **Email and password.** The password is stored as an Argon2id hash, at least 10 characters, checked against a list
+  of common passwords. The address is confirmed by a one-time link before the account can do anything but the demo.
+  A forgotten password is reset by a one-time link (30 minutes, single use); a reset signs out every other session.
+- **Second factor, optional and recommended**: a code from an authenticator app (TOTP, RFC 6238), with ten one-time
+  recovery codes. Required before a live key can be connected.
+- **Mail** goes through a transactional mail service over SMTP, from the site's own domain with SPF and DKIM. The
+  service is chosen with the domain in H3. Mail carries links and notices only, never a key or trade data.
+- **Telegram is optional**: linked from the settings with a one-time link to the bot, for alerts and the day summary.
+  Without it, the browser and mail do the same.
+- **Second recipient** (D38): the trader enters the person's address or sends a one-time Telegram link. The other
+  person agrees by confirming and can leave at any time; the trader is told.
 
 One bot for all replaces the trader's own bot (D42) on the server. The Windows program keeps its own.
 
@@ -100,7 +115,7 @@ Start and Stop carry several meanings in the Windows program. On the server they
 | A tighter rule applies at the next Start | Applies when saved. A looser one waits for the next trading day, as now |
 | Day summary and report at Stop | At "End the day", and again after New York midnight if trades followed |
 | `--no-alerts` | Does not exist |
-| The console shows that recording broke | A Telegram message after 5 minutes without the account stream, and another when it is back |
+| The console shows that recording broke | A message after 5 minutes without the account stream, and another when it is back: in Telegram when linked, else by mail |
 
 **Prices.** Ticks are recorded while a session is on or a position is open, not around the clock. Measured on the
 sandbox log of 2026-12-11 (one market, `composite:XYZ100`):
@@ -133,11 +148,12 @@ has no open position.
 - One account stream and one market data socket per trader, with the trader's own key.
 - `GET`: D60 keeps each worker below the trader's own hourly limit. All workers share about 300 requests a minute for
   the server's address: start-ups are spread out, and the partner key, sent with every `GET`, lifts that limit.
-- Whether the partner key matters for the WebSockets is not documented: asked in the letter.
+- Whether the partner key matters for the WebSockets is not documented.
 
 ## Data and deletion
 
-- Kept: the files of the data schema, the Telegram id and name, the encrypted key. No analytics, no third-party
+- Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
+  encrypted key. No analytics, no third-party
   scripts, no server log of addresses with ids in them.
 - **Disconnect the key**: deleted at once, recording stops, the data stays.
 - **Download my data**: a zip of the trader's folder.
@@ -155,7 +171,9 @@ An optional extra, `trade-blackbox[server]`; the Windows program does not get th
 |---|---|---|
 | `starlette`, `uvicorn` | The website | `http.server`, whose own documentation advises against production use; FastAPI (validation layer not needed) |
 | `PyNaCl` | Sealed boxes: encrypting with a public key | Own construction from primitives |
-| `PyJWT` with `cryptography` | The signature of the Telegram token | Own token checks |
+| `argon2-cffi` | Password hashes | `hashlib.scrypt` (fewer safe defaults); own scheme |
+
+The second factor (HMAC, RFC 6238) and mail (`smtplib`) come from the standard library.
 
 ## Stages
 
@@ -164,9 +182,9 @@ An optional extra, `trade-blackbox[server]`; the Windows program does not get th
 | H0 | This design | Merged |
 | H1 | `GET` requests within the hourly limit (D60) | Done: PR #54 |
 | H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Seven days in a row recorded: every disconnect recovered by itself, no day lost, memory flat. The same log gives the same trades on the server and in the Windows program |
-| H3 | The website for one allowed user: sign-in, the four tabs, session screen, reports | A whole session run from the browser and the phone, with the PC off |
-| H4 | Many traders: workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; `/security-review` findings closed |
-| H5 | Closed beta, up to 5 traders | **Starts only with the firm's written approval**, the privacy page and the plan for a leak |
+| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports; keys switched off | Anyone can register and run the demo; the owner runs a whole session from the browser and the phone with the PC off |
+| H4 | Many traders: the key notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; `/security-review` findings closed |
+| H5 | Keys switched on for everyone | The privacy page, the terms of use with the key notice, the plan for a leak |
 
 The author's beta on the Windows program goes on beside H2 and H3; what it finds goes into the shared code.
 
@@ -174,8 +192,7 @@ The author's beta on the Windows program goes on beside H2 and H3; what it finds
 
 | Question | Who | Needed by |
 |---|---|---|
-| Partner approval, and the questions of the letter | owner asks the firm | H5; the answer can change H4 |
 | Server: provider, country, monthly price. About 2 CPU cores, 4 GB of memory, 80 GB of disk to start | owner chooses and pays, Claude compares | H2 |
 | Does the firm's API answer from that server's address | checked on the server ([server.md](server.md), section 2) | H2, before paying for a long term |
-| A domain name, without the firm's name in it | owner | H3 |
+| A domain name, without the firm's name in it, and a mail service on it | owner | H3 |
 | Law on personal data | owner, with a specialist | H5 |
