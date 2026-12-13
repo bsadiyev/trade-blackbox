@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Updates with an old git
+- `server/update.sh` and `docker/update.sh` stopped at `Unknown option: -C` with git older than 1.8.5 (still shipped by
+  some long-term server systems). They no longer use `git -C`; the same in `docs/docker.md`.
+
 ### 2026-12-13 — README links the hosted version
 - The first link of the README opens the demo on the hosted website. The status block names the website, says what
   works there today and that the confirmation email may land in spam for now; the static demo stays as a fallback.

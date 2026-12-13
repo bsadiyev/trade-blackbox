@@ -28,9 +28,9 @@ if [[ $FORCE -eq 0 ]] && systemctl is-active --quiet blackbox.service; then
     fi
 fi
 
-git -C "$APP/src" fetch --quiet --tags origin
-git -C "$APP/src" -c advice.detachedHead=false checkout --quiet --detach "$REF"
-echo "== code at $(git -C "$APP/src" describe --tags --always)"
+(cd "$APP/src" && git fetch --quiet --tags origin)
+(cd "$APP/src" && git -c advice.detachedHead=false checkout --quiet --detach "$REF")
+echo "== code at $(cd "$APP/src" && git describe --tags --always)"
 "$APP/src/server/install.sh"  # restarts the website too, when it is installed
 systemctl --no-pager --lines=15 status blackbox.service || true
 if [[ -e /etc/systemd/system/blackbox-site.service ]]; then
