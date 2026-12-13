@@ -58,7 +58,7 @@
   <section class="tb-card tb-dp-done">
     <div class="signal-m" style="color:var(--text)" id="doneText"></div>
     <div class="tb-s">If you start later today, Start opens the day plan again.</div>
-    <div class="tb-s"><a href="/">Back to the app page</a></div>
+    <div class="tb-s"><a href="../">Back to the app page</a></div>
   </section>
 </main>
 
@@ -238,8 +238,11 @@ function renderScales() {
 // ---- actions
 function actions(fine) {
   const box = $("actions");
-  const back = '<wa-button id="toSession" variant="neutral" appearance="filled" pill size="large" href="/dashboard/">Back to the session</wa-button>';
-  if (!plan.recording) {
+  const back = '<wa-button id="toSession" variant="neutral" appearance="filled" pill size="large" href="../dashboard/">Back to the session</wa-button>';
+  if (!plan.recording && plan.site) {
+    // the website's demo after its recorded day: a plan waits for the replay (stage H3 part C)
+    box.innerHTML = `<span class="tb-note">The recorded day is over. Replay it from the app page to set a plan.</span><a href="../">Back to the app page</a>`;
+  } else if (!plan.recording) {
     // after the day's first entry "No session today" no longer fits: the day had a session
     // on a marked day it comes first, as the main button (stage 10c part B)
     const restFirst = !!plan.marked && !plan.entered;
@@ -248,7 +251,7 @@ function actions(fine) {
     const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>Start with this plan</wa-button>`;
     const note = !fine ? "Start waits until every value is within your settings."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
-    box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span><a href="/">Back to the app page</a>`;
+    box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span><a href="../">Back to the app page</a>`;
     $("go").addEventListener("click", () => save(true));
     if ($("none")) $("none").addEventListener("click", noSession);
   } else {
@@ -286,17 +289,17 @@ function say(ok, text) { $("msg").textContent = text || ""; $("msg").className =
 async function save(record) {
   if (busy || !check()) return;
   busy = true;
-  const r = await post("/api/plan/save", body(record));
+  const r = await post("../api/plan/save", body(record));
   busy = false;
   say(r.ok, r.message);
-  if (r.ok && record) location.href = "/dashboard/";
+  if (r.ok && record) location.href = "../dashboard/";
   else if (r.ok) load();
 }
 
 async function noSession() {
   if (busy) return;
   busy = true;
-  const r = await post("/api/plan/no-session", {});
+  const r = await post("../api/plan/no-session", {});
   busy = false;
   if (!r.ok) return say(false, r.message);
   $("form").hidden = true;
@@ -344,16 +347,18 @@ function render() {
 
 async function load() {
   try {
-    const r = await fetch("/api/plan", {cache: "no-store"});
+    const r = await fetch("../api/plan", {cache: "no-store"});
     if (!r.ok) throw new Error(String(r.status));
     plan = await r.json();
+    if (plan.now_ms) skew = plan.now_ms - Date.now();  // the website's demo runs on its own clock
     render();
   } catch (e) {
     $("form").hidden = false;
     say(false, "The plan did not load: open this page from the app page.");
   }
 }
-setInterval(() => { $("clock").textContent = `${clockAt(Date.now())} NY`; }, 1000);
+let skew = 0;
+setInterval(() => { $("clock").textContent = `${clockAt(Date.now() + skew)} NY`; }, 1000);
 $("clock").textContent = `${clockAt(Date.now())} NY`;
 load();
 </script>

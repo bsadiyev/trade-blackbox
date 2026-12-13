@@ -8,9 +8,11 @@ Guards, as in the local app (D43) and more:
 - links from mail carry their token after `#`, so it reaches no server log and no referrer.
 Every text from the server is set with textContent on the pages, never as HTML.
 
-The demo (part B, D67) is the session screen of the PC under `/demo/`: its one inline script is
-allowed by its SHA-256 in the CSP, nothing else inline runs. A demo is found by a cookie of its
-own, `__Host-tbdemo`, that ends with the browser; it needs no account.
+The demo (parts B and C, D67, D68) is the app of the PC under `/demo/`, by the same paths as under
+`/` on the PC: the tabs, `dashboard/` (the session screen), `plan/`, `checkout/` and `reports/`.
+The one inline script of each page is allowed by its SHA-256 in the CSP, nothing else inline runs.
+A demo is found by a cookie of its own, `__Host-tbdemo`, that ends with the browser; it needs no
+account, and a signed-in trader's demo keeps the rules in the account's folder.
 """
 
 from __future__ import annotations
@@ -32,10 +34,10 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from .. import assets
-from ..dashboard import session_page
+from ..dashboard import ASSETS, session_page
 from ..presses import KINDS
 from .accounts import AccountError, Accounts, Session
-from .demo import DemoError, Demos
+from .demo import Demo, DemoError, Demos
 
 COOKIE = "__Host-tb"
 DEMO_COOKIE = "__Host-tbdemo"
@@ -65,15 +67,30 @@ def page_text(name: str) -> str:
     return resources.files("blackbox").joinpath(f"web/site/{name}.html").read_text("utf-8")
 
 
-@cache
-def demo_page() -> tuple[str, str]:
-    """The session screen for the demo and the CSP source that lets its inline script run."""
-    html = session_page(None, assets.PREFIX)
+def one_script(html: str) -> str:
+    """The CSP source that lets the one inline script of a page run, by its SHA-256. A data block
+    (`<script type="application/json">`) is not run, so it needs none."""
     inline = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
     if len(inline) != 1:
-        raise RuntimeError("the session screen must have exactly one inline script")
+        raise RuntimeError("a page of the demo must have exactly one inline script")
     sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode("ascii")
-    return html, f"'sha256-{sha}'"
+    return f"'sha256-{sha}'"
+
+
+# the pages of the app under /demo/, by the same paths as under / on the PC: the links between them
+# are relative, so they work in both places
+SCREENS = {"": "app.html", "plan": "plan.html", "checkout": "checkout.html"}
+
+
+@cache
+def screen(name: str) -> tuple[str, str]:
+    """A page of the demo and the CSP source that lets its inline script run."""
+    if name == "dashboard":
+        html = session_page(None, assets.PREFIX)
+    else:
+        page = resources.files("blackbox").joinpath(f"web/{SCREENS[name]}").read_text("utf-8")
+        html = page.replace(ASSETS, assets.PREFIX)
+    return html, one_script(html)
 
 
 SITE_ASSETS = {"site.css": "text/css; charset=utf-8", "site.js": "text/javascript; charset=utf-8"}
@@ -185,72 +202,139 @@ class Site:
             response.headers[name] = value
         return response
 
-    # ---- the demo (part B)
+    # ---- the demo (parts B and C): the app of the PC under /demo/, on a recorded day
 
-    async def demo_page(self, request: Request) -> Response:
-        if self.demos is None:
-            return self._secure(Response("Not found", 404, media_type="text/plain"))
-        html, script = demo_page()
-        response = Response(html, media_type="text/html; charset=utf-8")
-        response.headers["Content-Security-Policy"] = csp(script)
-        return self._secure(response)
+    def _uid(self, request: Request) -> int | None:
+        session = self._session(request)
+        return session.user_id if session is not None else None
 
     def _demo_error(self, exc: DemoError) -> Response:
-        response = self._json({"error": exc.message}, exc.status)
+        body = {"ok": False, "error": exc.message, "message": exc.message}
+        response = self._json(body, exc.status)
         if exc.retry_after:
             response.headers["Retry-After"] = str(int(exc.retry_after))
         return response
 
-    async def demo_view(self, request: Request) -> Response:
-        """The demo's day view now; the first request starts the demo and sets its cookie."""
+    def _off(self) -> Response:
+        return self._secure(Response("Not found", 404, media_type="text/plain"))
+
+    def _demo(self, request: Request) -> tuple[Demo, str | None]:
+        """The demo of this browser, started when there is none: a new cookie token, or None."""
+        assert self.demos is not None
+        uid = self._uid(request)
+        demo = self.demos.find(request.cookies.get(DEMO_COOKIE), uid)
+        if demo is not None:
+            return demo, None
+        token, demo = self.demos.start(self._ip(request), uid)
+        return demo, token
+
+    def _with_cookie(self, response: Response, token: str | None) -> Response:
+        if token is not None:
+            response.set_cookie(
+                DEMO_COOKIE, token, path="/", secure=True, httponly=True, samesite="lax"
+            )
+        return response
+
+    async def demo_screen(self, request: Request) -> Response:
+        """A page of the app under /demo/: the tabs, the session screen, the plan, the check-out."""
+        name = request.path_params.get("screen", "")
+        if self.demos is None or not (name in SCREENS or name == "dashboard"):
+            return self._off()
+        if not request.url.path.endswith("/"):  # the relative links between the pages need it
+            return self._secure(RedirectResponse(f"/demo/{name}/", 308))
+        html, script = screen(name)
+        response = Response(html, media_type="text/html; charset=utf-8")
+        response.headers["Content-Security-Policy"] = csp(script)
+        return self._secure(response)
+
+    async def demo_get(self, request: Request) -> Response:
+        """What the demo pages read; the first request starts the demo and sets its cookie."""
         if self.demos is None:
             return self._json({"error": "Not found."}, 404)
         demos = self.demos
+        name = request.path_params["name"]
+        if name not in DEMO_GET:
+            return self._json({"error": "Not found."}, 404)
 
         def run() -> Response:
-            demo = demos.find(request.cookies.get(DEMO_COOKIE))
-            token = None
-            if demo is None:
-                signed_in = self._session(request) is not None
-                token, demo = demos.start(self._ip(request), signed_in)
-            response = self._json(demo.view(demos.clock()))
-            if token is not None:
-                response.set_cookie(
-                    DEMO_COOKIE, token, path="/", secure=True, httponly=True, samesite="lax"
-                )
-            return response
+            demo, token = self._demo(request)
+            now = demos.clock()
+            status = 200
+            if name == "view":
+                data: Any = demo.view(now)
+            elif name == "state":
+                data = demo.state(now)
+            elif name == "rules":
+                data = demo.rules_state()
+            elif name == "plan":
+                data = demo.plan_state(now)
+            else:
+                status, data = demo.checkout_state(request.query_params.get("day"), now)
+            return self._with_cookie(self._json(data, status), token)
 
         try:
             return await run_in_threadpool(run)
         except DemoError as exc:
             return self._demo_error(exc)
 
-    async def demo_action(self, request: Request) -> Response:
-        """A press on the demo's screen, or the day replayed from its start."""
+    async def demo_post(self, request: Request) -> Response:
+        """A press, a replay, saved rules, a day plan, a check-out or a screen setting."""
         if self.demos is None:
             return self._json({"error": "Not found."}, 404)
         demos = self.demos
         action = request.path_params["action"]
+        if action not in DEMO_POST:
+            return self._json({"error": "Not found."}, 404)
         try:
             data = await self._body(request)
         except AccountError as exc:
             return self._error(exc)
-        demo = demos.find(request.cookies.get(DEMO_COOKIE))
+        demo = demos.find(request.cookies.get(DEMO_COOKIE), self._uid(request))
         if demo is None:
-            return self._json({"error": "This demo has ended. Reload the page."}, 404)
-        try:
+            message = "This demo has ended. Reload the page."
+            return self._json({"ok": False, "error": message, "message": message}, 404)
+
+        def run() -> tuple[int, dict[str, Any]]:
+            now = demos.clock()
             if action == "press":
                 kind = data.get("kind")
                 if kind not in KINDS:
                     raise DemoError("Unknown press.", 400)
-                await run_in_threadpool(demo.press, kind, demos.clock())
+                demo.press(kind, now)
             elif action == "restart":
-                await run_in_threadpool(demo.restart, demos.clock())
+                demo.restart(now)
+            elif action in ("rules/preview", "rules/save"):
+                return demo.rules_action(action == "rules/save", data)
+            elif action == "plan/save":
+                return demo.plan_save(data, now)
+            elif action == "plan/no-session":
+                return demo.plan_no_session(now)
+            elif action == "checkout/save":
+                return demo.checkout_save(data, now)
             else:
-                return self._json({"error": "Not found."}, 404)
+                return demo.set_display(data)
+            return 200, {"ok": True}
+
+        try:
+            status, answer = await run_in_threadpool(run)
         except DemoError as exc:
             return self._demo_error(exc)
-        return self._json({"ok": True})
+        return self._json(answer, status)
+
+    async def demo_report(self, request: Request) -> Response:
+        """The report of the demo's day, once the day is over."""
+        if self.demos is None:
+            return self._off()
+        demos = self.demos
+        demo = demos.find(request.cookies.get(DEMO_COOKIE), self._uid(request))
+        if demo is None:
+            return self._off()
+        html = await run_in_threadpool(demo.report, request.path_params["name"], demos.clock())
+        if html is None:
+            return self._off()
+        response = Response(html, media_type="text/html; charset=utf-8")
+        response.headers["Content-Security-Policy"] = csp(one_script(html))
+        return self._secure(response)
 
     # ---- API
 
@@ -383,6 +467,19 @@ class Site:
         return self._json({"ok": True})
 
 
+# what the pages of the demo read and send
+DEMO_GET = {"view", "state", "rules", "plan", "checkout"}
+DEMO_POST = {
+    "press",
+    "restart",
+    "rules/preview",
+    "rules/save",
+    "plan/save",
+    "plan/no-session",
+    "checkout/save",
+    "display",
+}
+
 # action -> method; PUBLIC actions need no session
 API = {
     "register": "POST",
@@ -420,9 +517,14 @@ def create_app(accounts: Accounts, site_url: str, demos: Demos | None = None) ->
     routes = [
         Route("/", site.page, methods=["GET"]),
         Route("/demo", lambda _r: site._secure(RedirectResponse("/demo/", 308)), methods=["GET"]),
-        Route("/demo/", site.demo_page, methods=["GET"]),
-        Route("/demo/api/view", site.demo_view, methods=["GET"]),
-        Route("/demo/api/{action}", site.demo_action, methods=["POST"]),
+        Route("/demo/", site.demo_screen, methods=["GET"]),
+        Route("/demo/api/{name}", site.demo_get, methods=["GET"]),
+        Route("/demo/api/{action:path}", site.demo_post, methods=["POST"]),
+        Route("/demo/reports/{name}", site.demo_report, methods=["GET"]),
+        Route("/demo/dashboard/api/{name}", site.demo_get, methods=["GET"]),
+        Route("/demo/dashboard/api/{action}", site.demo_post, methods=["POST"]),
+        Route("/demo/{screen}/", site.demo_screen, methods=["GET"]),
+        Route("/demo/{screen}", site.demo_screen, methods=["GET"]),
         Route("/assets/{path:path}", site.asset, methods=["GET"]),
         Route("/api/{action:path}", site.api, methods=["GET", "POST"]),
         Route("/{name}", site.page, methods=["GET"]),

@@ -443,7 +443,7 @@ function demo() {
   const hm = ms => clockAt(ms).slice(0, 5);
   $("demoText").textContent = d.ended
     ? "Demo · the recorded sandbox day is over. Replay it, or create an account."
-    : `Demo · a recorded sandbox day, replayed at its own pace from ${hm(d.start_ms)} to ${hm(d.end_ms)} New York. Rules at their defaults, base risk $100. Presses work here and are not kept.`;
+    : `Demo · a recorded sandbox day, replayed at its own pace from ${hm(d.start_ms)} to ${hm(d.end_ms)} New York. Rules as set on the Rules tab. Presses work here and are not kept.`;
   const state = `${d.ended} ${d.signed_in}`;
   if (state === demoState) return;  // the buttons are rebuilt only when they change
   demoState = state;
@@ -461,6 +461,7 @@ function demo() {
     return b;
   };
   if (d.ended) button("Replay the day", true).addEventListener("click", replay);
+  button("Rules and reports", false, "../");
   if (d.signed_in) button("Your account", !d.ended, "/app");
   else button("Create account", !d.ended, "/create");
 }

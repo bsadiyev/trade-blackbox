@@ -1,20 +1,25 @@
-"""The demo of the website (stage H3 part B, D67): a recorded sandbox day replayed live.
+"""The demo of the website (stage H3 parts B and C, D67, D68): a recorded sandbox day replayed live.
 
 The day is a raw log in the package (`demo/`): a copy of the anonymized test fixture of that day.
-It is read once and shared. Each open demo has its own clock and its own folder for the alert
-file and the presses, and nothing else:
+It is read once and shared. Each open demo has its own clock and its own folder, and nothing else:
 
 - the clock starts a minute before the first fill of the day and runs at the real pace; the
   records received before it are given to the rules at once, as `record` replays a day on start;
 - every request moves the demo to its time: the records received by then go to the same
   `LiveAlerts` that `record` runs, in steps of `TICK_SEC`, and the timers fire on time;
 - the session screen gets the same day view as on the PC, with `demo` added for its banner;
-- the presses ("Urge to enter", "I'm back", "End the day") go to the demo's folder and the rules
-  see them, as on the PC.
+- the presses ("Urge to enter", "I'm back", "End the day"), the day plan and the check-out go to
+  the demo's day folder and the rules see them, as on the PC; a replay starts that folder empty.
+
+The screens of the PC app work on the demo (part C): the rules, the day plan, the check-out, the
+report of the day and the process mode. The rules and the screen settings are kept apart from the
+day: a guest's in the demo's folder, gone with it; a signed-in trader's in the account's own folder
+(`users/<id>/`), kept for the next demo. Saved rules apply when the day is replayed: a demo has no
+money at stake, so the settings lock of the PC does not hold anything back here.
 
 A demo lives while its page asks: one not asked for `LEASE_SEC` is stopped and its folder deleted.
 At most `max_demos` run at once, and one address starts at most `STARTS_PER_MINUTE` a minute.
-No key, no network: a demo reads the package and writes only below its folder.
+No key, no network: a demo reads the package and writes only below its folders.
 """
 
 from __future__ import annotations
@@ -26,12 +31,18 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .. import __version__
 from ..alerts import parse
-from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file
+from ..alerts.editor import current, form_schema, from_form, settings_data, write
+from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
+from ..alerts.params import SettingsError
+from ..dashboard import report_html
+from ..days import trading_day_start_ms
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
 from ..rebuild import read_log
 from ..session import PAUSE_CODES
@@ -49,6 +60,8 @@ STEP_MS = int(TICK_SEC * 1000)
 LEASE_SEC = 90  # a background tab asks about once a minute
 MAX_DEMOS = 10
 STARTS_PER_MINUTE = 10  # one office may share an address
+RULES_FILE = "alerts.toml"
+DISPLAY_FILE = "display.json"
 
 
 class DemoError(Exception):
@@ -101,29 +114,61 @@ def day_from(day: str, records: list[dict]) -> Day:
     return Day(day, records, start, end)
 
 
-class Demo:
-    """One open demo: its clock, its alert loop and its folder."""
+def demo_rules():
+    return parse(DEMO_RULES, "demo")
 
-    def __init__(self, day: Day, folder: Path, started: float, signed_in: bool) -> None:
+
+class Demo:
+    """One open demo: its clock, its alert loop, its day folder and where its settings are."""
+
+    def __init__(
+        self,
+        day: Day,
+        folder: Path,
+        started: float,
+        user_id: int | None = None,
+        settings_dir: Path | None = None,
+    ) -> None:
         self.day = day
-        self.folder = folder
+        self.folder = folder  # the demo's own; deleted when it ends
+        self.data = folder / "day"  # the replay's files, started empty at each replay
+        self.user_id = user_id
+        self.settings_dir = settings_dir or folder  # rules and screen settings
         self.started = started  # monotonic seconds at the start of the replay
-        self.signed_in = signed_in
         self.seen = started  # the last request, monotonic
         self.lock = threading.Lock()
+        self.settings_dir.mkdir(parents=True, exist_ok=True)
+        if not self.rules_path.is_file():
+            write(demo_rules(), self.rules_path, date.today().isoformat())
         self._begin(started)
+
+    @property
+    def signed_in(self) -> bool:
+        return self.user_id is not None
+
+    @property
+    def rules_path(self) -> Path:
+        return self.settings_dir / RULES_FILE
+
+    def _rules(self):
+        """The saved rules and the error of the file, without the server's path in it."""
+        settings, error = current(self.rules_path)
+        if error is not None:
+            settings = demo_rules()
+            error = error.replace(str(self.rules_path), RULES_FILE)
+        return settings, error
 
     def _begin(self, started: float) -> None:
         self.started = started
-        if self.folder.exists():
-            shutil.rmtree(self.folder)
-        self.folder.mkdir(parents=True)
+        if self.data.exists():
+            shutil.rmtree(self.data)
+        self.data.mkdir(parents=True)
         self.vnow = self.day.start_ms  # the demo's PC time
         self.next = 0  # index of the first record not yet received
         self.alerts = LiveAlerts(
-            parse(DEMO_RULES, "demo"), self.folder, status=lambda _line: None, clock=self._clock
+            self._rules()[0], self.data, status=lambda _line: None, clock=self._clock
         )
-        self.alerts.catch_up(self.folder / "none.jsonl", self.day.day)  # the alert file, empty
+        self.alerts.catch_up(self.data / "none.jsonl", self.day.day)  # the alert file, empty
         self._receive(self.day.start_ms)  # what came before the start, at once
         self.alerts.tick()
 
@@ -144,20 +189,26 @@ class Demo:
             self._receive(self.vnow)
             self.alerts.tick()
 
+    def _now(self, mono: float) -> None:
+        """A request at monotonic `mono`: the demo is alive and at its time. Under the lock."""
+        self.seen = mono
+        self.advance(mono)
+
     @property
     def ended(self) -> bool:
         return self.vnow >= self.day.end_ms
 
+    # ---- the session screen
+
     def view(self, mono: float) -> dict[str, Any]:
         with self.lock:
-            self.seen = mono
-            self.advance(mono)
+            self._now(mono)
             return self._view()
 
     def _view(self) -> dict[str, Any]:
         day = self.day.day
-        alerts = read_alert_file(self.folder / f"alerts_{day}.jsonl")
-        press_file = press_path(self.folder, day)
+        alerts = read_alert_file(self.data / f"alerts_{day}.jsonl")
+        press_file = press_path(self.data, day)
         presses = read_presses(press_file)
         if presses is None and any(
             a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])
@@ -165,11 +216,12 @@ class Demo:
             presses = start_presses(press_file)  # as on the PC: "I'm back" needs the file
         view = day_view(
             self.day.records[: self.next], day, pc_now_ms=self.vnow, alerts=alerts,
-            presses=presses,
+            presses=presses, process_mode=self.display()["process_mode"],
         )  # fmt: skip
         return {
             **view,
             "can_close": not self.ended,
+            "plan_page": True,  # the day plan and the check-out open from the screen, as in the app
             "demo": {
                 "ended": self.ended,
                 "signed_in": self.signed_in,
@@ -182,13 +234,15 @@ class Demo:
         if kind not in KINDS:
             raise DemoError("Unknown press.", 400)
         with self.lock:
-            self.seen = mono
-            self.advance(mono)
-            if self.ended:
-                raise DemoError("The recorded day is over: replay it to press again.", 400)
-            if kind == "close" and day_close(read_presses(press_path(self.folder, self.day.day))):
+            self._now(mono)
+            self._running()
+            if kind == "close" and day_close(read_presses(press_path(self.data, self.day.day))):
                 return  # the first close stays, as on the PC
-            record_press(self.folder, kind, self.vnow, self._view()["now_ms"])
+            record_press(self.data, kind, self.vnow, self._view()["now_ms"])
+
+    def _running(self) -> None:
+        if self.ended:
+            raise DemoError("The recorded day is over: replay it first.", 400)
 
     def restart(self, mono: float) -> None:
         with self.lock:
@@ -200,6 +254,225 @@ class Demo:
         with self.lock:
             self.alerts.close()
             shutil.rmtree(self.folder, ignore_errors=True)
+
+    # ---- the app page (part C): what `blackbox app` answers, for the demo
+
+    def display(self) -> dict[str, bool]:
+        """The screen settings: the process mode only (the day plan is always on the demo)."""
+        try:
+            saved = json.loads((self.settings_dir / DISPLAY_FILE).read_text("utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        mode = saved.get("process_mode") if isinstance(saved, dict) else None
+        return {"process_mode": mode if isinstance(mode, bool) else True}
+
+    def set_display(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        mode = body.get("process_mode")
+        if set(body) != {"process_mode"} or not isinstance(mode, bool):
+            return 400, {"ok": False, "message": "process_mode: true or false"}
+        with self.lock:
+            path = self.settings_dir / DISPLAY_FILE
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps({"process_mode": mode}), encoding="utf-8")
+            tmp.replace(path)
+        return 200, {"ok": True, "message": f"process mode {'on' if mode else 'off'}"}
+
+    def _report_names(self) -> list[str]:
+        return [f"report_{self.day.day}.html"] if self.ended else []
+
+    def state(self, mono: float) -> dict[str, Any]:
+        """The app page's state, in the shape the PC sends, with `site` for what differs."""
+        with self.lock:
+            self._now(mono)
+            ended, reports = self.ended, self._report_names()
+        mode = self.display()["process_mode"]
+        return {
+            "version": __version__,
+            "configured": True,
+            "problems": [],
+            "home": "",
+            "protection": "",
+            "settings": {
+                "env": "sandbox",
+                "markets": [],
+                "data_dir": "",
+                "tg_chat_id": "",
+                "tg_second_chat_id": "",
+                "tg_name": "",
+                "process_mode": mode,
+                "day_plan": True,
+            },
+            "key": {"saved": False, "masked": "", "error": None},
+            "telegram": {"saved": False, "masked": "", "error": None},
+            "dotenv": None,
+            "alerts_file": RULES_FILE,
+            "alerts_file_exists": True,
+            "recording": {
+                "state": "idle" if ended else "recording",
+                "since_ms": self.day.start_ms,
+                "markets": [],
+                "last_exit": None,
+            },
+            "reports": reports,
+            "console": [],
+            "site": {
+                "demo": True,
+                "signed_in": self.signed_in,
+                "day": self.day.day,
+                "ended": ended,
+                "start_ms": self.day.start_ms,
+                "end_ms": self.day.end_ms,
+                "now_ms": self.vnow,
+            },
+        }
+
+    def rules_state(self) -> dict[str, Any]:
+        settings, error = self._rules()
+        next_day = date.fromisoformat(self.day.day) + timedelta(days=1)
+        return {
+            "pending": [],
+            "schema": form_schema(),
+            "current": settings_data(settings),
+            "defaults": settings_data(demo_rules()),
+            "file": RULES_FILE,
+            "exists": True,
+            "error": error,
+            "day": self.day.day,
+            "next_day": next_day.isoformat(),
+            "next_start_ms": trading_day_start_ms(next_day),
+            "recording": False,
+            "site": True,
+        }
+
+    def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        existing, _ = self._rules()
+        try:
+            new = from_form(body.get("settings"), {r.name for r in existing.rules})
+        except SettingsError as exc:
+            return 400, {"ok": False, "message": str(exc)}
+        answer: dict[str, Any] = {"ok": True, "preview": {"first": True, "changes": []}}
+        if not save:
+            return 200, answer
+        with self.lock:
+            try:
+                write(new, self.rules_path, date.today().isoformat())
+            except (SettingsError, OSError):
+                return 500, {"ok": False, "message": "Not saved: try again."}
+        where = "to your account" if self.signed_in else "for this demo"
+        answer["message"] = f"Saved {where}. The rules apply when the day is replayed."
+        return 200, answer
+
+    def _ceiling(self):
+        """The rules the replay runs with: the plan may match them or be stricter."""
+        return [s for s in self.alerts.settings.rules if s.settings["enabled"]]
+
+    def _first_fill_ms(self) -> int | None:
+        return next((r["recv_ms"] for r in self.day.records[: self.next] if _is_fill(r)), None)
+
+    def plan_state(self, mono: float) -> dict[str, Any]:
+        from ..alerts.plan import STATE, form, no_session_ms, plan_path, read_plans
+
+        with self.lock:
+            self._now(mono)
+            day = self.day.day
+            versions = read_plans(plan_path(self.data, day))
+            today = versions[-1] if versions else None
+            first_ms = self._first_fill_ms()
+            entered = first_ms is not None
+            state = (today or {}).get("state") or {}
+            return {
+                "day": day,
+                "weekday": date.fromisoformat(day).strftime("%a"),
+                "enabled": True,
+                "source": "today" if today is not None else "settings",
+                "last_day": None,
+                "saved_ms": today["recv_ms"] if today else None,
+                "entered": entered,
+                "first_fill_ms": first_ms,
+                "no_session_ms": no_session_ms(plan_path(self.data, day)),
+                "rows": form(self._ceiling(), today, None, entered),
+                "state": {k: state.get(k) for k in STATE},
+                "last_note": None,
+                "marked": None,
+                "error": None,
+                "recording": not self.ended,
+                "now_ms": self.vnow,
+                "site": True,
+            }
+
+    def plan_save(self, body: dict[str, Any], mono: float) -> tuple[int, dict[str, Any]]:
+        from ..alerts.plan import check, plan_path, read_plans, save
+
+        with self.lock:
+            self._now(mono)
+            self._running()
+            versions = read_plans(plan_path(self.data, self.day.day))
+            latest = versions[-1] if versions else None
+            entered = self._first_fill_ms() is not None
+            plan, errors = check(self._ceiling(), body, latest, entered)
+            if errors:
+                return 400, {"ok": False, "message": "; ".join(errors)}
+            save(self.data, plan, self.vnow)
+        return 200, {"ok": True, "message": "Day plan saved. It applies within a second."}
+
+    def plan_no_session(self, mono: float) -> tuple[int, dict[str, Any]]:
+        from ..alerts.plan import save_no_session
+
+        with self.lock:
+            self._now(mono)
+            self._running()
+            save_no_session(self.data, self.vnow)
+            at = self.vnow
+        return 200, {"ok": True, "message": "No session today, noted.", "at_ms": at}
+
+    def _checkout_day(self, raw: Any) -> str:
+        if raw in (None, "", self.day.day):
+            return self.day.day
+        raise DemoError("No recording for this day.", 404)
+
+    def checkout_state(self, raw_day: Any, mono: float) -> tuple[int, dict[str, Any]]:
+        from ..checkout import checkout_path, facts, read_checkout
+
+        day = self._checkout_day(raw_day)
+        with self.lock:
+            self._now(mono)
+            view = self._view()
+            presses = read_presses(press_path(self.data, day))
+            return 200, {
+                "ok": True,
+                "day": day,
+                "weekday": date.fromisoformat(day).strftime("%a"),
+                "today": True,
+                "recording": not self.ended,
+                "facts": facts(view, presses),
+                "saved": read_checkout(checkout_path(self.data, day)),
+                "now_ms": self.vnow,
+                "site": True,
+            }
+
+    def checkout_save(self, body: dict[str, Any], mono: float) -> tuple[int, dict[str, Any]]:
+        from ..checkout import check, save
+
+        day = self._checkout_day(body.get("day"))
+        answers, errors = check(body)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        with self.lock:
+            self._now(mono)
+            row = save(self.data, day, answers, self.vnow)
+        return 200, {"ok": True, "message": "Check-out saved.", "at_ms": row["recv_ms"]}
+
+    def report(self, name: str, mono: float) -> str | None:
+        """The report page of the day once it is over, as `record` writes it at its stop."""
+        with self.lock:
+            self._now(mono)
+            if name not in self._report_names():
+                return None
+            day = self.day.day
+            rows = read_alert_rows(self.data / f"alerts_{day}.jsonl")
+            presses = read_presses(press_path(self.data, day))
+            records = self.day.records[: self.next]
+            return report_html(records, self.data, day, rows, presses)
 
 
 class Demos:
@@ -213,6 +486,7 @@ class Demos:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.root = home / "demo"
+        self.users = home / "users"  # each signed-in trader's rules and screen settings
         self._day = day
         self.max_demos = max_demos
         self.clock = clock
@@ -236,14 +510,17 @@ class Demos:
         for demo in done:
             demo.close()
 
-    def find(self, token: str | None) -> Demo | None:
+    def find(self, token: str | None, user_id: int | None = None) -> Demo | None:
+        """The demo of this cookie, when it belongs to the same trader (or guest) as the request:
+        after a sign-in or a sign-out the next request starts a demo of its own."""
         self.sweep()
         if not token:
             return None
         with self._lock:
-            return self._open.get(digest(token))
+            demo = self._open.get(digest(token))
+        return demo if demo is not None and demo.user_id == user_id else None
 
-    def start(self, ip: str, signed_in: bool) -> tuple[str, Demo]:
+    def start(self, ip: str, user_id: int | None = None) -> tuple[str, Demo]:
         """A new demo and its cookie token; DemoError when the site is full or the address busy."""
         self.sweep()
         day = self.day  # read outside the lock: the first time takes a moment
@@ -254,10 +531,11 @@ class Demos:
                             exc.retry_after) from None  # fmt: skip
         token = secrets.token_urlsafe(24)
         key = digest(token)
+        settings = None if user_id is None else self.users / str(int(user_id))
         with self._lock:
             if len(self._open) >= self.max_demos:
                 raise DemoError("The demo is full right now. Try again in a minute.", 503, 60)
-            demo = Demo(day, self.root / key[:32], self.clock(), signed_in)
+            demo = Demo(day, self.root / key[:32], self.clock(), user_id, settings)
             self._open[key] = demo
         return token, demo
 
