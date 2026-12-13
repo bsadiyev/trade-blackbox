@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — API keys on the website (stage H4, part A)
+- The account page has an "API key" section: a notice to read and accept, a tick box that the key is Read Only, the
+  environment and the key. After connecting, the page shows only the mask (D70).
+- `blackbox supervisor`: a separate service that keeps traders' keys. The website seals each key for it and cannot
+  open it again; the supervisor checks the key with the firm by one read request and keeps it only if the firm
+  accepts it. `blackbox supervisor --keygen FOLDER` creates its key pair.
+- A live key needs the second step at sign-in; one key per trader; a mail on every connect and disconnect.
+- `server/install.sh` installs the supervisor with the website: its own user, the key pair, `/etc/blackbox/keys.env`.
+  Connecting keys stays off until `BLACKBOX_KEYS` is set there. CI checks the install on Ubuntu 24.04.
+- `docs/server.md`, section 10. Recording with a connected key comes in the next part.
+
 ### 2026-12-13 — Website on the server (stage H3, part D)
 - `server/install.sh --domain NAME` installs the website too: the service `blackbox-site` on this computer only, and
   Caddy in front of it with HTTPS (D69). `update.sh` updates and restarts it with the recorder.

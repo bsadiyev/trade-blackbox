@@ -118,12 +118,14 @@ To remove:
 
 ```bash
 sudo systemctl disable --now blackbox
-sudo systemctl disable --now blackbox-site 2>/dev/null; sudo apt-get remove -y caddy   # with the website
-sudo rm -f /etc/systemd/system/blackbox.service /etc/systemd/system/blackbox-site.service
+sudo systemctl disable --now blackbox-site blackbox-supervisor 2>/dev/null; sudo apt-get remove -y caddy   # website
+sudo rm -f /etc/systemd/system/blackbox.service /etc/systemd/system/blackbox-site.service \
+    /etc/systemd/system/blackbox-supervisor.service
 sudo systemctl daemon-reload
 sudo rm -r /opt/blackbox /etc/blackbox   # the key goes with it
+sudo rm -rf /var/lib/blackbox-keys       # traders' sealed keys
 sudo rm -r /var/lib/blackbox             # the recorded days: copy them first if you want them
-sudo userdel blackbox
+sudo userdel blackbox-keys 2>/dev/null; sudo userdel blackbox
 ```
 
 ## 9. The website
@@ -170,3 +172,42 @@ Check from the PC: `https://blackbox.example.com` opens the start page, "Try the
 | `Config error: BLACKBOX_SITE_URL ...`, service `failed` | a wrong value in `site.env` | Fix it, `sudo systemctl restart blackbox-site` |
 | `site: no mail service set` | no `BLACKBOX_SMTP_HOST` | Fill in the mail service in `site.env` |
 | Caddy: `obtaining certificate` errors (`journalctl -u caddy`) | DNS not pointing here yet, or port 80 closed | Fix DNS or the router; Caddy tries again by itself |
+
+## 10. API keys of traders (supervisor)
+
+Stage H4 (D70). A trader connects a read-only key on the website, after a notice to read and confirm. The website
+seals the key with the public key of the **supervisor**, a third service, `blackbox-supervisor`, and cannot open it
+again. The supervisor runs as its own user, `blackbox-keys`, checks a new key with the firm by one `GET /accounts`,
+and keeps it, still sealed, in `/var/lib/blackbox-keys` (mode 700). The website reaches it only through the socket
+`/run/blackbox-keys/supervisor.sock` (group `blackbox`). In this part a connected key is checked and kept; recording
+with it comes with the workers of the next part.
+
+`install.sh` sets it up with the website: the user, the key pair `/etc/blackbox/supervisor.key` (root only, given to
+the service as a systemd credential) and `supervisor.pub`, and `/etc/blackbox/keys.env`. Connecting keys is **off**
+until it is opened there:
+
+```bash
+sudo nano /etc/blackbox/keys.env          # BLACKBOX_KEYS=sandbox  (or sandbox,live; empty = none)
+sudo systemctl restart blackbox-supervisor blackbox-site
+journalctl -u blackbox-supervisor -f
+```
+
+A live key also needs the second step at sign-in on the trader's account. Emptying `BLACKBOX_KEYS` stops new keys
+of both kinds at once.
+
+| Path | What |
+|---|---|
+| `/etc/blackbox/supervisor.key` | the private key: opens every stored key. Root only, **never in a backup** |
+| `/etc/blackbox/supervisor.pub` | the public key the website seals with |
+| `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys may be connected. Root only |
+| `/var/lib/blackbox-keys/` | one sealed key per trader, `<id>.sealed`. Not in backups |
+
+`install.sh` never replaces an existing key pair. If `supervisor.key` is lost, the stored keys cannot be opened:
+delete `/var/lib/blackbox-keys/*.sealed` and the pair, run `install.sh` again, and every trader connects the key
+again. A sealed key opens only for the trader it was connected by.
+
+| Journal | Cause | Fix |
+|---|---|---|
+| Website: "The recording service does not answer" | `blackbox-supervisor` stopped | `systemctl status blackbox-supervisor`, then start it |
+| `Config error: ... private key` | `supervisor.key` missing or damaged | See above: a new pair, keys connected again |
+| `key of trader N (sandbox) checked with the firm: unreachable` | the firm did not answer from this server | Section 2 |

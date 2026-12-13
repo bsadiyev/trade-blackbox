@@ -30,7 +30,8 @@ Not in this version: payments, a mobile app, other firms, the review layers of v
     could read it. How to revoke the key at the firm, and that revoking it stops recording within a minute.
   - No promise of results: the tool records and warns; it does not trade and does not decide.
 
-  The confirmation is stored with its time and the version of the notice; a new version asks again.
+  The confirmation is stored with its time and the version of the notice; a new version asks again. A second tick box
+  confirms that the key is Read Only.
 - Which keys can be connected (sandbox, live) is a setting of the server, so either can be stopped at once if needed.
 
 ## Parts
@@ -54,7 +55,8 @@ Telegram ── webhook ──────── web
   touch another, and the Windows program shares the code.
 - Data: one folder per trader with the files of [data-schema.md](data-schema.md), unchanged. `app.db` (SQLite) holds
   only what is about the service: users (email, password hash, encrypted second-factor secret), web sessions,
-  one-time mail links, confirmations of the key notice, encrypted keys, Telegram links.
+  one-time mail links, confirmations of the key notice, the environment and mask of a connected key, Telegram links.
+  The sealed keys themselves are kept by `supervisor` in a folder of its own (D70).
 - One Linux server, systemd units, Caddy for HTTPS. No containers, queue or separate database server until a
   measurement asks for them.
 
@@ -64,6 +66,10 @@ Telegram ── webhook ──────── web
   the private key. A break-in through the website does not open the stored keys.
 - The private key is a systemd credential, outside the database, the data folders and the backups. The trader's id is
   inside the encrypted text and checked on opening, so a record moved to another user does not open.
+- Built in H4 part A (D70): `web` hands the sealed key to `supervisor` over a local socket; `supervisor` runs as its
+  own user, checks the key with the firm by one `GET /accounts` and keeps it only if the firm accepts it, sealed, one
+  file per trader in a folder only it can read. No request to `supervisor` returns a key. A live key needs the second
+  step; the second step cannot be turned off while a live key is connected. One key per trader.
 - A worker gets its key through a pipe at start: not in the command line, the environment or a file.
 - Pages show a mask only, as now. Keys never reach URLs, logs or Telegram; the secret scan tests cover the new code.
 - **Stored keys are not backed up.** After the loss of the server a trader pastes the key again.
@@ -156,7 +162,7 @@ has no open position.
 ## Data and deletion
 
 - Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
-  encrypted key. No analytics, no third-party
+  sealed key (with `supervisor`). No analytics, no third-party
   scripts, no server log of addresses with ids in them.
 - **Disconnect the key**: deleted at once, recording stops, the data stays.
 - **Download my data**: a zip of the trader's folder.

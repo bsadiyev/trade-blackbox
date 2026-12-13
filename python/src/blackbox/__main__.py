@@ -512,8 +512,61 @@ def _site(port: int | None, host: str) -> int:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
     print(f"Trade Blackbox {__version__} site: {cfg.url}, data in {cfg.home}")
-    app = build(cfg)
+    try:
+        app = build(cfg)
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
     uvicorn.run(app, host=host, port=port or DEFAULT_PORT, proxy_headers=True, server_header=False)
+    return 0
+
+
+def _supervisor(keygen: Path | None, keys_dir: Path | None, private: Path | None) -> int:
+    """The supervisor of the hosted version (stage H4, D70): needs the `server` extra."""
+    from dotenv import find_dotenv, load_dotenv
+
+    try:
+        from .site import keys as sitekeys
+        from .site.config import load_keys_settings
+        from .site.supervisor import Supervisor
+    except ImportError:
+        print('the supervisor needs the server extra: pip install -e ".[server]"', file=sys.stderr)
+        return 2
+    if keygen is not None:
+        try:
+            private_path, public_path = sitekeys.keygen(keygen)
+        except FileExistsError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        print(f"private key: {private_path} (keep it out of backups)\npublic key: {public_path}")
+        return 0
+    load_dotenv(find_dotenv(usecwd=True), override=False)
+    try:
+        allowed, _public, address = load_keys_settings(os.environ)
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    if private is None:
+        creds = os.environ.get("CREDENTIALS_DIRECTORY", "")
+        if not creds:
+            print("give --private-key, or run it as the systemd service", file=sys.stderr)
+            return 2
+        private = Path(creds) / sitekeys.PRIVATE_NAME
+    try:
+        private_key = sitekeys.load_private(private)
+    except ValueError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    folder = keys_dir or _local_data_dir() / "keys"
+    supervisor = Supervisor(private_key, folder, allowed)
+    print(
+        f"Trade Blackbox {__version__} supervisor: keys {', '.join(allowed) or 'off'}, "
+        f"folder {folder}"
+    )
+    try:
+        asyncio.run(supervisor.serve(address))
+    except KeyboardInterrupt:
+        pass
     return 0
 
 
@@ -715,6 +768,24 @@ def main(argv: list[str] | None = None) -> int:
     web = sub.add_parser("site", help="the website of the hosted version (needs the server extra)")
     web.add_argument("--port", type=int, default=None, help="port (default 8770)")
     web.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
+    sup = sub.add_parser(
+        "supervisor",
+        help="keeps traders' API keys on the hosted version (needs the server extra)",
+    )
+    sup.add_argument(
+        "--keygen",
+        metavar="FOLDER",
+        type=Path,
+        help="create the key pair supervisor.key and supervisor.pub in FOLDER, then stop",
+    )
+    sup.add_argument(
+        "--keys-dir", type=Path, help="folder of the sealed keys (default <data folder>/keys)"
+    )
+    sup.add_argument(
+        "--private-key",
+        type=Path,
+        help="the private key file (default $CREDENTIALS_DIRECTORY/supervisor.key)",
+    )
     sub.add_parser(
         "status",
         help="today's log, last account frame, open trades, days not closed; local files only",
@@ -846,6 +917,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.command == "site":
         return _site(args.port, args.host)
+    if args.command == "supervisor":
+        return _supervisor(args.keygen, args.keys_dir, args.private_key)
     if args.command == "status":
         return _status()
     if args.command == "dashboard":
