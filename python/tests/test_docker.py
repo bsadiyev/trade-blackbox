@@ -1,0 +1,87 @@
+"""The Docker install (D71): what can be checked without Docker.
+
+Building and running it is the CI job `docker`."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+DOCKER = ROOT / "docker"
+
+
+def text(name: str) -> str:
+    return (DOCKER / name).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["setup.sh", "update.sh", "entrypoint.sh"])
+def test_scripts_have_unix_line_ends_and_run_as_programs(name):
+    raw = (DOCKER / name).read_bytes()
+    assert b"\r\n" not in raw
+    assert raw.startswith(b"#!/usr/bin/env bash\n") or raw.startswith(b"#!/bin/sh\n")
+    if name.endswith(".sh") and name != "entrypoint.sh":
+        assert b"\nset -euo pipefail\n" in raw
+    if shutil.which("git"):
+        mode = subprocess.run(
+            ["git", "ls-files", "-s", str(DOCKER / name)], capture_output=True, text=True
+        ).stdout.split()
+        assert not mode or mode[0] == "100755"
+
+
+def test_compose_holds_no_secret_and_publishes_only_caddy():
+    compose = text("compose.yaml")
+    for secret in ("FP_API_KEY", "SMTP_PASSWORD", "TG_BOT_TOKEN", "fp_test_", "fp_live_"):
+        assert secret not in compose
+    assert compose.count("ports:") == 1  # Caddy's 80 and 443 only
+    assert '"80:80"' in compose and '"443:443"' in compose
+
+
+def test_the_supervisor_gets_the_private_key_and_the_website_does_not():
+    compose = text("compose.yaml")
+    site = compose.split("\n  site:\n")[1].split("\n  supervisor:\n")[0]
+    supervisor = compose.split("\n  supervisor:\n")[1].split("\n  recorder:\n")[0]
+    assert "supervisor.key" not in site and "secrets:" not in site
+    assert "/etc/blackbox/supervisor.pub:/config/supervisor.pub:ro" in site
+    assert "secrets:\n      - supervisor.key" in supervisor
+    assert 'user: "10002:10001"' in supervisor
+    assert "--private-key, /run/secrets/supervisor.key" in supervisor
+    assert "site.env" not in supervisor  # no mail password in the supervisor
+
+
+def test_the_website_trusts_forwarded_addresses_from_caddy_only():
+    compose = text("compose.yaml")
+    caddy_ip = re.search(r"\n  caddy:\n.*?ipv4_address: ([\d.]+)", compose, re.S).group(1)
+    assert f"FORWARDED_ALLOW_IPS: {caddy_ip}" in compose
+    assert "reverse_proxy site:8770" in text("Caddyfile")
+    assert '--port, "8770"' in compose
+
+
+def test_ids_of_the_image_match_the_setup():
+    dockerfile, setup = text("Dockerfile"), text("setup.sh")
+    assert "--uid 10001 --gid 10001" in dockerfile and "--uid 10002 --gid 10001" in dockerfile
+    assert "USER 10001:10001" in dockerfile
+    assert 'install -d -o 10002 -g 10001 -m 0700 "$KEYS"' in setup
+    assert 'chown 10002:root "$ETC/supervisor.key"' in setup
+    assert 'chmod 0400 "$ETC/supervisor.key"' in setup
+    assert 'if [[ ! -e "$ETC/supervisor.key" ]]; then' in setup  # never a new pair over an old one
+
+
+def test_a_wrong_setting_or_refused_key_ends_the_container_without_a_restart_loop():
+    from blackbox.record import EXIT_KEY_REFUSED
+
+    entry = text("entrypoint.sh")
+    assert f"    2 | {EXIT_KEY_REFUSED})" in entry and "exit 0" in entry
+    assert "restart: on-failure" in text("compose.yaml")
+    assert "kill -TERM" in entry  # docker stop reaches the program: the log is closed
+
+
+def test_the_domain_file_stays_out_of_git():
+    assert "docker/.env" in (ROOT / ".gitignore").read_text(encoding="utf-8")
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert ignore[1] == "*"  # the image gets only what is listed after it
+    assert "!docker/.env" not in ignore and "!.env" not in ignore

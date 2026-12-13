@@ -2,6 +2,7 @@
 
 Recording around the clock on a Linux server, for one trader, with nobody at the screen (stage H2, D63, D64).
 The program on the PC stays as it is; this is a second, independent recorder of the same account.
+This page needs Python 3.12 in the system (Ubuntu 24.04 has it); without it, see [docker.md](docker.md).
 
 The server runs `record --unattended` as a systemd service. Every day after New York midnight it closes the day
 (tables, report, Telegram summary, compressed log) and tells by Telegram when recording breaks. Without the website

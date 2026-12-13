@@ -1,0 +1,129 @@
+# Server in Docker
+
+For a Linux server whose system has no Python 3.12 (D71). The program, Python 3.12 included, runs in containers;
+the server needs only Docker. Without Docker, follow [server.md](server.md): both ways run the same program with
+the same settings files.
+
+| Container | Runs | Reaches |
+|---|---|---|
+| `site` | The website (`blackbox site`) | Caddy only, inside Docker's network; the mail service |
+| `supervisor` | Traders' API keys (`blackbox supervisor`, D70) | The website through a socket; the firm's API |
+| `caddy` | HTTPS for the domain, gets and renews the certificate | Ports 80 and 443 of the server |
+| `recorder` | Optional: the recorder of stage H2 with one key from a file | The firm's API |
+
+Every program container runs as a user without rights (`blackbox`, id 10001; the supervisor `blackbox-keys`,
+id 10002), on a read-only file system, without capabilities. Only Caddy publishes ports.
+
+## 1. What the server needs
+
+- **Docker Engine with the compose plugin** (`docker compose version` answers 2.20 or newer). On Ubuntu or Debian:
+  [docs.docker.com/engine/install](https://docs.docker.com/engine/install/).
+- `git`, and sudo for the person who installs it.
+- **A domain name** without the firm's name in it, its DNS `A` record pointing to the server, ports **80 and 443**
+  reaching the server from the internet (Caddy needs 80 for the certificate).
+- **A mail service** with SMTP on the same domain, for registration mail (it can be added later).
+- About 2 GB of free memory and 10 GB of disk to start.
+- No login of the host with the ids 10001 or 10002 (`getent passwd 10001 10002` prints nothing); such a user could
+  read the files of the containers. `setup.sh` warns when there is one.
+
+## 2. Check that the firm answers from this server
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://developers.myfundedperpetuals.com/v1/accounts
+```
+
+`401` is right: the firm answers, it only wants a key. `403`, a timeout or no answer: the server's address is
+blocked or the network does not reach the firm; the program cannot work from here.
+
+## 3. Install
+
+```bash
+sudo git clone https://github.com/bsadiyev/trade-blackbox.git /opt/blackbox/src
+sudo /opt/blackbox/src/docker/setup.sh --domain blackbox.example.com
+```
+
+`setup.sh` creates the settings in `/etc/blackbox` (root only), the folders, the supervisor's key pair, builds the
+image (a few minutes the first time) and starts `site`, `supervisor` and `caddy`. Then fill in the mail service and
+run it again:
+
+```bash
+sudo nano /etc/blackbox/site.env          # BLACKBOX_SMTP_HOST, _PORT, _USER, _PASSWORD, _FROM
+sudo /opt/blackbox/src/docker/setup.sh
+```
+
+Check from a PC: `https://blackbox.example.com` opens the start page, "Try the demo" plays the recorded day,
+"Create account" sends the confirmation mail.
+
+**Connecting keys** on the website is off until it is opened (see [server.md](server.md), section 10):
+
+```bash
+sudo nano /etc/blackbox/keys.env          # BLACKBOX_KEYS=sandbox  (or sandbox,live; empty = none)
+sudo /opt/blackbox/src/docker/setup.sh
+```
+
+**The recorder of stage H2** (one key from a file, no website needed) starts once `FP_API_KEY` is set in
+`/etc/blackbox/blackbox.env` and `setup.sh` runs again. Leave it empty when traders connect keys on the website.
+
+## 4. Every day
+
+All commands from `/opt/blackbox/src`, with sudo:
+
+```bash
+cd /opt/blackbox/src
+sudo docker compose -f docker/compose.yaml ps                      # what runs
+sudo docker compose -f docker/compose.yaml logs -f site supervisor # follow the logs
+sudo docker compose -f docker/compose.yaml restart site            # restart one part
+```
+
+The containers start again by themselves after a crash and after the server restarts. A wrong setting or a key the
+firm refused stops a container on purpose (state `exited (0)`, the reason in its log): fix it, then run `setup.sh`.
+
+## 5. Update
+
+```bash
+sudo /opt/blackbox/src/docker/update.sh v0.2.7      # a release tag, or a commit
+```
+
+It builds the image of that version and restarts what changed. When the recorder runs, it waits until no trade is
+open (`--force` restarts anyway; that trade is then flagged). Going back is the same command with the earlier tag.
+
+## 6. Files
+
+| Path on the server | What |
+|---|---|
+| `/etc/blackbox/site.env` | the website's address and the mail service. Root only |
+| `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys traders may connect. Root only |
+| `/etc/blackbox/blackbox.env` | the recorder's key and Telegram (optional). Root only |
+| `/etc/blackbox/alerts.toml` | the recorder's rules |
+| `/etc/blackbox/supervisor.key` | the supervisor's private key: opens every stored key. **Never in a backup** |
+| `/etc/blackbox/supervisor.pub` | the public key the website seals keys with |
+| `/var/lib/blackbox/` | recorded days, and `site/` with `app.db` (accounts) and `secret.key` |
+| `/var/lib/blackbox-keys/` | traders' sealed keys. Not in backups |
+| `/opt/blackbox/src/docker/.env` | the domain, written by `setup.sh` |
+
+`setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`
+and the pair, run `setup.sh`: every trader connects the key again. `app.db` and `secret.key` belong together.
+
+Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver; Caddy keeps no access log.
+
+## 7. Trouble
+
+| Sign | Cause | Fix |
+|---|---|---|
+| `setup.sh`: `Docker with the compose plugin is needed` | no Docker, or the old `docker-compose` only | Install Docker Engine with the compose plugin |
+| `site` is `exited (0)`, log `Config error: ...` | a wrong value in `site.env` or `keys.env` | Fix it, run `setup.sh` |
+| `supervisor` is `exited (0)`, log `Config error: ... private key` | `supervisor.key` missing or damaged | See section 6 |
+| `recorder` is `exited (0)`, log `The firm refused the API key` | key revoked or expired | New read-only key in `blackbox.env`, run `setup.sh` |
+| Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |
+| `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
+| Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ... ps`, its log, `setup.sh` |
+
+## 8. Remove
+
+```bash
+cd /opt/blackbox/src
+sudo docker compose -f docker/compose.yaml --profile recorder down --volumes --rmi all
+sudo rm -r /etc/blackbox /var/lib/blackbox-keys   # settings and traders' sealed keys
+sudo rm -r /var/lib/blackbox                      # accounts and recorded days: copy them first if needed
+sudo rm -r /opt/blackbox
+```
