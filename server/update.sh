@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update Trade Blackbox on the server to a release tag or a commit (stage H2, D64):
+# Update Trade Blackbox on the server to a release tag or a commit (stage H2, D64; the website: D69):
 #   sudo /opt/blackbox/src/server/update.sh v0.2.7
 # It waits for no open trade: a restart during a trade flags that trade. --force restarts anyway.
 # Going back is the same command with the earlier tag.
@@ -31,5 +31,8 @@ fi
 git -C "$APP/src" fetch --quiet --tags origin
 git -C "$APP/src" -c advice.detachedHead=false checkout --quiet --detach "$REF"
 echo "== code at $(git -C "$APP/src" describe --tags --always)"
-"$APP/src/server/install.sh"
+"$APP/src/server/install.sh"  # restarts the website too, when it is installed
 systemctl --no-pager --lines=15 status blackbox.service || true
+if [[ -e /etc/systemd/system/blackbox-site.service ]]; then
+    systemctl --no-pager --lines=5 status blackbox-site.service || true
+fi

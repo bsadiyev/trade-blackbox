@@ -1,0 +1,52 @@
+# Trade Blackbox website on a Linux server (stage H3 part D, D69). Installed by server/install.sh --domain.
+# It listens on 127.0.0.1 only; Caddy in front of it gives HTTPS. The mail password is in /etc/blackbox/site.env
+# (root only), never here.
+[Unit]
+Description=Trade Blackbox website
+Documentation=https://github.com/bsadiyev/trade-blackbox/blob/main/docs/server.md
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=blackbox
+Group=blackbox
+EnvironmentFile=/etc/blackbox/site.env
+Environment=BLACKBOX_SITE_HOME=/var/lib/blackbox/site
+Environment=FP_DATA_DIR=/var/lib/blackbox
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/var/lib/blackbox
+ExecStart=/opt/blackbox/venv/bin/blackbox site --host 127.0.0.1 --port 8770
+Restart=always
+RestartSec=5
+# 2 = a setting in site.env is wrong: fix it, then start again
+RestartPreventExitStatus=2
+TimeoutStopSec=20
+MemoryMax=2G
+
+StateDirectory=blackbox
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

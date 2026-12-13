@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Install or repair Trade Blackbox on an Ubuntu server (stage H2, D64). Run as root from the cloned repository:
-#   sudo /opt/blackbox/src/server/install.sh [--owner LOGIN]
-# Safe to run again: it keeps the settings, the key and the recorded days.
+# Install or repair Trade Blackbox on an Ubuntu server (stage H2, D64; the website: stage H3 part D, D69).
+# Run as root from the cloned repository:
+#   sudo /opt/blackbox/src/server/install.sh [--owner LOGIN] [--domain NAME]
+# --domain installs the website too: the service blackbox-site and Caddy for HTTPS on that name.
+# Safe to run again: it keeps the settings, the key, the accounts and the recorded days. Once the website is
+# installed, running it again without --domain keeps it.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,16 +12,23 @@ APP=/opt/blackbox
 ETC=/etc/blackbox
 DATA=/var/lib/blackbox
 OWNER=""
+DOMAIN=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --owner) OWNER="$2"; shift 2 ;;
+        --domain) DOMAIN="$2"; shift 2 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
 
 [[ $EUID -eq 0 ]] || { echo "run it with sudo" >&2; exit 1; }
 [[ "$SRC" == "$APP/src" ]] || { echo "clone the repository to $APP/src first (docs/server.md)" >&2; exit 1; }
+if [[ -n "$DOMAIN" ]] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+    echo "--domain: a host name such as blackbox.example.com, without https:// or a path" >&2; exit 2
+fi
+SITE=0
+[[ -n "$DOMAIN" || -e "$ETC/site.env" ]] && SITE=1
 
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' \
     || { echo "Python 3.12 or newer is needed (Ubuntu 24.04 has it)" >&2; exit 1; }
@@ -49,7 +59,7 @@ fi
 echo "== program"
 [[ -x "$APP/venv/bin/python" ]] || python3 -m venv "$APP/venv"
 "$APP/venv/bin/pip" install --quiet --upgrade pip
-"$APP/venv/bin/pip" install --quiet "$SRC/python"
+"$APP/venv/bin/pip" install --quiet "$SRC/python[server]"  # the website's packages too
 "$APP/venv/bin/blackbox" self-test
 
 echo "== service"
@@ -59,6 +69,39 @@ systemctl enable blackbox.service >/dev/null
 
 if [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" != "yes" ]]; then
     echo "!! the clock is not synchronized: days are closed at midnight by this clock (timedatectl)"
+fi
+
+if [[ $SITE -eq 1 ]]; then
+    echo "== website"
+    if [[ ! -e "$ETC/site.env" ]]; then
+        sed "s/__DOMAIN__/$DOMAIN/" "$SRC/server/site.env.example" > "$ETC/site.env"
+        echo "   $ETC/site.env created: put the mail service in it"
+    fi
+    chmod 0600 "$ETC/site.env"
+    chown root:root "$ETC/site.env"
+    install -d -o blackbox -g blackbox -m 0750 "$DATA/site"
+    install -o root -g root -m 0644 "$SRC/server/blackbox-site.service" /etc/systemd/system/blackbox-site.service
+    systemctl daemon-reload
+    systemctl enable blackbox-site.service >/dev/null
+    if [[ -n "$DOMAIN" ]]; then
+        command -v caddy >/dev/null || { apt-get update -qq && apt-get install -y caddy; }
+        marker="# Trade Blackbox: written by"
+        if [[ ! -s /etc/caddy/Caddyfile ]] || head -n1 /etc/caddy/Caddyfile | grep -qF "$marker" \
+            || grep -q '^:80 {' /etc/caddy/Caddyfile; then  # Ubuntu's own placeholder may be replaced
+            sed "s/__DOMAIN__/$DOMAIN/" "$SRC/server/Caddyfile.template" > /etc/caddy/Caddyfile
+            systemctl enable caddy.service >/dev/null
+            systemctl reload-or-restart caddy.service
+            echo "   Caddy serves https://$DOMAIN"
+        else
+            echo "!! /etc/caddy/Caddyfile was not written by this script: left as it is (see docs/server.md)"
+        fi
+    fi
+    systemctl restart blackbox-site.service
+    if grep -Eq '^BLACKBOX_SMTP_HOST=.+' "$ETC/site.env"; then
+        echo "   website started"
+    else
+        echo "   website started without mail: sudo nano $ETC/site.env, then sudo systemctl restart blackbox-site"
+    fi
 fi
 
 if grep -Eq '^FP_API_KEY=.+' "$ETC/blackbox.env"; then

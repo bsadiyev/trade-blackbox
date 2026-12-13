@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Website on the server (stage H3, part D)
+- `server/install.sh --domain NAME` installs the website too: the service `blackbox-site` on this computer only, and
+  Caddy in front of it with HTTPS (D69). `update.sh` updates and restarts it with the recorder.
+- `/etc/blackbox/site.env` (root only) holds the address and the mail service; the server now installs the `server`
+  extra.
+- CI installs the website behind Caddy on Ubuntu 24.04 and checks it over HTTPS; checks in the server job that
+  `set -e` ignored now fail as they should.
+- `docs/server.md`, section 9: domain, ports, mail service, install and trouble.
+
 ### 2026-12-13 — Website screens on the demo (stage H3, part C1)
 - The demo has the tabs of the app (D68): Session, Rules, Reports, Settings under `/demo/`, with the day plan, the
   check-out and the report of the recorded day.

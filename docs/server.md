@@ -4,15 +4,17 @@ Recording around the clock on a Linux server, for one trader, with nobody at the
 The program on the PC stays as it is; this is a second, independent recorder of the same account.
 
 The server runs `record --unattended` as a systemd service. Every day after New York midnight it closes the day
-(tables, report, Telegram summary, compressed log) and tells by Telegram when recording breaks. Nothing on the server
-listens on the network.
+(tables, report, Telegram summary, compressed log) and tells by Telegram when recording breaks. Without the website
+nothing on the server listens on the network; the website (section 9, stage H3 part D, D69) is served by Caddy on
+ports 80 and 443.
 
 ## 1. What the server's administrator sets up
 
 - Ubuntu 24.04 LTS (it has Python 3.12). With two disks: a mirror (RAID 1).
 - A login for the trader with `sudo`, by SSH key only.
 - The clock synchronized (`timedatectl` shows `System clock synchronized: yes`; Ubuntu does it by default).
-- No open ports beyond SSH: the program only connects out, to the firm and to Telegram.
+- No open ports beyond SSH: the program only connects out, to the firm and to Telegram. With the website, ports 80
+  and 443 too, reachable from the internet (behind a home router: forwarded to the server).
 
 Whoever has `root` on the server can read the API key in `/etc/blackbox/blackbox.env`. With a sandbox key that is
 acceptable; a live key belongs only on a server that only the trader administers.
@@ -116,8 +118,55 @@ To remove:
 
 ```bash
 sudo systemctl disable --now blackbox
-sudo rm /etc/systemd/system/blackbox.service && sudo systemctl daemon-reload
+sudo systemctl disable --now blackbox-site 2>/dev/null; sudo apt-get remove -y caddy   # with the website
+sudo rm -f /etc/systemd/system/blackbox.service /etc/systemd/system/blackbox-site.service
+sudo systemctl daemon-reload
 sudo rm -r /opt/blackbox /etc/blackbox   # the key goes with it
 sudo rm -r /var/lib/blackbox             # the recorded days: copy them first if you want them
 sudo userdel blackbox
 ```
+
+## 9. The website
+
+The website of the hosted version (stage H3, D69): registration, sign-in, the demo and the screens. It runs as a
+second service, `blackbox-site`, as the same user `blackbox`, on `127.0.0.1:8770` only; Caddy in front of it gets
+and renews the HTTPS certificate by itself and passes the requests on. Caddy keeps no access log.
+
+Before installing:
+
+1. **A domain name** without the firm's name in it, and a DNS `A` record of it (or of a subdomain) pointing to the
+   server's public address. Check from the PC: `nslookup blackbox.example.com` gives the server's address.
+2. **Ports 80 and 443** reach the server from the internet (behind a home router: forwarded to it). Caddy needs
+   port 80 for the certificate.
+3. **A mail service** with SMTP on the same domain (the service verifies the domain by DNS records). Without it,
+   mail is only written to `/var/lib/blackbox/site/mail` and nobody outside can confirm an address.
+
+Install, with the name people will open:
+
+```bash
+sudo /opt/blackbox/src/server/install.sh --domain blackbox.example.com
+sudo nano /etc/blackbox/site.env          # the mail service: BLACKBOX_SMTP_*
+sudo systemctl restart blackbox-site
+journalctl -u blackbox-site -f
+```
+
+`install.sh` installs Caddy, writes `/etc/caddy/Caddyfile` (only if it is empty, Ubuntu's placeholder or written by
+this script before), creates `/etc/blackbox/site.env` (root only) and starts the website. The recorder of sections
+3 and 4 is not needed for the website. Running `install.sh` or `update.sh` again keeps the website and restarts it.
+
+Check from the PC: `https://blackbox.example.com` opens the start page, "Try the demo" plays the recorded day,
+"Create account" sends the confirmation mail.
+
+| Path | What |
+|---|---|
+| `/etc/blackbox/site.env` | the address, the mail service, the demo limit. Root only |
+| `/var/lib/blackbox/site/` | `app.db` (accounts), `secret.key` (opens the second-step secrets), `users/`, `demo/` |
+| `/etc/caddy/Caddyfile` | the domain and the proxy to `127.0.0.1:8770` |
+
+`app.db` and `secret.key` belong together: a copy of one without the other is of no use. Backups come with H4.
+
+| Journal | Cause | Fix |
+|---|---|---|
+| `Config error: BLACKBOX_SITE_URL ...`, service `failed` | a wrong value in `site.env` | Fix it, `sudo systemctl restart blackbox-site` |
+| `site: no mail service set` | no `BLACKBOX_SMTP_HOST` | Fill in the mail service in `site.env` |
+| Caddy: `obtaining certificate` errors (`journalctl -u caddy`) | DNS not pointing here yet, or port 80 closed | Fix DNS or the router; Caddy tries again by itself |

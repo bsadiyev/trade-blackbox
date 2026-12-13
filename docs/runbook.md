@@ -379,7 +379,7 @@ the database, never in the repository) and `mail/` with one `.eml` file per mess
 each open demo writes its alerts, presses, day plan and check-out to `<home>/demo/` and deletes them when its page is
 closed. A signed-in account keeps its demo rules and the process mode in `<home>/users/<id>/`. Settings for a server
 (`BLACKBOX_SITE_URL`, `BLACKBOX_SITE_HOME`, `BLACKBOX_SMTP_*`, `BLACKBOX_DEMO_MAX`) are listed in `python/src/blackbox/site/config.py`;
-the server install comes with H3 part D.
+the install on a server is in [server.md](server.md), section 9.
 
 ### Make a test fixture (sandbox logs only)
 
