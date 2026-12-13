@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Docker setup: busy ports
+- `docker/setup.sh` stops with a clear message, naming the program, when ports 80/443 are held by another
+  program, instead of failing inside Docker. CI checks it (its runner had a program on port 443).
+
 ### 2026-12-13 — Server in Docker
 - A second way to install on a server, for systems without Python 3.12: `docker/` with one image, `compose.yaml`
   (website, supervisor of API keys, Caddy, optional recorder), `setup.sh --domain NAME` and `update.sh <tag>` (D71).

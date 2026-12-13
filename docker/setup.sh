@@ -78,6 +78,15 @@ chown root:root "$ETC/supervisor.pub"
 chmod 0644 "$ETC/supervisor.pub"
 
 echo "== start"
+# Caddy needs ports 80 and 443 of the host. Say so plainly if another program holds them.
+if [[ -z "$(compose ps -q caddy 2>/dev/null)" ]] && command -v ss >/dev/null; then
+    busy=$(ss -Hltnp '( sport = :80 or sport = :443 )' || true)
+    if [[ -n "$busy" ]]; then
+        echo "Ports 80/443 are in use by another program; stop it or move it, then run setup.sh again:" >&2
+        echo "$busy" >&2
+        exit 1
+    fi
+fi
 profiles=()
 if grep -Eq '^FP_API_KEY=.+' "$ETC/blackbox.env"; then
     profiles=(--profile recorder)

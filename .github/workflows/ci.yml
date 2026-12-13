@@ -150,6 +150,19 @@ jobs:
       DC: docker compose -f docker/compose.yaml
     steps:
       - uses: actions/checkout@v4
+      - name: Busy ports are refused
+        # The runner image has a program on port 443; setup.sh must name it and stop, then the port is freed.
+        run: |
+          sudo ss -Hltnp '( sport = :80 or sport = :443 )' || true
+          if sudo ss -Hltn '( sport = :80 or sport = :443 )' | grep -q .; then
+            ! sudo docker/setup.sh --domain localhost 2> err.txt
+            cat err.txt
+            grep -q 'Ports 80/443 are in use' err.txt
+          fi
+          for s in nginx apache2 caddy haproxy; do sudo systemctl stop "$s" 2>/dev/null || true; done
+          sudo fuser -k -n tcp 80 443 || true
+          sleep 2
+          test -z "$(sudo ss -Hltn '( sport = :80 or sport = :443 )')"
       - name: Set up
         run: |
           sudo docker/setup.sh --domain localhost
