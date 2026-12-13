@@ -4,7 +4,10 @@
 # No access log: no record of addresses and paths (docs/hosted.md, "Data and deletion").
 __DOMAIN__ {
 	encode zstd gzip
-	header Strict-Transport-Security "max-age=31536000"
-	header -Server
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		defer
+	}
 	reverse_proxy 127.0.0.1:8770
 }

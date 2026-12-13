@@ -87,7 +87,7 @@ def test_the_site_listens_on_this_computer_only_behind_caddy():
     assert service["ExecStart"].endswith(f"blackbox site --host 127.0.0.1 --port {DEFAULT_PORT}")
     caddy = (SERVER / "Caddyfile.template").read_text(encoding="utf-8")
     assert f"reverse_proxy 127.0.0.1:{DEFAULT_PORT}" in caddy
-    assert "Strict-Transport-Security" in caddy and "header -Server" in caddy
+    assert "Strict-Transport-Security" in caddy and "\t\t-Server\n" in caddy and "defer" in caddy
     rules = [line.strip() for line in caddy.splitlines() if not line.lstrip().startswith("#")]
     assert not any(line.startswith("log") for line in rules)  # no access log of addresses
     assert caddy.startswith("# Trade Blackbox: written by")  # install.sh rewrites only its own file
