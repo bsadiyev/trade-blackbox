@@ -172,8 +172,10 @@ An optional extra, `trade-blackbox[server]`; the Windows program does not get th
 | `starlette`, `uvicorn` | The website | `http.server`, whose own documentation advises against production use; FastAPI (validation layer not needed) |
 | `PyNaCl` | Sealed boxes: encrypting with a public key | Own construction from primitives |
 | `argon2-cffi` | Password hashes | `hashlib.scrypt` (fewer safe defaults); own scheme |
+| `segno` | The QR code of the second-factor key (D66) | `qrcode` (Pillow for SVG); drawing it in the browser |
 
-The second factor (HMAC, RFC 6238) and mail (`smtplib`) come from the standard library.
+The second factor (HMAC, RFC 6238) and mail (`smtplib`) come from the standard library. `PyNaCl` also encrypts the
+second-factor secret in `app.db` with a key file of the website (D66).
 
 ## Stages
 

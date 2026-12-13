@@ -16,6 +16,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The website of the hosted version (D61, D65, D66); the Windows program does not get them.
+server = [
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+    "argon2-cffi>=23.1",
+    "pynacl>=1.5",
+    "segno>=1.6",
+]
 dev = [
     "pytest>=8",
     "ruff>=0.6",
@@ -25,7 +33,7 @@ dev = [
 blackbox = "blackbox.__main__:main"
 
 [tool.setuptools.package-data]
-blackbox = ["web/*.html", "web/*.css", "web/*.js", "web/vendor/webawesome/*", "web/vendor/webawesome/icons/*.svg"]
+blackbox = ["web/*.html", "web/site/*", "web/*.css", "web/*.js", "web/vendor/webawesome/*", "web/vendor/webawesome/icons/*.svg"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

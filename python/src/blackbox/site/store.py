@@ -1,0 +1,127 @@
+"""`app.db`: what is about the service only (D61, D65). Trade data stays in the trader's folder.
+
+SQLite from the standard library, one connection behind a lock: the site is one process. The schema
+version is `PRAGMA user_version`; every change is a new step in `STEPS`, never an edit of an
+old one.
+Tokens and codes are stored as SHA-256 hashes, the second-factor secret encrypted (`Box`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+STEPS = [
+    """
+    CREATE TABLE users (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        pw_hash TEXT NOT NULL,
+        created_ms INTEGER NOT NULL,
+        confirmed_ms INTEGER,
+        totp_secret BLOB,
+        totp_pending BLOB,
+        totp_last INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_ms INTEGER NOT NULL,
+        seen_ms INTEGER NOT NULL,
+        expires_ms INTEGER NOT NULL,
+        keep INTEGER NOT NULL,
+        device TEXT NOT NULL
+    );
+    CREATE INDEX sessions_user ON sessions(user_id);
+    CREATE TABLE links (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        data TEXT,
+        expires_ms INTEGER NOT NULL,
+        used_ms INTEGER
+    );
+    CREATE TABLE tickets (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        keep INTEGER NOT NULL,
+        device TEXT NOT NULL,
+        expires_ms INTEGER NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE recovery (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash TEXT NOT NULL,
+        used_ms INTEGER,
+        PRIMARY KEY (user_id, code_hash)
+    );
+    CREATE TABLE devices (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device TEXT NOT NULL,
+        seen_ms INTEGER NOT NULL,
+        PRIMARY KEY (user_id, device)
+    );
+    """,
+]
+
+
+def digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+class Store:
+    def __init__(self, path: Path | str) -> None:
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.lock = threading.RLock()
+        self.db.execute("PRAGMA foreign_keys = ON")
+        if str(path) != ":memory:":
+            self.db.execute("PRAGMA journal_mode = WAL")
+        self._migrate()
+
+    def _migrate(self) -> None:
+        with self.tx() as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            for number, step in enumerate(STEPS[version:], start=version + 1):
+                _script(db, step)
+                db.execute(f"PRAGMA user_version = {number}")
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        """One transaction; nested calls join the outer one."""
+        with self.lock:
+            if self.db.in_transaction:
+                yield self.db
+                return
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                yield self.db
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
+
+    def one(self, sql: str, *args) -> sqlite3.Row | None:
+        with self.lock:
+            return self.db.execute(sql, args).fetchone()
+
+    def all(self, sql: str, *args) -> list[sqlite3.Row]:
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
+
+    def close(self) -> None:
+        with self.lock:
+            self.db.close()
+
+
+def _script(db: sqlite3.Connection, script: str) -> None:
+    """`executescript` would commit the open transaction: run the statements one by one."""
+    for statement in script.split(";"):
+        if statement.strip():
+            db.execute(statement)

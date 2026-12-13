@@ -50,11 +50,30 @@ MODULES = (
     "blackbox.view",
 )
 
+# The website of the hosted version (stage H3): only where the `server` extra is installed.
+SITE_MODULES = (
+    "blackbox.site.accounts",
+    "blackbox.site.box",
+    "blackbox.site.config",
+    "blackbox.site.limits",
+    "blackbox.site.mail",
+    "blackbox.site.passwords",
+    "blackbox.site.store",
+    "blackbox.site.totp",
+    "blackbox.site.web",
+)
+
 
 def _modules() -> str:
     for name in MODULES:
         importlib.import_module(name)
-    return f"{len(MODULES)} modules"
+    try:
+        importlib.import_module("starlette")
+    except ImportError:
+        return f"{len(MODULES)} modules (website: server extra not installed)"
+    for name in SITE_MODULES:
+        importlib.import_module(name)
+    return f"{len(MODULES)} modules, website {len(SITE_MODULES)} modules"
 
 
 def _pages() -> str:

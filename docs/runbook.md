@@ -362,6 +362,22 @@ python -m blackbox app
   Settings, This PC, or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
   `python -m blackbox rebuild` later).
 
+### Website of the hosted version (development)
+
+The website (stage H3) needs the `server` extra. On this PC it runs on `http://127.0.0.1:8770` and writes
+every message it would send into a folder instead of mailing it:
+
+```
+pip install -e ".[server]"
+blackbox site
+```
+
+Data goes to `<data folder>/site`: `app.db`, `secret.key` (the key that encrypts second-step secrets; keep it with
+the database, never in the repository) and `mail/` with one `.eml` file per message. Links in those files are encoded
+(`=3D` stands for `=`); open the file in a mail program or copy the link from it there. Settings for a server
+(`BLACKBOX_SITE_URL`, `BLACKBOX_SITE_HOME`, `BLACKBOX_SMTP_*`) are listed in `python/src/blackbox/site/config.py`;
+the server install comes with H3 part D.
+
 ### Make a test fixture (sandbox logs only)
 
 ```powershell

@@ -1,0 +1,91 @@
+"""Settings of the website, from the environment (on the server: `/etc/blackbox/site.env`).
+
+- `BLACKBOX_SITE_URL`: the address people open, used in links by mail
+  (default `http://127.0.0.1:8770`);
+- `BLACKBOX_SITE_HOME`: folder of `app.db`, the key file and, without SMTP, the mail folder
+  (default `<data folder>/site`);
+- `BLACKBOX_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`: the mail service
+  (none: each message is written to `<home>/mail`).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..config import ConfigError, default_data_dir
+
+DEFAULT_PORT = 8770
+
+
+@dataclass(frozen=True)
+class SiteConfig:
+    url: str
+    home: Path
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    smtp_from: str = ""
+
+    @property
+    def db_path(self) -> Path:
+        return self.home / "app.db"
+
+    @property
+    def key_path(self) -> Path:
+        return self.home / "secret.key"
+
+    @property
+    def mail_dir(self) -> Path:
+        return self.home / "mail"
+
+
+def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
+    env = os.environ if environ is None else environ
+    url = env.get("BLACKBOX_SITE_URL", "").strip().rstrip("/") or f"http://127.0.0.1:{DEFAULT_PORT}"
+    if not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise ConfigError("BLACKBOX_SITE_URL must start with https:// (http only on this computer)")
+    home = Path(
+        env.get("BLACKBOX_SITE_HOME", "").strip() or default_data_dir() / "site"
+    ).expanduser()
+    host = env.get("BLACKBOX_SMTP_HOST", "").strip()
+    sender = env.get("BLACKBOX_SMTP_FROM", "").strip()
+    if host and not sender:
+        raise ConfigError("BLACKBOX_SMTP_FROM is needed with BLACKBOX_SMTP_HOST")
+    try:
+        port = int(env.get("BLACKBOX_SMTP_PORT", "587") or 587)
+    except ValueError:
+        raise ConfigError("BLACKBOX_SMTP_PORT must be a number") from None
+    return SiteConfig(
+        url,
+        home,
+        host,
+        port,
+        env.get("BLACKBOX_SMTP_USER", "").strip(),
+        env.get("BLACKBOX_SMTP_PASSWORD", ""),
+        sender,
+    )
+
+
+def build(cfg: SiteConfig, *, status=print):
+    """The site's app from its settings."""
+    from .accounts import Accounts, MailQueue
+    from .box import Box, load_key
+    from .mail import FolderMailer, SmtpMailer
+    from .store import Store
+    from .web import create_app
+
+    if cfg.smtp_host:
+        mailer = SmtpMailer(
+            cfg.smtp_host, cfg.smtp_port, cfg.smtp_user, cfg.smtp_password, cfg.smtp_from
+        )
+    else:
+        mailer = FolderMailer(cfg.mail_dir)
+        status(f"site: no mail service set; mail is written to {cfg.mail_dir}")
+    accounts = Accounts(
+        Store(cfg.db_path), MailQueue(mailer, status=status), Box(load_key(cfg.key_path)), cfg.url
+    )
+    return create_app(accounts, cfg.url)
