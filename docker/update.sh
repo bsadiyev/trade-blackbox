@@ -28,8 +28,8 @@ if [[ $FORCE -eq 0 ]] && [[ -n "$(compose ps --status running -q recorder 2>/dev
     fi
 fi
 
-git -C "$SRC" fetch --quiet --tags origin
-git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$REF"
-echo "== code at $(git -C "$SRC" describe --tags --always)"
+(cd "$SRC" && git fetch --quiet --tags origin)
+(cd "$SRC" && git -c advice.detachedHead=false checkout --quiet --detach "$REF")
+echo "== code at $(cd "$SRC" && git describe --tags --always)"
 "$SRC/docker/setup.sh"  # builds the image again and restarts what changed
 docker image prune -f >/dev/null

@@ -170,7 +170,7 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | `setup.sh`: `Port N is in use by another program` | `--behind-proxy` with a port another program holds | Another port |
 | `site` log: `SSL` or `STARTTLS extension not supported by server` when mail is sent | the mail service has no encryption | `BLACKBOX_SMTP_SECURITY=none` if it is on this server (section 3) |
 | nginx: `502 Bad Gateway` | `site` not running, or another port in nginx than in `--behind-proxy` | `docker compose ps`; the same port in both |
-| `update.sh`: `Your local changes ... would be overwritten` | `compose.yaml` or `Caddyfile` edited on the server | `git -C /opt/blackbox/src checkout docker/`, then the options of `setup.sh` |
+| `update.sh`: `Your local changes ... would be overwritten` | `compose.yaml` or `Caddyfile` edited on the server | `cd /opt/blackbox/src && git checkout docker/`, then the options of `setup.sh` |
 | Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |
 | `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
 | Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ps`, its log, `setup.sh` |

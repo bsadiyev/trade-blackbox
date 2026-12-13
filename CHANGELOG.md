@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Updates with an old git
+- `server/update.sh` and `docker/update.sh` stopped at `Unknown option: -C` with git older than 1.8.5 (still shipped by
+  some long-term server systems). They no longer use `git -C`; the same in `docs/docker.md`.
+
 ## [0.3.0] — 2026-12-13
 
 The hosted version's server side (website, accounts, demo, API keys, server and Docker install); in the Windows
