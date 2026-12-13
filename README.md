@@ -7,11 +7,16 @@
 rebuilds each trade, and speaks up while a bad habit is happening. Read-only: it never places, changes or cancels
 orders.
 
-### [Live demo](https://bsadiyev.github.io/trade-blackbox/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest)
+### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
 > **Status: a working product on the MyFundedPerps API, v0.3.0 (2026-12-13).** A Windows program: unzip, double-click,
 > paste a read-only key. The first prototype ran in Quantower; the port to the MyFundedPerps API is done and has been
 > released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
+>
+> **Hosted version (beta):** [traderbox.norm.kz](https://traderbox.norm.kz/). The demo replays a recorded sandbox day
+> on the session screen, no account needed. Registration is open; connecting a key works, recording with it comes in
+> the next release. **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
+> the same session screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 
 ![Session screen: a position without a stop for 1:14, shown as one large signal with a timer, beside the position size card](docs/images/screen-session.png)
 
