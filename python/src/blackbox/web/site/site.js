@@ -52,7 +52,7 @@
     const d = new Date(ms), mins = Math.round((Date.now() - ms) / 60000);
     if (mins < 2) return "active now";
     if (mins < 60) return `${mins} min ago`;
-    return d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+    return d.toLocaleString("en-GB", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
   };
 
   const pages = {
@@ -210,7 +210,7 @@
 
       // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
       let keyState = null;
-      const day = (ms) => new Date(ms).toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"});
+      const day = (ms) => new Date(ms).toLocaleDateString("en-GB",{year: "numeric", month: "short", day: "numeric"});
       const keyReady = () => {
         if (!keyState) return;
         const env = $("keyEnv2").value;

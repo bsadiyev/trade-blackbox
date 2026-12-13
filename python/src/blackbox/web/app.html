@@ -951,7 +951,7 @@ function localStart(ms) {
   const d = new Date(ms), now = new Date();
   const hm = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
   const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 86400000);
-  const when = days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString();
+  const when = days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString("en-GB", {month: "short", day: "numeric"});
   return hm + " " + when + " your time";
 }
 
