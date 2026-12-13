@@ -114,6 +114,7 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | `site` is `exited (0)`, log `Config error: ...` | a wrong value in `site.env` or `keys.env` | Fix it, run `setup.sh` |
 | `supervisor` is `exited (0)`, log `Config error: ... private key` | `supervisor.key` missing or damaged | See section 6 |
 | `recorder` is `exited (0)`, log `The firm refused the API key` | key revoked or expired | New read-only key in `blackbox.env`, run `setup.sh` |
+| `setup.sh`: `Ports 80/443 are in use by another program` | another web server (nginx, Apache) already serves this host | Stop it, or give this tool its own server; the program holding the port is printed below the message |
 | Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |
 | `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
 | Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ... ps`, its log, `setup.sh` |
