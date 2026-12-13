@@ -1,0 +1,221 @@
+// The website of the hosted version (stage H3 part A). One script for every page: what runs is chosen by
+// <body data-page>. Every text from the server is set with textContent, never as HTML. Tokens from mail links
+// come after "#": read here, sent in a POST body, and removed from the address bar at once.
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const val = (id) => ($(id).value || "").trim();
+  const raw = (id) => $(id).value || "";
+
+  async function call(path, body, method) {
+    try {
+      const r = await fetch("/api/" + path, method === "GET" ? {cache: "no-store"} : {
+        method: "POST", cache: "no-store",
+        headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
+        body: JSON.stringify(body || {}),
+      });
+      const data = (r.headers.get("content-type") || "").startsWith("application/json") ? await r.json() : {};
+      return Object.assign({status: r.status}, data, r.ok ? {} : {ok: false});
+    } catch (e) {
+      return {ok: false, error: "The site does not answer. Check the connection and try again."};
+    }
+  }
+
+  function say(id, ok, text) {
+    const el = $(id);
+    el.textContent = text || "";
+    el.className = "msg " + (ok ? "ok" : "bad");
+  }
+
+  function busy(button, on) { button.loading = on; button.disabled = on; }
+
+  // Run `work` on the button's click and on Enter inside the form.
+  function onSubmit(formId, buttonId, work) {
+    const form = $(formId), button = $(buttonId);
+    const go = async (e) => {
+      if (e) e.preventDefault();
+      if (button.disabled) return;
+      busy(button, true);
+      try { await work(); } finally { busy(button, false); }
+    };
+    button.addEventListener("click", go);
+    form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName !== "WA-BUTTON") go(e); });
+  }
+
+  function hashToken() {
+    const m = /[#&]t=([A-Za-z0-9_-]{20,})/.exec(location.hash);
+    history.replaceState(null, "", location.pathname);
+    return m ? m[1] : "";
+  }
+
+  const when = (ms) => {
+    const d = new Date(ms), mins = Math.round((Date.now() - ms) / 60000);
+    if (mins < 2) return "active now";
+    if (mins < 60) return `${mins} min ago`;
+    return d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+  };
+
+  const pages = {
+    create() {
+      onSubmit("form", "go", async () => {
+        const email = val("email");
+        const r = await call("register", {email, password: raw("password")});
+        if (!r.ok) return say("msg", false, r.error);
+        $("sentTo").textContent = email;
+        $("form").hidden = true;
+        $("sent").hidden = false;
+      });
+      $("resend").addEventListener("click", async () => {
+        busy($("resend"), true);
+        const r = await call("resend", {email: $("sentTo").textContent});
+        busy($("resend"), false);
+        say("resendMsg", r.ok, r.ok ? "Sent again. Check the spam folder too." : r.error);
+      });
+    },
+
+    signin() {
+      let ticket = "";
+      onSubmit("form", "go", async () => {
+        const r = await call("signin", {email: val("email"), password: raw("password"), keep: $("keep").checked});
+        if (r.step === "code") {
+          ticket = r.ticket;
+          $("form").hidden = true;
+          $("second").hidden = false;
+          $("code").focus();
+          return;
+        }
+        if (!r.ok) return say("msg", false, r.error);
+        location.assign(r.next);
+      });
+      onSubmit("second", "check", async () => {
+        const r = await call("signin/code", {ticket, code: val("code")});
+        if (!r.ok) {
+          say("codeMsg", false, r.error);
+          if (r.status === 410) setTimeout(() => location.reload(), 2500);
+          return;
+        }
+        location.assign(r.next);
+      });
+      $("useRecovery").addEventListener("click", (e) => {
+        e.preventDefault();
+        $("code").label = "Recovery code";
+        $("code").placeholder = "xxxxx-xxxxx";
+        $("code").removeAttribute("maxlength");
+        $("code").inputmode = "text";
+        $("useRecovery").hidden = true;
+        $("code").focus();
+      });
+    },
+
+    reset() {
+      const token = hashToken();
+      if (token) { $("ask").hidden = true; $("choose").hidden = false; }
+      onSubmit("ask", "send", async () => {
+        const r = await call("reset", {email: val("email")});
+        if (!r.ok) return say("msg", false, r.error);
+        say("msg", true, "If an account uses this address, a link is on its way. It works for 30 minutes.");
+      });
+      onSubmit("choose", "save", async () => {
+        if (raw("p1") !== raw("p2")) return say("saveMsg", false, "The two passwords differ.");
+        const r = await call("reset/finish", {token, password: raw("p1")});
+        if (!r.ok) return say("saveMsg", false, r.error);
+        $("choose").hidden = true;
+        $("done").hidden = false;
+      });
+    },
+
+    async confirm() {
+      const token = hashToken();
+      if (!token) return say("msg", false, "This link is not complete. Open it from the message again.");
+      const r = await call("confirm", {token});
+      if (!r.ok) { $("wait").hidden = true; return say("msg", false, r.error); }
+      location.replace(r.next);
+    },
+
+    async app() {
+      const show = async () => {
+        const me = await call("me", null, "GET");
+        if (me.status === 401) return location.assign("/signin");
+        if (!me.email) return;
+        $("who").textContent = me.email;
+        $("emailNow").textContent = me.email;
+        $("secondOff").hidden = me.second_step;
+        $("secondOn").hidden = !me.second_step;
+        $("recoveryLeft").textContent = String(me.recovery_left);
+        const list = $("devices");
+        list.replaceChildren();
+        for (const s of me.sessions) {
+          const li = document.createElement("li");
+          const what = document.createElement("span");
+          what.className = "what";
+          what.textContent = s.device + (s.this ? " (this device)" : "");
+          const at = document.createElement("span");
+          at.className = "when";
+          at.textContent = s.this ? "now" : when(s.seen_ms);
+          li.append(what, at);
+          if (!s.this) {
+            const b = document.createElement("wa-button");
+            b.size = "small"; b.appearance = "outlined"; b.textContent = "Sign out";
+            b.addEventListener("click", async () => {
+              const r = await call("sessions/revoke", {id: s.id});
+              if (r.ok) show();
+            });
+            li.append(b);
+          }
+          list.append(li);
+        }
+        $("others").hidden = me.sessions.length < 2;
+      };
+      await show();
+      $("signout").addEventListener("click", async () => {
+        const r = await call("signout", {});
+        location.assign(r.next || "/");
+      });
+      $("others").addEventListener("click", async () => {
+        const r = await call("sessions/revoke-others", {});
+        if (r.ok) show();
+      });
+      onSubmit("pwForm", "pwGo", async () => {
+        if (raw("pwNew") !== raw("pwNew2")) return say("pwMsg", false, "The two new passwords differ.");
+        const r = await call("password", {current: raw("pwCur"), new: raw("pwNew")});
+        say("pwMsg", r.ok, r.ok ? "Password changed. Other devices were signed out." : r.error);
+        if (r.ok) { for (const id of ["pwCur", "pwNew", "pwNew2"]) $(id).value = ""; show(); }
+      });
+      onSubmit("emForm", "emGo", async () => {
+        const r = await call("email", {email: val("emNew"), password: raw("emPw")});
+        say("emMsg", r.ok, r.ok ? "Open the link we sent to the new address. Until then, the old one stays." : r.error);
+        if (r.ok) $("emPw").value = "";
+      });
+      $("secondStart").addEventListener("click", async () => {
+        const r = await call("second/start", {});
+        if (!r.ok && r.error) return say("secondMsg", false, r.error);
+        $("secret").textContent = r.secret;
+        const img = document.createElement("img");  // an image: the SVG never becomes part of the page
+        img.alt = "QR code of the key";
+        img.src = "/api/second/qr?" + Date.now();
+        $("qr").replaceChildren(img);
+        $("secondOff").hidden = true;
+        $("secondSetup").hidden = false;
+        $("setupCode").focus();
+      });
+      onSubmit("secondSetup", "secondEnable", async () => {
+        const r = await call("second/enable", {code: val("setupCode")});
+        if (!r.ok) return say("setupMsg", false, r.error);
+        const codes = $("codes");
+        codes.replaceChildren(...r.recovery.map((c) => { const d = document.createElement("div"); d.textContent = c; return d; }));
+        $("secondSetup").hidden = true;
+        $("secondCodes").hidden = false;
+      });
+      $("codesDone").addEventListener("click", () => { $("secondCodes").hidden = true; show(); });
+      onSubmit("secondOn", "secondDisable", async () => {
+        const r = await call("second/disable", {password: raw("offPw"), code: val("offCode")});
+        if (!r.ok) return say("offMsg", false, r.error);
+        $("offPw").value = ""; $("offCode").value = "";
+        show();
+      });
+    },
+  };
+
+  const start = () => { const run = pages[document.body.dataset.page]; if (run) run(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();

@@ -20,7 +20,7 @@ TELEGRAM = "telegram.py"
 
 def test_no_write_calls_in_source():
     offenders = []
-    for path in sorted(SRC.glob("*.py")):
+    for path in sorted([*SRC.glob("*.py"), *SRC.glob("site/*.py")]):  # with the website
         if path.name == TELEGRAM:
             continue
         text = path.read_text(encoding="utf-8")

@@ -1,0 +1,522 @@
+"""The website of the hosted version, stage H3 part A (D65, D66): accounts and sign-in.
+
+Everything runs in memory: the mail goes to a list, the clock is a number the test moves.
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+pytest.importorskip("starlette")
+pytest.importorskip("argon2")
+pytest.importorskip("nacl")
+
+from starlette.testclient import TestClient  # noqa: E402
+
+from blackbox.site import totp  # noqa: E402
+from blackbox.site.accounts import Accounts, MailQueue  # noqa: E402
+from blackbox.site.box import Box, load_key  # noqa: E402
+from blackbox.site.config import load_site_config  # noqa: E402
+from blackbox.site.limits import Limited, Limits  # noqa: E402
+from blackbox.site.mail import SmtpMailer  # noqa: E402
+from blackbox.site.passwords import Hasher, PasswordError, check_new  # noqa: E402
+from blackbox.site.store import Store  # noqa: E402
+from blackbox.site.web import COOKIE, create_app  # noqa: E402
+
+SITE = "https://blackbox.example"
+UA_PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
+UA_PHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1"
+)
+PW = "lantern copper meadow"
+PW2 = "orchard velvet compass"
+
+
+class Mailbox:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
+
+    def to(self, address: str) -> list[tuple[str, str, str]]:
+        return [m for m in self.sent if m[0] == address]
+
+    def token(self, address: str, page: str) -> str:
+        for to, _subject, body in reversed(self.sent):
+            found = re.search(rf"{SITE}/{page}#t=([A-Za-z0-9_-]+)", body)
+            if to == address and found:
+                return found.group(1)
+        raise AssertionError(f"no {page} link for {address}")
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1_800_000_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def env(tmp_path):
+    clock = Clock()
+    box = Mailbox()
+    accounts = Accounts(
+        Store(":memory:"),
+        MailQueue(box, background=False),
+        Box(load_key(tmp_path / "secret.key")),
+        SITE,
+        hasher=Hasher(time_cost=1, memory_cost=8, parallelism=1),
+        limits=Limits(clock),
+        clock=clock,
+    )
+    app = create_app(accounts, SITE)
+    return accounts, box, clock, app
+
+
+def client(app, ua: str = UA_PC) -> TestClient:
+    c = TestClient(app, base_url=SITE, headers={"User-Agent": ua})
+    return c
+
+
+def post(c: TestClient, action: str, body: dict | None = None, **headers):
+    h = {"X-Blackbox": "1", "Origin": SITE, **headers}
+    return c.post(f"/api/{action}", json=body or {}, headers=h)
+
+
+def register_and_confirm(c, box, email: str, password: str = PW):
+    assert post(c, "register", {"email": email, "password": password}).json() == {"ok": True}
+    r = post(c, "confirm", {"token": box.token(email, "confirm")})
+    assert r.status_code == 200, r.text
+    return r
+
+
+# ---- registration
+
+
+def test_register_confirm_and_signed_in(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    r = post(c, "register", {"email": " Trader@Example.com ", "password": PW})
+    assert r.json() == {"ok": True}
+    assert [m[1] for m in box.to("trader@example.com")] == [
+        "Confirm your address for Trade Blackbox"
+    ]
+    assert post(c, "signin", {"email": "trader@example.com", "password": PW}).status_code == 403
+    r = post(c, "confirm", {"token": box.token("trader@example.com", "confirm")})
+    assert r.json()["next"] == "/app"
+    assert COOKIE in c.cookies
+    me = c.get("/api/me").json()
+    assert me["email"] == "trader@example.com" and me["confirmed"] and not me["second_step"]
+    assert [s["device"] for s in me["sessions"]] == ["Chrome on Windows"]
+
+
+def test_a_confirmation_link_works_once_and_expires(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    post(c, "register", {"email": "a@example.com", "password": PW})
+    token = box.token("a@example.com", "confirm")
+    assert post(c, "confirm", {"token": token}).status_code == 200
+    assert post(client(app), "confirm", {"token": token}).status_code == 410
+    post(c, "register", {"email": "b@example.com", "password": PW})
+    clock.t += 25 * 3600
+    assert post(c, "confirm", {"token": box.token("b@example.com", "confirm")}).status_code == 410
+
+
+def test_register_answers_the_same_for_a_known_address(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "known@example.com")
+    other = client(app)
+    r = post(other, "register", {"email": "known@example.com", "password": PW2})
+    fresh = post(other, "register", {"email": "fresh@example.com", "password": PW2})
+    assert r.status_code == fresh.status_code == 200 and r.json() == fresh.json()
+    assert (
+        box.to("known@example.com")[-1][1] == "Someone tried to create an account with your address"
+    )
+    # the password of the account did not change
+    assert post(other, "signin", {"email": "known@example.com", "password": PW2}).status_code == 401
+
+
+def test_weak_passwords_and_bad_addresses_are_refused(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    for body, text in (
+        ({"email": "x@example.com", "password": "short"}, "at least 10"),
+        ({"email": "x@example.com", "password": "password123"}, "too common"),
+        ({"email": "trader77@example.com", "password": "trader77-is-me"}, "email address"),
+        ({"email": "not-an-address", "password": PW}, "valid email"),
+    ):
+        r = post(c, "register", body)
+        assert r.status_code == 400 and text in r.json()["error"]
+    assert box.sent == []
+
+
+def test_resend_is_limited(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    post(c, "register", {"email": "r@example.com", "password": PW})
+    assert post(c, "resend", {"email": "r@example.com"}).status_code == 200
+    assert post(c, "resend", {"email": "r@example.com"}).status_code == 429
+    clock.t += 46
+    assert post(c, "resend", {"email": "r@example.com"}).status_code == 200
+    assert len(box.to("r@example.com")) == 3
+
+
+# ---- sign-in and sessions
+
+
+def test_sign_in_wrong_password_and_unknown_address_answer_alike(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    c = client(app)
+    a = post(c, "signin", {"email": "t@example.com", "password": "wrong password!"})
+    b = post(c, "signin", {"email": "nobody@example.com", "password": "wrong password!"})
+    assert a.status_code == b.status_code == 401 and a.json() == b.json()
+
+
+def test_sign_in_is_limited_per_address(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    c = client(app)
+    for _ in range(10):
+        assert (
+            post(c, "signin", {"email": "t@example.com", "password": "nope nope nope"}).status_code
+            == 401
+        )
+    r = post(c, "signin", {"email": "t@example.com", "password": PW})
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+    clock.t += 901
+    assert post(c, "signin", {"email": "t@example.com", "password": PW}).status_code == 200
+
+
+def test_keep_me_signed_in_sets_a_lasting_cookie(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    c = client(app)
+    short = post(c, "signin", {"email": "t@example.com", "password": PW})
+    assert "max-age" not in short.headers["set-cookie"].lower()
+    cookie = post(c, "signin", {"email": "t@example.com", "password": PW, "keep": True}).headers[
+        "set-cookie"
+    ]
+    low = cookie.lower()
+    assert (
+        "max-age=2592000" in low and "httponly" in low and "secure" in low and "samesite=lax" in low
+    )
+    assert cookie.startswith(f"{COOKIE}=")
+
+
+def test_short_session_ends_within_a_day(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    assert c.get("/api/me").status_code == 200
+    clock.t += 24 * 3600 + 1
+    assert c.get("/api/me").status_code == 401
+
+
+def test_two_users_see_only_their_own_account(env):
+    accounts, box, clock, app = env
+    alice, bob = client(app), client(app, UA_PHONE)
+    register_and_confirm(alice, box, "alice@example.com")
+    register_and_confirm(bob, box, "bob@example.com", PW2)
+    assert alice.get("/api/me").json()["email"] == "alice@example.com"
+    bob_me = bob.get("/api/me").json()
+    assert bob_me["email"] == "bob@example.com"
+    assert [s["device"] for s in bob_me["sessions"]] == ["Safari on iPhone"]
+    # bob cannot sign alice out by her session id
+    alice_id = alice.get("/api/me").json()["sessions"][0]["id"]
+    assert post(bob, "sessions/revoke", {"id": alice_id}).status_code == 200
+    assert alice.get("/api/me").status_code == 200
+
+
+def test_new_device_is_reported_by_mail_and_can_be_signed_out(env):
+    accounts, box, clock, app = env
+    pc = client(app)
+    register_and_confirm(pc, box, "t@example.com")
+    phone = client(app, UA_PHONE)
+    post(phone, "signin", {"email": "t@example.com", "password": PW})
+    assert box.to("t@example.com")[-1][1] == "A new sign-in to Trade Blackbox"
+    sessions = pc.get("/api/me").json()["sessions"]
+    assert len(sessions) == 2
+    other = next(s for s in sessions if not s["this"])
+    assert post(pc, "sessions/revoke", {"id": other["id"]}).json() == {"ok": True}
+    assert phone.get("/api/me").status_code == 401
+    assert pc.get("/api/me").status_code == 200
+
+
+def test_sign_out(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    assert post(c, "signout").json()["next"] == "/"
+    assert c.get("/api/me").status_code == 401
+
+
+# ---- password
+
+
+def test_reset_signs_out_everywhere_and_works_once(env):
+    accounts, box, clock, app = env
+    pc = client(app)
+    register_and_confirm(pc, box, "t@example.com")
+    other = client(app)
+    assert post(other, "reset", {"email": "t@example.com"}).json() == {"ok": True}
+    assert post(other, "reset", {"email": "nobody@example.com"}).json() == {"ok": True}
+    token = box.token("t@example.com", "reset")
+    assert (
+        post(other, "reset/finish", {"token": token, "password": PW2}).json()["next"] == "/signin"
+    )
+    assert post(other, "reset/finish", {"token": token, "password": PW}).status_code == 410
+    assert pc.get("/api/me").status_code == 401
+    assert post(other, "signin", {"email": "t@example.com", "password": PW2}).status_code == 200
+    assert box.to("t@example.com")[-1][1] == "Your Trade Blackbox password was changed"
+
+
+def test_reset_link_expires_after_30_minutes(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    c = client(app)
+    post(c, "reset", {"email": "t@example.com"})
+    clock.t += 31 * 60
+    r = post(c, "reset/finish", {"token": box.token("t@example.com", "reset"), "password": PW2})
+    assert r.status_code == 410
+
+
+def test_change_password_keeps_this_device_only(env):
+    accounts, box, clock, app = env
+    pc = client(app)
+    register_and_confirm(pc, box, "t@example.com")
+    phone = client(app, UA_PHONE)
+    post(phone, "signin", {"email": "t@example.com", "password": PW})
+    assert post(pc, "password", {"current": "wrong one!!", "new": PW2}).status_code == 401
+    assert post(pc, "password", {"current": PW, "new": PW2}).json() == {"ok": True}
+    assert pc.get("/api/me").status_code == 200
+    assert phone.get("/api/me").status_code == 401
+
+
+def test_change_email_by_a_link_to_the_new_address(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "old@example.com")
+    assert post(c, "email", {"email": "new@example.com", "password": PW}).json() == {"ok": True}
+    assert c.get("/api/me").json()["email"] == "old@example.com"
+    post(c, "confirm", {"token": box.token("new@example.com", "confirm")})
+    assert c.get("/api/me").json()["email"] == "new@example.com"
+    assert box.to("old@example.com")[-1][1] == "Your Trade Blackbox address was changed"
+    assert (
+        post(client(app), "signin", {"email": "new@example.com", "password": PW}).status_code == 200
+    )
+
+
+# ---- second step
+
+
+def _turn_on(c, accounts, clock) -> tuple[str, list[str]]:
+    secret = post(c, "second/start").json()["secret"].replace(" ", "")
+    qr = c.get("/api/second/qr")
+    assert qr.headers["content-type"].startswith("image/svg+xml")
+    assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text  # shown as an <img>: needs the namespace
+    r = post(c, "second/enable", {"code": totp.code_at(secret, int(clock.t // 30))})
+    assert r.status_code == 200, r.text
+    return secret, r.json()["recovery"]
+
+
+def test_second_step_at_sign_in_and_codes_work_once(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    secret, recovery = _turn_on(c, accounts, clock)
+    assert len(recovery) == 10 and all(
+        re.fullmatch(r"[0-9a-f]{5}-[0-9a-f]{5}", x) for x in recovery
+    )
+    assert c.get("/api/me").json()["second_step"]
+
+    other = client(app)
+    r = post(other, "signin", {"email": "t@example.com", "password": PW, "keep": True})
+    assert r.json()["step"] == "code" and COOKIE not in other.cookies
+    ticket = r.json()["ticket"]
+    used = totp.code_at(secret, int(clock.t // 30))  # the same code as at enabling: refused
+    assert post(other, "signin/code", {"ticket": ticket, "code": used}).status_code == 401
+    clock.t += 30
+    code = totp.code_at(secret, int(clock.t // 30))
+    ok = post(other, "signin/code", {"ticket": ticket, "code": code})
+    assert ok.status_code == 200 and "max-age=2592000" in ok.headers["set-cookie"].lower()
+    assert other.get("/api/me").status_code == 200
+
+    # a recovery code works once
+    third = client(app)
+    t2 = post(third, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
+    assert post(third, "signin/code", {"ticket": t2, "code": recovery[0]}).status_code == 200
+    fourth = client(app)
+    t3 = post(fourth, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
+    assert post(fourth, "signin/code", {"ticket": t3, "code": recovery[0]}).status_code == 401
+    assert third.get("/api/me").json()["recovery_left"] == 9
+
+
+def test_second_step_ticket_allows_five_tries(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    _turn_on(c, accounts, clock)
+    other = client(app)
+    ticket = post(other, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
+    for _ in range(5):
+        assert post(other, "signin/code", {"ticket": ticket, "code": "000000"}).status_code == 401
+    assert post(other, "signin/code", {"ticket": ticket, "code": "000000"}).status_code == 410
+
+
+def test_second_step_off_needs_password_and_code(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    secret, recovery = _turn_on(c, accounts, clock)
+    clock.t += 30
+    assert post(c, "second/disable", {"password": PW, "code": "123456"}).status_code == 401
+    code = totp.code_at(secret, int(clock.t // 30))
+    assert post(c, "second/disable", {"password": PW, "code": code}).json() == {"ok": True}
+    assert not c.get("/api/me").json()["second_step"]
+    assert box.to("t@example.com")[-1][1] == "The second step is off"
+
+
+def test_second_step_secret_is_stored_encrypted(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    secret, _ = _turn_on(c, accounts, clock)
+    row = accounts.store.one("SELECT totp_secret FROM users")
+    assert secret.encode() not in bytes(row["totp_secret"])
+    dump = "\n".join(accounts.store.db.iterdump())
+    assert secret not in dump and PW not in dump
+
+
+def test_totp_matches_rfc_6238():
+    # RFC 6238 appendix B, SHA-1 key "12345678901234567890", last 6 digits
+    import base64
+
+    secret = base64.b32encode(b"12345678901234567890").decode()
+    assert totp.code_at(secret, 59 // 30) == "287082"
+    assert totp.code_at(secret, 1111111109 // 30) == "081804"
+    assert totp.check(secret, "287 082", 59) == 1
+    assert totp.check(secret, "287082", 59, last_step=1) is None
+
+
+# ---- guards
+
+
+def test_posts_need_the_header_the_origin_and_json(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    body = {"email": "x@example.com", "password": PW}
+    assert c.post("/api/register", json=body).status_code == 403
+    assert post(c, "register", body, Origin="https://evil.example").status_code == 403
+    r = c.post("/api/register", data=body, headers={"X-Blackbox": "1"})
+    assert r.status_code == 415
+    assert post(c, "register", body, **{"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert box.sent == []
+
+
+def test_account_api_needs_a_session(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    assert c.get("/api/me").status_code == 401
+    assert post(c, "password", {"current": PW, "new": PW2}).status_code == 401
+    assert post(c, "nothing").status_code == 404
+
+
+def test_pages_headers_and_redirects(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    page = c.get("/")
+    csp = page.headers["content-security-policy"]
+    assert "script-src 'self';" in csp and "frame-ancestors 'none'" in csp
+    assert (
+        page.headers["x-frame-options"] == "DENY"
+        and page.headers["referrer-policy"] == "no-referrer"
+    )
+    assert "__BLACKBOX_ASSETS__" not in page.text and "/assets/site.js" in page.text
+    assert "<script>" not in page.text  # no inline script: the CSP allows none
+    assert c.get("/app", follow_redirects=False).headers["location"] == "/signin"
+    register_and_confirm(c, box, "t@example.com")
+    assert c.get("/signin", follow_redirects=False).headers["location"] == "/app"
+    assert c.get("/app").status_code == 200
+    assert c.get("/nowhere").status_code == 404
+    assert c.get("/assets/site.js").status_code == 200
+    assert c.get("/assets/../store.py").status_code == 404
+
+
+def test_tokens_never_reach_a_url_the_server_sees(env):
+    accounts, box, clock, app = env
+    post(client(app), "register", {"email": "t@example.com", "password": PW})
+    body = box.to("t@example.com")[0][2]
+    assert f"{SITE}/confirm#t=" in body and "?t=" not in body
+
+
+# ---- parts
+
+
+def test_password_rules():
+    check_new("a phrase of words", "x@example.com")
+    with pytest.raises(PasswordError):
+        check_new("aaaaaaaaaaaa", "x@example.com")
+    with pytest.raises(PasswordError):
+        check_new("x" * 201, "x@example.com")
+
+
+def test_hasher_refuses_unknown_and_wrong():
+    h = Hasher(time_cost=1, memory_cost=8, parallelism=1)
+    stored = h.hash(PW)
+    assert h.verify(stored, PW) and not h.verify(stored, PW2) and not h.verify(None, PW)
+    assert stored.startswith("$argon2id$")
+
+
+def test_limits_window():
+    clock = Clock()
+    limits = Limits(clock)
+    limits.hit("k", 2, 60)
+    limits.hit("k", 2, 60)
+    with pytest.raises(Limited) as err:
+        limits.hit("k", 2, 60)
+    assert 59 <= err.value.retry_after <= 60
+    clock.t += 61
+    limits.hit("k", 2, 60)
+
+
+def test_key_file_is_made_once(tmp_path):
+    key = load_key(tmp_path / "k" / "secret.key")
+    assert len(key) == 32 and load_key(tmp_path / "k" / "secret.key") == key
+    box = Box(key)
+    assert box.open(box.seal("x")) == "x" and repr(box) == "Box(***)"
+
+
+def test_site_config_and_secrets_not_in_repr(tmp_path):
+    env = {
+        "BLACKBOX_SITE_URL": "https://site.example/",
+        "BLACKBOX_SITE_HOME": str(tmp_path),
+        "BLACKBOX_SMTP_HOST": "smtp.example",
+        "BLACKBOX_SMTP_PASSWORD": "hunter2-secret",
+        "BLACKBOX_SMTP_FROM": "Trade Blackbox <no-reply@site.example>",
+    }
+    cfg = load_site_config(env)
+    assert cfg.url == "https://site.example" and cfg.db_path == tmp_path / "app.db"
+    assert "hunter2-secret" not in repr(cfg)
+    mailer = SmtpMailer("smtp.example", 587, "u", "hunter2-secret", "a@site.example")
+    assert "hunter2-secret" not in repr(mailer)
+    from blackbox.config import ConfigError
+
+    with pytest.raises(ConfigError):
+        load_site_config({"BLACKBOX_SITE_URL": "http://site.example"})
+    with pytest.raises(ConfigError):
+        load_site_config({"BLACKBOX_SMTP_HOST": "smtp.example"})
+
+
+def test_schema_is_versioned(tmp_path):
+    store = Store(tmp_path / "app.db")
+    assert store.one("PRAGMA user_version")[0] == 1
+    store.close()
+    again = Store(tmp_path / "app.db")  # opening again changes nothing
+    assert again.one("PRAGMA user_version")[0] == 1
+    again.close()

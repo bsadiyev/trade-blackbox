@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" class="wa-light tb-theme">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account · Trade Blackbox</title>
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
+<link rel="stylesheet" href="__BLACKBOX_ASSETS__site.css">
+<script src="__BLACKBOX_ASSETS__theme.js"></script>
+<script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script defer src="__BLACKBOX_ASSETS__site.js"></script>
+</head>
+<body data-page="app">
+<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="grow"></span><span class="tb-clock" id="who"></span><wa-button id="signout" size="small" appearance="outlined" pill>Sign out</wa-button><button type="button" class="tb-theme-btn"></button></header>
+<div class="tb-stripes"></div>
+<main class="page wide">
+<h1>Account</h1>
+<p class="lead">Sessions, rules and reports on the site come with the next updates. Your account is ready.</p>
+
+<section class="tb-card" aria-labelledby="hEmail">
+<h2 id="hEmail">Email</h2>
+<p>Signed in as <b id="emailNow"></b>.</p>
+<div class="narrow" id="emForm">
+<wa-input id="emNew" type="email" label="New address" autocomplete="email"></wa-input>
+<wa-input id="emPw" type="password" label="Your password" autocomplete="current-password" password-toggle></wa-input>
+<p class="msg" id="emMsg"></p>
+<div><wa-button id="emGo" appearance="outlined" pill>Change the address</wa-button></div>
+</div>
+</section>
+
+<section class="tb-card" aria-labelledby="hPw">
+<h2 id="hPw">Password</h2>
+<div class="narrow" id="pwForm">
+<wa-input id="pwCur" type="password" label="Current password" autocomplete="current-password" password-toggle></wa-input>
+<wa-input id="pwNew" type="password" label="New password" autocomplete="new-password" password-toggle hint="At least 10 characters. Other devices will be signed out."></wa-input>
+<wa-input id="pwNew2" type="password" label="The same again" autocomplete="new-password" password-toggle></wa-input>
+<p class="msg" id="pwMsg"></p>
+<div><wa-button id="pwGo" appearance="outlined" pill>Change the password</wa-button></div>
+</div>
+</section>
+
+<section class="tb-card" aria-labelledby="hSecond">
+<h2 id="hSecond">Second step at sign-in</h2>
+<div id="secondOff" hidden class="narrow">
+<p>Off. With it on, signing in also asks for a code from an authenticator app on your phone. It will be needed before a live key can be connected.</p>
+<p class="msg" id="secondMsg"></p>
+<div><wa-button id="secondStart" variant="neutral" appearance="accent" pill>Turn on</wa-button></div>
+</div>
+<div id="secondSetup" hidden class="narrow">
+<p>1. Scan this code with an authenticator app, or type the key by hand.</p>
+<div class="qr" id="qr"></div>
+<p class="secret" id="secret"></p>
+<p>2. Type the 6-digit code the app shows.</p>
+<wa-input class="mono" id="setupCode" label="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></wa-input>
+<p class="msg" id="setupMsg"></p>
+<div><wa-button id="secondEnable" variant="neutral" appearance="accent" pill>Turn on</wa-button></div>
+</div>
+<div id="secondCodes" hidden class="narrow">
+<p><b>Save these recovery codes.</b> Each one signs you in once if the phone is lost. They are shown only now.</p>
+<div class="codes" id="codes"></div>
+<div><wa-button id="codesDone" variant="neutral" appearance="accent" pill>I saved them</wa-button></div>
+</div>
+<div id="secondOn" hidden class="narrow">
+<p class="ok">On. Recovery codes left: <span id="recoveryLeft"></span>.</p>
+<p>To turn it off, give your password and a current code.</p>
+<wa-input id="offPw" type="password" label="Password" autocomplete="current-password" password-toggle></wa-input>
+<wa-input class="mono" id="offCode" label="Code or recovery code" autocomplete="one-time-code"></wa-input>
+<p class="msg" id="offMsg"></p>
+<div><wa-button id="secondDisable" appearance="outlined" pill>Turn off</wa-button></div>
+</div>
+</section>
+
+<section class="tb-card" aria-labelledby="hDev">
+<h2 id="hDev">Devices</h2>
+<ul class="devices" id="devices"></ul>
+<div><wa-button id="others" appearance="outlined" pill hidden>Sign out everywhere else</wa-button></div>
+</section>
+</main>
+<footer class="ft">Independent tool, not the software of any prop firm. Read-only: it never places, changes or cancels orders.</footer>
+</body>
+</html>

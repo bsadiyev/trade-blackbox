@@ -494,6 +494,29 @@ def _dashboard(day: str | None, port: int, open_browser: bool) -> int:
     return 0
 
 
+def _site(port: int | None, host: str) -> int:
+    """The website of the hosted version (stage H3): needs the `server` extra."""
+    from dotenv import find_dotenv, load_dotenv
+
+    try:
+        import uvicorn
+
+        from .site.config import DEFAULT_PORT, build, load_site_config
+    except ImportError:
+        print('the website needs the server extra: pip install -e ".[server]"', file=sys.stderr)
+        return 2
+    load_dotenv(find_dotenv(usecwd=True), override=False)
+    try:
+        cfg = load_site_config()
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    print(f"Trade Blackbox {__version__} site: {cfg.url}, data in {cfg.home}")
+    app = build(cfg)
+    uvicorn.run(app, host=host, port=port or DEFAULT_PORT, proxy_headers=True, server_header=False)
+    return 0
+
+
 def _status() -> int:
     """The state of the recorded days, from local files only: for a server (stage H2, D64)."""
     from .rebuild import open_trades, read_log
@@ -689,6 +712,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate the configuration; makes no network calls")
+    web = sub.add_parser("site", help="the website of the hosted version (needs the server extra)")
+    web.add_argument("--port", type=int, default=None, help="port (default 8770)")
+    web.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
     sub.add_parser(
         "status",
         help="today's log, last account frame, open trades, days not closed; local files only",
@@ -818,6 +844,8 @@ def main(argv: list[str] | None = None) -> int:
             args.config,
             unattended=args.unattended,
         )
+    if args.command == "site":
+        return _site(args.port, args.host)
     if args.command == "status":
         return _status()
     if args.command == "dashboard":

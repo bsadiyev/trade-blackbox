@@ -1,0 +1,54 @@
+/* The website of the hosted version (stage H3): pages around the theme of the app (theme.css). */
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font-sans); min-height: 100vh;
+       display: flex; flex-direction: column; }
+.page { --wa-form-control-label-color: var(--text); --wa-form-control-value-color: var(--text);
+        --wa-form-control-hint-color: var(--text-2); flex: 1; }
+.tb-casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
+.tb-casing .grow { flex: 1; }
+.tb-casing wa-button::part(base) { color: var(--casing-ink, #111); border-color: currentColor; }
+.tb-casing a.nav { color: var(--casing-ink, var(--text)); text-decoration: none; font-size: 14px; }
+a { color: var(--value); } a:hover { color: var(--value-ink); }
+a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+.auth { display: flex; justify-content: center; align-items: flex-start; padding: 64px var(--space-page) 40px; }
+.auth .tb-card { width: 460px; max-width: 100%; box-sizing: border-box; gap: 18px; padding: 32px 34px; }
+.auth h1, .wide h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+.lead { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-2); }
+.links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; font-size: 14px;
+         color: var(--text-2); }
+.full { width: 100%; }
+.msg { margin: 0; font-size: 14px; } .msg:empty { display: none; }
+.msg.bad { color: var(--violation); } .msg.ok { color: var(--ok); }
+.ft { font-size: 12px; color: var(--text-2); padding: 18px var(--space-page) 28px; }
+.mono::part(input) { font-family: var(--font-mono); letter-spacing: 0.12em; font-size: 18px; }
+[hidden] { display: none !important; }
+/* the start page */
+.hero { max-width: 1080px; margin: 0 auto; padding: 72px var(--space-page) 32px; box-sizing: border-box; }
+.hero h1 { margin: 0 0 14px; font-size: 44px; line-height: 1.1; max-width: 760px; }
+.hero .lead { font-size: 18px; max-width: 720px; }
+.hero .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.cards { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 48px; box-sizing: border-box;
+         display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.cards .tb-card h2 { margin: 0; font-size: 17px; }
+.cards .tb-card p { margin: 0; color: var(--text-2); }
+/* the account page */
+.wide { max-width: 860px; margin: 0 auto; padding: 32px var(--space-page) 40px; box-sizing: border-box;
+        display: flex; flex-direction: column; gap: 18px; }
+.wide .tb-card { gap: 14px; }
+.wide h2 { margin: 0; font-size: 19px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.devices { list-style: none; margin: 0; padding: 0; }
+.devices li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--divider); }
+.devices li:first-child { border-top: 0; }
+.devices .what { flex: 1; } .devices .when { color: var(--text-2); font-size: 13px; }
+.qr { width: 196px; height: 196px; background: #fff; border-radius: 8px; padding: 6px; box-sizing: border-box; }
+.qr img { width: 100%; height: 100%; display: block; }
+.codes { font: 15px/1.8 var(--font-mono); columns: 2; margin: 0; padding: 12px 16px; background: var(--surface-2);
+         border-radius: var(--radius-field); }
+.secret { font: 15px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.narrow { max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 600px) {
+  .auth { padding: 28px 14px 24px; }
+  .auth .tb-card { padding: 24px 20px; }
+  .hero { padding-top: 40px; } .hero h1 { font-size: 32px; }
+  .wide { padding: 18px 12px; }
+}

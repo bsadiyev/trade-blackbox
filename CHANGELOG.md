@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-13 — Website accounts (stage H3, part A)
+- New command `blackbox site`: the website of the hosted version, with the optional `server` extra (D66). The Windows
+  program does not include it.
+- Registration by email and password, the address confirmed by a one-time link, sign-in with "Keep me signed in",
+  password reset and change, change of address, a list of devices with sign-out.
+- Optional second step at sign-in: a code from an authenticator app, with ten recovery codes.
+- Registration, sign-in and reset answer the same whether an address is registered or not; attempts are limited.
+- Mail through an SMTP service; without one, each message is written to a folder.
+- `self-test` checks the website modules where the `server` extra is installed. CI installs it.
+
 ### 2026-12-13 — Hosted version: registration by email and a demo
 - `docs/hosted.md` (D65): open registration and sign-in by email and password, with an optional second factor;
   Telegram only for alerts. Every account starts on a demo of recorded sandbox days, with no key. A key is connected

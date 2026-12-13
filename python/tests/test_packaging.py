@@ -41,7 +41,18 @@ def test_icon_svg_is_what_the_generator_draws():
 
 def test_pages_carry_the_icon_as_favicon():
     link = _load("icon").favicon_link()
-    for page in ("app.html", "dashboard.html", "session.html"):
+    site = [
+        f"site/{p}"
+        for p in (
+            "start.html",
+            "create.html",
+            "signin.html",
+            "reset.html",
+            "confirm.html",
+            "app.html",
+        )
+    ]
+    for page in ("app.html", "dashboard.html", "session.html", *site):
         text = (WEB / page).read_text(encoding="utf-8")
         assert text.count(link) == 1, f"{page}: run python packaging/icon.py and update the link"
 
@@ -61,7 +72,7 @@ def test_self_test_lists_every_module_of_the_package():
         for m in pkgutil.walk_packages(blackbox.__path__, "blackbox.")
         if not m.ispkg and m.name != "blackbox.selftest"
     }
-    assert found == set(selftest.MODULES)
+    assert found == set(selftest.MODULES) | set(selftest.SITE_MODULES)
 
 
 def test_self_test_passes_here(capsys):

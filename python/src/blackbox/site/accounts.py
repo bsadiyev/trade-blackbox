@@ -1,0 +1,670 @@
+"""Accounts of the site (stage H3 part A, D65, D66): registration, the address confirmed by mail,
+sign-in with an optional second step, sessions, password reset and change.
+
+No HTTP here: `web.py` turns requests into these calls. Everything a caller could use to learn
+whether an address is registered answers the same either way; what differs goes by mail to it.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import re
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from . import totp
+from .box import Box
+from .limits import Limited, Limits
+from .mail import Mailer
+from .passwords import Hasher, PasswordError, check_new
+from .store import Store, digest
+
+MINUTE = 60_000
+HOUR = 60 * MINUTE
+DAY = 24 * HOUR
+KEEP_MS = 30 * DAY  # "Keep me signed in"
+SHORT_MS = DAY  # without it: the cookie ends with the browser, the session within a day anyway
+SEEN_EVERY_MS = 5 * MINUTE
+CONFIRM_MS = DAY
+RESET_MS = 30 * MINUTE
+EMAIL_MS = DAY
+TICKET_MS = 5 * MINUTE
+TICKET_TRIES = 5
+RECOVERY_CODES = 10
+DEVICE_NEW_AFTER_MS = 90 * DAY
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+
+WRONG = "Email or password is wrong."
+
+
+class AccountError(Exception):
+    def __init__(self, message: str, status: int = 400, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
+        self.retry_after = retry_after
+
+
+@dataclass(frozen=True)
+class Session:
+    user_id: int
+    email: str
+    token_hash: str
+    totp_on: bool
+
+
+def normal_email(text: str) -> str:
+    email = (text or "").strip().lower()
+    if len(email) > 254 or not EMAIL_RE.match(email):
+        raise AccountError("Enter a valid email address.")
+    return email
+
+
+def device_label(user_agent: str) -> str:
+    ua = user_agent or ""
+    browser = next(
+        (
+            name
+            for key, name in (
+                ("Edg/", "Edge"),
+                ("OPR/", "Opera"),
+                ("Firefox/", "Firefox"),
+                ("Chrome/", "Chrome"),
+                ("Safari/", "Safari"),
+            )
+            if key in ua
+        ),
+        "A browser",
+    )
+    system = next(
+        (
+            name
+            for key, name in (
+                ("iPhone", "iPhone"),
+                ("iPad", "iPad"),
+                ("Android", "Android"),
+                ("Windows", "Windows"),
+                ("Mac OS X", "macOS"),
+                ("Linux", "Linux"),
+            )
+            if key in ua
+        ),
+        "",
+    )
+    return f"{browser} on {system}" if system else browser
+
+
+class MailQueue:
+    """Mail goes out on a thread of its own: a request never waits for the mail service, and the
+    time a request takes does not tell whether a message was sent."""
+
+    def __init__(self, mailer: Mailer, *, background: bool = True, status=None) -> None:
+        self.mailer = mailer
+        self.status = status or (lambda _msg: None)
+        self._queue: queue.Queue | None = None
+        if background:
+            self._queue = queue.Queue(maxsize=1000)
+            threading.Thread(target=self._run, name="mail", daemon=True).start()
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        if self._queue is None:
+            self._deliver(to, subject, body)
+            return
+        try:
+            self._queue.put_nowait((to, subject, body))
+        except queue.Full:
+            self.status("mail: queue full, a message was dropped")
+
+    def _run(self) -> None:
+        assert self._queue is not None
+        while True:
+            self._deliver(*self._queue.get())
+
+    def _deliver(self, to: str, subject: str, body: str) -> None:
+        try:
+            self.mailer.send(to, subject, body)
+        except Exception as exc:  # never the message: it holds a link
+            self.status(f"mail: not sent ({type(exc).__name__})")
+
+
+class Accounts:
+    def __init__(
+        self,
+        store: Store,
+        mail: MailQueue,
+        box: Box,
+        site_url: str,
+        *,
+        hasher: Hasher | None = None,
+        limits: Limits | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.store = store
+        self.mail = mail
+        self.box = box
+        self.site_url = site_url.rstrip("/")
+        self.hasher = hasher or Hasher()
+        self.limits = limits or Limits()
+        self.clock = clock
+
+    def now(self) -> int:
+        return int(self.clock() * 1000)
+
+    def _limit(self, key: str, most: int, window_s: float) -> None:
+        try:
+            self.limits.hit(key, most, window_s)
+        except Limited as exc:
+            minutes = max(1, round(exc.retry_after / 60))
+            raise AccountError(
+                f"Too many attempts. Try again in {minutes} min.", 429, exc.retry_after
+            ) from None
+
+    # ---- links sent by mail
+
+    def _link(self, user_id: int, kind: str, ttl_ms: int, data: dict | None = None) -> str:
+        token = secrets.token_urlsafe(32)
+        with self.store.tx() as db:
+            db.execute("DELETE FROM links WHERE user_id = ? AND kind = ?", (user_id, kind))
+            db.execute(
+                "INSERT INTO links (token_hash, user_id, kind, data, expires_ms) VALUES "
+                "(?,?,?,?,?)",
+                (
+                    digest(token),
+                    user_id,
+                    kind,
+                    json.dumps(data) if data else None,
+                    self.now() + ttl_ms,
+                ),
+            )
+        return token
+
+    def _take_link(self, token: str, kinds: tuple[str, ...]) -> Any:
+        """The link's row, marked used; AccountError when it is unknown, used or old."""
+        with self.store.tx() as db:
+            row = db.execute(
+                "SELECT * FROM links WHERE token_hash = ?", (digest(token or ""),)
+            ).fetchone()
+            if row is None or row["kind"] not in kinds or row["used_ms"] is not None:
+                raise AccountError("This link does not work any more. Ask for a new one.", 410)
+            if row["expires_ms"] < self.now():
+                raise AccountError("This link has expired. Ask for a new one.", 410)
+            db.execute(
+                "UPDATE links SET used_ms = ? WHERE token_hash = ?", (self.now(), row["token_hash"])
+            )
+            return row
+
+    def _url(self, page: str, token: str) -> str:
+        # after "#": never in a request line, a server log or a referrer
+        return f"{self.site_url}/{page}#t={token}"
+
+    # ---- registration
+
+    def register(self, email_text: str, password: str, ip: str) -> None:
+        """Always the same answer. A new address gets a confirmation link, a known one a note."""
+        email = normal_email(email_text)
+        self._limit(f"register:{ip}", 10, 3600)
+        user = self.store.one("SELECT * FROM users WHERE email = ?", email)
+        if user is None:
+            try:
+                check_new(password, email)
+            except PasswordError as exc:
+                raise AccountError(str(exc)) from None
+            pw_hash = self.hasher.hash(password)
+            with self.store.tx() as db:
+                again = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+                if again is not None:
+                    return
+                cur = db.execute(
+                    "INSERT INTO users (email, pw_hash, created_ms) VALUES (?,?,?)",
+                    (email, pw_hash, self.now()),
+                )
+                user_id = int(cur.lastrowid)
+            self._send_confirm(user_id, email)
+            return
+        try:  # the same check as for a new one, so the answer does not differ
+            check_new(password, email)
+        except PasswordError as exc:
+            raise AccountError(str(exc)) from None
+        self.hasher.hash(password)  # the same time as a new one
+        if user["confirmed_ms"] is None:
+            self._send_confirm(user["id"], email)
+        else:
+            self.mail.send(
+                email,
+                "Someone tried to create an account with your address",
+                "Someone, perhaps you, tried to create a Trade Blackbox account with this address. "
+                "You already have one.\n\n"
+                f"Sign in: {self.site_url}/signin\n"
+                f"Forgot the password? {self.site_url}/reset\n\n"
+                "If it was not you, nothing has changed and you need not do anything.",
+            )
+
+    def resend(self, email_text: str, ip: str) -> None:
+        email = normal_email(email_text)
+        self._limit(f"resend:{email}", 1, 45)
+        self._limit(f"resend-ip:{ip}", 10, 3600)
+        user = self.store.one("SELECT * FROM users WHERE email = ?", email)
+        if user is not None and user["confirmed_ms"] is None:
+            self._send_confirm(user["id"], email)
+
+    def _send_confirm(self, user_id: int, email: str) -> None:
+        token = self._link(user_id, "confirm", CONFIRM_MS)
+        self.mail.send(
+            email,
+            "Confirm your address for Trade Blackbox",
+            "Open this link to confirm your address and sign in. It works for 24 hours, once:\n\n"
+            f"{self._url('confirm', token)}\n\n"
+            "If you did not create an account, ignore this message: nothing happens without the "
+            "link.",
+        )
+
+    def confirm(
+        self, token: str, user_agent: str, keep: bool = False
+    ) -> tuple[str, Session] | None:
+        """A confirmation link (new account or new address): a new session, or None when the second
+        step is on (then the trader signs in with the code)."""
+        row = self._take_link(token, ("confirm", "email"))
+        user_id = row["user_id"]
+        if row["kind"] == "email":
+            new = json.loads(row["data"])["email"]
+            old = self.store.one("SELECT email FROM users WHERE id = ?", user_id)["email"]
+            with self.store.tx() as db:
+                if db.execute("SELECT 1 FROM users WHERE email = ?", (new,)).fetchone():
+                    raise AccountError("That address belongs to another account now.", 409)
+                db.execute("UPDATE users SET email = ? WHERE id = ?", (new, user_id))
+                db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            self.mail.send(
+                old,
+                "Your Trade Blackbox address was changed",
+                f"Your account now signs in with {new}. If you did not do this, write to us at "
+                "once "
+                "by replying to this message.",
+            )
+        else:
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE users SET confirmed_ms = COALESCE(confirmed_ms, ?) WHERE id = ?",
+                    (self.now(), user_id),
+                )
+        user = self.store.one("SELECT * FROM users WHERE id = ?", user_id)
+        if user["totp_secret"] is not None:
+            return None
+        return self._new_session(user, keep, device_label(user_agent), notify=False)
+
+    # ---- sign-in
+
+    def sign_in(
+        self, email_text: str, password: str, keep: bool, user_agent: str, ip: str
+    ) -> tuple[str, Any]:
+        """("session", (token, Session)) or ("code", ticket) when the second step is on."""
+        email = normal_email(email_text)
+        self._limit(f"signin-ip:{ip}", 50, 900)
+        self._limit(f"signin:{email}", 10, 900)
+        user = self.store.one("SELECT * FROM users WHERE email = ?", email)
+        if not self.hasher.verify(user["pw_hash"] if user else None, password):
+            raise AccountError(WRONG, 401)
+        if user["confirmed_ms"] is None:
+            self._send_confirm(user["id"], email)
+            raise AccountError(
+                "Confirm your address first: we sent the link again. Until then, the demo is open.",
+                403,
+            )
+        if self.hasher.needs_rehash(user["pw_hash"]):
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE users SET pw_hash = ? WHERE id = ?",
+                    (self.hasher.hash(password), user["id"]),
+                )
+        device = device_label(user_agent)
+        if user["totp_secret"] is not None:
+            ticket = secrets.token_urlsafe(24)
+            with self.store.tx() as db:
+                db.execute(
+                    "DELETE FROM tickets WHERE user_id = ? OR expires_ms < ?",
+                    (user["id"], self.now()),
+                )
+                db.execute(
+                    "INSERT INTO tickets (token_hash, user_id, keep, device, expires_ms) VALUES "
+                    "(?,?,?,?,?)",
+                    (digest(ticket), user["id"], int(keep), device, self.now() + TICKET_MS),
+                )
+            return "code", ticket
+        self.limits.clear(f"signin:{email}")
+        return "session", self._new_session(user, keep, device)
+
+    def second_step(self, ticket: str, code: str, ip: str) -> tuple[str, Session]:
+        self._limit(f"code-ip:{ip}", 30, 900)
+        with self.store.tx() as db:
+            row = db.execute(
+                "SELECT * FROM tickets WHERE token_hash = ?", (digest(ticket or ""),)
+            ).fetchone()
+            if row is None or row["expires_ms"] < self.now() or row["tries"] >= TICKET_TRIES:
+                raise AccountError("Sign in again: this step has expired.", 410)
+            db.execute(
+                "UPDATE tickets SET tries = tries + 1 WHERE token_hash = ?", (row["token_hash"],)
+            )
+        user = self.store.one("SELECT * FROM users WHERE id = ?", row["user_id"])
+        if not self._second_factor_ok(user, code):
+            raise AccountError("That code does not work. Try the next one from the app.", 401)
+        with self.store.tx() as db:
+            db.execute("DELETE FROM tickets WHERE token_hash = ?", (row["token_hash"],))
+        self.limits.clear(f"signin:{user['email']}")
+        return self._new_session(user, bool(row["keep"]), row["device"])
+
+    def _second_factor_ok(self, user: Any, code: str) -> bool:
+        code = (code or "").strip()
+        if user["totp_secret"] is None:
+            return False
+        if "-" in code or len(code.replace(" ", "")) > totp.DIGITS:
+            return self._use_recovery(user["id"], code)
+        step = totp.check(self.box.open(user["totp_secret"]), code, self.clock(), user["totp_last"])
+        if step is None:
+            return False
+        with self.store.tx() as db:
+            db.execute("UPDATE users SET totp_last = ? WHERE id = ?", (step, user["id"]))
+        return True
+
+    def _use_recovery(self, user_id: int, code: str) -> bool:
+        normal = code.replace(" ", "").replace("-", "").lower()
+        with self.store.tx() as db:
+            cur = db.execute(
+                "UPDATE recovery SET used_ms = ? WHERE user_id = ? AND code_hash = ? AND used_ms "
+                "IS NULL",
+                (self.now(), user_id, digest(normal)),
+            )
+            return cur.rowcount == 1
+
+    def _new_session(
+        self, user: Any, keep: bool, device: str, notify: bool = True
+    ) -> tuple[str, Session]:
+        token = secrets.token_urlsafe(32)
+        now = self.now()
+        with self.store.tx() as db:
+            db.execute("DELETE FROM sessions WHERE expires_ms < ?", (now,))
+            db.execute(
+                "INSERT INTO sessions (token_hash, user_id, created_ms, seen_ms, expires_ms, "
+                "keep, device)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (
+                    digest(token),
+                    user["id"],
+                    now,
+                    now,
+                    now + (KEEP_MS if keep else SHORT_MS),
+                    int(keep),
+                    device,
+                ),
+            )
+            known = db.execute(
+                "SELECT seen_ms FROM devices WHERE user_id = ? AND device = ?", (user["id"], device)
+            ).fetchone()
+            db.execute(
+                "INSERT INTO devices (user_id, device, seen_ms) VALUES (?,?,?) "
+                "ON CONFLICT (user_id, device) DO UPDATE SET seen_ms = excluded.seen_ms",
+                (user["id"], device, now),
+            )
+            first = (
+                db.execute(
+                    "SELECT COUNT(*) FROM devices WHERE user_id = ?", (user["id"],)
+                ).fetchone()[0]
+                == 1
+            )
+        if notify and not first and (known is None or known["seen_ms"] < now - DEVICE_NEW_AFTER_MS):
+            self.mail.send(
+                user["email"],
+                "A new sign-in to Trade Blackbox",
+                f"Your account was signed in from {device}. If it was you, nothing to do.\n\n"
+                f"If not, reset your password now: {self.site_url}/reset\n"
+                "A reset signs out every device.",
+            )
+        return token, Session(
+            user["id"], user["email"], digest(token), user["totp_secret"] is not None
+        )
+
+    def session(self, token: str | None) -> Session | None:
+        if not token:
+            return None
+        token_hash = digest(token)
+        row = self.store.one(
+            "SELECT s.*, u.email, u.totp_secret IS NOT NULL AS totp_on FROM sessions s "
+            "JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+            token_hash,
+        )
+        now = self.now()
+        if row is None or row["expires_ms"] < now:
+            return None
+        if now - row["seen_ms"] > SEEN_EVERY_MS:
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE sessions SET seen_ms = ? WHERE token_hash = ?", (now, token_hash)
+                )
+        return Session(row["user_id"], row["email"], token_hash, bool(row["totp_on"]))
+
+    def sign_out(self, s: Session) -> None:
+        with self.store.tx() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (s.token_hash,))
+
+    def sessions(self, s: Session) -> list[dict[str, Any]]:
+        rows = self.store.all(
+            "SELECT token_hash, device, seen_ms FROM sessions WHERE user_id = ? AND expires_ms "
+            ">= ? "
+            "ORDER BY seen_ms DESC",
+            s.user_id,
+            self.now(),
+        )
+        return [
+            {
+                "id": r["token_hash"][:16],
+                "device": r["device"],
+                "seen_ms": r["seen_ms"],
+                "this": r["token_hash"] == s.token_hash,
+            }
+            for r in rows
+        ]
+
+    def revoke(self, s: Session, session_id: str) -> None:
+        """Sign out one other device; the id is the first 16 characters of its hash, and only the
+        user's own sessions are looked at."""
+        if len(session_id) != 16:
+            raise AccountError("Unknown device.", 404)
+        with self.store.tx() as db:
+            db.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND substr(token_hash, 1, 16) = ? AND "
+                "token_hash != ?",
+                (s.user_id, session_id, s.token_hash),
+            )
+
+    def revoke_others(self, s: Session) -> None:
+        with self.store.tx() as db:
+            db.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                (s.user_id, s.token_hash),
+            )
+
+    # ---- password
+
+    def reset_request(self, email_text: str, ip: str) -> None:
+        email = normal_email(email_text)
+        self._limit(f"reset-ip:{ip}", 10, 3600)
+        self._limit(f"reset:{email}", 3, 3600)
+        user = self.store.one("SELECT * FROM users WHERE email = ?", email)
+        if user is None:
+            return
+        token = self._link(user["id"], "reset", RESET_MS)
+        self.mail.send(
+            email,
+            "Reset your Trade Blackbox password",
+            "Open this link to choose a new password. It works for 30 minutes, once:\n\n"
+            f"{self._url('reset', token)}\n\n"
+            "A new password signs out every device. If you did not ask for this, ignore this "
+            "message.",
+        )
+
+    def reset_finish(self, token: str, password: str) -> None:
+        with self.store.tx() as db:
+            row = db.execute(
+                "SELECT * FROM links WHERE token_hash = ?", (digest(token or ""),)
+            ).fetchone()
+            user = (
+                db.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+                if row
+                else None
+            )
+        if user is not None:
+            try:
+                check_new(password, user["email"])
+            except PasswordError as exc:
+                raise AccountError(str(exc)) from None
+        row = self._take_link(token, ("reset",))
+        pw_hash = self.hasher.hash(password)
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE users SET pw_hash = ?, confirmed_ms = COALESCE(confirmed_ms, ?) WHERE id "
+                "= ?",
+                (pw_hash, self.now(), row["user_id"]),
+            )
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
+            db.execute("DELETE FROM tickets WHERE user_id = ?", (row["user_id"],))
+        self._notice_password(user["email"])
+
+    def change_password(self, s: Session, current: str, new: str) -> None:
+        self._limit(f"password:{s.user_id}", 10, 900)
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if not self.hasher.verify(user["pw_hash"], current):
+            raise AccountError("The current password is wrong.", 401)
+        try:
+            check_new(new, user["email"])
+        except PasswordError as exc:
+            raise AccountError(str(exc)) from None
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE users SET pw_hash = ? WHERE id = ?", (self.hasher.hash(new), s.user_id)
+            )
+            db.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                (s.user_id, s.token_hash),
+            )
+        self._notice_password(user["email"])
+
+    def _notice_password(self, email: str) -> None:
+        self.mail.send(
+            email,
+            "Your Trade Blackbox password was changed",
+            "The password of your account was changed and other devices were signed out.\n\n"
+            f"If you did not do this, reset it now: {self.site_url}/reset",
+        )
+
+    # ---- address
+
+    def change_email(self, s: Session, new_text: str, password: str) -> None:
+        new = normal_email(new_text)
+        self._limit(f"email:{s.user_id}", 5, 3600)
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if not self.hasher.verify(user["pw_hash"], password):
+            raise AccountError("The password is wrong.", 401)
+        if new == user["email"]:
+            raise AccountError("That is your address already.")
+        if self.store.one("SELECT 1 FROM users WHERE email = ?", new):
+            return  # the same answer: the new address gets nothing, the owner of it is not told
+        token = self._link(s.user_id, "email", EMAIL_MS, {"email": new})
+        self.mail.send(
+            new,
+            "Confirm your new address for Trade Blackbox",
+            "Open this link to sign in with this address from now on. It works for 24 hours, "
+            "once:\n\n"
+            f"{self._url('confirm', token)}\n\nIf you did not ask for this, ignore this message.",
+        )
+
+    # ---- second step
+
+    def totp_start(self, s: Session) -> dict[str, str]:
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if user["totp_secret"] is not None:
+            raise AccountError("The second step is on already.", 409)
+        secret = totp.new_secret()
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE users SET totp_pending = ? WHERE id = ?", (self.box.seal(secret), s.user_id)
+            )
+        return {"secret": totp.grouped(secret)}
+
+    def totp_uri(self, s: Session) -> str | None:
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if user["totp_pending"] is None:
+            return None
+        return totp.uri(self.box.open(user["totp_pending"]), user["email"])
+
+    def totp_enable(self, s: Session, code: str) -> list[str]:
+        self._limit(f"totp:{s.user_id}", 10, 900)
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if user["totp_pending"] is None:
+            raise AccountError("Start again: no key is waiting for a code.", 409)
+        step = totp.check(self.box.open(user["totp_pending"]), code, self.clock())
+        if step is None:
+            raise AccountError(
+                "That code does not work. Check the time on the phone and try the next one."
+            )
+        codes = [secrets.token_hex(5) for _ in range(RECOVERY_CODES)]
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last = ? "
+                "WHERE id = ?",
+                (step, s.user_id),
+            )
+            db.execute("DELETE FROM recovery WHERE user_id = ?", (s.user_id,))
+            db.executemany(
+                "INSERT INTO recovery (user_id, code_hash) VALUES (?,?)",
+                [(s.user_id, digest(c)) for c in codes],
+            )
+            db.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                (s.user_id, s.token_hash),
+            )
+        self.mail.send(
+            user["email"],
+            "The second step is on",
+            "Signing in to Trade Blackbox now asks for a code from your authenticator app. Other "
+            "devices "
+            "were signed out.\n\nIf you did not do this, reset your password: "
+            f"{self.site_url}/reset",
+        )
+        return [f"{c[:5]}-{c[5:]}" for c in codes]
+
+    def totp_disable(self, s: Session, password: str, code: str) -> None:
+        self._limit(f"totp:{s.user_id}", 10, 900)
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if not self.hasher.verify(user["pw_hash"], password) or not self._second_factor_ok(
+            user, code
+        ):
+            raise AccountError("The password or the code is wrong.", 401)
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0 WHERE "
+                "id = ?",
+                (s.user_id,),
+            )
+            db.execute("DELETE FROM recovery WHERE user_id = ?", (s.user_id,))
+        self.mail.send(
+            user["email"],
+            "The second step is off",
+            "Signing in to Trade Blackbox no longer asks for a code.\n\n"
+            f"If you did not do this, reset your password now: {self.site_url}/reset",
+        )
+
+    def me(self, s: Session) -> dict[str, Any]:
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        left = self.store.one(
+            "SELECT COUNT(*) AS n FROM recovery WHERE user_id = ? AND used_ms IS NULL", s.user_id
+        )["n"]
+        return {
+            "email": user["email"],
+            "confirmed": user["confirmed_ms"] is not None,
+            "second_step": user["totp_secret"] is not None,
+            "recovery_left": left,
+            "sessions": self.sessions(s),
+        }
