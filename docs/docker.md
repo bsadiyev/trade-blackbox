@@ -57,7 +57,9 @@ Check from a PC: `https://blackbox.example.com` opens the start page, "Try the d
 "Create account" sends the confirmation mail.
 
 A **mail service on this server** itself: `BLACKBOX_SMTP_HOST=host.docker.internal`, the name of the server inside the
-containers. The mail service must accept connections from `172.30.77.0/24`, the network of the containers.
+containers. The mail service must accept connections from `172.30.77.0/24`, the network of the containers. When it
+has no encryption, add `BLACKBOX_SMTP_SECURITY=none` (with its port, often 25); the website allows that only for
+this server and private networks.
 
 ### Behind the server's own web server
 
@@ -166,6 +168,7 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | `recorder` is `exited (0)`, log `The firm refused the API key` | key revoked or expired | New read-only key in `blackbox.env`, run `setup.sh` |
 | `setup.sh`: `Ports 80/443 are in use by another program` | another web server (nginx, Apache) already serves this host | Keep it in front: `--behind-proxy PORT` (section 3). The program holding the port is printed below the message |
 | `setup.sh`: `Port N is in use by another program` | `--behind-proxy` with a port another program holds | Another port |
+| `site` log: `SSL` or `STARTTLS extension not supported by server` when mail is sent | the mail service has no encryption | `BLACKBOX_SMTP_SECURITY=none` if it is on this server (section 3) |
 | nginx: `502 Bad Gateway` | `site` not running, or another port in nginx than in `--behind-proxy` | `docker compose ps`; the same port in both |
 | `update.sh`: `Your local changes ... would be overwritten` | `compose.yaml` or `Caddyfile` edited on the server | `git -C /opt/blackbox/src checkout docker/`, then the options of `setup.sh` |
 | Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |

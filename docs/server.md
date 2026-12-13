@@ -172,6 +172,7 @@ Check from the PC: `https://blackbox.example.com` opens the start page, "Try the
 |---|---|---|
 | `Config error: BLACKBOX_SITE_URL ...`, service `failed` | a wrong value in `site.env` | Fix it, `sudo systemctl restart blackbox-site` |
 | `site: no mail service set` | no `BLACKBOX_SMTP_HOST` | Fill in the mail service in `site.env` |
+| `SSL` or `STARTTLS extension not supported by server` when mail is sent | the mail service has no encryption | `BLACKBOX_SMTP_SECURITY=none` in `site.env`, only for a mail service on this server or in a private network |
 | Caddy: `obtaining certificate` errors (`journalctl -u caddy`) | DNS not pointing here yet, or port 80 closed | Fix DNS or the router; Caddy tries again by itself |
 
 ## 10. API keys of traders (supervisor)
