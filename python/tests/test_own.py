@@ -426,3 +426,27 @@ def test_an_input_waits_for_a_worker_that_is_down(own):
     r = mypost(a, "plan/no-session")  # waits for the worker a few seconds, then answers
     assert r.json()["ok"] and "not running" in r.json()["message"]
     assert len(list((own["inputs"] / str(uid(own, "a@example.com")) / INBOX).iterdir())) == 1
+
+
+def test_no_own_route_takes_a_trader_from_the_request(own):
+    """The trader is the one of the web session. A route under /my/ never names one: its only
+    parameters say which page or action, and a trader named in the query or the body is ignored."""
+    from starlette.routing import Route
+
+    allowed = {"screen", "name", "action"}
+    mine = [r for r in own["app"].routes if isinstance(r, Route) and r.path.startswith("/my")]
+    assert len(mine) >= 8
+    for route in mine:
+        assert set(route.param_convertors) <= allowed, route.path
+        assert "{id" not in route.path and "uid" not in route.path, route.path
+
+    a, folder_a = recording(own, "a@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    other = uid(own, "a@example.com")
+    (folder_a / "report_2026-12-01.html").write_text("<script>1</script>", encoding="utf-8")
+    for params in ({"uid": other}, {"user_id": other}, {"id": other}):
+        assert b.get("/my/api/state", params=params).json()["reports"] == []
+    body = {"kind": "urge", "uid": other, "user_id": other, "id": other}
+    assert mypost(b, "press", body).json() == {"ok": True}
+    assert read_presses(press_path(folder_a, today())) is None
+    assert len(read_presses(press_path(folder_b, today()))) == 1
