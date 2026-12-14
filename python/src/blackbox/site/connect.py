@@ -14,7 +14,7 @@ from nacl.public import PublicKey
 
 from .accounts import AccountError, Accounts, Session
 from .keys import NOTICE_VERSION, KeyFormError, check_key, masked, seal
-from .supervisor import BUSY, REFUSED, UNREACHABLE, SupervisorClient, SupervisorDown
+from .supervisor import BUSY, FULL, REFUSED, UNREACHABLE, SupervisorClient, SupervisorDown
 
 DOWN = "The recording service does not answer. Try again in a minute."
 WHY = {
@@ -22,6 +22,7 @@ WHY = {
     BUSY: "The firm asks to slow down. Try again in a few minutes.",
     UNREACHABLE: "The firm did not answer the check. Try again in a few minutes.",
     "env": "Keys of this environment cannot be connected on this server.",
+    FULL: "This server takes no more keys for now. Try again later.",
 }
 
 
@@ -44,6 +45,20 @@ class KeyService:
     def _row(self, user_id: int) -> Any:
         return self.store.one("SELECT * FROM api_keys WHERE user_id = ?", user_id)
 
+    def recording(self, user_id: int) -> dict[str, Any] | None:
+        """What the trader's worker is doing, as the supervisor tells it; None when it does not
+        answer. Never anything of the key."""
+        if self.supervisor is None:
+            return None
+        try:
+            answer = self.supervisor.ask({"op": "status", "uid": user_id})
+        except SupervisorDown:
+            return None
+        worker = answer.get("worker") if answer.get("ok") else None
+        if not isinstance(worker, dict):
+            return {"state": "none", "since_ms": None}
+        return {"state": str(worker.get("state")), "since_ms": worker.get("since_ms")}
+
     def state(self, s: Session) -> dict[str, Any]:
         row = self._row(s.user_id)
         notice = self.store.one(
@@ -57,7 +72,12 @@ class KeyService:
             "notice_confirmed_ms": notice["confirmed_ms"] if notice else None,
             "second_step": s.totp_on,
             "key": (
-                {"env": row["env"], "masked": row["masked"], "added_ms": row["added_ms"]}
+                {
+                    "env": row["env"],
+                    "masked": row["masked"],
+                    "added_ms": row["added_ms"],
+                    "recording": self.recording(s.user_id),
+                }
                 if row
                 else None
             ),

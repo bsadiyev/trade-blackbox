@@ -54,7 +54,8 @@ services:
     <<: *program
     user: "10002:10001"
     command:
-      [blackbox, supervisor, --keys-dir, /keys, --private-key, /run/secrets/supervisor.key]
+      [blackbox, supervisor, --keys-dir, /keys, --private-key, /run/secrets/supervisor.key,
+       --traders-dir, /traders]
     env_file:
       - /etc/blackbox/keys.env
     environment:
@@ -64,12 +65,13 @@ services:
       - supervisor.key
     volumes:
       - /var/lib/blackbox-keys:/keys
+      - /var/lib/blackbox/traders:/traders  # a worker per trader records here (D73)
       - keys-socket:/run/blackbox-keys
     networks:
       net:
         ipv4_address: 172.30.77.30
-    stop_grace_period: 20s
-    mem_limit: 1g
+    stop_grace_period: 30s  # each worker gets 15 s to close its log
+    mem_limit: 4g  # all workers together
 
   recorder:
     <<: *program

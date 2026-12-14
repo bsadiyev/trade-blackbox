@@ -80,6 +80,33 @@ Telegram ── webhook ──────── web
 - **The key in memory.** Recording around the clock holds the trader's key in memory while it runs. The notice
   before the key says so, and says how to revoke the key at the firm.
 
+## Workers
+
+Built in H4 part B (D73). The supervisor runs one worker per stored key, through a **launcher** with three
+operations: start, stop, state. The first launcher starts a child process on the same server; later ones may start
+it under another user, in a container or on another machine, without a change to the worker or the supervisor.
+
+**The worker contract.** `blackbox worker --data-dir FOLDER` reads one JSON line on stdin, `{"env", "key"}`, and
+records as `record --unattended` does into that folder. It inherits no setting of the supervisor. Exit codes: 0
+stopped, 2 a setting it cannot run with, 3 the firm refused the key, anything else a crash. Its output lines are
+status lines and go to the supervisor's log with the trader's number.
+
+| Event | What the supervisor does |
+|---|---|
+| Supervisor starts | A worker for every stored key, 2 s apart (the firm's limit per address, D60) |
+| A key is connected | The trader's worker starts, or starts again with the new key |
+| A key is disconnected | The worker gets SIGTERM, closes its log, and is gone; the folder stays |
+| A worker ends | Started again after 5 s, then 10, 20 … up to 5 minutes; after 10 minutes of work the next pause is 5 s again |
+| Exit code 3 or 2 | Not started again; the website shows the trader why |
+| Above its memory limit | Stopped and started again after the pause |
+| Supervisor stops | Every worker gets SIGTERM and 15 s to close its log |
+
+Until part C a worker records the account stream and the reads of `record`, with the default rules and no prices.
+Prices come with "Start session" in part C (section "Recording around the clock").
+
+Before keys of other traders are accepted, every worker runs isolated from the others and from the keys at the level
+of the operating system: a user per trader or a container per trader, decided with the hosting of that time.
+
 ## Threats
 
 | Threat | Answer |
@@ -185,6 +212,30 @@ An optional extra, `trade-blackbox[server]`; the Windows program does not get th
 
 The second factor (HMAC, RFC 6238) and mail (`smtplib`) come from the standard library. `PyNaCl` also encrypts the
 second-factor secret in `app.db` with a key file of the website (D66).
+
+## Scaling
+
+What changes as the number of traders grows, and where the parts can be replaced without touching the rest.
+
+| Traders | Shape |
+|---|---|
+| 10–50 | One server, as now. How many workers it holds follows from the memory of one worker (measured in part B) |
+| Hundreds | Workers on several machines; raw logs of closed days moved to S3-compatible storage; derived tables in Postgres; several copies of the website |
+| Thousands | An orchestrator (Kubernetes, Nomad or a managed platform) starts a container per trader; keys opened through a key management service |
+
+The seams that make this possible, kept explicit from now on:
+
+1. **The worker contract** (section "Workers"): the worker does not know who started it or where.
+2. **The launcher**: a child process now; a process under its own user, a container, or a job on another machine
+   later. The supervisor keeps the same requests.
+3. **The keys**: sealing and opening are one module (`site/keys.py`); a key management service replaces it there.
+4. **The raw log**: a folder per trader now; every reader opens a day through one function, so a copy in object
+   storage can be added behind it.
+5. **The data of the website and the derived tables**: SQLite behind a thin layer, so Postgres can replace it
+   without a change to the screens.
+
+The raw log stays the source of truth throughout: the derived tables can be dropped and rebuilt from it. Nothing
+depends on one provider; the formats are JSONL and SQLite, the installs systemd or Docker Compose.
 
 ## Stages
 

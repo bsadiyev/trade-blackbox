@@ -6,29 +6,38 @@ its own, outside `app.db` and the backups, and answers the website on a local so
 - `ping`: it is up;
 - `put`: open a sealed key, check it with the firm by one `GET /accounts`, and keep it only when the
   firm accepts it;
-- `drop`: forget a trader's key.
+- `drop`: forget a trader's key;
+- `status`: whether a trader's key is kept and what its recording is doing.
+
+With workers (part B, D73), a stored key also records: a worker per trader starts with the
+supervisor, again after a new key, and stops when the key is dropped (`workers.py`).
 
 One JSON line asks, one JSON line answers. A key never travels back: no request returns one, and
-neither the log nor an answer ever holds one. Workers per trader (part B) start from here.
+neither the log nor an answer ever holds one.
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import os
+import signal
 import socket
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nacl.public import PrivateKey
 
 from ..config import REST_URL
 from ..rest import is_allowed
 from .keys import SealError, unseal
+
+if TYPE_CHECKING:
+    from .workers import Workers
 
 LINE_MAX = 16_384
 CHECK_PATH = "/accounts"
@@ -39,6 +48,7 @@ DEFAULT_LOCAL = "127.0.0.1:8779"
 
 # what the firm's answer to the check means for the trader
 OK, REFUSED, BUSY, UNREACHABLE = "ok", "refused", "busy", "unreachable"
+FULL = "full"  # the server takes no more keys
 
 Checker = Callable[[str, str], Awaitable[str]]
 
@@ -101,6 +111,8 @@ class Supervisor:
         self.allowed = allowed
         self.check = check
         self.status = status
+        self.workers: Workers | None = None  # set when keys also record (part B)
+        self.stopped_by: int | None = None  # the signal that ended `serve`
         self.keys_dir.mkdir(parents=True, exist_ok=True)
         if os.name == "posix":
             os.chmod(self.keys_dir, 0o700)
@@ -117,8 +129,15 @@ class Supervisor:
     def has(self, user_id: int) -> bool:
         return self._path(user_id).exists()
 
+    def stored(self) -> list[int]:
+        found = []
+        for path in self.keys_dir.glob("*.sealed"):
+            with contextlib.suppress(ValueError):
+                found.append(int(path.stem))
+        return sorted(found)
+
     def open_key(self, user_id: int) -> tuple[str, str]:
-        """(env, key) of a stored key: for the workers of part B."""
+        """(env, key) of a stored key: only for starting the trader's worker."""
         return unseal(self._private, self._path(user_id).read_bytes(), user_id)
 
     async def handle(self, request: Any) -> dict[str, Any]:
@@ -126,13 +145,21 @@ class Supervisor:
             return {"ok": False, "reason": "bad"}
         op = request.get("op")
         if op == "ping":
-            return {"ok": True, "keys": self.count()}
+            answer: dict[str, Any] = {"ok": True, "keys": self.count()}
+            if self.workers is not None:
+                answer["recording"] = self.workers.running()
+            return answer
         user_id = request.get("uid")
         if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
             return {"ok": False, "reason": "bad"}
         if op == "put":
             return await self._put(user_id, request)
+        if op == "status":
+            worker = self.workers.describe(user_id) if self.workers is not None else None
+            return {"ok": True, "key": self.has(user_id), "worker": worker}
         if op == "drop":
+            if self.workers is not None:
+                await self.workers.stop(user_id)
             path = self._path(user_id)
             had = path.exists()
             path.unlink(missing_ok=True)
@@ -145,6 +172,13 @@ class Supervisor:
         env = request.get("env")
         if env not in self.allowed:
             return {"ok": False, "reason": "env"}
+        if (
+            self.workers is not None
+            and not self.has(user_id)
+            and self.count() >= self.workers.max_workers
+        ):
+            self.status(f"key of trader {user_id}: not taken, {self.count()} keys is the limit")
+            return {"ok": False, "reason": FULL}
         try:
             sealed = base64.b64decode(str(request.get("sealed", "")), validate=True)
             _env, key = unseal(self._private, sealed, user_id, env)
@@ -162,6 +196,8 @@ class Supervisor:
         with os.fdopen(fd, "wb") as fh:
             fh.write(sealed)
         os.replace(tmp, path)
+        if self.workers is not None:
+            await self.workers.restart(user_id)
         return {"ok": True}
 
     # ---- the socket
@@ -194,9 +230,32 @@ class Supervisor:
             os.chmod(path, 0o660)  # the website's group may connect, nobody else
         else:
             server = await asyncio.start_server(self._client, *where, limit=LINE_MAX)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def stop_on(sig: int) -> None:
+            self.stopped_by = sig
+            stop.set()
+
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
+                loop.add_signal_handler(sig, stop_on, sig)  # not on Windows: Ctrl+C ends it there
+        # announced once a stop signal is handled: from here on, SIGTERM stops the workers first
         self.status(f"supervisor: {self.count()} keys, listening on {address}")
-        async with server:
-            await server.serve_forever()
+        helpers: list[asyncio.Task] = []
+        if self.workers is not None:
+            helpers.append(asyncio.create_task(self.workers.start_all(self.stored())))
+            helpers.append(asyncio.create_task(self.workers.watch_memory()))
+        try:
+            async with server:
+                await stop.wait()
+        finally:
+            for task in helpers:
+                task.cancel()
+            if self.workers is not None:
+                # each worker closes its log before the supervisor ends
+                await asyncio.shield(self.workers.stop_all())
+            self.status("supervisor: stopped")
 
 
 class SupervisorDown(Exception):
