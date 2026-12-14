@@ -230,7 +230,6 @@ class Supervisor:
             os.chmod(path, 0o660)  # the website's group may connect, nobody else
         else:
             server = await asyncio.start_server(self._client, *where, limit=LINE_MAX)
-        self.status(f"supervisor: {self.count()} keys, listening on {address}")
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
 
@@ -241,6 +240,8 @@ class Supervisor:
         for sig in (signal.SIGTERM, signal.SIGINT):
             with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
                 loop.add_signal_handler(sig, stop_on, sig)  # not on Windows: Ctrl+C ends it there
+        # announced once a stop signal is handled: from here on, SIGTERM stops the workers first
+        self.status(f"supervisor: {self.count()} keys, listening on {address}")
         helpers: list[asyncio.Task] = []
         if self.workers is not None:
             helpers.append(asyncio.create_task(self.workers.start_all(self.stored())))
