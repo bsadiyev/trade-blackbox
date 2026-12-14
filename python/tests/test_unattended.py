@@ -449,3 +449,23 @@ def test_status_without_a_log(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["status"]) == 0
     assert capsys.readouterr().out.splitlines()[2:] == ["open trades: 0", "days not closed: none"]
+
+
+def test_an_error_of_the_work_comes_back_as_it_was_raised():
+    with pytest.raises(ValueError, match="invalid literal"):
+        asyncio.run(in_process(int, "not a number"))
+
+
+def test_what_the_work_prints_does_not_spoil_its_answer(capfd):
+    assert asyncio.run(in_process(print, "a line from the work")) is None
+    assert "a line from the work" in capfd.readouterr().err
+
+
+def test_no_helper_process_stays_after_the_work():
+    """multiprocessing kept a resource tracker of about 15 MB beside every recorder (D74)."""
+    import multiprocessing
+    from multiprocessing import resource_tracker
+
+    assert asyncio.run(in_process(len, "abc")) == 3
+    assert multiprocessing.active_children() == []
+    assert resource_tracker._resource_tracker._pid is None
