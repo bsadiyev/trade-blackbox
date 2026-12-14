@@ -590,6 +590,13 @@ def _supervisor(
         asyncio.run(supervisor.serve(address))
     except KeyboardInterrupt:
         pass
+    if supervisor.stopped_by is not None:
+        # End by the signal itself, after the workers closed their logs: Docker's `on-failure` then
+        # starts it again after a restart of Docker, as it does a website ended by the same signal.
+        import signal
+
+        signal.signal(supervisor.stopped_by, signal.SIG_DFL)
+        os.kill(os.getpid(), supervisor.stopped_by)
     return 0
 
 

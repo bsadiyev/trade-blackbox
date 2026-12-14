@@ -382,3 +382,35 @@ def test_the_worker_without_a_key_stops_with_code_2(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(sys, "stdin", io.StringIO(given))
     assert cli.main(["worker", "--data-dir", str(tmp_path)]) == 2
     assert "no key on stdin" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM handling is for Linux servers")
+def test_the_supervisor_ends_by_the_signal_after_stopping_its_workers(tmp_path):
+    """Docker's `on-failure` starts it again after Docker restarts only when it did not exit 0."""
+    import os
+    import signal
+    import subprocess
+
+    from blackbox.site.keys import keygen
+
+    private, _public = keygen(tmp_path / "etc")
+    env = dict(os.environ, BLACKBOX_KEYS="", BLACKBOX_SUPERVISOR=str(tmp_path / "s.sock"))
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "blackbox", "supervisor", "--keys-dir", str(tmp_path / "keys")]
+        + ["--private-key", str(private), "--traders-dir", str(tmp_path / "traders")],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+    )
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if "listening on" in line:
+                break
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(15) == -signal.SIGTERM
+        assert "supervisor: stopped" in proc.stdout.read()
+    finally:
+        proc.kill()

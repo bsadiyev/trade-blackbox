@@ -112,6 +112,7 @@ class Supervisor:
         self.check = check
         self.status = status
         self.workers: Workers | None = None  # set when keys also record (part B)
+        self.stopped_by: int | None = None  # the signal that ended `serve`
         self.keys_dir.mkdir(parents=True, exist_ok=True)
         if os.name == "posix":
             os.chmod(self.keys_dir, 0o700)
@@ -232,9 +233,14 @@ class Supervisor:
         self.status(f"supervisor: {self.count()} keys, listening on {address}")
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
+
+        def stop_on(sig: int) -> None:
+            self.stopped_by = sig
+            stop.set()
+
         for sig in (signal.SIGTERM, signal.SIGINT):
             with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
-                loop.add_signal_handler(sig, stop.set)  # not on Windows: Ctrl+C ends it there
+                loop.add_signal_handler(sig, stop_on, sig)  # not on Windows: Ctrl+C ends it there
         helpers: list[asyncio.Task] = []
         if self.workers is not None:
             helpers.append(asyncio.create_task(self.workers.start_all(self.stored())))
