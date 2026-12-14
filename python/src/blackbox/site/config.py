@@ -13,7 +13,9 @@
   `sandbox,live` (D70). The supervisor reads the same setting;
 - `BLACKBOX_KEYS_PUBLIC`: the supervisor's public key file, needed when keys are on;
 - `BLACKBOX_SUPERVISOR`: the supervisor's socket (default `/run/blackbox-keys/supervisor.sock`;
-  `127.0.0.1:8779` on Windows).
+  `127.0.0.1:8779` on Windows);
+- `FP_DATA_DIR`: the data folder; the traders' recordings are read from its `traders/`, and what
+  they do on their screens is handed to their workers through its `inputs/` (D75).
 """
 
 from __future__ import annotations
@@ -61,6 +63,15 @@ class SiteConfig:
     keys: tuple[str, ...] = ()
     keys_public: Path | None = None
     supervisor: str = ""
+    data: Path | None = None
+
+    @property
+    def traders_dir(self) -> Path:
+        return (self.data or default_data_dir()) / "traders"
+
+    @property
+    def inputs_dir(self) -> Path:
+        return (self.data or default_data_dir()) / "inputs"
 
     @property
     def db_path(self) -> Path:
@@ -125,6 +136,7 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         keys,
         public,
         supervisor,
+        Path(env.get("FP_DATA_DIR", "").strip() or default_data_dir()).expanduser(),
     )
 
 
@@ -179,6 +191,13 @@ def build(cfg: SiteConfig, *, status=print):
         public = load_public(cfg.keys_public) if cfg.keys else None
     except ValueError as exc:
         raise ConfigError(str(exc)) from None
-    keys = KeyService(accounts, cfg.keys, public, SupervisorClient(cfg.supervisor))
+    keys = KeyService(
+        accounts,
+        cfg.keys,
+        public,
+        SupervisorClient(cfg.supervisor),
+        traders=cfg.traders_dir,
+        inputs=cfg.inputs_dir,
+    )
     status(f"site: API keys {', '.join(cfg.keys) if cfg.keys else 'off'}")
     return create_app(accounts, cfg.url, demos, keys)

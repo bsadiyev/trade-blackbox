@@ -1,0 +1,235 @@
+"""Inputs of the hosted version (stage H4 part C1, D75): what the website hands to a worker.
+
+The website reads a trader's folder (`traders/<id>/`) but may not write into it: only the worker
+writes there, so nothing on the website can change the raw log. What the trader does on the pages
+goes instead into a folder of its own, `inputs/<id>/`:
+
+- `inbox/`: one JSON file per input, named by the time of the trader's action. The worker applies
+  each to its folder within half a second, with the same functions the PC uses, and deletes the
+  file. An input written while the worker is down waits there and keeps its time;
+- `watching`: a file the website touches while a page of the trader is open. Only then does the
+  worker keep the day view (`view.json`) up to date.
+
+Both are made group-writable (2770 on Linux) whatever the website's umask: the worker runs as
+another user in the same group and deletes what it has applied.
+
+Kinds: `press` (`press`, `server_ms`), `plan` (`plan`), `no_session`, `checkout` (`day`,
+`answers`), `rules` (`toml`: the rules file as the website wrote it), `display` (`process_mode`).
+Every input carries `recv_ms`, the time of the action. An input the worker cannot apply is
+reported in its output and deleted; none can name a path.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import time
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .presses import KINDS as PRESS_KINDS
+from .presses import day_close, press_path, read_presses, record_press
+
+INBOX = "inbox"
+WATCHING = "watching"
+VIEW_FILE = "view.json"
+DISPLAY_FILE = "display.json"
+RULES_FILE = "alerts.toml"
+WATCH_SEC = 10.0  # a page asks every 2 s; a closed page stops the view after this long
+ITEM_MAX = 65_536
+KINDS = ("press", "plan", "no_session", "checkout", "rules", "display")
+DAY = re.compile(r"\d{4}-\d\d-\d\d")
+NAME = re.compile(r"\d{13,}-[0-9a-f]{8}\.json")
+
+
+class InputError(ValueError):
+    """An input that cannot be applied."""
+
+
+# --------------------------------------------------------------------------- the website's side
+
+
+def put(inputs_dir: Path, item: dict[str, Any]) -> Path:
+    """Queue one input for the worker; returns its file (gone once applied)."""
+    if item.get("kind") not in KINDS:
+        raise InputError("unknown input")
+    recv = item.get("recv_ms")
+    if not isinstance(recv, int) or isinstance(recv, bool):
+        raise InputError("an input needs its time")
+    data = json.dumps(item, ensure_ascii=False).encode("utf-8")
+    if len(data) > ITEM_MAX:
+        raise InputError("input too large")
+    box = _folder(Path(inputs_dir) / INBOX)
+    name = f"{recv:013d}-{secrets.token_hex(4)}.json"
+    tmp = box / f".{name}.tmp"
+    tmp.write_bytes(data)
+    os.replace(tmp, box / name)
+    return box / name
+
+
+def wait_applied(path: Path, timeout: float, sleep: Callable[[float], Any] = time.sleep) -> bool:
+    """True once the worker has applied the input (its file is gone)."""
+    deadline = time.monotonic() + timeout
+    while path.exists():
+        if time.monotonic() >= deadline:
+            return False
+        sleep(0.05)
+    return True
+
+
+def watch(inputs_dir: Path) -> None:
+    """A page of the trader is open: the worker keeps the day view up to date."""
+    path = _folder(Path(inputs_dir)) / WATCHING
+    path.touch()
+
+
+def _folder(path: Path) -> Path:
+    """The trader's inputs folder or its inbox, shared with the worker's user by the group."""
+    for part in (path.parent, path) if path.name == INBOX else (path,):
+        if not part.is_dir():
+            part.mkdir(parents=True, exist_ok=True)
+            if os.name == "posix":
+                os.chmod(part, 0o2770)
+    return path
+
+
+# --------------------------------------------------------------------------- the worker's side
+
+
+def watched(inputs_dir: Path, now: float | None = None) -> bool:
+    try:
+        seen = (Path(inputs_dir) / WATCHING).stat().st_mtime
+    except OSError:
+        return False
+    return (time.time() if now is None else now) - seen <= WATCH_SEC
+
+
+def pending(inputs_dir: Path) -> list[Path]:
+    """The waiting inputs, oldest first: plain files of the queue's names only."""
+    box = Path(inputs_dir) / INBOX
+    try:
+        if box.is_symlink():
+            return []
+        names = sorted(
+            p.name for p in box.iterdir() if NAME.fullmatch(p.name) and not p.is_symlink()
+        )
+    except OSError:
+        return []
+    return [box / n for n in names]
+
+
+def _int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def apply(data_dir: Path, item: Any, *, today: str) -> str:
+    """Apply one input to the trader's folder; returns its kind. Raises InputError when the
+    input cannot be applied."""
+    from .alerts import plan as plans
+    from .checkout import check as check_answers
+    from .checkout import save as save_checkout
+
+    if not isinstance(item, dict) or item.get("kind") not in KINDS or not _int(item.get("recv_ms")):
+        raise InputError("not an input")
+    kind, recv = item["kind"], item["recv_ms"]
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    if kind == "press":
+        press = item.get("press")
+        server = item.get("server_ms")
+        if press not in PRESS_KINDS:
+            raise InputError("unknown press")
+        if server is not None and (
+            isinstance(server, bool) or not isinstance(server, (int, float))
+        ):
+            raise InputError("bad server time")
+        if press == "close":
+            from .days import trading_day
+
+            day = trading_day(recv).isoformat()
+            if day_close(read_presses(press_path(data_dir, day))):
+                return kind  # the first close stays, as on the PC
+        record_press(data_dir, press, recv, server)
+        return kind
+    if kind == "plan":
+        plan = item.get("plan")
+        if (
+            not isinstance(plan, dict)
+            or not isinstance(plan.get("rules"), dict)
+            or not isinstance(plan.get("state"), dict)
+            or not isinstance(plan.get("start"), (str, type(None)))
+        ):
+            raise InputError("bad plan")
+        plans.save(data_dir, plan, recv)
+        return kind
+    if kind == "no_session":
+        plans.save_no_session(data_dir, recv)
+        return kind
+    if kind == "checkout":
+        day = item.get("day")
+        if not isinstance(day, str) or not DAY.fullmatch(day) or day > today:
+            raise InputError("bad day")
+        answers, errors = check_answers(item.get("answers"))
+        if errors:
+            raise InputError("bad answers")
+        save_checkout(data_dir, day, answers, recv)
+        return kind
+    if kind == "display":
+        mode = item.get("process_mode")
+        if not isinstance(mode, bool):
+            raise InputError("bad display")
+        _write(data_dir / DISPLAY_FILE, json.dumps({"process_mode": mode}))
+        return kind
+    # rules: the file as the website wrote it, read back before it replaces the old one
+    from .alerts.editor import write
+    from .alerts.params import SettingsError
+    from .alerts.settings import parse
+
+    text = item.get("toml")
+    if not isinstance(text, str):
+        raise InputError("bad rules")
+    try:
+        settings = parse(tomllib.loads(text), "rules")
+        write(settings, data_dir / RULES_FILE, today)
+    except (tomllib.TOMLDecodeError, SettingsError) as exc:
+        raise InputError("rules that do not read") from exc
+    return kind
+
+
+def drain(
+    inputs_dir: Path, data_dir: Path, *, today: str, status: Callable[[str], None]
+) -> set[str]:
+    """Apply every waiting input, oldest first; returns the kinds applied."""
+    changed: set[str] = set()
+    for path in pending(inputs_dir):
+        try:
+            if path.stat().st_size > ITEM_MAX:
+                raise InputError("input too large")
+            item = json.loads(path.read_bytes())
+            changed.add(apply(data_dir, item, today=today))
+        except (OSError, ValueError) as exc:  # InputError and JSON errors are ValueErrors
+            reason = str(exc) if isinstance(exc, InputError) else type(exc).__name__
+            status(f"an input from the website was skipped ({reason})")
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            status(f"an input from the website could not be removed ({type(exc).__name__})")
+            break  # stop here rather than apply it again and again
+    return changed
+
+
+def _write(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def write_view(data_dir: Path, view: dict[str, Any]) -> None:
+    """The day view for the website, replaced whole so a reader never sees half of it."""
+    _write(Path(data_dir) / VIEW_FILE, json.dumps(view, allow_nan=False))

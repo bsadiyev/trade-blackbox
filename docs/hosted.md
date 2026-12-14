@@ -46,7 +46,7 @@ Telegram ── webhook ──────── web
 
 | Part | Does | Never has |
 |---|---|---|
-| `web` | Registration, sign-in, pages, rules, plan, presses, reports, mail | The private key that opens stored API keys |
+| `web` | Registration, sign-in, pages, rules, plan, presses, reports, mail | The private key that opens stored API keys; write access to a trader's recording |
 | `supervisor` | Opens the keys, starts and restarts workers, checks a new key, sends to Telegram | An address reachable from outside |
 | `worker` | One per trader: `record` with the alert engine, then `rebuild` at the end of the day | Another trader's key or folder |
 | demo player | Replays a recorded day into the alert engine of one account, while its page is open | A key, or any connection out |
@@ -86,8 +86,9 @@ Built in H4 part B (D73). The supervisor runs one worker per stored key, through
 operations: start, stop, state. The first launcher starts a child process on the same server; later ones may start
 it under another user, in a container or on another machine, without a change to the worker or the supervisor.
 
-**The worker contract.** `blackbox worker --data-dir FOLDER` reads one JSON line on stdin, `{"env", "key"}`, and
-records as `record --unattended` does into that folder. It inherits no setting of the supervisor. Exit codes: 0
+**The worker contract.** `blackbox worker --data-dir FOLDER [--inputs-dir INPUTS]` reads one JSON line on stdin,
+`{"env", "key"}`, and records as `record --unattended` does into that folder; with INPUTS it also applies what the
+trader did on the website and writes the day view (section "Screens on the trader's recording"). It inherits no setting of the supervisor. Exit codes: 0
 stopped, 2 a setting it cannot run with, 3 the firm refused the key, anything else a crash. Its output lines are
 status lines and go to the supervisor's log with the trader's number.
 
@@ -101,11 +102,30 @@ status lines and go to the supervisor's log with the trader's number.
 | Above its memory limit | Stopped and started again after the pause |
 | Supervisor stops | Every worker gets SIGTERM and 15 s to close its log |
 
-Until part C a worker records the account stream and the reads of `record`, with the default rules and no prices.
-Prices come with "Start session" in part C (section "Recording around the clock").
+A worker records the account stream and the reads of `record`, with the trader's rules (the defaults until the
+trader saves some). Prices come with "Start session" in part C3 (section "Recording around the clock").
 
 Before keys of other traders are accepted, every worker runs isolated from the others and from the keys at the level
 of the operating system: a user per trader or a container per trader, decided with the hosting of that time.
+
+## Screens on the trader's recording
+
+Built in H4 part C1 (D75). The pages of the PC app work under `/my/` on the signed-in trader's own recording: the
+tabs, the session screen, the day plan, the check-out and the reports. The trader always comes from the web session.
+
+```text
+browser ── web ──reads──────────── traders/<id>/   (raw log, alerts, day files, reports, view.json)
+            └──writes── inputs/<id>/ ──applied by── worker ──writes── traders/<id>/
+```
+
+- The website reads the trader's folder and never writes into it. What the trader does is checked by the website as
+  on the PC, then queued in `inputs/<id>/inbox/`; the worker applies it within half a second with the functions the
+  PC uses and deletes it. An answer waits up to 3 s for it; an input for a stopped worker waits for its next start.
+- The session screen's view is computed by the worker, once per trader, every 2 s while a page of the trader is open,
+  into `view.json`. No page open, no view: the worker lets it go.
+- Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
+  trading day. The worker replays the day with them without restarting the recording.
+- Every route is tested with a second trader, who sees and changes nothing of the first.
 
 ## Threats
 
@@ -219,7 +239,7 @@ What changes as the number of traders grows, and where the parts can be replaced
 
 | Traders | Shape |
 |---|---|
-| 10–50 | One server, as now. How many workers it holds follows from the memory of one worker (measured in part B) |
+| 10–50 | One server, as now. How many workers it holds follows from the memory of one worker (below) |
 | Hundreds | Workers on several machines; raw logs of closed days moved to S3-compatible storage; derived tables in Postgres; several copies of the website |
 | Thousands | An orchestrator (Kubernetes, Nomad or a managed platform) starts a container per trader; keys opened through a key management service |
 
@@ -233,6 +253,11 @@ The seams that make this possible, kept explicit from now on:
    storage can be added behind it.
 5. **The data of the website and the derived tables**: SQLite behind a thin layer, so Postgres can replace it
    without a change to the screens.
+
+**Measured** (2026-12-15, Linux server, Docker, one sandbox trader): the supervisor about 31 MB, a worker about
+40 MB with the account stream, at under 1% of one CPU. The day view adds memory only while a page of the trader is
+open: about 30 MB for a day of 15 000 frames (4.6 MB of raw log), computed in about 40 ms. Prices (part C3) add to
+both; they are measured there.
 
 The raw log stays the source of truth throughout: the derived tables can be dropped and rebuilt from it. Nothing
 depends on one provider; the formats are JSONL and SQLite, the installs systemd or Docker Compose.

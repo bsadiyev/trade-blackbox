@@ -1,0 +1,436 @@
+"""A trader's own screens on the website (stage H4 part C1, D75): the app of the PC under `/my/`,
+on the recording of the trader's own worker.
+
+The website only reads the trader's folder (`traders/<id>/`): the raw log, the alerts, the day
+files, the reports, and the day view the worker writes while a page is open (`companion.py`).
+What the trader does (a press, a plan, a check-out, the rules, the process mode) is checked here
+as on the PC, then handed to the worker through `inputs/<id>/` (`inbox.py`): the worker writes it
+into the folder with the same functions the PC uses.
+
+The trader always comes from the web session, never from the request: every method works on the
+folders of the one trader the `Own` was made for.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Callable
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from .. import __version__
+from ..alerts import parse
+from ..alerts.editor import (
+    current,
+    dumps,
+    form_schema,
+    from_form,
+    lock_preview,
+    lock_records,
+    settings_data,
+)
+from ..alerts.params import SettingsError
+from ..days import trading_day, trading_day_start_ms
+from ..inbox import (
+    DISPLAY_FILE,
+    RULES_FILE,
+    VIEW_FILE,
+    InputError,
+    pending,
+    put,
+    wait_applied,
+    watch,
+)
+from ..logfiles import log_file
+from ..presses import KINDS, press_path, read_presses
+from .demo import DemoError
+
+REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
+DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
+VIEW_FRESH_MS = 10_000  # an older view means the worker is not writing it
+APPLY_WAIT_S = 3.0  # an answer waits this long for the worker to apply an input
+QUEUE_MAX = 100  # inputs waiting for a worker that is down
+REPORTS_SHOWN = 14
+NO_KEY = "Connect a read-only API key on the account page: recording starts with it."
+
+
+class Own:
+    """The screens of one signed-in trader. `recording`: what the supervisor says of the trader's
+    worker, {"state": ...} or None when it does not answer."""
+
+    def __init__(
+        self,
+        user_id: int,
+        folder: Path,
+        inputs: Path,
+        recording: Callable[[], dict[str, Any] | None],
+        key_env: Callable[[], str | None],
+        clock: Callable[[], float] = time.time,
+        wait: float = APPLY_WAIT_S,
+    ) -> None:
+        self.user_id = user_id
+        self.folder = Path(folder)
+        self.inputs = Path(inputs)
+        self.recording = recording
+        self.key_env = key_env
+        self.clock = clock
+        self.wait = wait
+
+    def __repr__(self) -> str:
+        return f"Own(user_id={self.user_id})"
+
+    # ---- helpers
+
+    def has_key(self) -> bool:
+        return self.key_env() is not None
+
+    def _now_ms(self) -> int:
+        return int(self.clock() * 1000)
+
+    def _today(self) -> date:
+        return trading_day(self._now_ms())
+
+    def _log(self, day: date | str) -> Path:
+        return log_file(self.folder, day)
+
+    def _hand(self, item: dict[str, Any]) -> bool:
+        """Queue an input for the worker; True once applied, False while it waits."""
+        if not self.has_key():
+            raise DemoError(NO_KEY, 409)
+        if len(pending(self.inputs)) >= QUEUE_MAX:
+            raise DemoError("The recorder is not taking inputs now. Try again later.", 503)
+        try:
+            path = put(self.inputs, item)
+        except InputError as exc:
+            raise DemoError(str(exc).capitalize() + ".", 400) from None
+        return wait_applied(path, self.wait)
+
+    @staticmethod
+    def _later(done: bool, message: str) -> str:
+        if done:
+            return message
+        return message + " The recorder is not running now: it is applied when it starts."
+
+    def _read_view(self) -> dict[str, Any] | None:
+        try:
+            view = json.loads((self.folder / VIEW_FILE).read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(view, dict) or not isinstance(view.get("written_ms"), int):
+            return None
+        return view
+
+    def _fresh_view(self) -> dict[str, Any] | None:
+        view = self._read_view()
+        if view is None or self._now_ms() - view["written_ms"] > VIEW_FRESH_MS:
+            return None
+        return view
+
+    def _running(self) -> bool:
+        found = self.recording()
+        return found is not None and found.get("state") == "running"
+
+    # ---- the session screen
+
+    def view(self) -> dict[str, Any]:
+        """The day view the worker wrote; asking for it keeps the worker writing it."""
+        watch(self.inputs)
+        view = self._fresh_view()
+        if view is None:
+            if not self.has_key():
+                raise DemoError(NO_KEY, 503)
+            raise DemoError("The recorder is preparing the screen: a few seconds.", 503)
+        view.pop("written_ms", None)
+        return {**view, "plan_page": True, "own": True}
+
+    def press(self, kind: str) -> None:
+        if kind not in KINDS:
+            raise DemoError("Unknown press.", 400)
+        now = self._now_ms()
+        view = self._fresh_view()
+        server = None
+        if view is not None and isinstance(view.get("now_ms"), (int, float)):
+            server = float(view["now_ms"]) + now - view["written_ms"]  # what the screen shows
+        done = self._hand({"kind": "press", "press": kind, "server_ms": server, "recv_ms": now})
+        if done:  # the next view shows the press
+            deadline = time.monotonic() + self.wait
+            while time.monotonic() < deadline:
+                seen = self._read_view()
+                if seen is None or seen["written_ms"] >= now:
+                    break
+                time.sleep(0.05)
+
+    # ---- the app page
+
+    def display(self) -> dict[str, bool]:
+        try:
+            saved = json.loads((self.folder / DISPLAY_FILE).read_text("utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        mode = saved.get("process_mode") if isinstance(saved, dict) else None
+        return {"process_mode": mode if isinstance(mode, bool) else True}
+
+    def set_display(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        mode = body.get("process_mode")
+        if set(body) != {"process_mode"} or not isinstance(mode, bool):
+            return 400, {"ok": False, "message": "process_mode: true or false"}
+        item = {"kind": "display", "process_mode": mode, "recv_ms": self._now_ms()}
+        done = self._hand(item)
+        return 200, {
+            "ok": True,
+            "message": self._later(done, f"process mode {'on' if mode else 'off'}"),
+        }
+
+    def reports(self) -> list[str]:
+        try:
+            names = [p.name for p in self.folder.iterdir() if REPORT_NAME.fullmatch(p.name)]
+        except OSError:
+            return []
+        return sorted(names, reverse=True)[:REPORTS_SHOWN]
+
+    def state(self) -> dict[str, Any]:
+        """The app page's state, in the shape the PC sends, with `site` for what differs."""
+        found = self.recording()
+        env = self.key_env()
+        key = env is not None
+        worker = (found or {}).get("state") if key else "none"
+        return {
+            "version": __version__,
+            "configured": True,
+            "problems": [],
+            "home": "",
+            "protection": "",
+            "settings": {
+                "env": env or "",
+                "markets": [],
+                "data_dir": "",
+                "tg_chat_id": "",
+                "tg_second_chat_id": "",
+                "tg_name": "",
+                "process_mode": self.display()["process_mode"],
+                "day_plan": True,
+            },
+            "key": {"saved": key, "masked": "", "error": None},
+            "telegram": {"saved": False, "masked": "", "error": None},
+            "dotenv": None,
+            "alerts_file": RULES_FILE,
+            "alerts_file_exists": True,
+            "recording": {
+                "state": "recording" if worker == "running" else "idle",
+                "since_ms": (found or {}).get("since_ms"),
+                "markets": [],
+                "last_exit": None,
+            },
+            "reports": self.reports(),
+            "console": [],
+            "site": {
+                "own": True,
+                "signed_in": True,
+                "day": self._today().isoformat(),
+                "key": key,
+                "worker": worker if found is not None or not key else "unknown",
+            },
+        }
+
+    # ---- rules, under the settings lock as on the PC: the worker applies them at once
+
+    def _rules(self):
+        path = self.folder / RULES_FILE
+        settings, error = current(path)
+        if error is not None:
+            error = error.replace(str(path), RULES_FILE)
+        return settings, error
+
+    def _rules_day(self):
+        day = self._today()
+        return day, day + timedelta(days=1), self._log(day)
+
+    def rules_state(self) -> dict[str, Any]:
+        settings, error = self._rules()
+        day, next_day, log = self._rules_day()
+        pending_changes = []
+        if error is None:
+            pending_changes = [
+                c for c in lock_preview(settings, log)["changes"] if not c["applied"]
+            ]
+        return {
+            "pending": pending_changes,
+            "schema": form_schema(),
+            "current": settings_data(settings),
+            "defaults": settings_data(parse({}, "defaults")),
+            "file": RULES_FILE,
+            "exists": (self.folder / RULES_FILE).is_file(),
+            "error": error,
+            "day": day.isoformat(),
+            "next_day": next_day.isoformat(),
+            "next_start_ms": trading_day_start_ms(next_day),
+            "recording": False,  # saved rules apply at once: nothing waits for a restart
+        }
+
+    def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        existing, _ = self._rules()
+        try:
+            new = from_form(body.get("settings"), {r.name for r in existing.rules})
+        except SettingsError as exc:
+            return 400, {"ok": False, "message": str(exc)}
+        day, next_day, log = self._rules_day()
+        answer: dict[str, Any] = {
+            "ok": True,
+            "preview": lock_preview(new, log),
+            "next_day": next_day.isoformat(),
+            "next_start_ms": trading_day_start_ms(next_day),
+        }
+        if not save:
+            return 200, answer
+        text = dumps(new, date.today().isoformat())
+        done = self._hand({"kind": "rules", "toml": text, "recv_ms": self._now_ms()})
+        answer["message"] = self._later(done, "Saved to your account.")
+        return 200, answer
+
+    # ---- day plan
+
+    def _ceiling(self):
+        from ..alerts.lock import in_force, last_lock
+
+        settings, error = self._rules()
+        log = self._log(self._today())
+        settings, _, _ = in_force(settings, last_lock(lock_records(log)), log)
+        return [s for s in settings.rules if s.settings["enabled"]], error
+
+    def plan_state(self) -> dict[str, Any]:
+        from ..alerts.plan import (
+            STATE,
+            first_fill_ms,
+            form,
+            last_plan,
+            no_session_ms,
+            plan_path,
+            read_plans,
+        )
+        from ..checkout import last_note
+
+        ceiling, error = self._ceiling()
+        day = self._today()
+        versions = read_plans(plan_path(self.folder, day.isoformat()))
+        today = versions[-1] if versions else None
+        first_ms = first_fill_ms(self._log(day))
+        entered = first_ms is not None
+        last = None if today is not None else last_plan(self.folder, day)
+        state = (today or {}).get("state") or {}
+        prior = day - timedelta(days=1)
+        if today is not None:
+            source = "today"
+        elif last is not None:
+            source = "yesterday" if last["day"] == prior.isoformat() else "last"
+        else:
+            source = "settings"
+        return {
+            "day": day.isoformat(),
+            "weekday": day.strftime("%a"),
+            "enabled": True,
+            "source": source,
+            "last_day": last["day"] if last else None,
+            "saved_ms": today["recv_ms"] if today else None,
+            "entered": entered,
+            "first_fill_ms": first_ms or None,
+            "no_session_ms": no_session_ms(plan_path(self.folder, day.isoformat())),
+            "rows": form(ceiling, today, last, entered),
+            "state": {k: state.get(k) for k in STATE},
+            "last_note": last_note(self.folder, day),
+            "marked": self._marked(ceiling, day),
+            "error": error,
+            "recording": True,  # the recorder runs by itself: no "start" on this page
+        }
+
+    def _marked(self, ceiling, day: date) -> dict[str, Any] | None:
+        from ..marked import RULE, consequence, mark, reason
+
+        rule = next((s.settings for s in ceiling if s.name == RULE), None)
+        found = mark(self.folder, day.isoformat(), rule["violations"]) if rule else None
+        if found is None:
+            return None
+        return {**found, "reason": reason(found), "consequence": consequence(rule["action"])}
+
+    def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from ..alerts.plan import check, first_fill_ms, plan_path, read_plans
+
+        ceiling, _ = self._ceiling()
+        day = self._today()
+        versions = read_plans(plan_path(self.folder, day.isoformat()))
+        latest = versions[-1] if versions else None
+        entered = first_fill_ms(self._log(day)) is not None
+        plan, errors = check(ceiling, body, latest, entered)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        done = self._hand({"kind": "plan", "plan": plan, "recv_ms": self._now_ms()})
+        return 200, {"ok": True, "message": self._later(done, "Day plan saved.")}
+
+    def plan_no_session(self) -> tuple[int, dict[str, Any]]:
+        now = self._now_ms()
+        done = self._hand({"kind": "no_session", "recv_ms": now})
+        return 200, {
+            "ok": True,
+            "message": self._later(done, "No session today, noted."),
+            "at_ms": now,
+        }
+
+    # ---- check-out
+
+    def _checkout_day(self, raw: Any) -> str:
+        today = self._today().isoformat()
+        day = today if raw in (None, "") else raw
+        if not isinstance(day, str) or not DAY_NAME.fullmatch(day) or day > today:
+            raise DemoError("No recording for this day.", 404)
+        if not self._log(day).is_file():
+            raise DemoError("No recording for this day.", 404)
+        return day
+
+    def checkout_state(self, raw_day: Any) -> tuple[int, dict[str, Any]]:
+        from ..alerts.live import read_alert_file
+        from ..checkout import checkout_path, facts, read_checkout
+        from ..rebuild import builder_for, read_log
+        from ..view import day_view
+
+        day = self._checkout_day(raw_day)
+        today = self._today().isoformat()
+        presses = read_presses(press_path(self.folder, day))
+        log = self._log(day)
+        alerts = read_alert_file(self.folder / f"alerts_{day}.jsonl")
+        view = day_view(
+            read_log(log), day, alerts=alerts, presses=presses, builder=builder_for(log)
+        )
+        return 200, {
+            "ok": True,
+            "day": day,
+            "weekday": date.fromisoformat(day).strftime("%a"),
+            "today": day == today,
+            "recording": self._running(),
+            "facts": facts(view, presses),
+            "saved": read_checkout(checkout_path(self.folder, day)),
+            "site": True,
+            "stored": "Kept in your account, beside the recording.",
+        }
+
+    def checkout_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from ..checkout import check
+
+        day = self._checkout_day(body.get("day"))
+        answers, errors = check(body)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        now = self._now_ms()
+        done = self._hand({"kind": "checkout", "day": day, "answers": answers, "recv_ms": now})
+        return 200, {"ok": True, "message": self._later(done, "Check-out saved."), "at_ms": now}
+
+    # ---- reports
+
+    def report(self, name: str) -> str | None:
+        if not REPORT_NAME.fullmatch(name):
+            return None
+        try:
+            return (self.folder / name).read_text("utf-8")
+        except OSError:
+            return None

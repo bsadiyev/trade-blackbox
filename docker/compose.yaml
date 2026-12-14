@@ -55,7 +55,7 @@ services:
     user: "10002:10001"
     command:
       [blackbox, supervisor, --keys-dir, /keys, --private-key, /run/secrets/supervisor.key,
-       --traders-dir, /traders]
+       --traders-dir, /traders, --inputs-dir, /inputs]
     env_file:
       - /etc/blackbox/keys.env
     environment:
@@ -66,6 +66,7 @@ services:
     volumes:
       - /var/lib/blackbox-keys:/keys
       - /var/lib/blackbox/traders:/traders  # a worker per trader records here (D73)
+      - /var/lib/blackbox/inputs:/inputs  # and takes its trader's inputs from the website here (D75)
       - keys-socket:/run/blackbox-keys
     networks:
       net:

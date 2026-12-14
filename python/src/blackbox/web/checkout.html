@@ -137,7 +137,7 @@ async function load() {
   }
   $("rec").classList.toggle("is-off", !out.recording);
   if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
-  if (out.site) $("stored").textContent = "Kept with this demo replay.";
+  if (out.site) $("stored").textContent = out.stored || "Kept with this demo replay.";
   $("day").innerHTML = `${esc(out.weekday)} <span class="m">${esc(out.day)}</span>`;
   irritation = out.saved ? out.saved.irritation : null;
   facts();

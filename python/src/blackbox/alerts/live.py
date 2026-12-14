@@ -207,6 +207,36 @@ class LiveAlerts:
         if self.sound is not None:
             self.sound.close()
 
+    def reload(self, settings: Settings, lock_record: dict[str, Any], log_path: Path) -> int:
+        """Rules saved while recording (the hosted version, D75): the day so far is replayed under
+        `settings`, as `record` does at a new start, and the alert file is written again. Alerts
+        already told are not told again. Returns the number of alerts found."""
+        for fh in self._files.values():
+            fh.close()
+        self._files.clear()
+        self.settings = settings
+        self.lock_record = lock_record
+        self.session = AlertSession(
+            settings.outcome,
+            settings.rules,
+            sink=self._sink,
+            on_plan=self._plan_applied,
+            marks=self._mark,
+        )
+        self._read_settings()
+        self.marks = {}
+        self.marks_noted = set()
+        self.marks_told = set()
+        self.plan_seen = {}
+        self.plan_checked = 0
+        self.closes_seen = set()
+        self.notify_from = None
+        self.offset = None
+        self.batch_recv = None
+        self.failed = False
+        self.day = trading_day(self.clock()).isoformat()
+        return self.catch_up(log_path, self.day)
+
     # ---- input
 
     def on_record(self, rec: dict) -> None:

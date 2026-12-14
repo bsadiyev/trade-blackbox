@@ -4,8 +4,10 @@ The supervisor starts a worker for every stored key, restarts one that ended, an
 key is disconnected. How a worker is started is the launcher's business: the contract is the same
 for a local process, a process under another user or a container on another machine.
 
-**The worker contract.** `blackbox worker --data-dir FOLDER` reads one JSON line on stdin,
-``{"env": "sandbox", "key": "..."}``, and records as `record --unattended` does into its own folder.
+**The worker contract.** `blackbox worker --data-dir FOLDER [--inputs-dir INPUTS]` reads one JSON
+line on stdin,
+``{"env": "sandbox", "key": "..."}``, and records as `record --unattended` does into its own folder;
+with INPUTS it also applies what the website queued there and writes the day view (D75).
 The key comes only that way: never in the command line, the environment, a file or the output.
 Exit codes: 0 stopped (SIGTERM), 2 a setting it cannot run with, 3 the firm refused the key; any
 other code is a crash. Output lines are status lines, without the key.
@@ -61,7 +63,13 @@ class Handle(Protocol):
 
 class Launcher(Protocol):
     async def start(
-        self, user_id: int, env: str, key: str, folder: Path, output: Status
+        self,
+        user_id: int,
+        env: str,
+        key: str,
+        folder: Path,
+        output: Status,
+        inputs: Path | None = None,
     ) -> Handle: ...
 
 
@@ -98,13 +106,23 @@ class LocalLauncher:
     def __init__(self, command: list[str] | None = None) -> None:
         self.command = command or [sys.executable, "-m", "blackbox", "worker"]
 
-    async def start(self, user_id: int, env: str, key: str, folder: Path, output: Status) -> Handle:
+    async def start(
+        self,
+        user_id: int,
+        env: str,
+        key: str,
+        folder: Path,
+        output: Status,
+        inputs: Path | None = None,
+    ) -> Handle:
         environ = {name: os.environ[name] for name in PASS_ENV if name in os.environ}
         environ["PYTHONUNBUFFERED"] = "1"
+        extra = ["--inputs-dir", str(inputs)] if inputs is not None else []
         proc = await asyncio.create_subprocess_exec(
             *self.command,
             "--data-dir",
             str(folder),
+            *extra,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
@@ -159,6 +177,7 @@ class Workers:
         launcher: Launcher,
         traders_dir: Path,
         *,
+        inputs_dir: Path | None = None,
         status: Status = print,
         max_workers: int = DEFAULT_MAX,
         memory_mb: int = DEFAULT_MEMORY_MB,
@@ -170,6 +189,7 @@ class Workers:
         self.open_key = open_key
         self.launcher = launcher
         self.traders_dir = Path(traders_dir)
+        self.inputs_dir = Path(inputs_dir) if inputs_dir is not None else None
         self.status = status
         self.max_workers = max_workers
         self.memory_mb = memory_mb
@@ -269,7 +289,10 @@ class Workers:
             w.starts += 1
             started = self.clock()
             try:
-                w.handle = await self.launcher.start(uid, env, key, folder, self._output(uid))
+                inputs = self.inputs_dir / str(uid) if self.inputs_dir is not None else None
+                w.handle = await self.launcher.start(
+                    uid, env, key, folder, self._output(uid), inputs
+                )
             except OSError as exc:
                 code: int | None = None
                 self.status(f"trader {uid}: the worker did not start ({type(exc).__name__})")

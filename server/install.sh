@@ -102,6 +102,8 @@ if [[ $SITE -eq 1 ]]; then
         --no-create-home --shell /usr/sbin/nologin blackbox-keys
     # one folder per trader, written by that trader's worker (D73); the website's group may read
     install -d -o blackbox-keys -g blackbox -m 2750 "$DATA/traders"
+    # what traders do on the website, for their workers (D75): the website writes, the workers apply
+    install -d -o blackbox -g blackbox -m 2770 "$DATA/inputs"
     if [[ ! -e "$ETC/keys.env" ]]; then
         install -o root -g root -m 0600 "$SRC/server/keys.env.example" "$ETC/keys.env"
         echo "   $ETC/keys.env created: connecting keys is off until BLACKBOX_KEYS is set in it"

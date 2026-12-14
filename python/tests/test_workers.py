@@ -64,9 +64,11 @@ class FakeLauncher:
     def __init__(self) -> None:
         self.started: list[tuple[int, str, str, Path]] = []
         self.handles: list[FakeHandle] = []
+        self.inputs: list[Path | None] = []
 
-    async def start(self, user_id, env, key, folder, output):
+    async def start(self, user_id, env, key, folder, output, inputs=None):
         self.started.append((user_id, env, key, folder))
+        self.inputs.append(inputs)
         output("hello")
         handle = FakeHandle(user_id)
         self.handles.append(handle)
@@ -341,11 +343,12 @@ def test_the_local_launcher_hands_the_key_over_stdin_only(tmp_path, monkeypatch)
 
     async def go() -> int:
         launcher = LocalLauncher([sys.executable, "-c", PROBE])
-        handle = await launcher.start(7, "sandbox", KEY, folder, lines.append)
+        handle = await launcher.start(7, "sandbox", KEY, folder, lines.append, tmp_path / "in")
         return await handle.wait()
 
     assert asyncio.run(go()) == 3
     probe = json.loads((folder / "probe.json").read_text())
+    assert probe["argv"][-2:] == ["--inputs-dir", str(tmp_path / "in")]  # the website's inputs
     assert json.loads(probe["stdin"]) == {"env": "sandbox", "key": KEY}
     assert KEY not in " ".join(probe["argv"])
     assert not any(KEY in v for v in probe["env"].values())
@@ -374,6 +377,28 @@ def test_the_worker_reads_its_key_from_stdin(tmp_path, monkeypatch):
         "FP_DATA_DIR": str(tmp_path / "t"),
     }
     assert seen["alerts_default"] == tmp_path / "t" / "alerts.toml"
+    assert seen["inputs_dir"] is None
+
+
+def test_the_worker_takes_the_website_inputs_from_its_own_folder(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli, "_record", lambda markets, **kw: seen.update(kw) or 0)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(worker_input("sandbox", KEY).decode()))
+    args = ["worker", "--data-dir", str(tmp_path / "t"), "--inputs-dir", str(tmp_path / "i")]
+    assert cli.main(args) == 0
+    assert seen["inputs_dir"] == tmp_path / "i"
+
+
+def test_each_worker_gets_the_inputs_of_its_trader(tmp_path):
+    async def go():
+        sup, workers, launcher, _, _ = make(tmp_path, inputs_dir=tmp_path / "inputs")
+        for uid in (7, 8):
+            assert await sup.handle(put(sup, uid)) == {"ok": True}
+        await settle()
+        assert launcher.inputs == [tmp_path / "inputs" / "7", tmp_path / "inputs" / "8"]
+        await workers.stop_all()
+
+    asyncio.run(go())
 
 
 @pytest.mark.parametrize("given", ["", "not json\n", '{"env": "sandbox"}\n', '{"key": 5}\n'])

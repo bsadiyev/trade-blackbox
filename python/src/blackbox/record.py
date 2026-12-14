@@ -25,6 +25,7 @@ from .risk_poll import HOURLY_CAP, RiskPoller
 
 if TYPE_CHECKING:
     from .alerts.live import LiveAlerts
+    from .companion import Companion
     from .unattended import Unattended
 
 MARKETS_RETRY_SEC = 300
@@ -55,10 +56,12 @@ async def record(
     alerts_off: bool = False,
     telegram_meta: dict | None = None,
     unattended: Unattended | None = None,
+    companion: Companion | None = None,
     clock: Callable[[], int] = now_ms,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code.
-    `unattended` (stage H2, D63): closes finished days and reports trouble; no risk snapshots."""
+    `unattended` (stage H2, D63): closes finished days and reports trouble; no risk snapshots.
+    `companion` (stage H4 part C1, D75): the inputs and the day view of the website's screens."""
     log = RawLog(data_dir, clock)
     if alerts is not None:
         day = trading_day(log.clock())
@@ -165,6 +168,8 @@ async def record(
         tasks.append(asyncio.create_task(unattended.run(log), name="unattended"))
     if alerts is not None:
         tasks.append(asyncio.create_task(alerts.run(), name="alerts"))
+    if companion is not None:
+        tasks.append(asyncio.create_task(companion.run(), name="screens"))
     if markets:
         market = MarketStream(
             endpoints.market_data, api_key, markets, log, status=status, sleep=sleep

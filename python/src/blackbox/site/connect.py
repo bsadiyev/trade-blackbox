@@ -8,6 +8,7 @@ The trader comes from the web session only, never from the request.
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 from typing import Any
 
 from nacl.public import PublicKey
@@ -33,7 +34,12 @@ class KeyService:
         allowed: tuple[str, ...],
         public: PublicKey | None,
         supervisor: SupervisorClient | None,
+        *,
+        traders: Path | None = None,
+        inputs: Path | None = None,
     ) -> None:
+        """`traders`, `inputs`: where workers record and where the website hands them the
+        traders' inputs (D75); None = no own screens."""
         if allowed and (public is None or supervisor is None):
             raise ValueError("keys need the supervisor's public key and address")
         self.accounts = accounts
@@ -41,9 +47,27 @@ class KeyService:
         self.allowed = allowed
         self.public = public
         self.supervisor = supervisor
+        self.traders = traders
+        self.inputs = inputs
 
     def _row(self, user_id: int) -> Any:
         return self.store.one("SELECT * FROM api_keys WHERE user_id = ?", user_id)
+
+    def own(self, s: Session):
+        """The trader's own screens (D75), or None on a site without them. The trader is the one
+        of the web session; the folders are named by the account's number only."""
+        from .own import Own
+
+        if self.traders is None or self.inputs is None:
+            return None
+        uid = s.user_id
+        return Own(
+            uid,
+            self.traders / str(uid),
+            self.inputs / str(uid),
+            recording=lambda: self.recording(uid),
+            key_env=lambda: row["env"] if (row := self._row(uid)) else None,
+        )
 
     def recording(self, user_id: int) -> dict[str, Any] | None:
         """What the trader's worker is doing, as the supervisor tells it; None when it does not

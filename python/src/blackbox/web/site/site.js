@@ -211,7 +211,7 @@
       // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
       let keyState = null;
       const RECORDING = {
-        running: "Recording: on, around the clock. The screens on your own recording come in an update that follows soon.",
+        running: "Recording: on, around the clock. Your session screen, rules, day plan and reports work on it.",
         starting: "Recording: starting.",
         waiting: "Recording: interrupted, starting again in a moment.",
         refused: "Recording stopped: the firm refused the key. It may have been revoked or have expired: disconnect it and connect a new one.",
@@ -238,7 +238,7 @@
           $("keyEnv").textContent = k.key.env;
           $("keyMask").textContent = k.key.masked;
           $("keyAdded").textContent = day(k.key.added_ms);
-          // The worker of part B: what the recording with this key is doing now.
+          // The worker of part B: what the recording with this key is doing now; its screens under /my/ (D75).
           const rec = k.key.recording;
           const state = rec ? rec.state : "unknown";
           $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;

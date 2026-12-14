@@ -74,8 +74,9 @@ def test_the_supervisor_gets_the_private_key_and_the_website_does_not():
     assert "--private-key, /run/secrets/supervisor.key" in supervisor
     assert "site.env" not in supervisor  # no mail password in the supervisor
     # the workers record each trader into its own folder (D73)
-    assert "--traders-dir, /traders]" in supervisor
+    assert "--traders-dir, /traders, --inputs-dir, /inputs]" in supervisor
     assert "/var/lib/blackbox/traders:/traders" in supervisor
+    assert "/var/lib/blackbox/inputs:/inputs" in supervisor
     assert "/var/lib/blackbox/traders" not in site.replace("/var/lib/blackbox:/data", "")
 
 
@@ -93,6 +94,7 @@ def test_ids_of_the_image_match_the_setup():
     assert "USER 10001:10001" in dockerfile
     assert 'install -d -o 10002 -g 10001 -m 0700 "$KEYS"' in setup
     assert 'install -d -o 10002 -g 10001 -m 2750 "$DATA/traders"' in setup
+    assert 'install -d -o 10001 -g 10001 -m 2770 "$DATA/inputs"' in setup
     assert 'chown 10002:root "$ETC/supervisor.key"' in setup
     assert 'chmod 0400 "$ETC/supervisor.key"' in setup
     assert 'if [[ ! -e "$ETC/supervisor.key" ]]; then' in setup  # never a new pair over an old one

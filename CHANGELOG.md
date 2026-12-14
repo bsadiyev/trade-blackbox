@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — The screens on the trader's own recording (stage H4, part C1)
+- Under `/my/` a signed-in trader with a key has the pages of the app on the recording of the server: the session
+  screen, the presses, the day plan, the check-out, the rules, the process mode and the reports (D75). The account
+  page links to them.
+- The website only reads the trader's folder. What the trader does is checked as on the PC and handed to the trader's
+  worker through `/var/lib/blackbox/inputs/<id>`; the worker applies it within a second. Rules saved on the website
+  apply at once under the settings lock, without restarting the recording.
+- The session screen's view is computed by the worker, once per trader, while a page of the trader is open.
+- `install.sh` and `docker/setup.sh` create the inputs folder; the supervisor gets it (`--inputs-dir`) in systemd and
+  Docker. `docs/hosted.md`: the screens and the measured memory of a worker.
+
 ### 2026-12-14 — A worker per trader (stage H4, part B)
 - The supervisor records with every stored key: one `blackbox worker` per trader, into that trader's own folder
   (`/var/lib/blackbox/traders/<id>`), the same recording as `record --unattended` with the default rules. The key
