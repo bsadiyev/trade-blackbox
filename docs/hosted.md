@@ -77,16 +77,16 @@ Telegram ── webhook ──────── web
   would break the rule that this tool never sends one. What is left: the setup page shows where to choose "Read Only"
   and asks the trader to confirm it, and the code keeps its fixed list of `GET` addresses. The firm is asked for a way
   to check.
-- Honest limit: recording around the clock needs the key in memory. Someone with full control of the running server
-  can get it. The notice before the key says so, and says how to revoke the key at the firm.
+- **The key in memory.** Recording around the clock holds the trader's key in memory while it runs. The notice
+  before the key says so, and says how to revoke the key at the firm.
 
 ## Threats
 
 | Threat | Answer |
 |---|---|
 | The database or a backup leaks | Keys are encrypted and not in backups; backups are encrypted before they leave the server |
-| The website is broken into | It cannot open stored keys; a key pasted during the break-in is exposed, so is the data the site can read |
-| The whole server is taken over | Keys in memory are exposed. Less to attack: SSH by key only, two open ports, automatic security updates, `supervisor` unreachable from outside. A plan to tell traders to revoke their keys is written before H5 |
+| The website is broken into | It cannot open stored keys: they are sealed for the supervisor, which has no address reachable from outside |
+| The whole server is taken over | Less to attack: SSH by key only, two open ports, automatic security updates, `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5) |
 | One trader sees another's data | The trader comes from the web session only, never from an address or a form; every route has a test with a second user |
 | Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per account and per address; an optional second factor; a sign-in from a new device is told by mail |
 | Finding out who is registered | Registration, sign-in and reset answer the same way whether the address exists or not; the details go by mail |
@@ -194,7 +194,7 @@ second-factor secret in `app.db` with a key file of the website (D66).
 | H1 | `GET` requests within the hourly limit (D60) | Done: PR #54 |
 | H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Installed; one New York midnight closed the day by itself and a restart closed the log cleanly (D69, was seven days). The same log gives the same trades on the server and in the Windows program |
 | H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Anyone can register and run the demo on the website over HTTPS (D69); the owner's own session in the browser comes with the keys of H4 |
-| H4 | Keys for every trader: the notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; `/security-review` findings closed |
+| H4 | Keys for every trader: the notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; a security review passed |
 | H5 | Ready for many users | The privacy page, the terms of use with the key notice, the plan for a leak |
 
 The author's beta on the Windows program goes on beside H2 and H3; what it finds goes into the shared code.

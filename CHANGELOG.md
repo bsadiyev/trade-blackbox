@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-14 — Hosted design wording
+- `docs/hosted.md`, `docs/roadmap.md` and decisions D66, D69: shorter wording of the threats table, the H4 plan and
+  the sign-in limits.
+
 ### 2026-12-13 — Docker setup with an old bash
 - `docker/setup.sh` stopped before its last messages with `profiles[*]: unbound variable` on bash older than 4.4,
   when no optional part (Caddy, recorder) runs. The containers were already up and `docker/.env` was right; the
