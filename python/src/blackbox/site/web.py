@@ -13,6 +13,9 @@ The demo (parts B and C, D67, D68) is the app of the PC under `/demo/`, by the s
 The one inline script of each page is allowed by its SHA-256 in the CSP, nothing else inline runs.
 A demo is found by a cookie of its own, `__Host-tbdemo`, that ends with the browser; it needs no
 account, and a signed-in trader's demo keeps the rules in the account's folder.
+
+The same pages under `/my/` (stage H4 part C1, D75) work on the signed-in trader's own recording:
+the trader is the one of the web session, never one named in the request.
 """
 
 from __future__ import annotations
@@ -346,6 +349,105 @@ class Site:
         response.headers["Content-Security-Policy"] = csp(one_script(html))
         return self._secure(response)
 
+    # ---- the trader's own screens (stage H4 part C1, D75): the same pages under /my/
+
+    def _own(self, request: Request):
+        session = self._session(request)
+        if session is None:
+            raise AccountError("Sign in first.", 401)
+        own = self.keys.own(session)
+        if own is None:
+            raise AccountError("Not found.", 404)
+        return own
+
+    async def own_screen(self, request: Request) -> Response:
+        name = request.path_params.get("screen", "")
+        if self.keys.traders is None or not (name in SCREENS or name == "dashboard"):
+            return self._off()
+        if self._session(request) is None:
+            return self._secure(RedirectResponse("/signin", 303))
+        if not request.url.path.endswith("/"):
+            return self._secure(RedirectResponse(f"/my/{name}/", 308))
+        html, script = screen(name)
+        response = Response(html, media_type="text/html; charset=utf-8")
+        response.headers["Content-Security-Policy"] = csp(script)
+        return self._secure(response)
+
+    async def own_get(self, request: Request) -> Response:
+        name = request.path_params["name"]
+        if name not in OWN_GET:
+            return self._json({"error": "Not found."}, 404)
+
+        def run() -> Response:
+            own = self._own(request)
+            status = 200
+            if name == "view":
+                data: Any = own.view()
+            elif name == "state":
+                data = own.state()
+            elif name == "rules":
+                data = own.rules_state()
+            elif name == "plan":
+                data = own.plan_state()
+            else:
+                status, data = own.checkout_state(request.query_params.get("day"))
+            return self._json(data, status)
+
+        try:
+            return await run_in_threadpool(run)
+        except AccountError as exc:
+            return self._error(exc)
+        except DemoError as exc:
+            return self._demo_error(exc)
+
+    async def own_post(self, request: Request) -> Response:
+        action = request.path_params["action"]
+        if action not in OWN_POST:
+            return self._json({"error": "Not found."}, 404)
+        try:
+            data = await self._body(request)
+        except AccountError as exc:
+            return self._error(exc)
+
+        def run() -> tuple[int, dict[str, Any]]:
+            own = self._own(request)
+            if action == "press":
+                kind = data.get("kind")
+                if kind not in KINDS:
+                    raise DemoError("Unknown press.", 400)
+                own.press(kind)
+            elif action in ("rules/preview", "rules/save"):
+                return own.rules_action(action == "rules/save", data)
+            elif action == "plan/save":
+                return own.plan_save(data)
+            elif action == "plan/no-session":
+                return own.plan_no_session()
+            elif action == "checkout/save":
+                return own.checkout_save(data)
+            else:
+                return own.set_display(data)
+            return 200, {"ok": True}
+
+        try:
+            status, answer = await run_in_threadpool(run)
+        except AccountError as exc:
+            return self._error(exc)
+        except DemoError as exc:
+            return self._demo_error(exc)
+        return self._json(answer, status)
+
+    async def own_report(self, request: Request) -> Response:
+        try:
+            own = self._own(request)
+        except AccountError:
+            return self._off()
+        html = await run_in_threadpool(own.report, request.path_params["name"])
+        if html is None:
+            return self._off()
+        response = Response(html, media_type="text/html; charset=utf-8")
+        response.headers["Content-Security-Policy"] = csp(one_script(html))
+        return self._secure(response)
+
     # ---- API
 
     async def api(self, request: Request) -> Response:
@@ -508,6 +610,10 @@ DEMO_POST = {
     "display",
 }
 
+# what the trader's own pages read and send: the demo's, without its replay
+OWN_GET = DEMO_GET
+OWN_POST = DEMO_POST - {"restart"}
+
 # action -> method; PUBLIC actions need no session
 API = {
     "register": "POST",
@@ -562,6 +668,15 @@ def create_app(
         Route("/demo/dashboard/api/{action}", site.demo_post, methods=["POST"]),
         Route("/demo/{screen}/", site.demo_screen, methods=["GET"]),
         Route("/demo/{screen}", site.demo_screen, methods=["GET"]),
+        Route("/my", lambda _r: site._secure(RedirectResponse("/my/", 308)), methods=["GET"]),
+        Route("/my/", site.own_screen, methods=["GET"]),
+        Route("/my/api/{name}", site.own_get, methods=["GET"]),
+        Route("/my/api/{action:path}", site.own_post, methods=["POST"]),
+        Route("/my/reports/{name}", site.own_report, methods=["GET"]),
+        Route("/my/dashboard/api/{name}", site.own_get, methods=["GET"]),
+        Route("/my/dashboard/api/{action}", site.own_post, methods=["POST"]),
+        Route("/my/{screen}/", site.own_screen, methods=["GET"]),
+        Route("/my/{screen}", site.own_screen, methods=["GET"]),
         Route("/assets/{path:path}", site.asset, methods=["GET"]),
         Route("/api/{action:path}", site.api, methods=["GET", "POST"]),
         Route("/{name}", site.page, methods=["GET"]),

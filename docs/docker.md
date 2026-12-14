@@ -151,7 +151,8 @@ open (`--force` restarts anyway; that trade is then flagged). Going back is the 
 | `/etc/blackbox/supervisor.pub` | the public key the website seals keys with |
 | `/var/lib/blackbox/` | recorded days, and `site/` with `app.db` (accounts) and `secret.key` |
 | `/var/lib/blackbox-keys/` | traders' sealed keys. Not in backups |
-| `/var/lib/blackbox/traders/<id>/` | each trader's recording, written by that trader's worker (D73) |
+| `/var/lib/blackbox/traders/<id>/` | each trader's recording, written by that trader's worker (D73); the website only reads it |
+| `/var/lib/blackbox/inputs/<id>/` | what each trader did on the website, waiting for the worker (D75) |
 | `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run. Written by `setup.sh` |
 
 `setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`

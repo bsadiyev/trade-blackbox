@@ -11,6 +11,8 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
 | `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
+| `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
+| `display.json` | the app's screen setting `process_mode`, on the website | implemented (stage H3 part C, D68; H4 part C1) |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
@@ -277,6 +279,28 @@ reached, no entry after it), `after` (limit reached, entries after it), `unknown
 daily limit was on that day). A limit that was reached decides the category whatever the result. Days without a
 closed trade are left out; days with a raw log but no trades table are named. A day is marked `*` when a trade is
 flagged `gap` or `restart`.
+
+## Hosted version: `view.json` and `inputs/<id>/`
+
+On the server (D75) the trader's folder is `traders/<id>/`, written only by the trader's worker. `view.json` there is
+the session screen's view of the day (the same object the PC's `api/view` answers) with `written_ms`, the server
+clock when it was written; it is replaced whole every 2 s while a page of the trader is open, and the website does
+not serve one older than 10 s.
+
+What the trader does on the website waits in `inputs/<id>/inbox/`, one JSON object per file named
+`<recv_ms>-<random>.json`, applied in name order and then deleted:
+
+| `kind` | Fields | Applied as |
+|---|---|---|
+| `press` | `press` (`back`, `urge`, `close`), `server_ms` | a line of `presses_<day>.jsonl` |
+| `plan` | `plan` (`rules`, `start`, `state`) | a line of `plan_<day>.jsonl` |
+| `no_session` | — | a `no_session` line of `plan_<day>.jsonl` |
+| `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
+| `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
+| `display` | `process_mode` | `display.json` |
+
+Every input has `recv_ms`, the time of the action, epoch ms. `inputs/<id>/watching` is touched by the website while a
+page is open; its time is all it carries.
 
 ## Presses: `presses_<day>.jsonl`
 

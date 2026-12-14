@@ -1,0 +1,452 @@
+"""Stage H4 part C1 (D75): a trader's own screens on the website, on the worker's recording.
+
+The website checks what the trader does and queues it in `inputs/<id>/`; the worker applies it to
+`traders/<id>/` and writes the day view while a page is open. Every route is also tried by a
+second trader, who must never see or change the first one's folder.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from test_alerts import long_trade, loss
+from test_live_alerts import Clock, arrived, file_alerts
+
+from blackbox.alerts import parse
+from blackbox.alerts.editor import dumps
+from blackbox.alerts.live import LiveAlerts
+from blackbox.alerts.plan import plan_path, read_plans
+from blackbox.checkout import checkout_path, read_checkout
+from blackbox.companion import Companion, process_mode
+from blackbox.days import trading_day
+from blackbox.inbox import (
+    INBOX,
+    VIEW_FILE,
+    WATCHING,
+    InputError,
+    apply,
+    drain,
+    pending,
+    put,
+    wait_applied,
+    watch,
+    watched,
+)
+from blackbox.presses import press_path, read_presses
+
+S = 1000
+
+
+def today() -> str:
+    return trading_day(int(time.time() * 1000)).isoformat()
+
+
+# ---- the queue between the website and the worker
+
+
+def test_an_input_is_applied_once_then_removed(tmp_path):
+    inputs, data = tmp_path / "inputs" / "7", tmp_path / "traders" / "7"
+    now = int(time.time() * 1000)
+    path = put(inputs, {"kind": "press", "press": "urge", "server_ms": 5.0, "recv_ms": now})
+    assert path.parent == inputs / INBOX and pending(inputs) == [path]
+    said: list[str] = []
+    assert drain(inputs, data, today=today(), status=said.append) == {"press"}
+    assert not path.exists() and said == []
+    assert read_presses(press_path(data, today())) == [
+        {"kind": "urge", "recv_ms": now, "server_ms": 5.0}
+    ]
+    assert drain(inputs, data, today=today(), status=said.append) == set()  # nothing twice
+
+
+def test_inputs_are_applied_in_the_order_of_the_actions(tmp_path):
+    inputs, data = tmp_path / "in", tmp_path / "data"
+    now = int(time.time() * 1000)
+    put(inputs, {"kind": "press", "press": "back", "server_ms": None, "recv_ms": now + 2})
+    put(inputs, {"kind": "press", "press": "urge", "server_ms": None, "recv_ms": now + 1})
+    drain(inputs, data, today=today(), status=print)
+    kinds = [p["kind"] for p in read_presses(press_path(data, today()))]
+    assert kinds == ["urge", "back"]
+
+
+def test_every_kind_of_input(tmp_path):
+    data = tmp_path / "data"
+    now = int(time.time() * 1000)
+    plan = {"rules": {"daily_loss": {"usd": 50}}, "start": None, "state": {"sleep": 4}}
+    assert apply(data, {"kind": "plan", "plan": plan, "recv_ms": now}, today=today()) == "plan"
+    assert apply(data, {"kind": "no_session", "recv_ms": now + 1}, today=today()) == "no_session"
+    [saved] = read_plans(plan_path(data, today()))
+    assert saved["rules"] == {"daily_loss": {"usd": 50}}
+    answers = {"irritation": 3, "note": "calm"}
+    item = {"kind": "checkout", "day": today(), "answers": answers, "recv_ms": now}
+    assert apply(data, item, today=today()) == "checkout"
+    assert read_checkout(checkout_path(data, today()))["note"] == "calm"
+    item = {"kind": "display", "process_mode": False, "recv_ms": now}
+    assert apply(data, item, today=today()) == "display"
+    assert process_mode(data) is False
+    text = dumps(parse({"rules": {"fast_reentry": {"enabled": False}}}), today())
+    assert apply(data, {"kind": "rules", "toml": text, "recv_ms": now}, today=today()) == "rules"
+    assert "fast_reentry" in (data / "alerts.toml").read_text("utf-8")
+
+
+def test_the_first_close_of_the_day_stays(tmp_path):
+    now = int(time.time() * 1000)
+    for n in range(2):
+        item = {"kind": "press", "press": "close", "server_ms": None, "recv_ms": now + n}
+        apply(tmp_path, item, today=today())
+    assert [p["recv_ms"] for p in read_presses(press_path(tmp_path, today()))] == [now]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"kind": "press", "press": "buy", "recv_ms": 1},
+        {"kind": "press", "press": "urge", "server_ms": True, "recv_ms": 1},
+        {"kind": "plan", "plan": "x", "recv_ms": 1},
+        {"kind": "checkout", "day": "../../etc", "answers": {}, "recv_ms": 1},
+        {"kind": "checkout", "day": "2999-01-01", "answers": {}, "recv_ms": 1},
+        {"kind": "checkout", "day": "2026-12-01", "answers": {"irritation": 99}, "recv_ms": 1},
+        {"kind": "display", "process_mode": "no", "recv_ms": 1},
+        {"kind": "rules", "toml": "[rules.fast_reentry]\nenabled = 'maybe'\n", "recv_ms": 1},
+        {"kind": "rules", "toml": "not toml = =", "recv_ms": 1},
+        {"kind": "order", "recv_ms": 1},
+        {"kind": "press", "press": "urge"},
+    ],
+)
+def test_an_input_that_cannot_be_applied_is_refused(tmp_path, item):
+    with pytest.raises(InputError):
+        apply(tmp_path, item, today=today())
+    assert not (tmp_path / "alerts.toml").exists()
+
+
+def test_a_bad_input_is_reported_and_removed_and_the_rest_applied(tmp_path):
+    inputs, data = tmp_path / "in", tmp_path / "data"
+    box = inputs / INBOX
+    box.mkdir(parents=True)
+    (box / "0000000000001-aaaaaaaa.json").write_text("{not json", encoding="utf-8")
+    (box / "0000000000002-bbbbbbbb.json").write_text(
+        json.dumps({"kind": "display", "process_mode": "x", "recv_ms": 2}), encoding="utf-8"
+    )
+    (box / "notes.txt").write_text("not an input", encoding="utf-8")  # not of the queue
+    put(inputs, {"kind": "display", "process_mode": False, "recv_ms": 3})
+    said: list[str] = []
+    assert drain(inputs, data, today=today(), status=said.append) == {"display"}
+    assert len(said) == 2 and all("skipped" in s for s in said)
+    assert sorted(p.name for p in box.iterdir()) == ["notes.txt"]
+    assert process_mode(data) is False
+
+
+def test_the_website_queue_refuses_what_is_not_an_input(tmp_path):
+    with pytest.raises(InputError):
+        put(tmp_path, {"kind": "order", "recv_ms": 1})
+    with pytest.raises(InputError):
+        put(tmp_path, {"kind": "press"})
+    with pytest.raises(InputError):
+        put(tmp_path, {"kind": "rules", "toml": "x" * 70_000, "recv_ms": 1})
+
+
+@pytest.mark.skipif(os.name != "posix", reason="permissions of Linux")
+def test_the_inputs_folders_are_shared_with_the_worker_by_group(tmp_path):
+    old = os.umask(0o027)  # as the website runs
+    try:
+        put(tmp_path / "7", {"kind": "no_session", "recv_ms": 1})
+    finally:
+        os.umask(old)
+    for folder in (tmp_path / "7", tmp_path / "7" / INBOX):
+        assert folder.stat().st_mode & 0o7777 == 0o2770
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symbolic links without privileges")
+def test_the_queue_takes_plain_files_only(tmp_path):
+    secret = tmp_path / "secret.json"
+    secret.write_text(json.dumps({"kind": "display", "process_mode": False, "recv_ms": 1}))
+    box = tmp_path / "in" / INBOX
+    box.mkdir(parents=True)
+    (box / "0000000000001-aaaaaaaa.json").symlink_to(secret)
+    assert pending(tmp_path / "in") == []
+    (tmp_path / "in2").mkdir()
+    (tmp_path / "in2" / INBOX).symlink_to(box)
+    assert pending(tmp_path / "in2") == []
+
+
+def test_watching_lasts_while_a_page_asks(tmp_path):
+    assert not watched(tmp_path)
+    watch(tmp_path)
+    assert watched(tmp_path)
+    seen = (tmp_path / WATCHING).stat().st_mtime
+    assert not watched(tmp_path, now=seen + 60)
+
+
+def test_wait_applied_ends_when_the_file_is_gone(tmp_path):
+    path = put(tmp_path, {"kind": "no_session", "recv_ms": 1})
+    assert not wait_applied(path, 0.1)
+    path.unlink()
+    assert wait_applied(path, 0.1)
+
+
+# ---- the worker's side
+
+
+def test_companion_applies_inputs_and_writes_the_view_only_while_watched(tmp_path):
+    inputs, data = tmp_path / "in", tmp_path / "data"
+    data.mkdir()
+    reloads: list[int] = []
+    comp = Companion(data, inputs, status=print, reload_rules=lambda: reloads.append(1))
+    put(inputs, {"kind": "display", "process_mode": False, "recv_ms": 1})
+    asyncio.run(comp.step())
+    assert process_mode(data) is False and reloads == []
+    assert not (data / VIEW_FILE).exists()  # no page open: no view
+    watch(inputs)
+    asyncio.run(comp.step())
+    view = json.loads((data / VIEW_FILE).read_text("utf-8"))
+    assert view["day"] == today() and isinstance(view["written_ms"], int)
+    text = dumps(parse({}), today())
+    put(inputs, {"kind": "rules", "toml": text, "recv_ms": 2})
+    asyncio.run(comp.step())
+    assert reloads == [1]
+    os.utime(inputs / WATCHING, (1, 1))  # the page was closed long ago
+    asyncio.run(comp.step())
+    assert comp.live is None
+
+
+def test_saved_rules_replay_the_day_without_telling_again(tmp_path):
+    day = trading_day(arrived(long_trade(0, "a", S)[0])["recv_ms"]).isoformat()
+    records = [arrived(r) for r in [*loss(0, "a"), *long_trade(25 * S, "b", S)]]
+    log = tmp_path / f"events_{day}.jsonl"
+    log.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    clock = Clock(records[-1]["recv_ms"] + 60 * S)
+    said: list[str] = []
+    off = parse({"rules": {"fast_reentry": {"enabled": False}}})
+    live = LiveAlerts(off, tmp_path, status=said.append, clock=clock)
+    live.catch_up(log, day)
+    assert "fast_reentry" not in [r["code"] for r in file_alerts(tmp_path)]
+    found = live.reload(parse({}), {"changes": []}, log)
+    assert found >= 1
+    assert "fast_reentry" in [r["code"] for r in file_alerts(tmp_path)]
+    assert not any(s.startswith("ALERT") for s in said)  # found in the past: not told again
+    live.close()
+
+
+# ---- the website
+
+
+pytest.importorskip("starlette")
+pytest.importorskip("argon2")
+pytest.importorskip("nacl")
+
+from starlette.testclient import TestClient  # noqa: E402
+from test_site_keys import GOOD, SITE, connect, trader, uid  # noqa: E402
+from test_site_keys import env as site_env  # noqa: E402, F401
+
+from blackbox.inbox import write_view  # noqa: E402
+from blackbox.site.connect import KeyService  # noqa: E402
+from blackbox.site.web import create_app  # noqa: E402
+
+
+class Workers:
+    """Every trader's worker, as far as the screens go: applies the inputs, writes the view."""
+
+    def __init__(self, traders: Path, inputs: Path) -> None:
+        self.traders, self.inputs = traders, inputs
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self) -> None:
+        while not self.stop.is_set():
+            for folder in list(self.inputs.glob("*")):
+                data = self.traders / folder.name
+                if data.is_dir():
+                    drain(folder, data, today=today(), status=print)
+            time.sleep(0.02)
+
+    def close(self) -> None:
+        self.stop.set()
+        self.thread.join()
+
+
+@pytest.fixture
+def own(site_env):  # noqa: F811
+    e = site_env
+    traders, inputs = e["tmp"] / "traders", e["tmp"] / "inputs"
+    keys = KeyService(
+        e["accounts"],
+        ("sandbox",),
+        e["app"].state.site.keys.public,
+        e["direct"],
+        traders=traders,
+        inputs=inputs,
+    )
+    e["app"] = create_app(e["accounts"], SITE, None, keys)
+    e["traders"], e["inputs"] = traders, inputs
+    workers = Workers(traders, inputs)
+    yield e
+    workers.close()
+
+
+def mypost(c: TestClient, action: str, body: dict | None = None):
+    return c.post(f"/my/api/{action}", json=body or {}, headers={"X-Blackbox": "1", "Origin": SITE})
+
+
+def recording(e, email: str) -> tuple[TestClient, Path]:
+    """A trader with a key whose worker has made the folder."""
+    c = trader(e, email)
+    assert connect(c, GOOD).status_code == 200
+    folder = e["traders"] / str(uid(e, email))
+    folder.mkdir(parents=True, exist_ok=True)
+    return c, folder
+
+
+def test_own_pages_need_a_sign_in(own):
+    c = TestClient(own["app"], base_url=SITE)
+    r = c.get("/my/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/signin"
+    assert c.get("/my/api/state").status_code == 401
+    assert c.get("/my/api/view").status_code == 401
+    assert mypost(c, "press", {"kind": "urge"}).status_code == 401
+    assert c.get("/my/reports/report_2026-12-01.html").status_code == 404
+    assert not own["inputs"].exists()
+
+
+def test_own_pages_are_the_app_pages(own):
+    c, _ = recording(own, "a@example.com")
+    for path in ("/my/", "/my/dashboard/", "/my/plan/", "/my/checkout/"):
+        r = c.get(path)
+        assert (
+            r.status_code == 200
+            and "script-src 'self' 'sha256-" in r.headers["content-security-policy"]
+        )
+    assert c.get("/my/plan", follow_redirects=False).status_code == 308
+    assert c.get("/my/other/").status_code == 404
+
+
+def test_without_a_key_the_screens_say_so_and_take_nothing(own):
+    c = trader(own, "nokey@example.com")
+    state = c.get("/my/api/state").json()
+    assert state["site"]["own"] and state["site"]["worker"] == "none" and not state["key"]["saved"]
+    r = c.get("/my/api/view")
+    assert r.status_code == 503 and "API key" in r.json()["error"]
+    assert mypost(c, "press", {"kind": "urge"}).status_code == 409
+    assert not list(own["inputs"].glob("*/inbox/*.json"))
+
+
+def test_the_view_is_the_one_the_worker_wrote_and_asking_keeps_it_written(own):
+    c, folder = recording(own, "a@example.com")
+    assert c.get("/my/api/view").status_code == 503  # not written yet
+    me = own["inputs"] / str(uid(own, "a@example.com"))
+    assert watched(me)  # the worker starts writing it
+    now = int(time.time() * 1000)
+    write_view(folder, {"day": today(), "now_ms": now, "written_ms": now})
+    view = c.get("/my/api/view").json()
+    assert view["day"] == today() and view["plan_page"] and "written_ms" not in view
+    write_view(folder, {"day": today(), "now_ms": now, "written_ms": now - 60_000})
+    assert c.get("/my/api/view").status_code == 503  # a worker that stopped writing
+
+
+def test_a_press_reaches_the_trader_folder_only(own):
+    a, folder_a = recording(own, "a@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    now = int(time.time() * 1000)
+    write_view(folder_a, {"day": today(), "now_ms": now - 500, "written_ms": now})
+    assert mypost(a, "press", {"kind": "urge"}).json() == {"ok": True}
+    [p] = read_presses(press_path(folder_a, today()))
+    assert p["kind"] == "urge" and p["server_ms"] is not None
+    assert read_presses(press_path(folder_b, today())) is None
+    assert mypost(a, "press", {"kind": "sell"}).status_code == 400
+    assert mypost(b, "press", {"kind": "back"}).json() == {"ok": True}
+    assert [p["kind"] for p in read_presses(press_path(folder_b, today()))] == ["back"]
+    assert len(read_presses(press_path(folder_a, today()))) == 1
+
+
+def test_a_post_needs_the_guards(own):
+    a, folder = recording(own, "a@example.com")
+    r = a.post("/my/api/press", json={"kind": "urge"}, headers={"Origin": SITE})
+    assert r.status_code == 403
+    evil = {"X-Blackbox": "1", "Origin": "https://evil.example"}
+    r = a.post("/my/api/press", json={"kind": "urge"}, headers=evil)
+    assert r.status_code == 403
+    assert mypost(a, "restart").status_code == 404  # only the demo replays a day
+    assert read_presses(press_path(folder, today())) is None
+
+
+def test_plan_rules_display_and_checkout_of_each_trader_stay_apart(own):
+    a, folder_a = recording(own, "a@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    plan = a.get("/my/api/plan").json()
+    assert plan["recording"] and plan["day"] == today()
+    assert mypost(a, "plan/no-session").json()["ok"]
+    assert plan_path(folder_a, today()).is_file() and not plan_path(folder_b, today()).exists()
+
+    rules = a.get("/my/api/rules").json()
+    assert rules["file"] == "alerts.toml" and str(folder_a) not in json.dumps(rules)
+    form = rules["current"]
+    r = mypost(a, "rules/save", {"settings": form})
+    assert r.status_code == 200 and r.json()["message"] == "Saved to your account."
+    assert (folder_a / "alerts.toml").is_file() and not (folder_b / "alerts.toml").exists()
+
+    assert mypost(a, "display", {"process_mode": False}).json()["ok"]
+    assert a.get("/my/api/state").json()["settings"]["process_mode"] is False
+    assert b.get("/my/api/state").json()["settings"]["process_mode"] is True
+
+    # check-out: only a day with a recording, and only the trader's own
+    assert a.get("/my/api/checkout").status_code == 404
+    (folder_a / f"events_{today()}.jsonl").write_text("", encoding="utf-8")
+    got = a.get("/my/api/checkout").json()
+    assert got["ok"] and got["day"] == today() and got["stored"].startswith("Kept in your account")
+    assert b.get("/my/api/checkout").status_code == 404
+    r = mypost(a, "checkout/save", {"day": today(), "irritation": 2, "note": "fine"})
+    assert r.json()["ok"]
+    assert read_checkout(checkout_path(folder_a, today()))["note"] == "fine"
+    assert mypost(b, "checkout/save", {"day": today(), "irritation": 2}).status_code == 404
+    assert a.get("/my/api/checkout", params={"day": "../../x"}).status_code == 404
+
+
+def test_reports_of_each_trader_stay_apart(own):
+    a, folder_a = recording(own, "a@example.com")
+    b, _ = recording(own, "b@example.com")
+    page = "<!doctype html><html><body><script>let x = 1;</script></body></html>"
+    (folder_a / "report_2026-12-01.html").write_text(page, encoding="utf-8")
+    assert a.get("/my/api/state").json()["reports"] == ["report_2026-12-01.html"]
+    r = a.get("/my/reports/report_2026-12-01.html")
+    assert r.status_code == 200 and "sha256-" in r.headers["content-security-policy"]
+    assert b.get("/my/api/state").json()["reports"] == []
+    assert b.get("/my/reports/report_2026-12-01.html").status_code == 404
+    assert a.get("/my/reports/alerts.toml").status_code == 404
+    assert a.get("/my/reports/..%2Falerts.toml").status_code == 404
+
+
+def test_an_input_waits_for_a_worker_that_is_down(own):
+    a, folder = recording(own, "a@example.com")
+    folder.rename(folder.with_name("away"))  # the test's worker skips a trader without a folder
+    r = mypost(a, "plan/no-session")  # waits for the worker a few seconds, then answers
+    assert r.json()["ok"] and "not running" in r.json()["message"]
+    assert len(list((own["inputs"] / str(uid(own, "a@example.com")) / INBOX).iterdir())) == 1
+
+
+def test_no_own_route_takes_a_trader_from_the_request(own):
+    """The trader is the one of the web session. A route under /my/ never names one: its only
+    parameters say which page or action, and a trader named in the query or the body is ignored."""
+    from starlette.routing import Route
+
+    allowed = {"screen", "name", "action"}
+    mine = [r for r in own["app"].routes if isinstance(r, Route) and r.path.startswith("/my")]
+    assert len(mine) >= 8
+    for route in mine:
+        assert set(route.param_convertors) <= allowed, route.path
+        assert "{id" not in route.path and "uid" not in route.path, route.path
+
+    a, folder_a = recording(own, "a@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    other = uid(own, "a@example.com")
+    (folder_a / "report_2026-12-01.html").write_text("<script>1</script>", encoding="utf-8")
+    for params in ({"uid": other}, {"user_id": other}, {"id": other}):
+        assert b.get("/my/api/state", params=params).json()["reports"] == []
+    body = {"kind": "urge", "uid": other, "user_id": other, "id": other}
+    assert mypost(b, "press", body).json() == {"ok": True}
+    assert read_presses(press_path(folder_a, today())) is None
+    assert len(read_presses(press_path(folder_b, today()))) == 1

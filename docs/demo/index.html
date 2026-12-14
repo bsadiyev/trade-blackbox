@@ -148,7 +148,8 @@ function casing() {
   let title = "", text = "";
   if (st.stopped || age == null) {
     rec.classList.add("is-off"); strip.classList.add("is-off");
-    title = "Not recording"; text = "Start recording on the app page.";
+    title = "Not recording";
+    text = view.own ? "The recorder on the server is not running: the app page says why." : "Start recording on the app page.";
   } else if (age >= 45) {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     title = `Account stream silent · <span class="m">${dur(age)}</span>`;
@@ -484,13 +485,14 @@ function render() {
     : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Live from events_${view.day}.jsonl`;
 }
 
-// a demo the site cannot start now (full, or too many from one address): say so in the strip
+// a demo the site cannot start now (full, or too many from one address), or the trader's own recorder
+// not ready (the website, D75): say so in the strip
 function busy(text) {
   const strip = $("strip");
   strip.className = "tb-strip is-off";
   strip.replaceChildren();
   const b = document.createElement("b");
-  b.textContent = "Demo not started";
+  b.textContent = location.pathname.startsWith("/my/") ? "Not ready" : "Demo not started";
   const t = document.createElement("span");
   t.textContent = text;
   strip.append(b, t);
@@ -543,7 +545,10 @@ async function poll(again = true) {
   try {
     const r = await fetch("api/view", {cache: "no-store"});
     if (r.ok) { view = await r.json(); received = Date.now(); render(); }
-    else if (r.status === 429 || r.status === 503) { busy((await r.json()).error || "Try again in a minute."); wait = 30000; }
+    else if (r.status === 429 || r.status === 503) {
+      busy((await r.json()).error || "Try again in a minute.");
+      wait = location.pathname.startsWith("/my/") ? 3000 : 30000;  // the own recorder writes its view in seconds
+    }
   } catch (e) {
     $("rec").classList.add("is-off");
   }

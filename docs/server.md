@@ -190,6 +190,10 @@ trader's worker, a disconnected key stops it, and the recorded data stays. A wor
 5 s, then after longer pauses up to 5 minutes; a key the firm refuses stops it until the trader connects a new one.
 The trader sees on the website whether the recording is on.
 
+**Screens** (part C1, D75). Under `/my/` the trader has the pages of the app on that recording. The website reads
+`/var/lib/blackbox/traders/<id>` and never writes there; what the trader does on the pages goes into
+`/var/lib/blackbox/inputs/<id>`, and the trader's worker applies it to the recording's folder within a second.
+
 `install.sh` sets it up with the website: the user, the key pair `/etc/blackbox/supervisor.key` (root only, given to
 the service as a systemd credential) and `supervisor.pub`, and `/etc/blackbox/keys.env`. Connecting keys is **off**
 until it is opened there:
@@ -214,6 +218,7 @@ capped at 4 GB (`MemoryMax` in `blackbox-supervisor.service`).
 | `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys may be connected. Root only |
 | `/var/lib/blackbox-keys/` | one sealed key per trader, `<id>.sealed`. Not in backups |
 | `/var/lib/blackbox/traders/<id>/` | the trader's recording, written by the trader's worker: the files of [data-schema.md](data-schema.md) |
+| `/var/lib/blackbox/inputs/<id>/` | what the trader did on the website, waiting for the worker (mode 2770, group `blackbox`) |
 
 `install.sh` never replaces an existing key pair. If `supervisor.key` is lost, the stored keys cannot be opened:
 delete `/var/lib/blackbox-keys/*.sealed` and the pair, run `install.sh` again, and every trader connects the key
@@ -227,4 +232,6 @@ again. A sealed key opens only for the trader it was connected by.
 | `trader N: the firm refused the key; recording stopped` | the key was revoked or has expired | The trader disconnects it and connects a new one |
 | `trader N: the worker ended (code 1); again in ... s` | the worker stopped by an error; the lines above it say which | Kept trying by itself; send the lines to the developers if it repeats |
 | `trader N: the worker uses ... MB, over ... MB; restarted` | more memory than `BLACKBOX_WORKER_MEMORY_MB` | Raise the limit if it repeats |
+| `trader N: an input from the website was skipped (...)` | an input the worker could not apply | Nothing to do: the trader sees the old value and tries again |
+| Session screen: "Not ready" for longer than a few seconds | the trader's worker is not running | The key page says why; `journalctl -u blackbox-supervisor` |
 | Website: "This server takes no more keys for now" | `BLACKBOX_WORKERS_MAX` keys are stored | Raise it in `keys.env` if the server has the memory, restart the supervisor |

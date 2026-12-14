@@ -57,6 +57,7 @@ install -d -o root -g root -m 0700 "$ETC"
 install -d -o 10001 -g 10001 -m 0750 "$DATA"
 install -d -o 10002 -g 10001 -m 0700 "$KEYS"
 install -d -o 10002 -g 10001 -m 2750 "$DATA/traders"  # one folder per trader, written by its worker (D73)
+install -d -o 10001 -g 10001 -m 2770 "$DATA/inputs"  # what traders do on the website, for their workers (D75)
 new_secret_file() {  # name, example: created once from the example, root only
     if [[ ! -e "$ETC/$1" ]]; then
         sed "s/__DOMAIN__/$DOMAIN/" "$2" > "$ETC/$1"

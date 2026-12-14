@@ -592,9 +592,10 @@ $("startBtn").addEventListener("click", async () => {
   refresh();
 });
 
-// ---------------------------------------------------------------- the website's demo (stage H3 part C, D68)
-// The same tabs on a recorded sandbox day: what belongs to a PC (recording, the key, Telegram, the folders)
-// is hidden, the Settings tab points to the account. `s.site` comes only from the website.
+// ---------------------------------------------------------------- the website (stage H3 part C, D68; H4 part C1, D75)
+// The same tabs on a recorded sandbox day (the demo) or on the trader's own recording on the server (`site.own`):
+// what belongs to a PC (start and stop, the key, Telegram, the folders) is hidden, the Settings tab points to
+// the account. `s.site` comes only from the website.
 let siteShown = false;
 function renderSite(s) {
   state = s;
@@ -602,15 +603,23 @@ function renderSite(s) {
   if (!siteShown) {
     siteShown = true;
     configured = true;
-    for (const id of ["startBtn", "stopBtn", "dayPlanOn", "connCard", "notifyCard", "pcCard", "rulesFileLine", "lockNote"]) $(id).hidden = true;
-    $("replayBtn").hidden = $("siteCard").hidden = false;
-    $("recTitle").textContent = "Demo session";
+    for (const id of ["startBtn", "stopBtn", "dayPlanOn", "connCard", "notifyCard", "pcCard", "rulesFileLine"]) $(id).hidden = true;
+    $("lockNote").hidden = !d.own;  // the settings lock holds on the trader's own recording, as on the PC
+    if (d.own) $("lockNote").textContent = "A change that tightens a rule applies within seconds of saving; one " +
+      "that loosens it waits until the next trading day (settings lock). Review shows which is which.";
+    $("siteCard").hidden = false;
+    $("replayBtn").hidden = !!d.own;
+    $("recTitle").textContent = d.own ? "Recording on the server" : "Demo session";
     $("openScreen").textContent = "Open the session screen";
     $("openScreen").removeAttribute("target");
     $("openScreen").setAttribute("variant", "neutral");
     $("openScreen").setAttribute("appearance", "accent");
-    $("reportsNote").textContent = "The report of the demo day is ready when the recorded day is over.";
-    $("siteText").textContent = d.signed_in
+    $("reportsNote").textContent = d.own
+      ? "A report is written for each day a few minutes after midnight in New York."
+      : "The report of the demo day is ready when the recorded day is over.";
+    $("siteText").textContent = d.own
+      ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are on the account page."
+      : d.signed_in
       ? "Your rules and the process mode are kept with your account. The email address, the password, the second step and the devices are on the account page."
       : "What you change in the demo is gone when the demo ends. With an account your rules are kept, and later a read-only key can be connected.";
     const links = $("siteLinks");
@@ -628,6 +637,7 @@ function renderSite(s) {
     showTab();
   }
   $("processMode").checked = s.settings.process_mode !== false;
+  if (d.own) return renderOwn(s);
   $("rec").classList.toggle("is-off", d.ended);
   $("recText").textContent = "DEMO";
   $("envText").textContent = "SANDBOX DEMO · v" + s.version;
@@ -637,6 +647,25 @@ function renderSite(s) {
     ? "The recorded sandbox day " + d.day + " is over. Replay it to see it again with your rules."
     : "A recorded sandbox day, " + d.day + ", replayed from " + hm(d.start_ms) + " to " + hm(d.end_ms) +
       " New York; now " + hm(d.now_ms) + ". Rules saved on the Rules tab apply when the day is replayed.";
+  drawReports(s.reports);
+}
+
+// the trader's own recording: what the worker on the server is doing
+const OWN_STATE = {
+  running: "Recording: the account stream is followed, alerts and the day plan apply as on the PC.",
+  starting: "The recorder is starting.",
+  waiting: "The recorder stopped and starts again in a moment.",
+  refused: "The firm refused the key: connect a new read-only key on the account page.",
+  failed: "The recorder stopped. It is not started again by itself; reconnect the key on the account page.",
+  unknown: "The recording service does not answer now; the screens show what was recorded.",
+  none: "No key is connected: connect a read-only API key on the account page to start recording.",
+};
+function renderOwn(s) {
+  const d = s.site, on = d.worker === "running";
+  $("rec").classList.toggle("is-off", !on);
+  $("recText").textContent = on ? "REC" : "OFF";
+  $("envText").textContent = (s.settings.env ? s.settings.env.toUpperCase() + " · " : "") + "v" + s.version;
+  $("recInfo").textContent = OWN_STATE[d.worker] || OWN_STATE.unknown;
   drawReports(s.reports);
 }
 

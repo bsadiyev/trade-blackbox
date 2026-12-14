@@ -121,9 +121,11 @@ def _record(
     alerts_default: Path | None = None,
     stop: threading.Event | None = None,
     unattended: bool = False,
+    inputs_dir: Path | None = None,
 ) -> int:
     """`record` from the command line, or from the app (stage 9): there `environ` holds the
-    settings from the app's own store, `alerts_default` its alerts.toml, and `stop` ends the run."""
+    settings from the app's own store, `alerts_default` its alerts.toml, and `stop` ends the run.
+    `inputs_dir`: a worker of the hosted version takes the website's inputs from there (D75)."""
     try:
         cfg = load_config(environ)
     except ConfigError as exc:
@@ -175,6 +177,9 @@ def _record(
             live.day_settings = partial(
                 _settings_of_new_day, alerts_config, alerts_default, cfg.data_dir, watch
             )
+    companion = None
+    if inputs_dir is not None:
+        companion = _companion(cfg.data_dir, inputs_dir, live, alerts_default, status)
     if dashboard_port is not None:
         _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
     endpoints = Endpoints(
@@ -193,6 +198,7 @@ def _record(
         alerts_off=not alerts,
         telegram_meta=telegram_meta,
         unattended=watch,
+        companion=companion,
     )
     start_ms = int(time.time() * 1000)
     try:
@@ -244,6 +250,32 @@ def _unattended(data_dir: Path, telegram, status):
     elif not telegram.summary:
         print("unattended: the day summary is off, so a server that is down goes unnoticed")
     return Unattended(data_dir, telegram, status=status)
+
+
+def _companion(data_dir: Path, inputs_dir: Path, live, alerts_default, status):
+    """The website's inputs and day view for a worker (D75); saved rules under the lock."""
+    from .alerts.lock import describe_change, lock_for_day
+    from .companion import Companion
+    from .rawlog import now_ms
+
+    def reload_rules() -> None:
+        if live is None:
+            return
+        settings = _alert_settings(None, alerts_default)
+        if settings is None:
+            status("alerts: the rules saved on the website do not read; the rules in force stay")
+            return
+        log_path = data_dir / f"events_{trading_day(now_ms()).isoformat()}.jsonl"
+        settings, record = lock_for_day(settings, log_path)
+        if live.on_settings is not None:
+            live.on_settings(record)  # into the raw log, as at a start
+        live.reload(settings, record, log_path)
+        held = [c for c in record["changes"] if not c["applied"]]
+        status(f"alerts: rules saved on the website in force, {len(held)} held until tomorrow")
+        for change in held:
+            status(f"  {describe_change(change)}")
+
+    return Companion(data_dir, inputs_dir, status=status, reload_rules=reload_rules)
 
 
 def _settings_of_new_day(config_arg, default, data_dir: Path, watch, day: str):
@@ -523,7 +555,11 @@ def _site(port: int | None, host: str) -> int:
 
 
 def _supervisor(
-    keygen: Path | None, keys_dir: Path | None, private: Path | None, traders: Path | None
+    keygen: Path | None,
+    keys_dir: Path | None,
+    private: Path | None,
+    traders: Path | None,
+    inputs: Path | None = None,
 ) -> int:
     """The supervisor of the hosted version (stage H4, D70): needs the `server` extra."""
     from dotenv import find_dotenv, load_dotenv
@@ -569,6 +605,7 @@ def _supervisor(
         return 2
     folder = keys_dir or _local_data_dir() / "keys"
     traders = traders or _local_data_dir() / "traders"
+    inputs = inputs or traders.parent / "inputs"
 
     def status(msg: str) -> None:
         print(msg, flush=True)
@@ -578,6 +615,7 @@ def _supervisor(
         supervisor.open_key,
         LocalLauncher(),
         traders,
+        inputs_dir=inputs,
         status=status,
         max_workers=max_workers,
         memory_mb=memory_mb,
@@ -613,7 +651,7 @@ def _whole_number(environ: Mapping[str, str], name: str, default: int) -> int:
 WORKER_LINE_MAX = 4096
 
 
-def _worker(data_dir: Path) -> int:
+def _worker(data_dir: Path, inputs_dir: Path | None = None) -> int:
     """One trader's recording on the hosted version (stage H4 part B, D73), started by the
     supervisor. The key comes as one JSON line on stdin, never in the arguments or environment."""
     line = sys.stdin.readline(WORKER_LINE_MAX)
@@ -629,7 +667,13 @@ def _worker(data_dir: Path) -> int:
     del line, given, key
     data_dir.mkdir(parents=True, exist_ok=True)
     # the trader's own rules come with the screens of part C; until then the defaults
-    return _record([], unattended=True, environ=environ, alerts_default=data_dir / "alerts.toml")
+    return _record(
+        [],
+        unattended=True,
+        environ=environ,
+        alerts_default=data_dir / "alerts.toml",
+        inputs_dir=inputs_dir,
+    )
 
 
 def _status() -> int:
@@ -854,12 +898,20 @@ def main(argv: list[str] | None = None) -> int:
         help="where each trader's worker records, one folder per trader "
         "(default <data folder>/traders)",
     )
+    sup.add_argument(
+        "--inputs-dir",
+        type=Path,
+        help="where the website leaves each trader's inputs (default: inputs beside --traders-dir)",
+    )
     wrk = sub.add_parser(
         "worker",
         help="one trader's recording on the hosted version; started by the supervisor, "
         "the key comes on stdin",
     )
     wrk.add_argument("--data-dir", type=Path, required=True, help="the trader's own folder")
+    wrk.add_argument(
+        "--inputs-dir", type=Path, help="what the website hands over for this trader (D75)"
+    )
     sub.add_parser(
         "status",
         help="today's log, last account frame, open trades, days not closed; local files only",
@@ -992,9 +1044,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "site":
         return _site(args.port, args.host)
     if args.command == "supervisor":
-        return _supervisor(args.keygen, args.keys_dir, args.private_key, args.traders_dir)
+        return _supervisor(
+            args.keygen, args.keys_dir, args.private_key, args.traders_dir, args.inputs_dir
+        )
     if args.command == "worker":
-        return _worker(args.data_dir)
+        return _worker(args.data_dir, args.inputs_dir)
     if args.command == "status":
         return _status()
     if args.command == "dashboard":
