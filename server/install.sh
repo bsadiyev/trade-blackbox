@@ -100,6 +100,8 @@ if [[ $SITE -eq 1 ]]; then
     echo "== supervisor of API keys (D70)"
     id blackbox-keys >/dev/null 2>&1 || useradd --system --gid blackbox --home-dir /var/lib/blackbox-keys \
         --no-create-home --shell /usr/sbin/nologin blackbox-keys
+    # one folder per trader, written by that trader's worker (D73); the website's group may read
+    install -d -o blackbox-keys -g blackbox -m 2750 "$DATA/traders"
     if [[ ! -e "$ETC/keys.env" ]]; then
         install -o root -g root -m 0600 "$SRC/server/keys.env.example" "$ETC/keys.env"
         echo "   $ETC/keys.env created: connecting keys is off until BLACKBOX_KEYS is set in it"

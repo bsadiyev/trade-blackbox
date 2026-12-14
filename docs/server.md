@@ -181,8 +181,14 @@ Stage H4 (D70). A trader connects a read-only key on the website, after a notice
 seals the key with the public key of the **supervisor**, a third service, `blackbox-supervisor`, and cannot open it
 again. The supervisor runs as its own user, `blackbox-keys`, checks a new key with the firm by one `GET /accounts`,
 and keeps it, still sealed, in `/var/lib/blackbox-keys` (mode 700). The website reaches it only through the socket
-`/run/blackbox-keys/supervisor.sock` (group `blackbox`). In this part a connected key is checked and kept; recording
-with it comes with the workers of the next part.
+`/run/blackbox-keys/supervisor.sock` (group `blackbox`).
+
+**Recording** (part B, D73). For every stored key the supervisor runs a **worker**, `blackbox worker`: the same
+recording as `record --unattended` (section 3), into the trader's own folder `/var/lib/blackbox/traders/<id>`, with
+the default rules and no prices yet. Workers start with the supervisor, a few seconds apart; a new key restarts the
+trader's worker, a disconnected key stops it, and the recorded data stays. A worker that ends is started again after
+5 s, then after longer pauses up to 5 minutes; a key the firm refuses stops it until the trader connects a new one.
+The trader sees on the website whether the recording is on.
 
 `install.sh` sets it up with the website: the user, the key pair `/etc/blackbox/supervisor.key` (root only, given to
 the service as a systemd credential) and `supervisor.pub`, and `/etc/blackbox/keys.env`. Connecting keys is **off**
@@ -195,7 +201,11 @@ journalctl -u blackbox-supervisor -f
 ```
 
 A live key also needs the second step at sign-in on the trader's account. Emptying `BLACKBOX_KEYS` stops new keys
-of both kinds at once.
+of both kinds at once; keys already stored go on recording until the traders disconnect them.
+
+In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes, and
+`BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is
+capped at 4 GB (`MemoryMax` in `blackbox-supervisor.service`).
 
 | Path | What |
 |---|---|
@@ -203,6 +213,7 @@ of both kinds at once.
 | `/etc/blackbox/supervisor.pub` | the public key the website seals with |
 | `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys may be connected. Root only |
 | `/var/lib/blackbox-keys/` | one sealed key per trader, `<id>.sealed`. Not in backups |
+| `/var/lib/blackbox/traders/<id>/` | the trader's recording, written by the trader's worker: the files of [data-schema.md](data-schema.md) |
 
 `install.sh` never replaces an existing key pair. If `supervisor.key` is lost, the stored keys cannot be opened:
 delete `/var/lib/blackbox-keys/*.sealed` and the pair, run `install.sh` again, and every trader connects the key
@@ -213,3 +224,7 @@ again. A sealed key opens only for the trader it was connected by.
 | Website: "The recording service does not answer" | `blackbox-supervisor` stopped | `systemctl status blackbox-supervisor`, then start it |
 | `Config error: ... private key` | `supervisor.key` missing or damaged | See above: a new pair, keys connected again |
 | `key of trader N (sandbox) checked with the firm: unreachable` | the firm did not answer from this server | Section 2 |
+| `trader N: the firm refused the key; recording stopped` | the key was revoked or has expired | The trader disconnects it and connects a new one |
+| `trader N: the worker ended (code 1); again in ... s` | the worker stopped by an error; the lines above it say which | Kept trying by itself; send the lines to the developers if it repeats |
+| `trader N: the worker uses ... MB, over ... MB; restarted` | more memory than `BLACKBOX_WORKER_MEMORY_MB` | Raise the limit if it repeats |
+| Website: "This server takes no more keys for now" | `BLACKBOX_WORKERS_MAX` keys are stored | Raise it in `keys.env` if the server has the memory, restart the supervisor |

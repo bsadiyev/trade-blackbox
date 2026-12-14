@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-14 — A worker per trader (stage H4, part B)
+- The supervisor records with every stored key: one `blackbox worker` per trader, into that trader's own folder
+  (`/var/lib/blackbox/traders/<id>`), the same recording as `record --unattended` with the default rules. The key
+  reaches the worker on stdin only (D73).
+- Workers start with the supervisor, a few seconds apart; a new key restarts the trader's worker, a disconnected key
+  stops it and the data stays. A worker that ends starts again after a growing pause; a key the firm refuses stops it.
+- The key page on the website shows whether the recording is on, interrupted, or stopped and why.
+- `BLACKBOX_WORKERS_MAX` (20) and `BLACKBOX_WORKER_MEMORY_MB` (1024) in `keys.env`; the supervisor service may use
+  4 GB. `install.sh` and `docker/setup.sh` create the traders' folder; Docker mounts it into the supervisor.
+- `docs/hosted.md`: the worker contract and the scaling model.
+
 ### 2026-12-14 — Hosted design wording
 - `docs/hosted.md`, `docs/roadmap.md` and decisions D66, D69: shorter wording of the threats table, the H4 plan and
   the sign-in limits.

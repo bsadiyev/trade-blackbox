@@ -1,0 +1,384 @@
+"""Workers per trader (stage H4 part B, D73): started, restarted and stopped by the supervisor."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("nacl")
+
+from nacl.public import PrivateKey  # noqa: E402
+
+from blackbox import __main__ as cli  # noqa: E402
+from blackbox.site.keys import seal  # noqa: E402
+from blackbox.site.supervisor import Supervisor  # noqa: E402
+from blackbox.site.workers import (  # noqa: E402
+    FAILED,
+    REFUSED,
+    RUNNING,
+    WAITING,
+    LocalLauncher,
+    Workers,
+    worker_input,
+)
+
+KEY = "fp_test_" + "a1" * 20
+KEY2 = "fp_test_" + "b2" * 20
+
+
+async def fake_check(env: str, key: str) -> str:
+    return "ok"
+
+
+class FakeHandle:
+    def __init__(self, user_id: int) -> None:
+        self.user_id = user_id
+        self.done: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        self.terminated = False
+
+    def pid(self) -> int:
+        return 1000 + self.user_id
+
+    async def wait(self) -> int:
+        return await asyncio.shield(self.done)
+
+    def end(self, code: int) -> None:
+        if not self.done.done():
+            self.done.set_result(code)
+
+    def terminate(self) -> None:
+        self.terminated = True
+        self.end(0)
+
+    def kill(self) -> None:
+        self.end(-9)
+
+
+class FakeLauncher:
+    def __init__(self) -> None:
+        self.started: list[tuple[int, str, str, Path]] = []
+        self.handles: list[FakeHandle] = []
+
+    async def start(self, user_id, env, key, folder, output):
+        self.started.append((user_id, env, key, folder))
+        output("hello")
+        handle = FakeHandle(user_id)
+        self.handles.append(handle)
+        return handle
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def make(tmp_path, **kw):
+    private = PrivateKey.generate()
+    log: list[str] = []
+    sup = Supervisor(private, tmp_path / "keys", ("sandbox",), check=fake_check, status=log.append)
+    launcher = FakeLauncher()
+    sleeps: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        await asyncio.sleep(0)
+
+    workers = Workers(
+        sup.open_key,
+        launcher,
+        tmp_path / "traders",
+        status=log.append,
+        sleep=sleep,
+        clock=kw.pop("clock", Clock()),
+        **kw,
+    )
+    sup.workers = workers
+    return sup, workers, launcher, log, sleeps
+
+
+def put(sup: Supervisor, uid: int, key: str = KEY) -> dict:
+    sealed = base64.b64encode(seal(sup._private.public_key, uid, "sandbox", key)).decode()
+    return {"op": "put", "uid": uid, "env": "sandbox", "sealed": sealed}
+
+
+async def settle() -> None:
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+def test_a_new_key_starts_a_worker_in_the_traders_own_folder(tmp_path):
+    async def go():
+        sup, workers, launcher, log, _ = make(tmp_path)
+        assert await sup.handle(put(sup, 7)) == {"ok": True}
+        await settle()
+        assert launcher.started == [(7, "sandbox", KEY, tmp_path / "traders" / "7")]
+        assert (tmp_path / "traders" / "7").is_dir()
+        status = await sup.handle({"op": "status", "uid": 7})
+        assert status["ok"] and status["key"] and status["worker"]["state"] == RUNNING
+        assert (await sup.handle({"op": "ping"}))["recording"] == 1
+        assert "trader 7: hello" in log
+        assert not any(KEY in line for line in log)  # the key never reaches the log
+        assert KEY not in json.dumps(status)
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_trader_without_a_key_has_no_worker(tmp_path):
+    async def go():
+        sup, *_ = make(tmp_path)
+        assert await sup.handle({"op": "status", "uid": 3}) == {
+            "ok": True,
+            "key": False,
+            "worker": None,
+        }
+
+    asyncio.run(go())
+
+
+def test_drop_stops_the_worker_and_keeps_the_data(tmp_path):
+    async def go():
+        sup, workers, launcher, *_ = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await settle()
+        (tmp_path / "traders" / "7" / "events_2026-12-14.jsonl").write_text("{}\n")
+        assert await sup.handle({"op": "drop", "uid": 7}) == {"ok": True, "had": True}
+        assert launcher.handles[0].terminated
+        assert workers.describe(7) is None
+        assert (tmp_path / "traders" / "7" / "events_2026-12-14.jsonl").exists()
+
+    asyncio.run(go())
+
+
+def test_a_new_key_restarts_the_worker(tmp_path):
+    async def go():
+        sup, workers, launcher, *_ = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await settle()
+        await sup.handle(put(sup, 7, KEY2))
+        await settle()
+        assert launcher.handles[0].terminated
+        assert [s[2] for s in launcher.started] == [KEY, KEY2]
+        assert workers.describe(7)["state"] == RUNNING
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_crashed_worker_starts_again_after_a_growing_pause(tmp_path):
+    async def go():
+        sup, workers, launcher, log, sleeps = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await settle()
+        for n in range(3):
+            launcher.handles[n].end(1)
+            await settle()
+        assert len(launcher.started) == 4
+        assert sleeps[:3] == [5.0, 10.0, 20.0]
+        assert any("ended (code 1); again in 5 s" in line for line in log)
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_worker_that_ran_long_starts_again_after_the_first_pause(tmp_path):
+    async def go():
+        clock = Clock()
+        sup, workers, launcher, _, sleeps = make(tmp_path, clock=clock)
+        await sup.handle(put(sup, 7))
+        await settle()
+        launcher.handles[0].end(1)
+        await settle()
+        clock.t += 3600
+        launcher.handles[1].end(1)
+        await settle()
+        assert sleeps[:2] == [5.0, 5.0]
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_refused_key_stops_without_retries(tmp_path):
+    async def go():
+        sup, workers, launcher, log, sleeps = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await settle()
+        launcher.handles[0].end(3)
+        await settle()
+        assert workers.describe(7)["state"] == REFUSED
+        assert len(launcher.started) == 1 and sleeps == []
+        assert (await sup.handle({"op": "status", "uid": 7}))["worker"]["state"] == REFUSED
+        # a new key starts it again
+        await sup.handle(put(sup, 7, KEY2))
+        await settle()
+        assert workers.describe(7)["state"] == RUNNING
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_worker_that_cannot_run_with_its_settings_is_not_restarted(tmp_path):
+    async def go():
+        sup, workers, launcher, *_ = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await settle()
+        launcher.handles[0].end(2)
+        await settle()
+        assert workers.describe(7)["state"] == FAILED
+        assert len(launcher.started) == 1
+
+    asyncio.run(go())
+
+
+def test_two_traders_two_workers_two_folders(tmp_path):
+    async def go():
+        sup, workers, launcher, *_ = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await sup.handle(put(sup, 8, KEY2))
+        await settle()
+        assert {(s[0], s[2], s[3].name) for s in launcher.started} == {
+            (7, KEY, "7"),
+            (8, KEY2, "8"),
+        }
+        launcher.handles[0].end(3)  # one trader's refused key touches nobody else
+        await settle()
+        assert workers.describe(7)["state"] == REFUSED
+        assert workers.describe(8)["state"] == RUNNING
+        await sup.handle({"op": "drop", "uid": 8})
+        assert workers.describe(7)["state"] == REFUSED
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_the_server_takes_no_more_keys_than_its_limit(tmp_path):
+    async def go():
+        sup, workers, *_ = make(tmp_path, max_workers=1)
+        assert await sup.handle(put(sup, 7)) == {"ok": True}
+        assert await sup.handle(put(sup, 8)) == {"ok": False, "reason": "full"}
+        assert await sup.handle(put(sup, 7, KEY2)) == {"ok": True}  # a new key of the same trader
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_every_stored_key_starts_with_the_supervisor_a_pause_apart(tmp_path):
+    async def go():
+        sup, workers, launcher, _, sleeps = make(tmp_path)
+        workers_off, sup.workers = sup.workers, None
+        for uid in (9, 7, 8):
+            await sup.handle(put(sup, uid))
+        sup.workers = workers_off
+        assert sup.stored() == [7, 8, 9]
+        await workers.start_all(sup.stored())
+        await settle()
+        assert [s[0] for s in launcher.started] == [7, 8, 9]
+        assert sleeps == [2.0, 2.0]
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_worker_over_the_memory_limit_is_restarted(tmp_path):
+    async def go():
+        sup, workers, launcher, log, _ = make(tmp_path, memory_mb=500, memory_of=lambda pid: 800.0)
+        await sup.handle(put(sup, 7))
+        await settle()
+        workers.check_memory()
+        await settle()
+        assert launcher.handles[0].terminated
+        assert any("800 MB, over 500 MB" in line for line in log)
+        assert workers.describe(7)["state"] in (WAITING, RUNNING)
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_key_that_does_not_open_starts_nothing(tmp_path):
+    async def go():
+        sup, workers, launcher, log, _ = make(tmp_path)
+        await sup.handle(put(sup, 7))
+        await settle()
+        await workers.stop(7)
+        (tmp_path / "keys" / "7.sealed").write_bytes(b"damaged" * 20)
+        workers.start(7)
+        await settle()
+        assert workers.describe(7)["state"] == FAILED
+        assert len(launcher.started) == 1
+        assert any("does not open" in line for line in log)
+
+    asyncio.run(go())
+
+
+# ---- a real process: the key on stdin only
+
+PROBE = """
+import json, os, sys
+line = sys.stdin.readline()
+folder = sys.argv[sys.argv.index("--data-dir") + 1]
+with open(os.path.join(folder, "probe.json"), "w") as fh:
+    json.dump({"stdin": line, "argv": sys.argv, "env": dict(os.environ)}, fh)
+print("probe ran")
+sys.exit(3)
+"""
+
+
+def test_the_local_launcher_hands_the_key_over_stdin_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLACKBOX_KEYS", "sandbox")
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path / "creds"))
+    folder = tmp_path / "7"
+    folder.mkdir()
+    lines: list[str] = []
+
+    async def go() -> int:
+        launcher = LocalLauncher([sys.executable, "-c", PROBE])
+        handle = await launcher.start(7, "sandbox", KEY, folder, lines.append)
+        return await handle.wait()
+
+    assert asyncio.run(go()) == 3
+    probe = json.loads((folder / "probe.json").read_text())
+    assert json.loads(probe["stdin"]) == {"env": "sandbox", "key": KEY}
+    assert KEY not in " ".join(probe["argv"])
+    assert not any(KEY in v for v in probe["env"].values())
+    # nothing of the supervisor's own settings reaches the worker
+    assert "CREDENTIALS_DIRECTORY" not in probe["env"] and "BLACKBOX_KEYS" not in probe["env"]
+    assert lines == ["probe ran"]
+
+
+# ---- the worker command
+
+
+def test_the_worker_reads_its_key_from_stdin(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_record(markets, **kw):
+        seen.update(kw, markets=markets)
+        return 0
+
+    monkeypatch.setattr(cli, "_record", fake_record)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(worker_input("sandbox", KEY).decode()))
+    assert cli.main(["worker", "--data-dir", str(tmp_path / "t")]) == 0
+    assert seen["markets"] == [] and seen["unattended"] is True
+    assert seen["environ"] == {
+        "FP_ENV": "sandbox",
+        "FP_API_KEY": KEY,
+        "FP_DATA_DIR": str(tmp_path / "t"),
+    }
+    assert seen["alerts_default"] == tmp_path / "t" / "alerts.toml"
+
+
+@pytest.mark.parametrize("given", ["", "not json\n", '{"env": "sandbox"}\n', '{"key": 5}\n'])
+def test_the_worker_without_a_key_stops_with_code_2(tmp_path, monkeypatch, capsys, given):
+    monkeypatch.setattr(cli, "_record", lambda *a, **k: pytest.fail("must not record"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(given))
+    assert cli.main(["worker", "--data-dir", str(tmp_path)]) == 2
+    assert "no key on stdin" in capsys.readouterr().err

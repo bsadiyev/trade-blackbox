@@ -115,12 +115,20 @@ def test_the_supervisor_has_its_own_user_and_the_private_key_as_a_credential():
     service = parser["Service"]
     assert service["User"] == "blackbox-keys" and service["Group"] == "blackbox"
     assert service["LoadCredential"] == "supervisor.key:/etc/blackbox/supervisor.key"
-    assert service["StateDirectoryMode"] == "0700" and service["UMask"] == "0077"
+    # the keys folder stays 0700; a trader's files may be read by the website's group (D73)
+    assert service["StateDirectoryMode"] == "0700" and service["UMask"] == "0027"
+    assert service["ReadWritePaths"] == "/var/lib/blackbox/traders"
+    assert "--traders-dir /var/lib/blackbox/traders" in service["ExecStart"]
     assert service["RuntimeDirectoryMode"] == "0750"  # the website's group reaches the socket only
     assert "--keys-dir /var/lib/blackbox-keys" in service["ExecStart"]
     assert service["EnvironmentFile"] == "/etc/blackbox/keys.env"
     text = (SERVER / "blackbox-supervisor.service").read_text(encoding="utf-8")
     assert "site.env" not in text  # no mail password in the supervisor
+
+
+def test_install_makes_the_traders_folder_for_the_workers():
+    install = (SERVER / "install.sh").read_text(encoding="utf-8")
+    assert 'install -d -o blackbox-keys -g blackbox -m 2750 "$DATA/traders"' in install
 
 
 def test_keys_are_off_in_the_example_and_install_never_replaces_the_key_pair():

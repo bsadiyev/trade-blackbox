@@ -1,4 +1,5 @@
 # Trade Blackbox supervisor (stage H4 part A, D70): the only process that opens traders' API keys.
+# It also runs one worker per stored key, recording into /var/lib/blackbox/traders/<id> (part B, D73).
 # Installed by server/install.sh with the website. Its own user, blackbox-keys; the website's group, blackbox,
 # may only talk to its socket. The private key comes as a systemd credential from /etc/blackbox/supervisor.key
 # (root only); the sealed keys live in /var/lib/blackbox-keys (mode 700), outside the backups.
@@ -19,19 +20,24 @@ Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock
 Environment=PYTHONUNBUFFERED=1
 LoadCredential=supervisor.key:/etc/blackbox/supervisor.key
 WorkingDirectory=/var/lib/blackbox-keys
-ExecStart=/opt/blackbox/venv/bin/blackbox supervisor --keys-dir /var/lib/blackbox-keys
+ExecStart=/opt/blackbox/venv/bin/blackbox supervisor --keys-dir /var/lib/blackbox-keys \
+    --traders-dir /var/lib/blackbox/traders
 Restart=always
 RestartSec=5
 # 2 = a setting or the private key is wrong: fix it, then start again
 RestartPreventExitStatus=2
-TimeoutStopSec=20
-MemoryMax=1G
+# each worker gets 15 s to close its log
+TimeoutStopSec=30
+# all workers together; one worker above BLACKBOX_WORKER_MEMORY_MB is restarted
+MemoryMax=4G
 
 StateDirectory=blackbox-keys
 StateDirectoryMode=0700
 RuntimeDirectory=blackbox-keys
 RuntimeDirectoryMode=0750
-UMask=0077
+# the trader's files may be read by the website's group; the keys folder stays 0700
+UMask=0027
+ReadWritePaths=/var/lib/blackbox/traders
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

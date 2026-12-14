@@ -486,3 +486,32 @@ def test_supervisor_over_a_socket(env, tmp_path):
         thread.join(5)
     with pytest.raises(SupervisorDown):
         SupervisorClient(f"127.0.0.1:{_free_port()}", timeout=1).ask({"op": "ping"})
+
+
+# ---- the recording with the key (stage H4 part B, D73)
+
+
+def test_the_key_page_shows_what_the_recording_does(env):
+    c = trader(env, "a@example.com")
+    assert connect(c).status_code == 200
+    # no workers in this supervisor: the key is kept, nothing records yet
+    assert c.get("/api/key").json()["key"]["recording"] == {"state": "none", "since_ms": None}
+    env["direct"].down = True
+    assert c.get("/api/key").json()["key"]["recording"] is None
+    env["direct"].down = False
+    asked = [r for r in env["direct"].asked if r["op"] == "status"]
+    assert asked and all(r == {"op": "status", "uid": uid(env, "a@example.com")} for r in asked)
+
+
+def test_a_full_server_says_so(env):
+    c = trader(env, "a@example.com")
+    env["supervisor"].handle = _answer({"ok": False, "reason": "full"})
+    r = connect(c)
+    assert r.status_code == 400 and "no more keys" in r.json()["error"]
+
+
+def _answer(answer: dict):
+    async def handle(_request):
+        return answer
+
+    return handle

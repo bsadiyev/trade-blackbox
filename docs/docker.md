@@ -7,7 +7,7 @@ the same settings files.
 | Container | Runs | Reaches |
 |---|---|---|
 | `site` | The website (`blackbox site`) | Caddy only, inside Docker's network; the mail service |
-| `supervisor` | Traders' API keys (`blackbox supervisor`, D70) | The website through a socket; the firm's API |
+| `supervisor` | Traders' API keys (`blackbox supervisor`, D70) and a worker per key that records with it (D73) | The website through a socket; the firm's API |
 | `caddy` | HTTPS for the domain, gets and renews the certificate. Not run behind the server's own web server (section 3) | Ports 80 and 443 of the server |
 | `recorder` | Optional: the recorder of stage H2 with one key from a file | The firm's API |
 
@@ -151,6 +151,7 @@ open (`--force` restarts anyway; that trade is then flagged). Going back is the 
 | `/etc/blackbox/supervisor.pub` | the public key the website seals keys with |
 | `/var/lib/blackbox/` | recorded days, and `site/` with `app.db` (accounts) and `secret.key` |
 | `/var/lib/blackbox-keys/` | traders' sealed keys. Not in backups |
+| `/var/lib/blackbox/traders/<id>/` | each trader's recording, written by that trader's worker (D73) |
 | `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run. Written by `setup.sh` |
 
 `setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`
@@ -174,6 +175,8 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |
 | `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
 | Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ps`, its log, `setup.sh` |
+| `supervisor` log: `trader N: the firm refused the key; recording stopped` | the key was revoked or has expired | The trader disconnects it and connects a new one |
+| Website: "This server takes no more keys for now" | `BLACKBOX_WORKERS_MAX` keys are stored (`keys.env`, see [server.md](server.md), section 10) | Raise it if the server has the memory, run `setup.sh` |
 
 ## 8. Remove
 

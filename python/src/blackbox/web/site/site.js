@@ -210,6 +210,15 @@
 
       // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
       let keyState = null;
+      const RECORDING = {
+        running: "Recording: on, around the clock. The screens on your own recording come in an update that follows soon.",
+        starting: "Recording: starting.",
+        waiting: "Recording: interrupted, starting again in a moment.",
+        refused: "Recording stopped: the firm refused the key. It may have been revoked or have expired: disconnect it and connect a new one.",
+        failed: "Recording stopped: the key could not be used. Disconnect it and connect it again.",
+        none: "Recording: not running yet. Reload the page in a minute.",
+        unknown: "Recording: its state is not known right now. Reload the page in a minute.",
+      };
       const day = (ms) => new Date(ms).toLocaleDateString("en-GB",{year: "numeric", month: "short", day: "numeric"});
       const keyReady = () => {
         if (!keyState) return;
@@ -229,6 +238,11 @@
           $("keyEnv").textContent = k.key.env;
           $("keyMask").textContent = k.key.masked;
           $("keyAdded").textContent = day(k.key.added_ms);
+          // The worker of part B: what the recording with this key is doing now.
+          const rec = k.key.recording;
+          const state = rec ? rec.state : "unknown";
+          $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
+          $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
           return;
         }
         const same = String(k.notice_version) === $("notice").dataset.notice;

@@ -521,7 +521,9 @@ def _site(port: int | None, host: str) -> int:
     return 0
 
 
-def _supervisor(keygen: Path | None, keys_dir: Path | None, private: Path | None) -> int:
+def _supervisor(
+    keygen: Path | None, keys_dir: Path | None, private: Path | None, traders: Path | None
+) -> int:
     """The supervisor of the hosted version (stage H4, D70): needs the `server` extra."""
     from dotenv import find_dotenv, load_dotenv
 
@@ -529,6 +531,7 @@ def _supervisor(keygen: Path | None, keys_dir: Path | None, private: Path | None
         from .site import keys as sitekeys
         from .site.config import load_keys_settings
         from .site.supervisor import Supervisor
+        from .site.workers import LocalLauncher, Workers
     except ImportError:
         print('the supervisor needs the server extra: pip install -e ".[server]"', file=sys.stderr)
         return 2
@@ -557,17 +560,68 @@ def _supervisor(keygen: Path | None, keys_dir: Path | None, private: Path | None
     except ValueError as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
+    try:
+        max_workers = _whole_number(os.environ, "BLACKBOX_WORKERS_MAX", 20)
+        memory_mb = _whole_number(os.environ, "BLACKBOX_WORKER_MEMORY_MB", 1024)
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
     folder = keys_dir or _local_data_dir() / "keys"
-    supervisor = Supervisor(private_key, folder, allowed)
+    traders = traders or _local_data_dir() / "traders"
+
+    def status(msg: str) -> None:
+        print(msg, flush=True)
+
+    supervisor = Supervisor(private_key, folder, allowed, status=status)
+    supervisor.workers = Workers(
+        supervisor.open_key,
+        LocalLauncher(),
+        traders,
+        status=status,
+        max_workers=max_workers,
+        memory_mb=memory_mb,
+    )
     print(
         f"Trade Blackbox {__version__} supervisor: keys {', '.join(allowed) or 'off'}, "
-        f"folder {folder}"
+        f"folder {folder}; recording into {traders}, at most {max_workers} traders, "
+        f"{memory_mb or 'no limit of'} MB each"
     )
     try:
         asyncio.run(supervisor.serve(address))
     except KeyboardInterrupt:
         pass
     return 0
+
+
+def _whole_number(environ: Mapping[str, str], name: str, default: int) -> int:
+    raw = environ.get(name, "").strip()
+    if not raw:
+        return default
+    if not raw.isdigit():
+        raise ConfigError(f"{name} must be a whole number, got {raw!r}")
+    return int(raw)
+
+
+WORKER_LINE_MAX = 4096
+
+
+def _worker(data_dir: Path) -> int:
+    """One trader's recording on the hosted version (stage H4 part B, D73), started by the
+    supervisor. The key comes as one JSON line on stdin, never in the arguments or environment."""
+    line = sys.stdin.readline(WORKER_LINE_MAX)
+    try:
+        given = json.loads(line)
+        env, key = given["env"], given["key"]
+        if not isinstance(env, str) or not isinstance(key, str):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        print("worker: no key on stdin", file=sys.stderr)
+        return 2
+    environ = {"FP_ENV": env, "FP_API_KEY": key, "FP_DATA_DIR": str(data_dir)}
+    del line, given, key
+    data_dir.mkdir(parents=True, exist_ok=True)
+    # the trader's own rules come with the screens of part C; until then the defaults
+    return _record([], unattended=True, environ=environ, alerts_default=data_dir / "alerts.toml")
 
 
 def _status() -> int:
@@ -786,6 +840,18 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="the private key file (default $CREDENTIALS_DIRECTORY/supervisor.key)",
     )
+    sup.add_argument(
+        "--traders-dir",
+        type=Path,
+        help="where each trader's worker records, one folder per trader "
+        "(default <data folder>/traders)",
+    )
+    wrk = sub.add_parser(
+        "worker",
+        help="one trader's recording on the hosted version; started by the supervisor, "
+        "the key comes on stdin",
+    )
+    wrk.add_argument("--data-dir", type=Path, required=True, help="the trader's own folder")
     sub.add_parser(
         "status",
         help="today's log, last account frame, open trades, days not closed; local files only",
@@ -918,7 +984,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "site":
         return _site(args.port, args.host)
     if args.command == "supervisor":
-        return _supervisor(args.keygen, args.keys_dir, args.private_key)
+        return _supervisor(args.keygen, args.keys_dir, args.private_key, args.traders_dir)
+    if args.command == "worker":
+        return _worker(args.data_dir)
     if args.command == "status":
         return _status()
     if args.command == "dashboard":
