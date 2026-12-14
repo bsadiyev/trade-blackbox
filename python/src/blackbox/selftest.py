@@ -50,6 +50,7 @@ MODULES = (
     "blackbox.telegram",
     "blackbox.unattended",
     "blackbox.view",
+    "blackbox.workproc",
 )
 
 # The website of the hosted version (stage H3): only where the `server` extra is installed.

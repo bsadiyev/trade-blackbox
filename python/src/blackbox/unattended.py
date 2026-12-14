@@ -21,7 +21,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import pickle
 import re
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ProcessPoolExecutor
@@ -102,7 +104,34 @@ def _gently() -> None:
 
 
 async def in_process(work: Callable[..., Any], *args: Any) -> Any:
-    """Run `work` in a process of its own, which ends with it."""
+    """Run `work` in a process of its own, which ends with it (`workproc`, D74). A plain child
+    process: `multiprocessing` would keep a helper process of about 15 MB beside every recorder.
+    Cancelled, the child is stopped; a day it was closing stays open and is closed at the next
+    start."""
+    if getattr(sys, "frozen", False):  # a frozen program has no `python -m`
+        return await _in_pool(work, *args)
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "blackbox.workproc",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+    )
+    try:
+        out, _ = await proc.communicate(pickle.dumps((work, args)))
+    except BaseException:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        raise
+    if proc.returncode != 0 or not out:
+        raise RuntimeError(f"the work process ended with code {proc.returncode}")
+    ok, value = pickle.loads(out)
+    if ok:
+        return value
+    raise value
+
+
+async def _in_pool(work: Callable[..., Any], *args: Any) -> Any:
     pool = ProcessPoolExecutor(1, mp_context=get_context("spawn"), initializer=_gently)
     try:
         return await asyncio.get_running_loop().run_in_executor(pool, work, *args)

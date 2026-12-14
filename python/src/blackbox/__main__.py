@@ -145,6 +145,7 @@ def _record(
     how = "Stop with Ctrl+C." if stop is None else "Stop it on the app page."
     if unattended and stop is None:
         stop = _stop_on_sigterm()
+        how = "Runs until the service stops it."
     print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. {how}")
     live = None
     if alerts:

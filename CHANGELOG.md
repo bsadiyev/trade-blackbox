@@ -17,6 +17,11 @@ Every entry carries the date the change was made.
 - `install.sh` and `docker/setup.sh` create the inputs folder; the supervisor gets it (`--inputs-dir`) in systemd and
   Docker. `docs/hosted.md`: the screens and the measured memory of a worker.
 
+### 2026-12-15 — Lighter recorder on a server
+- `record --unattended` and the hosted version's workers close a day in a plain child process that ends with the
+  work. The process pool used before left a helper process of about 15 MB running beside every recorder (D74).
+- The start line of `record --unattended` no longer says "Stop with Ctrl+C": the service stops it.
+
 ### 2026-12-14 — A worker per trader (stage H4, part B)
 - The supervisor records with every stored key: one `blackbox worker` per trader, into that trader's own folder
   (`/var/lib/blackbox/traders/<id>`), the same recording as `record --unattended` with the default rules. The key
