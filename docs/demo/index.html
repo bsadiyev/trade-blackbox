@@ -172,10 +172,12 @@ function casing() {
 // ---- the large signal
 function plan(chips) {
   // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
+  // the website has no Start, so its screen can open on a day with no plan yet (D79): then the link sets one
+  const none = !chips || !chips.length;
   const tighten = view.plan_page && !embedded && view.session.closed_ms == null
-    ? '<wa-button variant="brand" appearance="plain" pill size="small" href="../plan/">Tighten today\'s plan</wa-button>' : "";
-  if ((!chips || !chips.length) && !tighten) return "";
-  return `<div class="tb-plan"><span>Set before the session</span>${(chips || []).map(c =>
+    ? `<wa-button variant="brand" appearance="plain" pill size="small" href="../plan/">${none ? "Set today's plan" : "Tighten today's plan"}</wa-button>` : "";
+  if (none && !tighten) return "";
+  return `<div class="tb-plan">${none ? "" : "<span>Set before the session</span>"}${(chips || []).map(c =>
     `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}${tighten}</div>`;
 }
 // the risk zone (stage 10b): once reached, a fact for the rest of the day
@@ -546,11 +548,19 @@ async function press(kind) {
 }
 $("urge").addEventListener("click", () => press("urge"));
 
+// the day plan is offered once per tab and trading day (D79): the plan page marks it as offered
+function planOffered(day) { try { return sessionStorage.getItem(`tb-plan-offered-${day}`) === "1"; } catch (e) { return true; } }
+
 async function poll(again = true) {
   let wait = 2000;
   try {
     const r = await fetch("api/view", {cache: "no-store"});
-    if (r.ok) { view = await r.json(); received = Date.now(); render(); }
+    if (r.ok) {
+      view = await r.json(); received = Date.now();
+      // the website's own recording: a trading day with no plan, no session and no entry opens the plan first
+      if (view.own && view.plan_first && !planOffered(view.day)) { location.replace("../plan/"); return; }
+      render();
+    }
     else if (r.status === 429 || r.status === 503) {
       busy((await r.json()).error || "Try again in a minute.");
       wait = location.pathname.startsWith("/my/") ? 3000 : 30000;  // the own recorder writes its view in seconds

@@ -168,7 +168,13 @@ class Own:
                 raise DemoError(NO_KEY, 503)
             raise DemoError("The recorder is preparing the screen: a few seconds.", 503)
         view.pop("written_ms", None)
-        return {**view, "plan_page": True, "own": True, "prices": self._session()}
+        return {
+            **view,
+            "plan_page": True,
+            "own": True,
+            "prices": self._session(),
+            "plan_first": self.plan_first(view),
+        }
 
     def press(self, kind: str) -> None:
         if kind not in KINDS:
@@ -194,19 +200,43 @@ class Own:
             saved = json.loads((self.folder / DISPLAY_FILE).read_text("utf-8"))
         except (OSError, ValueError):
             saved = {}
-        mode = saved.get("process_mode") if isinstance(saved, dict) else None
-        return {"process_mode": mode if isinstance(mode, bool) else True}
+        saved = saved if isinstance(saved, dict) else {}
+        out = {}
+        for key in ("process_mode", "day_plan"):  # both on unless turned off
+            out[key] = saved[key] if isinstance(saved.get(key), bool) else True
+        return out
 
     def set_display(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        mode = body.get("process_mode")
-        if set(body) != {"process_mode"} or not isinstance(mode, bool):
-            return 400, {"ok": False, "message": "process_mode: true or false"}
-        item = {"kind": "display", "process_mode": mode, "recv_ms": self._now_ms()}
-        done = self._hand(item)
+        names = {"process_mode": "process mode", "day_plan": "day plan first"}
+        if len(body) != 1 or not all(k in names and isinstance(v, bool) for k, v in body.items()):
+            return 400, {"ok": False, "message": "process_mode or day_plan: true or false"}
+        ((key, on),) = body.items()
+        done = self._hand({"kind": "display", key: on, "recv_ms": self._now_ms()})
         return 200, {
             "ok": True,
-            "message": self._later(done, f"process mode {'on' if mode else 'off'}"),
+            "message": self._later(done, f"{names[key]} {'on' if on else 'off'}"),
         }
+
+    def plan_first(self, view: dict[str, Any] | None = None) -> bool:
+        """Whether the day plan is offered before the screens (D79): the setting is on and the
+        trading day has no plan, no "No session today", no session and no entry yet. `view`: the
+        worker's day view, for the entries; without it, the last one written, if of today."""
+        from ..alerts.plan import no_session_ms, plan_path, read_plans
+
+        if not self.display()["day_plan"]:
+            return False
+        day = self._today().isoformat()
+        path = plan_path(self.folder, day)
+        if read_plans(path) or no_session_ms(path) is not None:
+            return False
+        session = self._session()
+        if session["on"] or session["closed"]:
+            return False
+        view = view if view is not None else self._read_view()
+        if view is not None and view.get("day") == day:
+            # a day with an entry has a session already; an open position is never kept waiting
+            return not (view.get("fills") or view.get("positions"))
+        return True
 
     def reports(self) -> list[str]:
         try:
@@ -221,6 +251,7 @@ class Own:
         env = self.key_env()
         key = env is not None
         worker = (found or {}).get("state") if key else "none"
+        display = self.display()
         return {
             "version": __version__,
             "configured": True,
@@ -234,8 +265,8 @@ class Own:
                 "tg_chat_id": "",
                 "tg_second_chat_id": "",
                 "tg_name": "",
-                "process_mode": self.display()["process_mode"],
-                "day_plan": True,
+                "process_mode": display["process_mode"],
+                "day_plan": display["day_plan"],
             },
             "key": {"saved": key, "masked": "", "error": None},
             "telegram": {"saved": False, "masked": "", "error": None},
@@ -256,6 +287,7 @@ class Own:
                 "day": self._today().isoformat(),
                 "key": key,
                 "worker": worker if found is not None or not key else "unknown",
+                "plan_first": key and self.plan_first(),
             },
         }
 
@@ -376,6 +408,7 @@ class Own:
                 "max": MAX_MARKETS,
                 "on": session["on"],  # while the session is on, its markets can be changed
             },
+            "plan_first": self.plan_first(),  # the account page leads with "Plan today" (D79)
         }
 
     def _marked(self, ceiling, day: date) -> dict[str, Any] | None:

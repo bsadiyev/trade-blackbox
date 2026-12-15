@@ -246,6 +246,14 @@
           const state = rec ? rec.state : "unknown";
           $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
           $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
+          // a trading day with no plan yet: the plan is the first thing to open (D79)
+          try {
+            const r = await fetch("/my/api/plan", {cache: "no-store"});
+            const p = r.ok ? await r.json() : null;
+            const first = !!(p && p.plan_first);
+            $("planToday").hidden = !first;
+            $("openMine").setAttribute("appearance", first ? "outlined" : "accent");
+          } catch (e) { /* the buttons stay as they are */ }
           return;
         }
         const same = String(k.notice_version) === $("notice").dataset.notice;

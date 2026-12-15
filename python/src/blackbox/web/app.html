@@ -602,14 +602,27 @@ $("startBtn").addEventListener("click", async () => {
 // The same tabs on a recorded sandbox day (the demo) or on the trader's own recording on the server (`site.own`):
 // what belongs to a PC (start and stop, the key, Telegram, the folders) is hidden, the Settings tab points to
 // the account. `s.site` comes only from the website.
+// the day plan is offered once per tab and trading day (D79): the plan page marks it as offered
+function planOffered(day) { try { return sessionStorage.getItem(`tb-plan-offered-${day}`) === "1"; } catch (e) { return true; } }
 let siteShown = false;
 function renderSite(s) {
   state = s;
   const d = s.site;
+  // the trader's own recording: the session tab of a day with no plan opens the plan first (D79)
+  if (d.own && d.plan_first && !planOffered(d.day) && ["", "#session"].includes(location.hash)) {
+    location.replace("plan/");
+    return;
+  }
   if (!siteShown) {
     siteShown = true;
     configured = true;
-    for (const id of ["startBtn", "stopBtn", "dayPlanOn", "connCard", "notifyCard", "pcCard", "rulesFileLine"]) $(id).hidden = true;
+    for (const id of ["startBtn", "stopBtn", "connCard", "notifyCard", "pcCard", "rulesFileLine"]) $(id).hidden = true;
+    // no Start on the website: the plan comes first when a page of the day is opened (D79); the demo keeps none
+    $("dayPlanOn").hidden = !d.own;
+    if (d.own) {
+      $("dayPlanOn").textContent = "Show the day plan first each trading day";
+      $("dayPlanOn").setAttribute("hint", "Until the day has a plan, a session or an entry, the session screen and this page open the plan first, once per browser tab.");
+    }
     $("lockNote").hidden = !d.own;  // the settings lock holds on the trader's own recording, as on the PC
     if (d.own) $("lockNote").textContent = "A change that tightens a rule applies within seconds of saving; one " +
       "that loosens it waits until the next trading day (settings lock). Review shows which is which.";
@@ -643,6 +656,7 @@ function renderSite(s) {
     showTab();
   }
   $("processMode").checked = s.settings.process_mode !== false;
+  $("dayPlanOn").checked = s.settings.day_plan !== false;
   if (d.own) return renderOwn(s);
   $("rec").classList.toggle("is-off", d.ended);
   $("recText").textContent = "DEMO";
@@ -926,7 +940,7 @@ function untilText(ms) {
 function drawDay() {
   if (!rules) return;
   if (rules.site) {
-    $("rulesDay").textContent = "Demo: saved rules apply when the recorded day is replayed (Session tab, Replay the day).";
+    $("rulesDay").textContent = "Demo: saved rules apply when the recorded day is replayed (Overview, Replay the day).";
     return;
   }
   $("rulesDay").textContent = "Trading day " + rules.day + " ends in " + untilText(rules.next_start_ms) +

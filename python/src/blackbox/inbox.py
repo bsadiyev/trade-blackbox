@@ -14,7 +14,8 @@ Both are made group-writable (2770 on Linux) whatever the website's umask: the w
 another user in the same group and deletes what it has applied.
 
 Kinds: `press` (`press`, `server_ms`), `plan` (`plan`), `no_session`, `checkout` (`day`,
-`answers`), `rules` (`toml`: the rules file as the website wrote it), `display` (`process_mode`),
+`answers`), `rules` (`toml`: the rules file as the website wrote it), `display` (`process_mode`,
+`day_plan`: either or both),
 `session` (`markets`: "Start session" with up to three markets, stage H4 part C3, D76).
 Every input carries `recv_ms`, the time of the action. An input the worker cannot apply is
 reported in its output and deleted; none can name a path.
@@ -39,6 +40,8 @@ INBOX = "inbox"
 WATCHING = "watching"
 VIEW_FILE = "view.json"
 DISPLAY_FILE = "display.json"
+# the screen settings kept in it: process mode (stage 10a), the day plan first (D79)
+DISPLAY_KEYS = ("process_mode", "day_plan")
 RULES_FILE = "alerts.toml"
 WATCH_SEC = 10.0  # a page asks every 2 s; a closed page stops the view after this long
 ITEM_MAX = 65_536
@@ -189,10 +192,16 @@ def apply(data_dir: Path, item: Any, *, today: str) -> str:
         record_start(data_dir, markets, recv)
         return kind
     if kind == "display":
-        mode = item.get("process_mode")
-        if not isinstance(mode, bool):
+        given = {k: item[k] for k in DISPLAY_KEYS if k in item}
+        if not given or not all(isinstance(v, bool) for v in given.values()):
             raise InputError("bad display")
-        _write(data_dir / DISPLAY_FILE, json.dumps({"process_mode": mode}))
+        try:
+            saved = json.loads((data_dir / DISPLAY_FILE).read_text("utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        saved = saved if isinstance(saved, dict) else {}
+        kept = {k: v for k, v in saved.items() if k in DISPLAY_KEYS}
+        _write(data_dir / DISPLAY_FILE, json.dumps({**kept, **given}))
         return kind
     # rules: the file as the website wrote it, read back before it replaces the old one
     from .alerts.editor import write

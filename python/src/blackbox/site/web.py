@@ -110,6 +110,8 @@ NAV_STYLE = (
     ".tb-sitenav a:hover{color:var(--text,inherit)}"
     ".tb-sitenav a[aria-current]{color:var(--text,inherit);border-bottom-color:currentColor}"
     ".tb-sitenav .grow{flex:1}"
+    # the app page's own tabs repeat these links on the website: the bar alone switches them
+    "#tabs::part(nav){display:none}"
     "</style>"
 )
 
