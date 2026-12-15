@@ -157,7 +157,7 @@ def post(c: TestClient, action: str, body: dict | None = None):
 def trader(e, email: str) -> TestClient:
     c = TestClient(e["app"], base_url=SITE)
     assert post(c, "register", {"email": email, "password": PW}).json() == {"ok": True}
-    assert post(c, "confirm", {"token": e["box"].token(email)}).status_code == 200
+    assert post(c, "confirm", {"token": e["box"].token(email), "password": PW}).status_code == 200
     return c
 
 

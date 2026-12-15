@@ -245,7 +245,16 @@ def press_body(raw: bytes) -> str | None:
 
 def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
+        def _host_ok(self) -> bool:
+            """A `Host` of this server only: a page on another site whose name was made to point at
+            127.0.0.1 (DNS rebinding) sends its own name and reads nothing."""
+            port = self.server.server_address[1]
+            host = (self.headers.get("Host") or "").lower()
+            return host in (f"127.0.0.1:{port}", f"localhost:{port}")
+
         def do_GET(self) -> None:  # noqa: N802 (http.server API)
+            if not self._host_ok():
+                return self._send(403, "text/plain; charset=utf-8", b"forbidden")
             route = self.path.split("?", 1)[0]
             if route in ("/", "/index.html"):
                 self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
@@ -269,12 +278,11 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
                 return self._send(413, "text/plain; charset=utf-8", b"body too large")
             raw = self.rfile.read(length)
             port = self.server.server_address[1]
-            host = (self.headers.get("Host") or "").lower()
             origin = (self.headers.get("Origin") or "").lower()
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             allowed = (f"127.0.0.1:{port}", f"localhost:{port}")
             if (
-                host not in allowed
+                not self._host_ok()
                 or (origin and origin not in tuple(f"http://{h}" for h in allowed))
                 or ctype != "application/json"
                 or self.headers.get("X-Blackbox") != "1"

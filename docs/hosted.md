@@ -144,6 +144,7 @@ browser ── web ──reads──────────── traders/<id>/
 | The whole server is taken over | Less to attack: SSH by key only, two open ports, automatic security updates, `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5) |
 | One trader sees another's data | The trader comes from the web session only, never from an address or a form; every route has a test with a second user |
 | Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per account and per address; an optional second factor; a sign-in from a new device is told by mail |
+| Someone signs up first with another person's address | Until the address is confirmed the latest sign-up sets the password, and the link works only with it (D84) |
 | Finding out who is registered | Registration, sign-in and reset answer the same way whether the address exists or not; the details go by mail |
 | Mass registration by bots | The address is confirmed before anything runs; registrations limited per address; a demo runs only while its page is open, with a cap on demos at a time |
 | A stolen web session | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Lax`; "sign out everywhere"; the key is write-only on the page |
@@ -156,6 +157,9 @@ browser ── web ──reads──────────── traders/<id>/
 
 - **Email and password.** The password is stored as an Argon2id hash, at least 10 characters, checked against a list
   of common passwords. The address is confirmed by a one-time link before the account can do anything but the demo.
+  The link of a new account also asks for the account's password (D84): until the address is confirmed, the latest
+  sign-up with it sets the password, so someone who signs up first with another person's address cannot keep the
+  account once that person signs up and confirms.
   A forgotten password is reset by a one-time link (30 minutes, single use); a reset signs out every other session.
 - **Second factor, optional and recommended**: a code from an authenticator app (TOTP, RFC 6238), with ten one-time
   recovery codes. Required before a live key can be connected.

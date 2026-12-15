@@ -89,7 +89,7 @@ def post(c: TestClient, action: str, body: dict | None = None, **headers):
 
 def register_and_confirm(c, box, email: str, password: str = PW):
     assert post(c, "register", {"email": email, "password": password}).json() == {"ok": True}
-    r = post(c, "confirm", {"token": box.token(email, "confirm")})
+    r = post(c, "confirm", {"token": box.token(email, "confirm"), "password": password})
     assert r.status_code == 200, r.text
     return r
 
@@ -106,7 +106,7 @@ def test_register_confirm_and_signed_in(env):
         "Confirm your address for Trade Blackbox"
     ]
     assert post(c, "signin", {"email": "trader@example.com", "password": PW}).status_code == 403
-    r = post(c, "confirm", {"token": box.token("trader@example.com", "confirm")})
+    r = post(c, "confirm", {"token": box.token("trader@example.com", "confirm"), "password": PW})
     assert r.json()["next"] == "/app"
     assert COOKIE in c.cookies
     me = c.get("/api/me").json()
@@ -119,11 +119,62 @@ def test_a_confirmation_link_works_once_and_expires(env):
     c = client(app)
     post(c, "register", {"email": "a@example.com", "password": PW})
     token = box.token("a@example.com", "confirm")
-    assert post(c, "confirm", {"token": token}).status_code == 200
-    assert post(client(app), "confirm", {"token": token}).status_code == 410
+    assert post(c, "confirm", {"token": token, "password": PW}).status_code == 200
+    assert post(client(app), "confirm", {"token": token, "password": PW}).status_code == 410
     post(c, "register", {"email": "b@example.com", "password": PW})
     clock.t += 25 * 3600
-    assert post(c, "confirm", {"token": box.token("b@example.com", "confirm")}).status_code == 410
+    token = box.token("b@example.com", "confirm")
+    assert post(c, "confirm", {"token": token, "password": PW}).status_code == 410
+
+
+def test_a_new_account_link_asks_for_the_password(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    post(c, "register", {"email": "a@example.com", "password": PW})
+    token = box.token("a@example.com", "confirm")
+    assert post(c, "confirm", {"token": token}).status_code == 401
+    assert post(c, "confirm", {"token": token, "password": PW2}).status_code == 401
+    assert COOKIE not in c.cookies
+    # the link stays usable until the right password comes with it
+    assert post(c, "confirm", {"token": token, "password": PW}).json()["next"] == "/app"
+
+
+def test_a_sign_up_by_someone_else_cannot_take_the_account(env):
+    """Pre-registration takeover: an address registered first by someone who does not own it."""
+    accounts, box, clock, app = env
+    attacker, owner = client(app), client(app)
+    post(attacker, "register", {"email": "victim@example.com", "password": PW2})
+    post(owner, "register", {"email": "victim@example.com", "password": PW})
+    token = box.token("victim@example.com", "confirm")
+    assert post(owner, "confirm", {"token": token, "password": PW}).status_code == 200
+    assert (
+        post(client(app), "signin", {"email": "victim@example.com", "password": PW2}).status_code
+        == 401
+    )
+    assert (
+        post(client(app), "signin", {"email": "victim@example.com", "password": PW}).status_code
+        == 200
+    )
+
+
+def test_a_later_sign_up_by_someone_else_does_not_open_the_owners_link(env):
+    accounts, box, clock, app = env
+    attacker, owner = client(app), client(app)
+    post(owner, "register", {"email": "victim@example.com", "password": PW})
+    post(attacker, "register", {"email": "victim@example.com", "password": PW2})
+    token = box.token(
+        "victim@example.com", "confirm"
+    )  # the newest link, from the attacker's sign-up
+    assert post(owner, "confirm", {"token": token, "password": PW}).status_code == 401
+    assert COOKIE not in owner.cookies
+    # the owner signs up again and confirms with their own password
+    post(owner, "register", {"email": "victim@example.com", "password": PW})
+    token = box.token("victim@example.com", "confirm")
+    assert post(owner, "confirm", {"token": token, "password": PW}).status_code == 200
+    assert (
+        post(client(app), "signin", {"email": "victim@example.com", "password": PW2}).status_code
+        == 401
+    )
 
 
 def test_register_answers_the_same_for_a_known_address(env):

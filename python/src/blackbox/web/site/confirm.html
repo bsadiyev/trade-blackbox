@@ -17,10 +17,15 @@
 <header class="tb-casing"><a class="wordmark tb-name nav" href="/">Trade Blackbox</a><span class="grow"></span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes"></div>
 <main class="page auth">
-<section class="tb-card" aria-label="Confirm the address">
+<section class="tb-card" id="form" aria-label="Confirm the address">
 <h1>Confirming the address</h1>
 <p class="lead" id="wait">One moment.</p>
+<div id="ask" hidden>
+<p class="lead">Enter the password you chose when you created the account.</p>
+<wa-input class="full" id="password" type="password" label="Password" autocomplete="current-password" password-toggle required></wa-input>
+</div>
 <p class="msg" id="msg"></p>
+<wa-button class="full" id="go" variant="neutral" appearance="accent" pill hidden>Confirm and sign in</wa-button>
 <div class="links"><a href="/signin">Sign in</a><a href="/create">Create account</a></div>
 </section>
 </main>
