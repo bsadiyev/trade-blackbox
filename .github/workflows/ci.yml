@@ -355,6 +355,7 @@ jobs:
           sed -i 's|^    stop_grace_period: 30s  # each worker gets 15 s to close its log$|&\n    labels: {ci-setting: "1"}|' compose.yaml
           test "$(grep -c 'ci-setting' compose.yaml)" = 1
           git commit -qam 'CI: a setting of the supervisor' && ref=$(git rev-parse HEAD)
+          git checkout -q --detach HEAD~1  # the folder holds the running code, as on a server
           ./update.sh "$ref" | tee out.txt
           grep -q "the supervisor's container is replaced" out.txt
           test "$(sudo docker inspect -f '{{.State.StartedAt}}' blackbox-supervisor-1)" != "$started"
