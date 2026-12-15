@@ -250,3 +250,33 @@ def test_the_set_group_id_bit_is_set_while_the_folder_has_the_supervisors_group(
         at = steps.index(("mode", part, mode))
         assert steps[at - 1] == ("own", part, -1, 10001)  # the caller's group first
         assert steps[at + 1] == ("own", part, uid, gid)  # then the owners: a chown keeps the bit
+
+
+def test_the_probe_runs_the_supervisors_own_code(tmp_path, monkeypatch):
+    """In Docker the code is a release found by PYTHONPATH only (D82): the probe needs it too."""
+    import json as _json
+    import subprocess
+
+    seen: dict = {}
+
+    def fake_prepare(base, user_id, folder, inputs):
+        folder.mkdir(parents=True, exist_ok=True)
+        return isolation.ids(base, user_id)
+
+    def fake_run(args, **kw):
+        seen.update(kw)
+        found = dict.fromkeys(["private key", "keys folder", "capabilities"], False)
+        found.update({"own folder": True, "own inputs": True})
+        return subprocess.CompletedProcess(args, 0, stdout=_json.dumps(found), stderr="")
+
+    monkeypatch.setattr(isolation, "available", lambda: True)
+    monkeypatch.setattr(isolation, "prepare", fake_prepare)
+    monkeypatch.setattr(isolation.os, "lchown", lambda *a: None, raising=False)
+    monkeypatch.setattr(isolation.subprocess, "run", fake_run)
+    monkeypatch.setenv("PYTHONPATH", "/releases/0.4.0-aaaaaaaaaaaa")
+    monkeypatch.setenv("BLACKBOX_KEYS", "sandbox")  # a setting of the supervisor: not passed
+    problems = isolation.check(BASE, tmp_path / "t", tmp_path / "i", tmp_path / "k", tmp_path, None)
+    assert problems == []
+    assert seen["env"]["PYTHONPATH"] == "/releases/0.4.0-aaaaaaaaaaaa"
+    assert set(seen["env"]) <= {"PATH", "PYTHONPATH"}
+    assert not (tmp_path / "t" / str(isolation.PROBES[0])).exists()  # cleaned up

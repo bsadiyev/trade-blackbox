@@ -285,10 +285,11 @@ def test_the_website_socket_has_no_control_requests(tmp_path):
 FAKE_WORKER = """
 import sys, time
 sys.stdin.readline()
-print("open positions: 1", flush=True)
-while True:
+n = 1
+while True:  # never flat; a growing number shows its output is still read
+    print(f"open positions: {n}", flush=True)
+    n += 1
     time.sleep(0.2)
-    print("tick", flush=True)
 """
 
 RUNNER = """
@@ -373,7 +374,7 @@ def test_the_supervisor_moves_to_a_new_release_and_keeps_its_worker(tmp_path):
             first = wait_for(
                 lambda: (
                     (s := ask(control, {"op": "state"}))["workers"]
-                    and s["workers"][0]["positions"] == 1
+                    and s["workers"][0]["positions"]
                     and s
                 )
             )
@@ -385,7 +386,10 @@ def test_the_supervisor_moves_to_a_new_release_and_keeps_its_worker(tmp_path):
             after = wait_for(lambda: (s := ask(control, {"op": "state"}))["release"] == B and s)
             row = after["workers"][0]
             assert row["pid"] == pid  # the same worker, never stopped
-            assert row["release"] == A and row["positions"] == 1  # waits for its position
+            assert row["release"] == A and row["positions"] >= 1  # waits for its position
+            seen = row["positions"]
+            # the new code reads the worker's output: its number keeps growing
+            wait_for(lambda: ask(control, {"op": "state"})["workers"][0]["positions"] > seen + 2)
             assert after["target"] == B
             assert ask(Path(env["BLACKBOX_SUPERVISOR"]), {"op": "ping"})["ok"]  # same socket
             assert proc.poll() is None
@@ -394,7 +398,6 @@ def test_the_supervisor_moves_to_a_new_release_and_keeps_its_worker(tmp_path):
             out, _ = proc.communicate(timeout=30)
         assert f"now on release {B}; 1 workers go on" in out
         assert "1 running workers taken over" in out
-        assert "trader 7: tick" in out.split("taken over", 1)[1]  # its output still read
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)  # stopped with the supervisor
     finally:
