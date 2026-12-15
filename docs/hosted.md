@@ -215,10 +215,13 @@ Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`
 | Log lines | about 50 000 per hour for the three markets |
 | Raw log | about 16 MiB per hour |
 | Worker, no page open | about 50 MiB, flat over the run |
-| Session screen's view, 2 hours of the three markets (101 000 lines) | about 220 MiB more, 1 s for the first view, 0.2 s for each next one |
+| Session screen's view, 2 hours of the three markets (101 000 lines), first build (2026-12-15) | about 220 MiB more, 1 s for the first view, 0.2 s for each next one |
+| The same view computed step by step (D77): 2 hours | about 12 MiB more, under 0.1 s for each next view |
+| The same view computed step by step (D77): 12 hours (612 000 lines, 200 MiB of log) | about 21 MiB more, 5 s for the first view, under 0.1 s for each next one |
 
-The view grows with the day's log, so it is computed step by step before the server runs sessions with prices:
-the next step of H4 part C.
+The view is computed step by step (D77): the worker reads each new line of the day's log once and keeps the rebuild,
+not the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. When no page of the trader is open the view and
+its state are let go; the next open page reads the day once again.
 
 **Updates.** A restart during a trade flags the trade. A new version therefore restarts each worker when its trader
 has no open position.

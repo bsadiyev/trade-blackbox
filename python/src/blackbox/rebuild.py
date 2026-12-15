@@ -33,9 +33,11 @@ Excursions use `mark` ticks plus fill prices (D23). Formats: docs/data-schema.md
 from __future__ import annotations
 
 import bisect
+import copy
 import csv
 import gzip
 import json
+from array import array
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -252,6 +254,42 @@ def _risk(
 # --------------------------------------------------------------------------- rebuild
 
 
+class Ticks:
+    """The prices of one market in arrival order: server times and prices in two flat arrays,
+    16 bytes a tick instead of a tuple of two Python numbers (a day of prices stays small)."""
+
+    __slots__ = ("times", "prices")
+
+    def __init__(self) -> None:
+        self.times = array("q")
+        self.prices = array("d")
+
+    def append(self, t: int, price: float) -> None:
+        self.times.append(t)
+        self.prices.append(price)
+
+    def __len__(self) -> int:
+        return len(self.times)
+
+    def __getitem__(self, i: int) -> tuple[int, float]:
+        return self.times[i], self.prices[i]
+
+    def __iter__(self) -> Iterator[tuple[int, float]]:
+        return zip(self.times, self.prices, strict=True)
+
+    @property
+    def last(self) -> float | None:
+        return self.prices[-1] if self.prices else None
+
+    def since(self, t0: float) -> Ticks:
+        """The ticks at or after `t0`, in the same order."""
+        out = Ticks()
+        for t, price in self:
+            if t >= t0:
+                out.append(t, price)
+        return out
+
+
 @dataclass
 class Result:
     fills: list[FillRow]
@@ -297,7 +335,7 @@ class _Builder:
         self.order_index: dict[str, dict] = {}
         self.fill_ids: set[str] = set()
         self.order_fill_count: dict[str, int] = {}
-        self.ticks: dict[tuple[str, str], list[tuple[int, float]]] = {}
+        self.ticks: dict[tuple[str, str], Ticks] = {}
         self.batch: list[dict] = []
         self.batch_time: Any = None
         self.skipped_replays = 0
@@ -373,9 +411,7 @@ class _Builder:
             key = (trade.provider, trade.symbol)
             first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
         self.waiting = {id(t) for t in self.open.values()}
-        self.ticks = {
-            k: [x for x in v if x[0] >= first[k]] for k, v in self.ticks.items() if k in first
-        }
+        self.ticks = {k: v.since(first[k]) for k, v in self.ticks.items() if k in first}
 
     def _into_day(self, trade: Trade) -> None:
         """A trade open since an earlier day enters this day's table with its first change."""
@@ -383,6 +419,15 @@ class _Builder:
             self.waiting.discard(id(trade))
             trade.no = len(self.trades) + 1
             self.trades.append(trade)
+
+    def snapshot(self) -> _Builder:
+        """A copy to `flush` and `finish` while this builder goes on reading the log: the day view
+        of a growing log (`dashboard.LiveView`). The prices are shared, not copied: `finish` only
+        reads them, and they are the bulk of the memory."""
+        memo = {id(self.ticks): self.ticks, id(self.listener): None}
+        snap = copy.deepcopy(self, memo)
+        snap.listener = None
+        return snap
 
     def finish(self) -> Result:
         if not self.keep_ticks:
@@ -396,7 +441,7 @@ class _Builder:
         if self.market_down and self.last_tick is not None:
             self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
         for trade in self.trades:
-            _excursions(trade, self.ticks.get((trade.provider, trade.symbol), []))
+            _excursions(trade, self.ticks.get((trade.provider, trade.symbol)))
             if trade.entry_order_id is not None and (
                 _overlaps(trade, self.tick_gaps) or self._outside_windows(trade)
             ):
@@ -544,7 +589,10 @@ class _Builder:
             if price is None or not isinstance(t, int):
                 continue
             key = (ev.get("provider"), ev.get("symbol"))
-            self.ticks.setdefault(key, []).append((t, price))
+            series = self.ticks.get(key)
+            if series is None:
+                series = self.ticks[key] = Ticks()
+            series.append(t, price)
             if key in self.window_wait:
                 self.window_wait.discard(key)
                 self.windows.setdefault(key, []).append([t, float("inf")])
@@ -847,11 +895,12 @@ def _overlaps(trade: Trade, gaps: list[tuple[float, float]]) -> bool:
     return any(lo < end and hi > trade.entry_time for lo, hi in gaps)
 
 
-def _excursions(trade: Trade, ticks: list[tuple[int, float]]) -> None:
+def _excursions(trade: Trade, ticks: Ticks | None) -> None:
     """Worst and best unrealized P&L over the trade, on mark ticks and fill prices."""
     if not trade.path or trade.entry_order_id is None:
         return
-    times = [t for t, _ in ticks]
+    ticks = ticks if ticks is not None else Ticks()
+    times, prices = ticks.times, ticks.prices
     if trade.exit_time is not None:
         end = trade.exit_time
     elif trade.gap_from is not None:
@@ -868,7 +917,7 @@ def _excursions(trade: Trade, ticks: list[tuple[int, float]]) -> None:
             continue
         lo, hi = bisect.bisect_left(times, t), bisect.bisect_left(times, seg_end)
         for j in range(lo, hi):
-            points.append((ticks[j][0], ticks[j][1], size_after, avg_after))
+            points.append((times[j], prices[j], size_after, avg_after))
         n_ticks += hi - lo
     if n_ticks == 0:
         trade.incomplete.add("no_ticks")

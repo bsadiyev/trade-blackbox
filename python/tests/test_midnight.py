@@ -215,6 +215,19 @@ def test_report_and_past_days(tmp_path):
     ]
 
 
+def test_live_view_carries_the_trade_open_at_midnight(tmp_path):
+    from blackbox.dashboard import LiveView
+
+    write(tmp_path, *overnight())
+    log = log_file(tmp_path, DAY2)
+    now = T0 + NIGHT + 200 * S
+    live = LiveView(tmp_path, clock=lambda: now).current()
+    report = day_view(read_log(log), DAY2.isoformat(), pc_now_ms=now, builder=builder_for(log))
+    assert live["day"] == DAY2.isoformat()
+    assert [t["carried"] for t in live["trades"]] == [True, False]
+    assert live["trades"][0]["entry_known"] and live["trades"] == report["trades"]
+
+
 def test_live_alerts_past_midnight_number_trades_as_the_table_does(tmp_path):
     """The engine runs on through midnight; its numbers must match the new day's table."""
     records = overnight()

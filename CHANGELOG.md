@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — The session screen's view computed step by step
+- The live view (the worker's `view.json` and `blackbox dashboard` on the PC) reads each new line of the day's log
+  once and keeps the rebuild, not the lines (D77). Two hours of prices of three markets now take about 12 MiB instead
+  of 220 MiB, twelve hours about 21 MiB; each next view takes under 0.1 s.
+- Prices are kept per market in two flat arrays, about 16 bytes a tick. Reports and tables are unchanged.
+- The live view now shows a trade open across New York midnight with its entry, as the report does (D62).
+
 ### 2026-12-15 — "Start session" and prices on the server (stage H4, part C3)
 - The day plan page on the website offers "Start session" with up to three markets from the firm's list (D76).
   Prices of those markets are recorded until "End the day" or New York midnight, and the market of every open
