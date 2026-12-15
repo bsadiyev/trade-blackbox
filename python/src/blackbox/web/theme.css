@@ -290,6 +290,13 @@
                 font: 600 13px/1 var(--font-sans); }
 .tb-theme-btn:hover { background: #2a2a2a; }
 .tb-theme-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
+/* a phone: the name stays on one line, the clock and the theme go to a second row when they do not fit */
+@media (max-width: 640px) {
+  .tb-casing { flex-wrap: wrap; gap: 10px 12px; padding: 10px 16px; }
+  .tb-casing .wordmark { font-size: 18px; white-space: nowrap; }
+  .tb-casing .tb-theme-btn { margin-left: 0; }
+  .tb-dp-actions { flex-wrap: wrap; }
+}
 .tb-stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--casing) 0 10px, var(--casing-ink) 10px 20px); }
 .tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }

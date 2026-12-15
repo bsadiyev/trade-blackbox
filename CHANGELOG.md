@@ -25,6 +25,11 @@ Every entry carries the date the change was made.
 - `install.sh` and `docker/setup.sh` create the inputs folder; the supervisor gets it (`--inputs-dir`) in systemd and
   Docker. `docs/hosted.md`: the screens and the measured memory of a worker.
 
+### 2026-12-15 — The pages fit a phone
+- On a phone the casing keeps the name on one line and moves the clock and the theme switch to a second row; before,
+  the theme switch went past the right edge. The buttons under the day plan wrap instead of widening the page.
+  The static demo carries the same `theme.css`.
+
 ### 2026-12-15 — Lighter recorder on a server
 - `record --unattended` and the hosted version's workers close a day in a plain child process that ends with the
   work. The process pool used before left a helper process of about 15 MB running beside every recorder (D74).
