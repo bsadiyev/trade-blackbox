@@ -52,10 +52,13 @@ services:
 
   supervisor:
     <<: *program
-    user: "10002:10001"
+    # root with these capabilities only, to start each trader's worker under its own user (D81):
+    # the worker drops them all and reaches neither the keys nor another trader's folders
+    user: "0:10001"
+    cap_add: [SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE, KILL]
     command:
       [blackbox, supervisor, --keys-dir, /keys, --private-key, /run/secrets/supervisor.key,
-       --traders-dir, /traders, --inputs-dir, /inputs]
+       --traders-dir, /traders, --inputs-dir, /inputs, --worker-uid-base, "300000"]
     env_file:
       - /etc/blackbox/keys.env
     environment:

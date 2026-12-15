@@ -1,8 +1,9 @@
 # Trade Blackbox supervisor (stage H4 part A, D70): the only process that opens traders' API keys.
 # It also runs one worker per stored key, recording into /var/lib/blackbox/traders/<id> (part B, D73);
 # a worker takes what its trader does on the website from /var/lib/blackbox/inputs/<id> (part C1, D75).
-# Installed by server/install.sh with the website. Its own user, blackbox-keys; the website's group, blackbox,
-# may only talk to its socket. The private key comes as a systemd credential from /etc/blackbox/supervisor.key
+# Installed by server/install.sh with the website. It runs as root with the few capabilities below, only to start
+# each trader's worker under that trader's own user and group (D81), which keeps none of them; the website's group,
+# blackbox, may only talk to its socket. The private key comes as a systemd credential from /etc/blackbox/supervisor.key
 # (root only); the sealed keys live in /var/lib/blackbox-keys (mode 700), outside the backups.
 [Unit]
 Description=Trade Blackbox supervisor (API keys)
@@ -14,7 +15,6 @@ StartLimitBurst=10
 
 [Service]
 Type=simple
-User=blackbox-keys
 Group=blackbox
 EnvironmentFile=/etc/blackbox/keys.env
 Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock
@@ -22,7 +22,7 @@ Environment=PYTHONUNBUFFERED=1
 LoadCredential=supervisor.key:/etc/blackbox/supervisor.key
 WorkingDirectory=/var/lib/blackbox-keys
 ExecStart=/opt/blackbox/venv/bin/blackbox supervisor --keys-dir /var/lib/blackbox-keys \
-    --traders-dir /var/lib/blackbox/traders --inputs-dir /var/lib/blackbox/inputs
+    --traders-dir /var/lib/blackbox/traders --inputs-dir /var/lib/blackbox/inputs --worker-uid-base 300000
 Restart=always
 RestartSec=5
 # 2 = a setting or the private key is wrong: fix it, then start again
@@ -54,9 +54,9 @@ ProtectProc=invisible
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
+# no RestrictSUIDSGID: each trader folder keeps the set-group-id bit, so the website's group reads new files
 LockPersonality=yes
-CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_KILL
 SystemCallArchitectures=native
 
 [Install]

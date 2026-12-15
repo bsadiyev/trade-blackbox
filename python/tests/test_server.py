@@ -108,12 +108,24 @@ def test_the_site_unit_keeps_the_settings_out_and_stops_on_a_wrong_one():
 # ---- the supervisor of API keys (stage H4 part A, D70)
 
 
-def test_the_supervisor_has_its_own_user_and_the_private_key_as_a_credential():
+def test_the_supervisor_starts_workers_as_their_traders_and_has_the_private_key():
     parser = configparser.ConfigParser(interpolation=None, strict=False)
     parser.optionxform = str
     parser.read(SERVER / "blackbox-supervisor.service", encoding="utf-8")
     service = parser["Service"]
-    assert service["User"] == "blackbox-keys" and service["Group"] == "blackbox"
+    # root with a few capabilities, only to start each worker under its trader's own user (D81)
+    assert "User" not in service and service["Group"] == "blackbox"
+    caps = set(service["CapabilityBoundingSet"].split())
+    assert caps == {
+        "CAP_SETUID",
+        "CAP_SETGID",
+        "CAP_CHOWN",
+        "CAP_FOWNER",
+        "CAP_DAC_OVERRIDE",
+        "CAP_KILL",
+    }
+    assert service["NoNewPrivileges"] == "yes"
+    assert "--worker-uid-base 300000" in service["ExecStart"]
     assert service["LoadCredential"] == "supervisor.key:/etc/blackbox/supervisor.key"
     # the keys folder stays 0700; a trader's files may be read by the website's group (D73)
     assert service["StateDirectoryMode"] == "0700" and service["UMask"] == "0027"
@@ -129,8 +141,8 @@ def test_the_supervisor_has_its_own_user_and_the_private_key_as_a_credential():
 
 def test_install_makes_the_traders_folder_for_the_workers():
     install = (SERVER / "install.sh").read_text(encoding="utf-8")
-    assert 'install -d -o blackbox-keys -g blackbox -m 2750 "$DATA/traders"' in install
-    assert 'install -d -o blackbox -g blackbox -m 2770 "$DATA/inputs"' in install
+    assert 'install -d -o blackbox-keys -g blackbox -m 2751 "$DATA/traders"' in install
+    assert 'install -d -o blackbox -g blackbox -m 2771 "$DATA/inputs"' in install
 
 
 def test_keys_are_off_in_the_example_and_install_never_replaces_the_key_pair():

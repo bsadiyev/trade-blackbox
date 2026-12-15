@@ -119,8 +119,9 @@ jobs:
           systemctl is-active blackbox-supervisor
           test "$(sudo stat -c '%a %U' /etc/blackbox/supervisor.key)" = "600 root"
           test "$(sudo stat -c '%a %U' /etc/blackbox/keys.env)" = "600 root"
-          test "$(sudo stat -c '%a %U' /var/lib/blackbox-keys)" = "700 blackbox-keys"
-          test "$(sudo stat -c '%a %U %G' /run/blackbox-keys/supervisor.sock)" = "660 blackbox-keys blackbox"
+          test "$(sudo stat -c '%a %U' /var/lib/blackbox-keys)" = "700 root"
+          test "$(sudo stat -c '%a %U %G' /run/blackbox-keys/supervisor.sock)" = "660 root blackbox"
+          test "$(sudo stat -c '%a' /var/lib/blackbox/traders)" = 2751
           ping='from blackbox.site.supervisor import SupervisorClient as C; print(C("/run/blackbox-keys/supervisor.sock").ask({"op": "ping"}))'
           sudo -u blackbox /opt/blackbox/venv/bin/python -c "$ping" | grep -q "'ok': True"
           if sudo -u nobody /opt/blackbox/venv/bin/python -c "$ping"; then exit 1; fi  # only the website's group
@@ -137,6 +138,19 @@ jobs:
           sudo /opt/blackbox/src/server/install.sh  # again: the key pair and the setting stay
           sudo grep -qx 'BLACKBOX_KEYS=sandbox' /etc/blackbox/keys.env
           systemctl is-active blackbox-supervisor
+      - name: Each worker under its own user (D81)
+        run: |
+          # the probe runs where a worker would, with the unit's capabilities, and reports what it reached
+          mapfile -t lines < <(sed -n '/^\[Service\]/,/^\[Install\]/p' server/blackbox-supervisor.service \
+            | grep -E '^(Group|EnvironmentFile|Environment|UMask|NoNewPrivileges|Protect|Private|Restrict|Lock|Capability|SystemCall|ReadWritePaths)')
+          props=()
+          for line in "${lines[@]}"; do props+=(-p "$line"); done
+          sudo systemd-run --wait --pipe --quiet "${props[@]}" /opt/blackbox/venv/bin/blackbox supervisor \
+            --check-isolation --worker-uid-base 300000 --keys-dir /var/lib/blackbox-keys \
+            --private-key /etc/blackbox/supervisor.key --traders-dir /var/lib/blackbox/traders \
+            --inputs-dir /var/lib/blackbox/inputs | tee out.txt
+          grep -qx 'isolation: ok' out.txt
+          test -z "$(sudo ls /var/lib/blackbox/traders)"  # the probe leaves nothing behind
       - name: Update to a commit
         run: |
           sudo /opt/blackbox/src/server/update.sh "$(git rev-parse HEAD)"
@@ -217,6 +231,25 @@ jobs:
           done
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/key)" = 401
           sudo $DC logs --no-color supervisor | grep -q 'keys sandbox'
+      - name: Each worker under its own user (D81)
+        run: |
+          check() {
+            sudo $DC exec -T supervisor blackbox supervisor --check-isolation --worker-uid-base 300000 \
+              --keys-dir /keys --private-key /run/secrets/supervisor.key --traders-dir /traders --inputs-dir /inputs
+          }
+          check | tee out.txt
+          grep -qx 'isolation: ok' out.txt
+          test "$(sudo stat -c '%a' /var/lib/blackbox/traders)" = 2751
+          # a folder written by an earlier worker under the supervisor's user moves to its trader
+          sudo install -d -o 10002 -g 10001 -m 0750 /var/lib/blackbox/traders/77
+          sudo install -o 10002 -g 10001 -m 0640 /dev/null /var/lib/blackbox/traders/77/events.jsonl
+          sudo $DC exec -T supervisor python -c 'from pathlib import Path
+          from blackbox.site.isolation import prepare
+          prepare(300000, 77, Path("/traders/77"), Path("/inputs/77"))'
+          test "$(sudo stat -c '%a %u %g' /var/lib/blackbox/traders/77)" = "2750 300077 10001"
+          test "$(sudo stat -c '%u %g' /var/lib/blackbox/traders/77/events.jsonl)" = "300077 10001"
+          test "$(sudo stat -c '%a %u %g' /var/lib/blackbox/inputs/77/inbox)" = "2770 10001 300077"
+          sudo rm -rf /var/lib/blackbox/traders/77 /var/lib/blackbox/inputs/77
       - name: A wrong key is not restarted in a loop
         run: |
           echo 'FP_API_KEY=notakey4ci' | sudo tee -a /etc/blackbox/blackbox.env >/dev/null

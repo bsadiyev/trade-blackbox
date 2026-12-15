@@ -58,14 +58,18 @@ for id in 10001 10002; do
         echo "!! the host has a user with id $id (${who%%:*}): it could read the files of the containers" >&2
     fi
 done
+# 300000-399999: each trader's worker runs under one of these numbers (D81); a login among them could read a trader
+taken="$(getent passwd | awk -F: '$3 >= 300000 && $3 < 400000 && n < 3 { printf "%s ", $1; n++ }' || true)"
+[[ -z "$taken" ]] || echo "!! the host has users with ids for workers (300000-399999): $taken" >&2
 # the group that may run Docker reads the settings, so `docker compose` works without root (D80)
 OPS=root
 if getent group docker >/dev/null; then OPS=docker; fi
 install -d -o root -g "$OPS" -m 0750 "$ETC"
 install -d -o 10001 -g 10001 -m 0750 "$DATA"
 install -d -o 10002 -g 10001 -m 0700 "$KEYS"
-install -d -o 10002 -g 10001 -m 2750 "$DATA/traders"  # one folder per trader, written by its worker (D73)
-install -d -o 10001 -g 10001 -m 2770 "$DATA/inputs"  # what traders do on the website, for their workers (D75)
+# one folder per trader, written by its worker (D73) under the trader's own user (D81): others pass, never list
+install -d -o 10002 -g 10001 -m 2751 "$DATA/traders"
+install -d -o 10001 -g 10001 -m 2771 "$DATA/inputs"  # what traders do on the website, for their workers (D75)
 new_secret_file() {  # name, example: created once from the example; root writes, the group docker reads
     if [[ ! -e "$ETC/$1" ]]; then
         sed "s/__DOMAIN__/$DOMAIN/" "$2" > "$ETC/$1"

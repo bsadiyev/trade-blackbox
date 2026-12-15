@@ -11,9 +11,11 @@ the same settings files.
 | `caddy` | HTTPS for the domain, gets and renews the certificate. Not run behind the server's own web server (section 3) | Ports 80 and 443 of the server |
 | `recorder` | Optional: the recorder of stage H2 with one key from a file | The firm's API |
 
-Every program container runs as a user without rights (`blackbox`, id 10001; the supervisor `blackbox-keys`,
-id 10002), on a read-only file system, without capabilities. Only Caddy publishes ports; behind the server's own
-web server, the website publishes one port to the server itself and nothing else.
+Every program container runs on a read-only file system. The website and the recorder run as a user without rights
+(`blackbox`, id 10001) and without capabilities. The supervisor runs as root of its container with six capabilities
+only (`SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `DAC_OVERRIDE`, `KILL`), to start each trader's worker under that
+trader's own user, id 300000 + the trader's number, with none of them (D81). Only Caddy publishes ports; behind the
+server's own web server, the website publishes one port to the server itself and nothing else.
 
 ## 1. What the server needs
 
@@ -26,8 +28,9 @@ web server, the website publishes one port to the server itself and nothing else
   80 and 443 on this server, it stays in front instead of Caddy: section 3, "Behind the server's own web server".
 - **A mail service** with SMTP on the same domain, for registration mail (it can be added later).
 - About 2 GB of free memory and 10 GB of disk to start.
-- No login of the host with the ids 10001 or 10002 (`getent passwd 10001 10002` prints nothing); such a user could
-  read the files of the containers. `setup.sh` warns when there is one.
+- No login of the host with the ids 10001 or 10002 (`getent passwd 10001 10002` prints nothing), nor with an id from
+  300000 to 399999, the workers' users; such a user could read the files of the containers. `setup.sh` and
+  `update.sh` warn when there is one.
 
 ## 2. Check that the firm answers from this server
 
@@ -129,6 +132,14 @@ docker compose restart site               # restart one part
 `docker compose` reads them itself. Members of that group already control the server through Docker; give it only to
 the people who run it (D80).
 
+Check that each worker is isolated (D81), after an install or an update. A probe starts in a worker's place and
+reports what it reaches; the last line must be `isolation: ok`:
+
+```bash
+docker compose exec -T supervisor blackbox supervisor --check-isolation --worker-uid-base 300000 \
+  --keys-dir /keys --private-key /run/secrets/supervisor.key --traders-dir /traders --inputs-dir /inputs
+```
+
 Do not edit `compose.yaml` or `Caddyfile` on the server: an update replaces them. Every choice they need is an
 option of `setup.sh`.
 
@@ -172,8 +183,8 @@ sudo /opt/blackbox/src/docker/setup.sh                                          
 | `/etc/blackbox/supervisor.pub` | the public key the website seals keys with |
 | `/var/lib/blackbox/` | recorded days, and `site/` with `app.db` (accounts) and `secret.key` |
 | `/var/lib/blackbox-keys/` | traders' sealed keys. Not in backups |
-| `/var/lib/blackbox/traders/<id>/` | each trader's recording, written by that trader's worker (D73); the website only reads it |
-| `/var/lib/blackbox/inputs/<id>/` | what each trader did on the website, waiting for the worker (D75) |
+| `/var/lib/blackbox/traders/<id>/` | each trader's recording, written by that trader's worker (D73) under the trader's own user, id 300000 + `<id>` (D81); the website only reads it |
+| `/var/lib/blackbox/inputs/<id>/` | what each trader did on the website, waiting for the worker (D75); the website's user and the trader's group |
 | `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run, the setup level. Written by `setup.sh` |
 
 `setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`

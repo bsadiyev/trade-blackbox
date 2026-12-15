@@ -11,6 +11,9 @@ with INPUTS it also applies what the website queued there and writes the day vie
 The key comes only that way: never in the command line, the environment, a file or the output.
 Exit codes: 0 stopped (SIGTERM), 2 a setting it cannot run with, 3 the firm refused the key; any
 other code is a crash. Output lines are status lines, without the key.
+
+On a server every worker runs under its trader's own user, isolated from the other workers and
+from the keys (D81, `isolation.py`).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..record import EXIT_KEY_REFUSED
+from . import isolation
 
 EXIT_SETTINGS = 2
 
@@ -101,10 +105,15 @@ class _Process:
 
 
 class LocalLauncher:
-    """A worker as a child process of the supervisor, under the supervisor's own user."""
+    """A worker as a child process of the supervisor.
 
-    def __init__(self, command: list[str] | None = None) -> None:
+    With `uid_base` (a server, D81) each worker runs under its trader's own user and group, with no
+    capability, in folders made its own first (`isolation.py`); without it (a PC, the tests) under
+    the supervisor's user."""
+
+    def __init__(self, command: list[str] | None = None, uid_base: int | None = None) -> None:
         self.command = command or [sys.executable, "-m", "blackbox", "worker"]
+        self.uid_base = uid_base
 
     async def start(
         self,
@@ -118,6 +127,13 @@ class LocalLauncher:
         environ = {name: os.environ[name] for name in PASS_ENV if name in os.environ}
         environ["PYTHONUNBUFFERED"] = "1"
         extra = ["--inputs-dir", str(inputs)] if inputs is not None else []
+        options: dict[str, Any] = {}
+        if self.uid_base is not None:
+            if user_id in isolation.PROBES:
+                raise isolation.IsolationError(f"trader {user_id} is reserved for the check")
+            uid, gid = isolation.prepare(self.uid_base, user_id, folder, inputs)
+            options = isolation.spawn_options(uid, gid)
+            options["cwd"] = str(folder)
         proc = await asyncio.create_subprocess_exec(
             *self.command,
             "--data-dir",
@@ -127,6 +143,7 @@ class LocalLauncher:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             env=environ,
+            **options,
         )
         assert proc.stdin is not None and proc.stdout is not None
         try:
@@ -293,6 +310,10 @@ class Workers:
                 w.handle = await self.launcher.start(
                     uid, env, key, folder, self._output(uid), inputs
                 )
+            except isolation.IsolationError as exc:
+                self._set(w, FAILED)
+                self.status(f"trader {uid}: the worker cannot start isolated ({exc}); stopped")
+                return
             except OSError as exc:
                 code: int | None = None
                 self.status(f"trader {uid}: the worker did not start ({type(exc).__name__})")

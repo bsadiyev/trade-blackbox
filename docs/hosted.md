@@ -66,8 +66,8 @@ Telegram ── webhook ──────── web
   the private key. A break-in through the website does not open the stored keys.
 - The private key is a systemd credential, outside the database, the data folders and the backups. The trader's id is
   inside the encrypted text and checked on opening, so a record moved to another user does not open.
-- Built in H4 part A (D70): `web` hands the sealed key to `supervisor` over a local socket; `supervisor` runs as its
-  own user, checks the key with the firm by one `GET /accounts` and keeps it only if the firm accepts it, sealed, one
+- Built in H4 part A (D70): `web` hands the sealed key to `supervisor` over a local socket; `supervisor` runs apart
+  from the website, checks the key with the firm by one `GET /accounts` and keeps it only if the firm accepts it, sealed, one
   file per trader in a folder only it can read. No request to `supervisor` returns a key. A live key needs the second
   step; the second step cannot be turned off while a live key is connected. One key per trader.
 - A worker gets its key through a pipe at start: not in the command line, the environment or a file.
@@ -105,8 +105,13 @@ status lines and go to the supervisor's log with the trader's number.
 A worker records the account stream and the reads of `record`, with the trader's rules (the defaults until the
 trader saves some). Prices come with "Start session" in part C3 (section "Recording around the clock").
 
-Before keys of other traders are accepted, every worker runs isolated from the others and from the keys at the level
-of the operating system: a user per trader or a container per trader, decided with the hosting of that time.
+Every worker runs isolated from the others and from the keys at the level of the operating system (D81): under a user
+and group of its trader's own, id 300000 + the trader's number, with no capability and no other group. Its folder
+`traders/<id>/` is its own and the website's group reads it; `inputs/<id>/` belongs to the website and the trader's
+group. It reaches neither the private key, nor the sealed keys, nor the supervisor's socket, nor another trader's
+folders, nor another worker's process. The supervisor starts it as root with the capabilities this needs only, and
+`blackbox supervisor --check-isolation` proves it on an installed server: a probe in a worker's place reports what it
+reaches. On several machines the same contract runs as a container per trader (section "Scaling").
 
 ## Screens on the trader's recording
 
@@ -274,7 +279,7 @@ What changes as the number of traders grows, and where the parts can be replaced
 The seams that make this possible, kept explicit from now on:
 
 1. **The worker contract** (section "Workers"): the worker does not know who started it or where.
-2. **The launcher**: a child process now; a process under its own user, a container, or a job on another machine
+2. **The launcher**: a child process under its trader's own user now (D81); a container, or a job on another machine
    later. The supervisor keeps the same requests.
 3. **The keys**: sealing and opening are one module (`site/keys.py`); a key management service replaces it there.
 4. **The raw log**: a folder per trader now; every reader opens a day through one function, so a copy in object

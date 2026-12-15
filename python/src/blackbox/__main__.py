@@ -565,14 +565,20 @@ def _supervisor(
     private: Path | None,
     traders: Path | None,
     inputs: Path | None = None,
+    uid_base: int | None = None,
+    check_isolation: bool = False,
 ) -> int:
-    """The supervisor of the hosted version (stage H4, D70): needs the `server` extra."""
+    """The supervisor of the hosted version (stage H4, D70): needs the `server` extra.
+
+    With `uid_base` every worker runs under its trader's own user (D81); `check_isolation` starts
+    a probe in a worker's place, reports what it reached and stops."""
     from dotenv import find_dotenv, load_dotenv
 
     try:
+        from .site import isolation
         from .site import keys as sitekeys
         from .site.config import load_keys_settings
-        from .site.supervisor import Supervisor
+        from .site.supervisor import Supervisor, parse_address
         from .site.workers import LocalLauncher, Workers
     except ImportError:
         print('the supervisor needs the server extra: pip install -e ".[server]"', file=sys.stderr)
@@ -611,6 +617,25 @@ def _supervisor(
     folder = keys_dir or _local_data_dir() / "keys"
     traders = traders or _local_data_dir() / "traders"
     inputs = inputs or traders.parent / "inputs"
+    if uid_base is not None and not isolation.available():
+        print(
+            "Config error: --worker-uid-base needs the supervisor to run as root "
+            "(with the capabilities of the install)",
+            file=sys.stderr,
+        )
+        return 2
+    if check_isolation:
+        if uid_base is None:
+            print("--check-isolation needs --worker-uid-base", file=sys.stderr)
+            return 2
+        kind, where = parse_address(address)
+        problems = isolation.check(
+            uid_base, traders, inputs, private, folder, where if kind == "unix" else None
+        )
+        for line in problems:
+            print(f"isolation: {line}")
+        print("isolation: ok" if not problems else "isolation: FAILED")
+        return 1 if problems else 0
 
     def status(msg: str) -> None:
         print(msg, flush=True)
@@ -618,7 +643,7 @@ def _supervisor(
     supervisor = Supervisor(private_key, folder, allowed, status=status)
     supervisor.workers = Workers(
         supervisor.open_key,
-        LocalLauncher(),
+        LocalLauncher(uid_base=uid_base),
         traders,
         inputs_dir=inputs,
         status=status,
@@ -628,7 +653,8 @@ def _supervisor(
     print(
         f"Trade Blackbox {__version__} supervisor: keys {', '.join(allowed) or 'off'}, "
         f"folder {folder}; recording into {traders}, at most {max_workers} traders, "
-        f"{memory_mb or 'no limit of'} MB each"
+        f"{memory_mb or 'no limit of'} MB each; "
+        + ("each under its own user" if uid_base is not None else "under this user")
     )
     try:
         asyncio.run(supervisor.serve(address))
@@ -908,6 +934,17 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="where the website leaves each trader's inputs (default: inputs beside --traders-dir)",
     )
+    sup.add_argument(
+        "--worker-uid-base",
+        type=int,
+        metavar="N",
+        help="run each worker under user and group N + trader id (a server; needs root, D81)",
+    )
+    sup.add_argument(
+        "--check-isolation",
+        action="store_true",
+        help="start a probe in a worker's place, report what it reaches, then stop",
+    )
     wrk = sub.add_parser(
         "worker",
         help="one trader's recording on the hosted version; started by the supervisor, "
@@ -1050,7 +1087,13 @@ def main(argv: list[str] | None = None) -> int:
         return _site(args.port, args.host)
     if args.command == "supervisor":
         return _supervisor(
-            args.keygen, args.keys_dir, args.private_key, args.traders_dir, args.inputs_dir
+            args.keygen,
+            args.keys_dir,
+            args.private_key,
+            args.traders_dir,
+            args.inputs_dir,
+            args.worker_uid_base,
+            args.check_isolation,
         )
     if args.command == "worker":
         return _worker(args.data_dir, args.inputs_dir)

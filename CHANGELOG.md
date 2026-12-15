@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Each worker under its trader's own user (D81)
+- On a server the supervisor starts every trader's worker under a user and group of that trader's own
+  (id 300000 + the trader's number), with no capability: a worker reaches neither the keys nor another trader's
+  recording, inputs or process. The trader's folders are made the worker's before it starts; a folder recorded
+  earlier moves to its trader by itself.
+- The supervisor runs as root with six capabilities only, in Docker and under systemd (`--worker-uid-base`).
+- `blackbox supervisor --check-isolation`: a probe in a worker's place reports what it reaches; both CI installs run
+  it. `docs/docker.md` and `docs/server.md` give the command to run after an update.
+- `setup.sh`, `update.sh` and `install.sh` warn about a login of the host with an id of the workers' range.
+
 ## [0.3.2] — 2026-12-15
 
 The day plan on the website: offered before the screens, a rule that is off may be turned on in it, the session's

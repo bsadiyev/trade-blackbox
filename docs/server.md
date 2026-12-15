@@ -179,8 +179,10 @@ Check from the PC: `https://blackbox.example.com` opens the start page, "Try the
 
 Stage H4 (D70). A trader connects a read-only key on the website, after a notice to read and confirm. The website
 seals the key with the public key of the **supervisor**, a third service, `blackbox-supervisor`, and cannot open it
-again. The supervisor runs as its own user, `blackbox-keys`, checks a new key with the firm by one `GET /accounts`,
-and keeps it, still sealed, in `/var/lib/blackbox-keys` (mode 700). The website reaches it only through the socket
+again. The supervisor checks a new key with the firm by one `GET /accounts` and keeps it, still sealed, in
+`/var/lib/blackbox-keys` (mode 700). It runs as root with six capabilities only (`CapabilityBoundingSet` in
+`blackbox-supervisor.service`), to start each trader's worker under that trader's own user and group, id 300000 + the
+trader's number, which keeps none of them (D81). The website reaches it only through the socket
 `/run/blackbox-keys/supervisor.sock` (group `blackbox`).
 
 **Recording** (part B, D73). For every stored key the supervisor runs a **worker**, `blackbox worker`: the same
@@ -194,7 +196,7 @@ The trader sees on the website whether the recording is on.
 `/var/lib/blackbox/traders/<id>` and never writes there; what the trader does on the pages goes into
 `/var/lib/blackbox/inputs/<id>`, and the trader's worker applies it to the recording's folder within a second.
 
-`install.sh` sets it up with the website: the user, the key pair `/etc/blackbox/supervisor.key` (root only, given to
+`install.sh` sets it up with the website: the key pair `/etc/blackbox/supervisor.key` (root only, given to
 the service as a systemd credential) and `supervisor.pub`, and `/etc/blackbox/keys.env`. Connecting keys is **off**
 until it is opened there:
 
@@ -211,14 +213,28 @@ In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys
 `BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is
 capped at 4 GB (`MemoryMax` in `blackbox-supervisor.service`).
 
+Check that each worker is isolated (D81), after an install or an update: a probe starts in a worker's place, with
+the service's settings, and reports what it reaches. The last line must be `isolation: ok`:
+
+```bash
+sudo systemd-run --wait --pipe --quiet -p Group=blackbox -p EnvironmentFile=/etc/blackbox/keys.env \
+  -p Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock \
+  -p "CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_KILL" \
+  /opt/blackbox/venv/bin/blackbox supervisor --check-isolation --worker-uid-base 300000 \
+  --keys-dir /var/lib/blackbox-keys --private-key /etc/blackbox/supervisor.key \
+  --traders-dir /var/lib/blackbox/traders --inputs-dir /var/lib/blackbox/inputs
+```
+
+No login of the server may have an id from 300000 to 399999, the workers' users: `install.sh` warns when one has.
+
 | Path | What |
 |---|---|
 | `/etc/blackbox/supervisor.key` | the private key: opens every stored key. Root only, **never in a backup** |
 | `/etc/blackbox/supervisor.pub` | the public key the website seals with |
 | `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys may be connected. Root only |
 | `/var/lib/blackbox-keys/` | one sealed key per trader, `<id>.sealed`. Not in backups |
-| `/var/lib/blackbox/traders/<id>/` | the trader's recording, written by the trader's worker: the files of [data-schema.md](data-schema.md) |
-| `/var/lib/blackbox/inputs/<id>/` | what the trader did on the website, waiting for the worker (mode 2770, group `blackbox`) |
+| `/var/lib/blackbox/traders/<id>/` | the trader's recording, written by the trader's worker under its own user, id 300000 + `<id>` (mode 2750, group `blackbox`): the files of [data-schema.md](data-schema.md) |
+| `/var/lib/blackbox/inputs/<id>/` | what the trader did on the website, waiting for the worker (mode 2770, owner `blackbox`, the trader's group) |
 
 `install.sh` never replaces an existing key pair. If `supervisor.key` is lost, the stored keys cannot be opened:
 delete `/var/lib/blackbox-keys/*.sealed` and the pair, run `install.sh` again, and every trader connects the key
