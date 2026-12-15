@@ -8,7 +8,12 @@
 # --behind-proxy PORT: the server's own web server (nginx) keeps ports 80 and 443 and passes the website on to
 # 127.0.0.1:PORT; Caddy does not run (D72). --behind-proxy off goes back to Caddy. Both are kept for later runs.
 # Safe to run again: it keeps the settings, the key pair, the accounts, the sealed keys and the recorded days.
+# The settings are readable by the group docker, whose members already control the server through Docker: they run
+# docker compose and docker/update.sh without root (D80). Only this script needs root.
 set -euo pipefail
+
+# What this script sets up, as a number: docker/update.sh stops and asks for this script when a release raises it.
+SETUP_LEVEL=2
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ETC=/etc/blackbox
@@ -53,18 +58,21 @@ for id in 10001 10002; do
         echo "!! the host has a user with id $id (${who%%:*}): it could read the files of the containers" >&2
     fi
 done
-install -d -o root -g root -m 0700 "$ETC"
+# the group that may run Docker reads the settings, so `docker compose` works without root (D80)
+OPS=root
+if getent group docker >/dev/null; then OPS=docker; fi
+install -d -o root -g "$OPS" -m 0750 "$ETC"
 install -d -o 10001 -g 10001 -m 0750 "$DATA"
 install -d -o 10002 -g 10001 -m 0700 "$KEYS"
 install -d -o 10002 -g 10001 -m 2750 "$DATA/traders"  # one folder per trader, written by its worker (D73)
 install -d -o 10001 -g 10001 -m 2770 "$DATA/inputs"  # what traders do on the website, for their workers (D75)
-new_secret_file() {  # name, example: created once from the example, root only
+new_secret_file() {  # name, example: created once from the example; root writes, the group docker reads
     if [[ ! -e "$ETC/$1" ]]; then
         sed "s/__DOMAIN__/$DOMAIN/" "$2" > "$ETC/$1"
         echo "   $ETC/$1 created"
     fi
-    chown root:root "$ETC/$1"
-    chmod 0600 "$ETC/$1"
+    chown root:"$OPS" "$ETC/$1"
+    chmod 0640 "$ETC/$1"
 }
 new_secret_file site.env "$SRC/server/site.env.example"
 new_secret_file keys.env "$SRC/server/keys.env.example"
@@ -80,6 +88,7 @@ if [[ -z "$PROXY_PORT" ]]; then profiles+=(caddy); fi
 if grep -Eq '^FP_API_KEY=.+' "$ETC/blackbox.env"; then profiles+=(recorder); fi
 {
     printf '# written by docker/setup.sh; change it by running setup.sh again\n'
+    printf 'BLACKBOX_SETUP_LEVEL=%s\n' "$SETUP_LEVEL"
     printf 'BLACKBOX_DOMAIN=%s\n' "$DOMAIN"
     if [[ -n "$PROXY_PORT" ]]; then
         printf 'BLACKBOX_PROXY_PORT=%s\n' "$PROXY_PORT"
@@ -136,5 +145,8 @@ if [[ " ${profiles[*]:-} " != *" recorder "* ]]; then
 fi
 if [[ -n "$PROXY_PORT" ]]; then
     echo "   the website answers on 127.0.0.1:$PROXY_PORT: pass https://$DOMAIN on to it (docs/docker.md, section 3)"
+fi
+if [[ "$OPS" == root ]]; then
+    echo "   no group docker on this server: docker/update.sh and docker compose need sudo"
 fi
 echo "== done: https://$DOMAIN ; logs: cd $SRC/docker && docker compose logs -f"

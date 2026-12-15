@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Docker updates without root (D80)
+- `docker/update.sh` runs as a member of the group `docker`, without sudo: git as the owner of the code folder, then
+  the image is built and the containers restarted. When a release needs root setup (a new folder or setting), it
+  restarts nothing and asks for `sudo docker/setup.sh` once.
+- `docker/setup.sh` lets the group `docker` read the settings in `/etc/blackbox` (not the supervisor's private key),
+  so `docker compose ps`, `logs` and `up` work without sudo; it records its setup level in `docker/.env`.
+- `docs/docker.md`: the commands without sudo, the first update from 0.3.1 by hand, three new rows in "Trouble".
+
 ### 2026-12-15 — The website offers the day plan (D79)
 - On a trading day with no plan, no session and no entry, the session screen and the app page open the day plan
   first, once per browser tab. "Look at the session screen first" leads on without saving anything; a day with an

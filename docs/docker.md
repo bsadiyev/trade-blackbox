@@ -19,7 +19,8 @@ web server, the website publishes one port to the server itself and nothing else
 
 - **Docker Engine with the compose plugin** (`docker compose version` answers 2.20 or newer). On Ubuntu or Debian:
   [docs.docker.com/engine/install](https://docs.docker.com/engine/install/).
-- `git`, and sudo for the person who installs it.
+- `git`, and sudo for the person who installs it. Updates need no sudo: a member of the group `docker` runs them
+  (section 5).
 - **A domain name** without the firm's name in it, its DNS `A` record pointing to the server, ports **80 and 443**
   reaching the server from the internet (Caddy needs 80 for the certificate). When nginx or Apache already holds
   80 and 443 on this server, it stays in front instead of Caddy: section 3, "Behind the server's own web server".
@@ -114,15 +115,19 @@ sudo /opt/blackbox/src/docker/setup.sh
 
 ## 4. Every day
 
-All commands from `/opt/blackbox/src/docker`, with sudo. `docker/.env`, written by `setup.sh`, tells
-`docker compose` which files and parts belong to this server:
+All commands from `/opt/blackbox/src/docker`, as a member of the group `docker` (or with sudo). `docker/.env`,
+written by `setup.sh`, tells `docker compose` which files and parts belong to this server:
 
 ```bash
 cd /opt/blackbox/src/docker
-sudo docker compose ps                         # what runs
-sudo docker compose logs -f site supervisor    # follow the logs
-sudo docker compose restart site               # restart one part
+docker compose ps                         # what runs
+docker compose logs -f site supervisor    # follow the logs
+docker compose restart site               # restart one part
 ```
+
+`setup.sh` lets the group `docker` read the settings in `/etc/blackbox` (not the supervisor's private key), because
+`docker compose` reads them itself. Members of that group already control the server through Docker; give it only to
+the people who run it (D80).
 
 Do not edit `compose.yaml` or `Caddyfile` on the server: an update replaces them. Every choice they need is an
 option of `setup.sh`.
@@ -132,20 +137,36 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 
 ## 5. Update
 
+As a member of the group `docker`, without sudo:
+
 ```bash
-sudo /opt/blackbox/src/docker/update.sh v0.3.1      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.3.2      # a release tag, or a commit
 ```
 
-It builds the image of that version and restarts what changed. When the recorder runs, it waits until no trade is
-open (`--force` restarts anyway; that trade is then flagged). Going back is the same command with the earlier tag.
+It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
+sudo), builds the image and restarts what changed. Run it as the owner of that folder; after a `sudo git clone` it
+is root's, so give it once to the person who updates: `sudo chown -R NAME /opt/blackbox/src`. When the recorder runs, it waits until no trade is open
+(`--force` restarts anyway; that trade is then flagged). Going back is the same command with the earlier tag.
+
+When a release needs setup that only root can do (a new folder or setting), `update.sh` moves the code, restarts
+nothing and says so (exit 3). Then root runs `sudo /opt/blackbox/src/docker/setup.sh` once: it builds and restarts
+too. `setup.sh` records the level of setup it did in `docker/.env`; each release's `setup.sh` names the level it needs.
+
+**From 0.3.1 or earlier** the update script of that release needs root. The first update to a release with this
+script is done by hand, then `update.sh` works as above:
+
+```bash
+cd /opt/blackbox/src && git fetch --tags origin && git checkout --detach v0.3.2   # as the owner of the folder
+sudo /opt/blackbox/src/docker/setup.sh                                             # root, once
+```
 
 ## 6. Files
 
 | Path on the server | What |
 |---|---|
-| `/etc/blackbox/site.env` | the website's address and the mail service. Root only |
-| `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys traders may connect. Root only |
-| `/etc/blackbox/blackbox.env` | the recorder's key and Telegram (optional). Root only |
+| `/etc/blackbox/site.env` | the website's address and the mail service. Root writes, the group `docker` reads |
+| `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys traders may connect. Root writes, the group `docker` reads |
+| `/etc/blackbox/blackbox.env` | the recorder's key and Telegram (optional). Root writes, the group `docker` reads |
 | `/etc/blackbox/alerts.toml` | the recorder's rules |
 | `/etc/blackbox/supervisor.key` | the supervisor's private key: opens every stored key. **Never in a backup** |
 | `/etc/blackbox/supervisor.pub` | the public key the website seals keys with |
@@ -153,7 +174,7 @@ open (`--force` restarts anyway; that trade is then flagged). Going back is the 
 | `/var/lib/blackbox-keys/` | traders' sealed keys. Not in backups |
 | `/var/lib/blackbox/traders/<id>/` | each trader's recording, written by that trader's worker (D73); the website only reads it |
 | `/var/lib/blackbox/inputs/<id>/` | what each trader did on the website, waiting for the worker (D75) |
-| `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run. Written by `setup.sh` |
+| `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run, the setup level. Written by `setup.sh` |
 
 `setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`
 and the pair, run `setup.sh`: every trader connects the key again. `app.db` and `secret.key` belong together.
@@ -172,6 +193,9 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | `setup.sh`: `Port N is in use by another program` | `--behind-proxy` with a port another program holds | Another port |
 | `site` log: `SSL` or `STARTTLS extension not supported by server` when mail is sent | the mail service has no encryption | `BLACKBOX_SMTP_SECURITY=none` if it is on this server (section 3) |
 | nginx: `502 Bad Gateway` | `site` not running, or another port in nginx than in `--behind-proxy` | `docker compose ps`; the same port in both |
+| `docker compose`: `failed to load /etc/blackbox/site.env: permission denied` | settings from a release before 0.3.2, or the user is not in the group `docker` | `sudo setup.sh` once; `sudo usermod -aG docker NAME`, then log in again |
+| `update.sh`: `this release needs setup that only root can do` | the release adds a folder or a setting | `sudo /opt/blackbox/src/docker/setup.sh` |
+| `update.sh`: `this user cannot run Docker` | the user is not in the group `docker` | `sudo usermod -aG docker NAME`, then log in again; or run it with sudo |
 | `update.sh`: `Your local changes ... would be overwritten` | `compose.yaml` or `Caddyfile` edited on the server | `cd /opt/blackbox/src && git checkout docker/`, then the options of `setup.sh` |
 | Caddy log: `obtaining certificate` errors | DNS not pointing here yet, or port 80 closed | Fix DNS or the firewall; Caddy tries again |
 | `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
