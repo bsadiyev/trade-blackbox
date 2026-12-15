@@ -50,6 +50,9 @@ if [[ $FORCE -eq 0 ]] && [[ -n "$(compose ps --status running -q recorder 2>/dev
     fi
 fi
 
+taken="$(getent passwd | awk -F: '$3 >= 300000 && $3 < 400000 && n < 3 { printf "%s ", $1; n++ }' || true)"
+[[ -z "$taken" ]] || echo "!! the host has users with ids for workers (300000-399999): $taken" >&2
+
 code_git fetch --quiet --tags origin
 code_git -c advice.detachedHead=false checkout --quiet --detach "$REF"
 echo "== code at $(code_git describe --tags --always)"

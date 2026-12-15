@@ -70,11 +70,15 @@ def test_the_supervisor_gets_the_private_key_and_the_website_does_not():
     assert "supervisor.key" not in site and "secrets:" not in site
     assert "/etc/blackbox/supervisor.pub:/config/supervisor.pub:ro" in site
     assert "secrets:\n      - supervisor.key" in supervisor
-    assert 'user: "10002:10001"' in supervisor
+    # root with a few capabilities, to start each worker under its trader's own user (D81)
+    assert 'user: "0:10001"' in supervisor
+    assert "cap_add: [SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE, KILL]" in supervisor
+    assert '--worker-uid-base, "300000"]' in supervisor
+    assert "privileged" not in supervisor and "SYS_ADMIN" not in supervisor
     assert "--private-key, /run/secrets/supervisor.key" in supervisor
     assert "site.env" not in supervisor  # no mail password in the supervisor
     # the workers record each trader into its own folder (D73)
-    assert "--traders-dir, /traders, --inputs-dir, /inputs]" in supervisor
+    assert "--traders-dir, /traders, --inputs-dir, /inputs," in supervisor
     assert "/var/lib/blackbox/traders:/traders" in supervisor
     assert "/var/lib/blackbox/inputs:/inputs" in supervisor
     assert "/var/lib/blackbox/traders" not in site.replace("/var/lib/blackbox:/data", "")
@@ -93,8 +97,8 @@ def test_ids_of_the_image_match_the_setup():
     assert "--uid 10001 --gid 10001" in dockerfile and "--uid 10002 --gid 10001" in dockerfile
     assert "USER 10001:10001" in dockerfile
     assert 'install -d -o 10002 -g 10001 -m 0700 "$KEYS"' in setup
-    assert 'install -d -o 10002 -g 10001 -m 2750 "$DATA/traders"' in setup
-    assert 'install -d -o 10001 -g 10001 -m 2770 "$DATA/inputs"' in setup
+    assert 'install -d -o 10002 -g 10001 -m 2751 "$DATA/traders"' in setup
+    assert 'install -d -o 10001 -g 10001 -m 2771 "$DATA/inputs"' in setup
     assert 'chown 10002:root "$ETC/supervisor.key"' in setup
     assert 'chmod 0400 "$ETC/supervisor.key"' in setup
     assert 'if [[ ! -e "$ETC/supervisor.key" ]]; then' in setup  # never a new pair over an old one
