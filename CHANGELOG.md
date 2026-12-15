@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.3.2] — 2026-12-15
+
+The day plan on the website: offered before the screens, a rule that is off may be turned on in it, the session's
+markets can be changed while it runs. Docker updates without root. In the Windows program: the same fix of the day
+plan for a rule that is off.
+
+### 2026-12-15 — Release 0.3.2
+- Package version 0.3.2. Release text in `.github/release-notes/v0.3.2.md`; README, roadmap, runbook, server update
+  example and the sandbox checklist updated.
+
 ### 2026-12-15 — Docker updates without root (D80)
 - `docker/update.sh` runs as a member of the group `docker`, without sudo: git as the owner of the code folder, then
   the image is built and the containers restarted. When a release needs root setup (a new folder or setting), it
@@ -918,7 +928,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.2
 [0.3.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.0
 [0.2.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.6
