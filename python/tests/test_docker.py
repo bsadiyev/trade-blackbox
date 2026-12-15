@@ -207,6 +207,6 @@ def test_update_sees_a_change_to_the_supervisors_settings():
     image, so the update waits for no open position there too."""
     update = text("update.sh")
     assert "compose config --hash supervisor" in update
-    assert "com.docker.compose.config-hash" in update
+    assert update.index('conf_old="$(compose config --hash') < update.index("checkout --quiet")
     assert '[[ "$keeper_old" == "$keeper_new" ]] || replaced=1' in update
-    assert 'if [[ $replaced -eq 1 ]]; then' in update
+    assert "if [[ $replaced -eq 1 ]]; then" in update

@@ -61,6 +61,8 @@ fi
 taken="$(getent passwd | awk -F: '$3 >= 300000 && $3 < 400000 && n < 3 { printf "%s ", $1; n++ }' || true)"
 [[ -z "$taken" ]] || echo "!! the host has users with ids for workers (300000-399999): $taken" >&2
 
+# the supervisor's settings before the code moves, to see whether the new ones replace its container (D83)
+conf_old="$(compose config --hash supervisor 2>/dev/null | awk '{ print $2 }' || true)"
 code_git fetch --quiet --tags origin
 code_git -c advice.detachedHead=false checkout --quiet --detach "$REF"
 echo "== code at $(code_git describe --tags --always)"
@@ -81,8 +83,6 @@ replaced=0
 if [[ -n "$running" ]]; then
     keeper_old="$(docker inspect -f '{{.Image}}' "$running" 2>/dev/null || true)"
     keeper_new="$(docker image inspect -f '{{.Id}}' trade-blackbox-keeper:local 2>/dev/null || true)"
-    conf_old="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$running" \
-        2>/dev/null || true)"
     conf_new="$(compose config --hash supervisor 2>/dev/null | awk '{ print $2 }' || true)"
     [[ "$keeper_old" == "$keeper_new" ]] || replaced=1
     [[ -z "$conf_old" || -z "$conf_new" || "$conf_old" == "$conf_new" ]] || replaced=1
