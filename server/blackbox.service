@@ -28,7 +28,8 @@ TimeoutStopSec=60
 MemoryMax=3G
 
 StateDirectory=blackbox
-StateDirectoryMode=0750
+# others pass, never list: each worker reaches its own folder below (D81)
+StateDirectoryMode=0751
 UMask=0027
 NoNewPrivileges=yes
 ProtectSystem=strict

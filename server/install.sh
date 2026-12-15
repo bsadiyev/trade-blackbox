@@ -40,7 +40,7 @@ fi
 echo "== user and folders"
 id blackbox >/dev/null 2>&1 \
     || useradd --system --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin blackbox
-install -d -o blackbox -g blackbox -m 0750 "$DATA"
+install -d -o blackbox -g blackbox -m 0751 "$DATA"  # workers pass to their folders (D81)
 install -d -o root -g blackbox -m 0750 "$ETC"
 if [[ ! -e "$ETC/blackbox.env" ]]; then
     install -o root -g root -m 0600 "$SRC/server/blackbox.env.example" "$ETC/blackbox.env"

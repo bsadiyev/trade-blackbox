@@ -227,3 +227,26 @@ def test_the_folders_of_the_install_let_workers_pass_but_not_list():
         text = (root / script).read_text(encoding="utf-8")
         assert '-m 2751 "$DATA/traders"' in text, script
         assert '-m 2771 "$DATA/inputs"' in text, script
+
+
+def test_the_set_group_id_bit_is_set_while_the_folder_has_the_supervisors_group(
+    tmp_path, monkeypatch
+):
+    """Without CAP_FSETID a chmod drops the bit when the folder's group is not the caller's."""
+    traders, inputs = layout(tmp_path)
+    events: list[tuple] = []
+    monkeypatch.setattr(isolation.os, "getegid", lambda: 10001, raising=False)
+    monkeypatch.setattr(
+        isolation.os, "lchown", lambda p, u, g: events.append(("own", Path(p), u, g)), raising=False
+    )
+    monkeypatch.setattr(isolation.os, "chmod", lambda p, m: events.append(("mode", Path(p), m)))
+    isolation.prepare(BASE, 7, traders / "7", inputs / "7")
+    expected = {
+        traders / "7": (0o2750, 300_007, traders.stat().st_gid),
+        inputs / "7" / "inbox": (0o2770, inputs.stat().st_uid, 300_007),
+    }
+    for part, (mode, uid, gid) in expected.items():
+        steps = [e for e in events if e[1] == part]
+        at = steps.index(("mode", part, mode))
+        assert steps[at - 1] == ("own", part, -1, 10001)  # the caller's group first
+        assert steps[at + 1] == ("own", part, uid, gid)  # then the owners: a chown keeps the bit

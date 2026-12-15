@@ -61,6 +61,18 @@ def _chown_tree(top: Path, uid: int, gid: int) -> None:
             _own(Path(root) / name, uid, gid)
 
 
+def _folder(path: Path, uid: int, gid: int, mode: int) -> None:
+    """Owner, group and mode of a folder, the set-group-id bit kept.
+
+    Without CAP_FSETID the kernel drops that bit from a chmod when the folder's group is not the
+    caller's; so the mode is set while the folder has the supervisor's group, then the owner and
+    group (a chown keeps the bit on a folder)."""
+    egid = os.getegid() if hasattr(os, "getegid") else -1
+    _own(path, -1, egid)
+    os.chmod(path, mode)
+    _own(path, uid, gid)
+
+
 def _passable(parent: Path) -> None:
     """A parent folder others may pass through, but not list (o+x, never o+r)."""
     mode = parent.stat().st_mode & 0o7777
@@ -82,7 +94,7 @@ def prepare(base: int, user_id: int, folder: Path, inputs: Path | None) -> tuple
         raise IsolationError(f"{folder} is not a folder")
     if st.st_uid != uid or st.st_gid != site_gid:
         _chown_tree(folder, uid, site_gid)
-    os.chmod(folder, 0o2750)
+    _folder(folder, uid, site_gid, 0o2750)
     if inputs is not None:
         inputs = Path(inputs)
         _passable(inputs.parent)
@@ -91,8 +103,7 @@ def prepare(base: int, user_id: int, folder: Path, inputs: Path | None) -> tuple
             part.mkdir(exist_ok=True)
             if part.is_symlink() or not part.is_dir():
                 raise IsolationError(f"{part} is not a folder")
-            _own(part, site_uid, gid)
-            os.chmod(part, 0o2770)
+            _folder(part, site_uid, gid, 0o2770)
         for item in inputs.iterdir():
             if item.is_file() and not item.is_symlink():
                 _own(item, site_uid, gid)
