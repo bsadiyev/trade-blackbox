@@ -114,3 +114,33 @@ def test_the_domain_file_stays_out_of_git():
     ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
     assert ignore[1] == "*"  # the image gets only what is listed after it
     assert "!docker/.env" not in ignore and "!.env" not in ignore
+
+
+def test_update_runs_without_root_and_stops_when_root_setup_is_needed():
+    """D80: a member of the group docker updates; git runs as the code's owner; the root setup only
+    when a release needs it."""
+    update, setup = text("update.sh"), text("setup.sh")
+    assert "run it with sudo" not in update and "EUID -eq 0 ]] ||" not in update
+    code = lambda t: "\n".join(x for x in t.splitlines() if not x.lstrip().startswith("#"))  # noqa: E731
+    assert "git -C" not in code(update) and "git -C" not in code(setup)  # old git on servers
+    # every git command goes through code_git (its two lines): the code folder stays its owner's
+    assert code(update).count(" git ") == 2
+    assert '(cd "$SRC" && sudo -u "$OWNER" git "$@")' in update
+    # the setup level: written by setup.sh, compared before anything is built or restarted
+    level = re.search(r"^SETUP_LEVEL=(\d+)$", setup, re.M)
+    assert level and int(level.group(1)) >= 2
+    assert "printf 'BLACKBOX_SETUP_LEVEL=%s\\n' \"$SETUP_LEVEL\"" in setup
+    stop = update.index('if [[ "$need" -gt "$have" ]]; then')
+    build, up = update.index("compose build --pull"), update.index("compose up -d --remove-orphans")
+    assert stop < build < up
+    assert "exit 3" in update[stop : update.index("compose build --pull")]
+    # never runs the root setup itself (it only reads its level)
+    assert re.search(r'^\s*(sudo )?"\$SRC/docker/setup.sh"', update, re.M) is None
+
+
+def test_setup_lets_the_group_docker_read_the_settings_but_not_the_private_key():
+    setup = text("setup.sh")
+    assert "if getent group docker >/dev/null; then OPS=docker; fi" in setup
+    assert 'install -d -o root -g "$OPS" -m 0750 "$ETC"' in setup
+    assert 'chown root:"$OPS" "$ETC/$1"' in setup and 'chmod 0640 "$ETC/$1"' in setup
+    assert 'chown 10002:root "$ETC/supervisor.key"' in setup  # the private key: the supervisor only

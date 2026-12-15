@@ -169,13 +169,17 @@ jobs:
       - name: Set up
         run: |
           sudo ./setup.sh --domain localhost
-          test "$(sudo stat -c '%a %U' /etc/blackbox/site.env)" = "600 root"
+          # the group docker reads the settings, not the private key (D80)
+          test "$(sudo stat -c '%a %U %G' /etc/blackbox)" = "750 root docker"
+          test "$(sudo stat -c '%a %U %G' /etc/blackbox/site.env)" = "640 root docker"
           test "$(sudo stat -c '%a %u' /etc/blackbox/supervisor.key)" = "400 10002"
           test "$(sudo stat -c '%a %u' /var/lib/blackbox-keys)" = "700 10002"
           test "$(sudo stat -c '%a %u' /var/lib/blackbox)" = "750 10001"
           grep -qx 'BLACKBOX_DOMAIN=localhost' .env
           grep -qx 'COMPOSE_PROFILES=caddy' .env
+          grep -qx 'BLACKBOX_SETUP_LEVEL=2' .env
           sudo $DC ps
+          $DC ps  # the runner is in the group docker: no sudo needed (D80)
           for s in site supervisor caddy; do test -n "$(sudo $DC ps --status running -q $s)"; done
           test -z "$(sudo $DC --profile recorder ps -a -q recorder)"  # no key: no recorder
       - name: The website over HTTPS
@@ -263,7 +267,19 @@ jobs:
           if echo "$logs" | grep -q '203\.0\.113\.9'; then exit 1; fi  # never an address the visitor wrote
       - name: Update to a commit
         run: |
-          sudo ./update.sh "$(git rev-parse HEAD)"
+          # as a member of the group docker who owns the code, without sudo (D80)
+          ./update.sh "$(git rev-parse HEAD)"
+          test -n "$($DC ps --status running -q site)"
+          test -z "$(find .. -path ../docker/.env -prune -o -user root -print -quit)"  # git left nothing of root's
+          # a release that needs root setup: the code moves, nothing restarts, exit 3
+          before=$(sudo docker inspect -f '{{.State.StartedAt}}' blackbox-site-1)
+          sudo sed -i 's/^BLACKBOX_SETUP_LEVEL=.*/BLACKBOX_SETUP_LEVEL=1/' .env
+          set +e; ./update.sh "$(git rev-parse HEAD)" 2> err.txt; code=$?; set -e
+          cat err.txt
+          test $code -eq 3 && grep -q 'sudo .*setup.sh' err.txt
+          test "$(sudo docker inspect -f '{{.State.StartedAt}}' blackbox-site-1)" = "$before"
+          sudo ./setup.sh
+          grep -qx 'BLACKBOX_SETUP_LEVEL=2' .env
           test -n "$(sudo $DC ps --status running -q site)"
           grep -qx 'BLACKBOX_PROXY_PORT=8770' .env  # the mode is kept
           test -z "$(sudo docker ps -q -f name=blackbox-caddy)"
