@@ -156,6 +156,18 @@ def test_plan_form_prefills_from_the_last_plan_and_tightens_after_the_entry():
     }  # fmt: skip
 
 
+def test_plan_form_a_rule_off_in_the_settings_may_be_turned_on_for_the_day():
+    # base_usd = 0 turns size_vs_base off: any base in the plan is stricter, not "above the rule"
+    ceiling = parse({"rules": {"size_vs_base": {"base_usd": 0}}}).rules
+    (row,) = [r for r in form(ceiling, None, None, False) if r["key"] == "base"]
+    assert row["ceiling_text"] == "off in your settings"
+    assert row["inputs"][0]["off"] == 0 and row["inputs"][0]["ceiling"] == 0
+    plan, errors = check(ceiling, {"rules": {"size_vs_base": {"base_usd": 25}}}, None, False)
+    assert errors == [] and plan["rules"] == {"size_vs_base": {"base_usd": 25.0}}
+    specs, applied = merge(ceiling, plan["rules"])
+    assert applied == {"size_vs_base": {"base_usd": 25.0}}
+
+
 # --------------------------------------------------------------------------- the plan's checks
 
 

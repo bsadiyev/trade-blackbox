@@ -374,6 +374,7 @@ class Own:
                 "choices": self._market_choices(),
                 "chosen": session["markets"] if session["on"] else last_markets(self.folder),
                 "max": MAX_MARKETS,
+                "on": session["on"],  # while the session is on, its markets can be changed
             },
         }
 
@@ -398,20 +399,11 @@ class Own:
         start = body.get("record") is True
         markets: list[str] = []
         if start:  # "Start with this plan": the session and its markets (D76)
-            from ..session_markets import check_markets
-
             session = self._session()
             if session["on"] or session["closed"]:
                 start = False  # a second start changes nothing; after "End the day" none
             else:
-                try:
-                    markets = check_markets(body.get("markets", []))
-                except ValueError as exc:
-                    errors.append(f"markets: {exc}")
-                offered = {m["market"] for m in self._market_choices()}
-                unknown = [m for m in markets if m not in offered]
-                if unknown:
-                    errors.append(f"markets: not in the firm's list: {', '.join(unknown)}")
+                markets = self._check_markets(body, errors)
         if errors:
             return 400, {"ok": False, "message": "; ".join(errors)}
         now = self._now_ms()
@@ -423,6 +415,37 @@ class Own:
         return 200, {
             "ok": True,
             "message": self._later(done, f"Session started. Prices: {prices}, and open positions."),
+        }
+
+    def _check_markets(self, body: dict[str, Any], errors: list[str]) -> list[str]:
+        from ..session_markets import check_markets
+
+        try:
+            markets = check_markets(body.get("markets", []))
+        except ValueError as exc:
+            errors.append(f"markets: {exc}")
+            return []
+        offered = {m["market"] for m in self._market_choices()}
+        unknown = [m for m in markets if m not in offered]
+        if unknown:
+            errors.append(f"markets: not in the firm's list: {', '.join(unknown)}")
+        return markets
+
+    def plan_markets(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """The markets of a session that is on, changed: a new start line replaces them (D76)."""
+        session = self._session()
+        if not session["on"]:
+            why = "The day is ended." if session["closed"] else "Start the session first."
+            return 409, {"ok": False, "message": why}
+        errors: list[str] = []
+        markets = self._check_markets(body, errors)
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
+        done = self._hand({"kind": "session", "markets": markets, "recv_ms": self._now_ms()})
+        prices = ", ".join(m.split(":", 1)[1] for m in markets) or "no market"
+        return 200, {
+            "ok": True,
+            "message": self._later(done, f"Markets saved. Prices: {prices}, and open positions."),
         }
 
     def plan_no_session(self) -> tuple[int, dict[str, Any]]:

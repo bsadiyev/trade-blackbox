@@ -318,7 +318,8 @@ page is open; its time is all it carries.
 ```
 
 A session is on from the first start of the day to the first `close` press; the markets are those of the newest start
-before it. A start after the `close` is kept and starts nothing. While a session is on, the worker records the prices of
+before it, so a later start while it is on changes its markets ("Save markets", D78). A start after the
+`close` is kept and starts nothing. While a session is on, the worker records the prices of
 its markets; with or without it, the market of every open position.
 
 `markets.json` (D76): `recv_ms` and `markets`, the list the website's picker offers, from the newest `GET /markets`:

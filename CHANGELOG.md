@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Day plan fixes on the website (D78)
+- The day plan accepts a base risk when the rule is off in the settings (`base_usd = 0`, the default): any value turns
+  it on for the day, as the server already allowed. The page had marked it "above your rule" and kept Start disabled.
+- While a session is on, the day plan page shows its markets and changes them with "Save markets"; the session goes
+  on and the prices switch. Before the start, the markets picked survive a reload of the page; with none picked the
+  button reads "Start without markets".
+- The worker's log names each market it subscribes or drops.
+- The account page shows the time the day plan was saved in New York time, as the other pages do.
+
 ## [0.3.1] — 2026-12-15
 
 The hosted version records with each connected key: a worker per trader, the app's pages on the trader's own

@@ -541,3 +541,38 @@ def test_start_session_with_markets_is_the_traders_own(own):
     # a second start the same day changes nothing
     mypost(a, "plan/save", {"rules": {}, "record": True, "markets": ["binance:BTCUSDT"]})
     assert session_now(folder_a, today(), None)[1] == ["composite:XYZ100"]
+
+
+def test_the_markets_of_a_session_that_is_on_can_be_changed(own):
+    """The plan page changes the session's markets while it is on: prices switch at once."""
+    from blackbox.session_markets import session_now, write_markets
+
+    a, folder_a = recording(own, "a@example.com")
+    b, _ = recording(own, "b@example.com")
+    data = [
+        {"provider": "composite", "symbol": "XYZ100", "coin": "XYZ100", "default_venue": True},
+        {"provider": "binance", "symbol": "BTC", "coin": "BTCUSDT", "default_venue": True},
+    ]
+    write_markets(folder_a, data, int(time.time() * 1000))
+    r = mypost(a, "plan/markets", {"markets": ["composite:XYZ100"]})
+    assert r.status_code == 409 and r.json()["message"] == "Start the session first."
+    assert a.get("/my/api/plan").json()["markets"]["on"] is False
+
+    r = mypost(a, "plan/save", {"rules": {}, "record": True, "markets": []})
+    assert r.json()["message"].startswith("Session started. Prices: no market")
+    assert a.get("/my/api/plan").json()["markets"]["on"] is True
+    r = mypost(a, "plan/markets", {"markets": ["binance:ETH"]})
+    assert r.status_code == 400 and "not in the firm's list" in r.json()["message"]
+    r = mypost(a, "plan/markets", {"markets": ["binance:BTCUSDT", "composite:XYZ100"]})
+    assert r.status_code == 200 and r.json()["message"].startswith(
+        "Markets saved. Prices: BTCUSDT, XYZ100"
+    )
+    on, markets, _ = session_now(folder_a, today(), None)
+    assert on and markets == ["binance:BTCUSDT", "composite:XYZ100"]
+    assert a.get("/my/api/plan").json()["markets"]["chosen"] == markets
+    # another trader's session is not touched: b has none
+    assert mypost(b, "plan/markets", {"markets": []}).status_code == 409
+
+    assert mypost(a, "press", {"kind": "close"}).status_code == 200
+    r = mypost(a, "plan/markets", {"markets": []})
+    assert r.status_code == 409 and r.json()["message"] == "The day is ended."

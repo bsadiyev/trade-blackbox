@@ -124,6 +124,7 @@ class MarketStream:
                 message=msg,
                 until_ms=self.until_ms,
             )
+            self.status(f"market data: {market} dropped")
         for market, why in self.reasons.items():
             if market in self.active:
                 continue
@@ -137,6 +138,7 @@ class MarketStream:
             await ws.send(json.dumps(msg, separators=(",", ":")))
             self.active[market] = self._next_id
             self.log.meta("subscribe", stream="market", market=str(market), message=msg, reason=why)
+            self.status(f"market data: {market} subscribed ({why})")
 
     async def _receive(self, ws: Any) -> bool:
         """Frames into the log until the connection ends (raises) or, dynamic, no market is wanted

@@ -475,6 +475,8 @@ class Site:
                 return own.plan_save(data)
             elif action == "plan/no-session":
                 return own.plan_no_session()
+            elif action == "plan/markets":
+                return own.plan_markets(data)
             elif action == "checkout/save":
                 return own.checkout_save(data)
             else:
@@ -664,9 +666,10 @@ DEMO_POST = {
     "display",
 }
 
-# what the trader's own pages read and send: the demo's, without its replay
+# what the trader's own pages read and send: the demo's without its replay, with the session's
+# markets (the demo records no prices)
 OWN_GET = DEMO_GET
-OWN_POST = DEMO_POST - {"restart"}
+OWN_POST = (DEMO_POST - {"restart"}) | {"plan/markets"}
 
 # action -> method; PUBLIC actions need no session
 API = {
