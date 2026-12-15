@@ -37,9 +37,9 @@ from .presses import (
     record_press,
     start_presses,
 )
-from .rebuild import builder_for, read_log
+from .rebuild import _Builder, builder_for, read_log
 from .session import PAUSE_CODES
-from .view import day_view
+from .view import _Status, day_view, view_of
 
 PLACEHOLDER = "__BLACKBOX_DATA__"
 ASSETS = "__BLACKBOX_ASSETS__"
@@ -100,11 +100,15 @@ def report_html(
 
 
 class LogTail:
-    """The records of a raw log that grows, read incrementally (only complete lines)."""
+    """The records of a raw log that grows, read incrementally (only complete lines).
 
-    def __init__(self, path: Path) -> None:
+    Without a `sink` the records are kept in `records`; with one each new record is handed to it
+    and not kept, so a long day of prices is not held twice (the day view keeps what it needs)."""
+
+    def __init__(self, path: Path, sink: Callable[[dict], None] | None = None) -> None:
         self.path = path
         self.records: list[dict] = []
+        self._sink = sink if sink is not None else self.records.append
         self._offset = 0
         self._partial = b""
 
@@ -113,8 +117,11 @@ class LogTail:
         if self.path.suffix == ".gz":  # a finished day: read once
             if not self._offset:
                 self._offset = 1
-                self.records = list(read_log(self.path))
-                return len(self.records)
+                added = 0
+                for rec in read_log(self.path):
+                    self._sink(rec)
+                    added += 1
+                return added
             return 0
         try:
             with open(self.path, "rb") as fh:
@@ -135,9 +142,25 @@ class LogTail:
             except ValueError:
                 continue
             if isinstance(rec, dict) and isinstance(rec.get("frame"), (dict, list, str)):
-                self.records.append(rec)
+                self._sink(rec)
                 added += 1
         return added
+
+
+class _Reader:
+    """The day view's state over one growing log: the rebuild and the recorder status, fed with
+    each record once. Every view is drawn from a copy of the rebuild (`_Builder.snapshot`), so the
+    records themselves are never kept, and a view costs the new lines, not the whole day."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.builder = builder_for(path)  # with the trades open across midnight (D62)
+        self.status = _Status()
+        self.tail = LogTail(path, sink=self.feed)
+
+    def feed(self, rec: dict) -> None:
+        self.builder.feed(rec)
+        self.status.feed(rec)
 
 
 class LiveView:
@@ -156,16 +179,22 @@ class LiveView:
         self.process_mode = process_mode
         self.lock = threading.Lock()
         self.close_lock = threading.Lock()
-        self.tail: LogTail | None = None
+        self.reader: _Reader | None = None
 
     def current(self) -> dict[str, Any]:
         with self.lock:
             now = self.clock()
             day = self.fixed_day or trading_day(now)
             path = log_file(self.data_dir, day)
-            if self.tail is None or self.tail.path != path:
-                self.tail = LogTail(path)
-            self.tail.poll()
+            if self.reader is not None and self.reader.path != path:
+                self.reader = None  # a new day
+            if self.reader is None and path.is_file():
+                self.reader = _Reader(path)
+            if self.reader is not None:
+                self.reader.tail.poll()
+                builder, status = self.reader.builder.snapshot(), self.reader.status
+            else:  # no log yet today
+                builder, status = _Builder(), _Status()
             alerts = read_alert_file(self.data_dir / f"alerts_{day.isoformat()}.jsonl")
             press_file = press_path(self.data_dir, day.isoformat())
             presses = read_presses(press_file)
@@ -173,8 +202,9 @@ class LiveView:
                 # no press yet today: the first pause starts the file, so it waits for "I'm back"
                 if any(a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])):
                     presses = start_presses(press_file)
-            view = day_view(
-                self.tail.records,
+            view = view_of(
+                builder,
+                status,
                 day.isoformat(),
                 pc_now_ms=now,
                 alerts=alerts,

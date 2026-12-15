@@ -5,7 +5,8 @@ Every half second:
   put in force under the settings lock, as at a new start of `record`;
 - while a page of the trader is open, the day view is written to `view.json` every 2 s. It is
   built here, once per trader, not once per open page: the website only serves the file. When no
-  page is open, the view and the day's records it held are let go.
+  page is open, the view and the rebuild it kept are let go. The view reads each new line of the
+  day's log once (`dashboard.LiveView`, D77).
 
 An error here is reported and the loop goes on: recording never waits for the screens.
 """

@@ -163,8 +163,8 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
 def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[str, Any]:
     stops = b._active_stops(key, t.direction)
     risk, covered, stop_price = _risk(t.direction, t.size, t.avg_entry, stops)
-    ticks = b.ticks.get((t.provider, t.symbol)) or []
-    mark = ticks[-1][1] if ticks else None
+    ticks = b.ticks.get((t.provider, t.symbol))
+    mark = ticks.last if ticks is not None else None
     no_stop = t.no_stop_ms
     if not t.last_has_stop and now is not None and t.last_t is not None and now > t.last_t:
         no_stop += now - t.last_t
@@ -236,13 +236,27 @@ def day_view(
     `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day.
     `presses`: `read_presses` of `presses_<day>.jsonl` (stage 10a); None = no presses file.
     `builder`: `builder_for` the day's log, with the trades open across midnight (D62)."""
-    outcome = {p.name: p.default for p in OUTCOME_PARAMS}
-    if alerts and alerts.get("outcome"):
-        outcome.update(alerts["outcome"])
     builder, status = builder or _Builder(), _Status()
     for rec in records:
         builder.feed(rec)
         status.feed(rec)
+    return view_of(builder, status, day, pc_now_ms, alerts, presses, process_mode)
+
+
+def view_of(
+    builder: _Builder,
+    status: _Status,
+    day: str,
+    pc_now_ms: int | None = None,
+    alerts: dict[str, Any] | None = None,
+    presses: list[dict] | None = None,
+    process_mode: bool = True,
+) -> dict[str, Any]:
+    """The day view from a builder and a status that have read the day's records. The builder is
+    finished here: pass `builder.snapshot()` to keep reading a growing log into the original."""
+    outcome = {p.name: p.default for p in OUTCOME_PARAMS}
+    if alerts and alerts.get("outcome"):
+        outcome.update(alerts["outcome"])
     builder.flush()  # the last batch, so that `open` is current
     open_keys = {id(t): key for key, t in builder.open.items()}
     result = builder.finish()
@@ -295,7 +309,7 @@ def day_view(
     order = [t.market_id for t in result.trades if open_keys.get(id(t)) and t.size > EPS]
     order += [t.market_id for t in sorted(result.trades, key=lambda t: -(t.entry_time or 0))]
     order += [m.replace(":", "|", 1) for m in status.markets]
-    prices = {f"{p}|{s}": ticks[-1][1] for (p, s), ticks in builder.ticks.items() if ticks}
+    prices = {f"{p}|{s}": ticks.last for (p, s), ticks in builder.ticks.items() if ticks}
     base_risk = alerts.get("base_risk_usd") if alerts else None
     hint = size_hint(order, status.market_specs, prices, base_risk)
     view["session"] = session_view(view, pause_list, presses, offset, process_mode, hint)

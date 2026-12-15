@@ -150,6 +150,39 @@ def test_log_tail_reads_only_complete_lines(tmp_path):
     assert tail.poll() == 0
 
 
+@pytest.mark.parametrize("source", [SAMPLE, *FIXTURES], ids=lambda p: p.name)
+def test_live_view_read_in_pieces_equals_the_whole_rebuild(tmp_path, source):
+    """The live view keeps no records: it reads each new line once and draws every view from a
+    copy of its rebuild. At every point it must equal a rebuild of the whole log so far."""
+    import gzip
+
+    data = gzip.decompress(source.read_bytes()) if source.suffix == ".gz" else source.read_bytes()
+    first = json.loads(data.split(b"\n", 1)[0])
+    day = date.fromisoformat(source.name.split("_")[1].split(".")[0])
+    path = tmp_path / f"events_{day.isoformat()}.jsonl"
+    now = first["recv_ms"] + 10 * 3600_000
+    live = LiveView(tmp_path, day, clock=lambda: now)
+    cuts = [len(data) * k // 7 + 3 for k in range(1, 7)] + [len(data)]  # mid-line cuts
+    done = 0
+    for cut in cuts:
+        with open(path, "ab") as fh:
+            fh.write(data[done:cut])
+        done = cut
+        got = live.current()
+        got = {**got, "can_close": None}
+        want = day_view(_complete(path), day.isoformat(), pc_now_ms=now)
+        assert json.dumps(got, sort_keys=True) == json.dumps(
+            {**want, "can_close": None}, sort_keys=True
+        )
+    assert live.reader is not None and live.reader.tail.records == []  # nothing kept
+
+
+def _complete(path: Path) -> list[dict]:
+    tail = LogTail(path)
+    tail.poll()
+    return tail.records
+
+
 def test_live_view_follows_the_new_york_day(tmp_path):
     clock = [_ms(23, 0)]  # 18:00 New York, trading day 2026-11-16
     (tmp_path / f"events_{DAY}.jsonl").write_text(SAMPLE.read_text(encoding="utf-8"), "utf-8")
