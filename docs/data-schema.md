@@ -12,7 +12,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
 | `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
-| `display.json` | the app's screen setting `process_mode`, on the website | implemented (stage H3 part C, D68; H4 part C1) |
+| `display.json` | the app's screen settings `process_mode` and `day_plan` (D79), on the website | implemented (stage H3 part C, D68; H4 part C1) |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
 | `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
 
@@ -305,7 +305,7 @@ What the trader does on the website waits in `inputs/<id>/inbox/`, one JSON obje
 | `no_session` | — | a `no_session` line of `plan_<day>.jsonl` |
 | `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
 | `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
-| `display` | `process_mode` | `display.json` |
+| `display` | `process_mode` and/or `day_plan` | `display.json` |
 | `session` | `markets` (up to 3, `provider:COIN`) | a line of `session_<day>.jsonl` (D76) |
 
 Every input has `recv_ms`, the time of the action, epoch ms. `inputs/<id>/watching` is touched by the website while a

@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — The website offers the day plan (D79)
+- On a trading day with no plan, no session and no entry, the session screen and the app page open the day plan
+  first, once per browser tab. "Look at the session screen first" leads on without saving anything; a day with an
+  entry or an open position opens the screen as usual.
+- New setting on the website, "Show the day plan first each trading day", on by default.
+- The account page leads with "Plan today" while the day has no plan.
+- One navigation on the website: the bar of pages switches the app page's tabs; the tabs' own strip is hidden.
+- The session screen on a day with no plan offers "Set today's plan" instead of "Tighten today's plan"; the plan
+  page says when it was opened because the day has none. The demo's rules note points to Overview.
+
 ### 2026-12-15 — Day plan fixes on the website (D78)
 - The day plan accepts a base risk when the rule is off in the settings (`base_usd = 0`, the default): any value turns
   it on for the day, as the server already allowed. The page had marked it "above your rule" and kept Start disabled.

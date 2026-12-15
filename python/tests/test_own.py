@@ -89,6 +89,14 @@ def test_every_kind_of_input(tmp_path):
     item = {"kind": "display", "process_mode": False, "recv_ms": now}
     assert apply(data, item, today=today()) == "display"
     assert process_mode(data) is False
+    # the day plan setting (D79) is kept beside the process mode, each changed on its own
+    assert apply(data, {"kind": "display", "day_plan": False, "recv_ms": now}, today=today())
+    assert json.loads((data / "display.json").read_text("utf-8")) == {
+        "process_mode": False,
+        "day_plan": False,
+    }
+    with pytest.raises(InputError):
+        apply(data, {"kind": "display", "recv_ms": now}, today=today())
     text = dumps(parse({"rules": {"fast_reentry": {"enabled": False}}}), today())
     assert apply(data, {"kind": "rules", "toml": text, "recv_ms": now}, today=today()) == "rules"
     assert "fast_reentry" in (data / "alerts.toml").read_text("utf-8")
@@ -576,3 +584,40 @@ def test_the_markets_of_a_session_that_is_on_can_be_changed(own):
     assert mypost(a, "press", {"kind": "close"}).status_code == 200
     r = mypost(a, "plan/markets", {"markets": []})
     assert r.status_code == 409 and r.json()["message"] == "The day is ended."
+
+
+def test_the_day_plan_comes_first_until_the_day_has_one(own):
+    """D79: no Start on the website, so the pages of a day with no plan, no session and no entry
+    open the plan first; the setting turns it off; each trader's day is their own."""
+    from blackbox.inbox import VIEW_FILE
+
+    a, folder_a = recording(own, "a@example.com")
+    b, _ = recording(own, "b@example.com")
+    first = lambda c: c.get("/my/api/plan").json()["plan_first"]  # noqa: E731
+    assert first(a) and first(b)
+    assert a.get("/my/api/state").json()["site"]["plan_first"] is True
+
+    # an entry today: the session screen is never kept waiting
+    now = int(time.time() * 1000)
+    view = {"written_ms": now, "day": today(), "fills": 1, "positions": [], "status": {}}
+    (folder_a / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
+    got = a.get("/my/api/view").json()
+    assert got["plan_first"] is False and not first(a)
+    view["fills"] = 0
+    (folder_a / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
+    assert a.get("/my/api/view").json()["plan_first"] is True
+
+    # the setting, off and on again
+    assert mypost(a, "display", {"day_plan": False}).json()["message"] == "day plan first off"
+    assert not first(a) and a.get("/my/api/state").json()["settings"]["day_plan"] is False
+    assert first(b)  # b's setting is b's
+    assert mypost(a, "display", {"day_plan": True}).json()["ok"]
+    assert mypost(a, "display", {"day_plan": 1}).status_code == 400
+    assert mypost(a, "display", {"day_plan": True, "process_mode": True}).status_code == 400
+    assert first(a)
+
+    # a plan saved, or "No session today": the question is answered for the day
+    assert mypost(a, "plan/save", {"rules": {}, "record": False}).json()["ok"]
+    assert not first(a) and first(b)
+    assert mypost(b, "plan/no-session").json()["ok"]
+    assert not first(b)

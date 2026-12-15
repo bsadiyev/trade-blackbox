@@ -90,6 +90,7 @@ const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit",
 const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
 const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
 let plan = null, busy = false;
+function markOffered(day) { try { sessionStorage.setItem(`tb-plan-offered-${day}`, "1"); } catch (e) { /* not kept */ } }
 
 // The three state scales: every line describes something the trader can check, 5 the best.
 const SCALES = [
@@ -278,7 +279,9 @@ function actions(fine) {
     const note = !fine ? "Start waits until every value is within your settings."
       : bare ? "No market chosen: prices are recorded only for open positions, from a few seconds after the entry."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
-    box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span><a href="../">Back to the app page</a>`;
+    // the website's own recording opens this page first on a day with no plan (D79): the screen stays one link away
+    const away = plan.markets && !plan.entered ? '<a href="../dashboard/">Look at the session screen first</a>' : '<a href="../">Back to the app page</a>';
+    box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span>${away}`;
     $("go").addEventListener("click", () => save(true));
     if ($("none")) $("none").addEventListener("click", noSession);
   } else {
@@ -402,9 +405,11 @@ function render() {
     last: `Prefilled from the plan of ${plan.last_day}. Each value can equal your settings or be stricter.`,
     settings: "Prefilled from your settings. Each value can equal them or be stricter.",
   }[plan.source];
+  // the website's own recording opens this page first on a day with no plan (D79): say why
+  const first = plan.markets && !plan.recording && plan.source !== "today" ? "No plan yet today: set it before the session. " : "";
   $("sub").textContent = plan.entered
     ? (plan.recording ? "Opened from the session screen." : "The day already has an entry: the plan can only be tightened.")
-    : sub;
+    : first + sub;
   $("banner").hidden = !plan.entered;
   $("bannerText").innerHTML = plan.entered
     ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
@@ -441,6 +446,7 @@ async function load() {
     const r = await fetch("../api/plan", {cache: "no-store"});
     if (!r.ok) throw new Error(String(r.status));
     plan = await r.json();
+    if (plan.markets) markOffered(plan.day);  // shown once: the screens open as usual for the rest of the day
     if (plan.now_ms) skew = plan.now_ms - Date.now();  // the website's demo runs on its own clock
     render();
   } catch (e) {

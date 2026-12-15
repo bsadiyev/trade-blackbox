@@ -170,7 +170,7 @@ Start and Stop carry several meanings in the Windows program. On the server they
 | Now tied to Start / Stop | On the server |
 |---|---|
 | Recording | Always on while a key is connected |
-| Day plan at the first Start | At "Start session". An entry without a plan is recorded and checked against the rules, with one `info` alert |
+| Day plan at the first Start | The session screen or the app page, opened on a day with no plan, no session and no entry, opens the plan first, once per browser tab (D79); "Start session" is on the plan. An entry without a plan is recorded and checked against the rules, with one `info` alert |
 | A tighter rule applies at the next Start | Applies when saved. A looser one waits for the next trading day, as now |
 | Day summary and report at Stop | At "End the day", and again after New York midnight if trades followed |
 | `--no-alerts` | Does not exist |
