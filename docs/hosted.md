@@ -126,6 +126,9 @@ browser ── web ──reads──────────── traders/<id>/
 - Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
   trading day. The worker replays the day with them without restarting the recording.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
+- The website adds a bar of links under the casing of every page under `/my/` and `/demo/`, and of the day reports:
+  session screen, overview, plan, rules, reports, settings, account. The PC pages stay without it: the bar is added
+  when the website serves them. With a key, the account page leads with the recording and carries the same bar.
 
 ## Threats
 

@@ -14,8 +14,9 @@ orders.
 > released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
 >
 > **Hosted version (beta):** [traderbox.norm.kz](https://traderbox.norm.kz/). The demo replays a recorded sandbox day
-> on the session screen, no account needed. Registration is open; connecting a key works, recording with it comes in
-> the next release. **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
+> on the session screen, no account needed. Registration is open. With a connected read-only key the server records
+> the account, and the pages of the app run on that recording; prices on the server come next.
+> **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
 > the same session screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 
 ![Session screen: a position without a stop for 1:14, shown as one large signal with a timer, beside the position size card](docs/images/screen-session.png)
@@ -56,6 +57,18 @@ logged and shown in the day report.
 ![Rules: a list of limits and rules, each with its switch](docs/images/screen-rules.png)
 
 *All pictures here: v0.2.5 with made-up settings and the synthetic session in [examples/](examples/README.md).*
+
+## On the website
+
+The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/): the
+[demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day, and with a connected read-only key
+the pages work on your own recording. A bar under the casing leads to every page.
+
+![The session screen on the website: the demo day at a size increase after the entry, with the bar of pages under the casing](docs/images/site-session.png)
+
+![The account page with a connected key: the recording first, then the demo and the key](docs/images/site-account.png)
+
+*Website pictures: 2026-12-15, a local copy of the site with a test account; the demo day is a recorded sandbox day.*
 
 ## Built on the MyFundedPerps API
 
