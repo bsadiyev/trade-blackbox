@@ -12,7 +12,8 @@ Every entry carries the date the change was made.
   back. The PC pages are unchanged: the website adds the bar when it serves them.
 - The account page leads with "Your recording" when a key is connected, with the links to the trader's own pages
   and the same bar; the demo comes after it.
-- README: pictures of the website; recording with a key on the server is described as a closed beta.
+- README: pictures of the website, the first one now the session screen at a pause on a recorded sandbox day (it
+  replaces the picture of the synthetic session); recording with a key on the server is described as a closed beta.
 
 ### 2026-12-15 — The screens on the trader's own recording (stage H4, part C1)
 - Under `/my/` a signed-in trader with a key has the pages of the app on the recording of the server: the session

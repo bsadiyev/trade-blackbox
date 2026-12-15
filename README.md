@@ -19,10 +19,10 @@ orders.
 > **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
 > the same session screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 
-![Session screen: a position without a stop for 1:14, shown as one large signal with a timer, beside the position size card](docs/images/screen-session.png)
+![Session screen: a pause after two losses in a row, with a countdown and the line "Pause. Step away from the desk", beside the position size card](docs/images/session-pause.png)
 
-*The session screen on the synthetic demo session. The same screen during a MyFundedPerps sandbox session, on v0.2.1:
-[screenshot](docs/images/session-screen-sandbox.png).*
+*The session screen on the website, 2026-12-15: a recorded MyFundedPerps sandbox day replayed in the
+[demo](https://traderbox.norm.kz/demo/dashboard/), at the pause after two losses in a row.*
 
 ## What problem it solves
 
