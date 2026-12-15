@@ -125,11 +125,21 @@
     },
 
     async confirm() {
+      // A new account's link also asks for its password (D84); a link for a new address does not.
       const token = hashToken();
       if (!token) return say("msg", false, "This link is not complete. Open it from the message again.");
       const r = await call("confirm", {token});
-      if (!r.ok) { $("wait").hidden = true; return say("msg", false, r.error); }
-      location.replace(r.next);
+      $("wait").hidden = true;
+      if (r.ok) return location.replace(r.next);
+      if (r.status !== 401) return say("msg", false, r.error);
+      $("ask").hidden = false;
+      $("go").hidden = false;
+      $("password").focus();
+      onSubmit("form", "go", async () => {
+        const again = await call("confirm", {token, password: raw("password")});
+        if (!again.ok) return say("msg", false, again.error);
+        location.replace(again.next);
+      });
     },
 
     async app() {

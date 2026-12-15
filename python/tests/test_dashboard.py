@@ -215,6 +215,28 @@ def test_server_serves_page_and_view(tmp_path):
         server.server_close()
 
 
+def test_server_refuses_another_host(tmp_path):
+    """DNS rebinding: a page on another site whose name points at 127.0.0.1 reads nothing."""
+    (tmp_path / f"events_{DAY}.jsonl").write_text(SAMPLE.read_text(encoding="utf-8"), "utf-8")
+    server = make_server(LiveView(tmp_path, date(2026, 11, 16)), 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for path in ("/", "/api/view"):
+            request = urllib.request.Request(base + path, headers={"Host": f"evil.example:{port}"})
+            with pytest.raises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(request)
+            assert caught.value.code == 403
+        request = urllib.request.Request(base + "/api/view", headers={"Host": f"localhost:{port}"})
+        with urllib.request.urlopen(request) as r:
+            assert r.status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_report_shares_the_theme_choice_and_the_header_colours():
     root = resources.files("blackbox")
     report = root.joinpath("web/dashboard.html").read_text("utf-8")

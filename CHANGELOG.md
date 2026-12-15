@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Security review fixes (D84)
+- Hosted version: a new account's confirmation link now asks for the account's password, and a sign-up with an
+  address that is not confirmed yet replaces the stored password. Before, someone who signed up first with another
+  person's address kept a password of their own and got into the account once that person confirmed it.
+- Live dashboard (`dashboard`, `record --dashboard`): a request with a `Host` other than 127.0.0.1 or localhost on its
+  port is refused, so a page using DNS rebinding cannot read the day's trades.
+
 ## [0.4.1] — 2026-12-15
 
 The trader folders of the hosted version keep their set-group-id bit on every file system, so the website reads

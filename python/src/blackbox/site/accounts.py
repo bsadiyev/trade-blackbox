@@ -40,6 +40,11 @@ DEVICE_NEW_AFTER_MS = 90 * DAY
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 
 WRONG = "Email or password is wrong."
+CONFIRM_PASSWORD = "Enter the password you chose for this account."
+CONFIRM_WRONG = (
+    "This is not the password of the latest sign-up with this address. If you chose it, create "
+    "the account again: the new link will work with your password."
+)
 
 
 class AccountError(Exception):
@@ -183,16 +188,26 @@ class Accounts:
             )
         return token
 
+    def _usable_link(self, db: Any, token: str, kinds: tuple[str, ...]) -> Any:
+        """The link's row; AccountError when it is unknown, used or old."""
+        row = db.execute(
+            "SELECT * FROM links WHERE token_hash = ?", (digest(token or ""),)
+        ).fetchone()
+        if row is None or row["kind"] not in kinds or row["used_ms"] is not None:
+            raise AccountError("This link does not work any more. Ask for a new one.", 410)
+        if row["expires_ms"] < self.now():
+            raise AccountError("This link has expired. Ask for a new one.", 410)
+        return row
+
+    def _peek_link(self, token: str, kinds: tuple[str, ...]) -> Any:
+        """The link's row, left unused."""
+        with self.store.tx() as db:
+            return self._usable_link(db, token, kinds)
+
     def _take_link(self, token: str, kinds: tuple[str, ...]) -> Any:
         """The link's row, marked used; AccountError when it is unknown, used or old."""
         with self.store.tx() as db:
-            row = db.execute(
-                "SELECT * FROM links WHERE token_hash = ?", (digest(token or ""),)
-            ).fetchone()
-            if row is None or row["kind"] not in kinds or row["used_ms"] is not None:
-                raise AccountError("This link does not work any more. Ask for a new one.", 410)
-            if row["expires_ms"] < self.now():
-                raise AccountError("This link has expired. Ask for a new one.", 410)
+            row = self._usable_link(db, token, kinds)
             db.execute(
                 "UPDATE links SET used_ms = ? WHERE token_hash = ?", (self.now(), row["token_hash"])
             )
@@ -230,8 +245,16 @@ class Accounts:
             check_new(password, email)
         except PasswordError as exc:
             raise AccountError(str(exc)) from None
-        self.hasher.hash(password)  # the same time as a new one
+        pw_hash = self.hasher.hash(password)  # the same time as a new one
         if user["confirmed_ms"] is None:
+            # Nobody has shown they own this address yet: the latest registration sets the
+            # password, and the link asks for it (D84). Whoever registered first cannot keep a
+            # password of their own on an address they do not own.
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE users SET pw_hash = ? WHERE id = ? AND confirmed_ms IS NULL",
+                    (pw_hash, user["id"]),
+                )
             self._send_confirm(user["id"], email)
         else:
             self.mail.send(
@@ -264,10 +287,16 @@ class Accounts:
         )
 
     def confirm(
-        self, token: str, user_agent: str, keep: bool = False
+        self, token: str, user_agent: str, keep: bool = False, password: str = ""
     ) -> tuple[str, Session] | None:
         """A confirmation link (new account or new address): a new session, or None when the second
-        step is on (then the trader signs in with the code)."""
+        step is on (then the trader signs in with the code).
+
+        A new account's link also needs the account's password (D84): the link proves the address,
+        the password proves this is the person who chose it. Without it, or with a wrong one, the
+        link stays unused (401)."""
+        if self._peek_link(token, ("confirm", "email"))["kind"] == "confirm":
+            self._check_confirm_password(token, password)
         row = self._take_link(token, ("confirm", "email"))
         user_id = row["user_id"]
         if row["kind"] == "email":
@@ -295,6 +324,15 @@ class Accounts:
         if user["totp_secret"] is not None:
             return None
         return self._new_session(user, keep, device_label(user_agent), notify=False)
+
+    def _check_confirm_password(self, token: str, password: str) -> None:
+        row = self._peek_link(token, ("confirm",))
+        if not password:
+            raise AccountError(CONFIRM_PASSWORD, 401)
+        self._limit(f"confirm:{row['user_id']}", 10, 900)
+        user = self.store.one("SELECT pw_hash FROM users WHERE id = ?", row["user_id"])
+        if not self.hasher.verify(user["pw_hash"] if user else None, password):
+            raise AccountError(CONFIRM_WRONG, 401)
 
     # ---- sign-in
 

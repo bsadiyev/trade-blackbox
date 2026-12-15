@@ -542,7 +542,9 @@ class Site:
 
     def api_confirm(self, request, data, _s) -> Response:
         found = self.accounts.confirm(
-            self._str(data, "token"), request.headers.get("user-agent", "")
+            self._str(data, "token"),
+            request.headers.get("user-agent", ""),
+            password=self._str(data, "password"),
         )
         if found is None:
             return self._json({"ok": True, "next": "/signin"})
