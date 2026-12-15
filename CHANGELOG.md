@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-15
+
+Security fixes from a review: a new account on the website can no longer be taken by someone who signed up
+first with another person's address, and the live dashboard of the command line answers its own address only.
+
+### 2026-12-15 — Release 0.4.2
+- Package version 0.4.2. Release text in `.github/release-notes/v0.4.2.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-15 — Security review fixes (D84)
 - Hosted version: a new account's confirmation link now asks for the account's password, and a sign-up with an
   address that is not confirmed yet replaces the stored password. Before, someone who signed up first with another
@@ -986,7 +995,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.2
 [0.4.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.1
 [0.4.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.0
 [0.3.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.2
