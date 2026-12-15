@@ -14,8 +14,8 @@ orders.
 > released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
 >
 > **Hosted version (beta):** [traderbox.norm.kz](https://traderbox.norm.kz/). The demo replays a recorded sandbox day
-> on the session screen, no account needed. Registration is open. With a connected read-only key the server records
-> the account, and the pages of the app run on that recording; prices on the server come next.
+> on the session screen, no account needed. Registration is open. Recording with a connected key on the server is in
+> a closed beta for now.
 > **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
 > the same session screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 
@@ -61,8 +61,8 @@ logged and shown in the day report.
 ## On the website
 
 The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/): the
-[demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day, and with a connected read-only key
-the pages work on your own recording. A bar under the casing leads to every page.
+[demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the closed beta of recording on
+the server, the same pages work on the trader's own recording. A bar under the casing leads to every page.
 
 ![The session screen on the website: the demo day at a size increase after the entry, with the bar of pages under the casing](docs/images/site-session.png)
 
