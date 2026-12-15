@@ -1,10 +1,12 @@
-# The image (docker/Dockerfile) needs only the Python package and alerts.example.toml.
+# The images (docker/Dockerfile) need only the Python package, alerts.example.toml and three scripts.
 *
 !python/pyproject.toml
 !python/README.md
 !python/src/
 !alerts.example.toml
 !docker/entrypoint.sh
+!docker/keeper.sh
+!docker/release.py
 **/__pycache__
 **/*.pyc
 python/src/*.egg-info

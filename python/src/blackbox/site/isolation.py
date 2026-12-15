@@ -209,7 +209,8 @@ def check(
             text=True,
             timeout=60,
             cwd="/",
-            env={"PATH": os.environ.get("PATH", "")},
+            # the code the supervisor runs: in Docker a release, found by PYTHONPATH only (D82)
+            env={name: os.environ[name] for name in ("PATH", "PYTHONPATH") if name in os.environ},
             **spawn_options(uid, gid),
         )
         if done.returncode != 0:

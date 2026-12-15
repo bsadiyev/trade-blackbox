@@ -1,0 +1,73 @@
+"""Releases of the code on the volume /releases (D82). Standard library only.
+
+  release.py name DIR             name the code in DIR: <version>-<hash of its files>, written to DIR/RELEASE,
+                                  and the Python it was built for to DIR/PYTHON (at image build)
+  release.py install DIR ROOT     copy DIR to ROOT/<name> unless it is there, then make it ROOT/current
+                                  (the service `release`, at every `docker compose up`)
+
+The supervisor and each worker run the release named in ROOT/current when they start; a running worker
+moves to a new one when its trader has no open position (`blackbox/site/workers.py`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+NAME = re.compile(r"\d+\.\d+\.\d+[A-Za-z0-9.]*-[0-9a-f]{12}")
+
+
+def files(top: Path) -> list[Path]:
+    out = []
+    for root, dirs, names in os.walk(top):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for name in sorted(names):
+            path = Path(root, name)
+            if path.suffix != ".pyc" and path.relative_to(top).parts[0] not in ("RELEASE", "PYTHON"):
+                out.append(path)
+    return out
+
+
+def name(top: Path) -> str:
+    digest = hashlib.sha256()
+    for path in files(top):
+        digest.update(path.relative_to(top).as_posix().encode() + b"\0")
+        digest.update(path.read_bytes() + b"\0")
+    sys.path.insert(0, str(top))
+    from blackbox import __version__
+
+    text = f"{__version__}-{digest.hexdigest()[:12]}"
+    (top / "RELEASE").write_text(text + "\n", encoding="ascii")
+    (top / "PYTHON").write_text(f"{sys.version_info[0]}.{sys.version_info[1]}\n", encoding="ascii")
+    return text
+
+
+def install(src: Path, root: Path) -> str:
+    text = (src / "RELEASE").read_text(encoding="ascii").strip()
+    if not NAME.fullmatch(text):
+        raise SystemExit(f"not a release: {text!r}")
+    target = root / text
+    if not target.is_dir():
+        tmp = root / f".{text}.tmp"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(src, tmp, symlinks=True)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, target)
+    pointer = root / ".current.tmp"
+    pointer.write_text(text + "\n", encoding="ascii")
+    os.chmod(pointer, 0o644)
+    os.replace(pointer, root / "current")
+    return text
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "name":
+        print(f"release {name(Path(sys.argv[2]))}")
+    elif len(sys.argv) == 4 and sys.argv[1] == "install":
+        print(f"release {install(Path(sys.argv[2]), Path(sys.argv[3]))} is current")
+    else:
+        raise SystemExit(__doc__)

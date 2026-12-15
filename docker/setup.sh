@@ -140,6 +140,9 @@ if [[ -n "$PROXY_PORT" ]]; then
     compose --profile caddy rm -sf caddy >/dev/null 2>&1 || true  # from an earlier run without --behind-proxy
 fi
 compose up -d --remove-orphans
+# the new code as the current release; a supervisor that stayed up moves to it, its workers when flat (D82)
+compose run --rm --no-deps release
+compose exec -T supervisor blackbox-keeper ctl '{"op": "upgrade"}' 2>/dev/null || true
 compose ps
 if ! grep -Eq '^BLACKBOX_SMTP_HOST=.+' "$ETC/site.env"; then
     echo "   no mail service yet: sudo nano $ETC/site.env, then run this script again"

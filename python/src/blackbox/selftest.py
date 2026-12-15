@@ -68,6 +68,7 @@ SITE_MODULES = (
     "blackbox.site.mail",
     "blackbox.site.own",
     "blackbox.site.passwords",
+    "blackbox.site.releases",
     "blackbox.site.store",
     "blackbox.site.supervisor",
     "blackbox.site.totp",

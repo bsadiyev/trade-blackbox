@@ -30,6 +30,7 @@ from .session_markets import coin_of, read_markets, session_now
 
 STEP_SEC = 0.5
 QUIET_MS = 1_500  # an account batch with nothing after it for this long is complete
+POSITIONS_LINE = "open positions: "  # read by the supervisor (`site/workers.py`)
 
 
 class Prices:
@@ -50,6 +51,7 @@ class Prices:
         self.choices: list[dict[str, Any]] = []
         self.choices_at = 0.0
         self.failing: str | None = None
+        self.told: int | None = None  # the number of open positions last reported
 
     def __repr__(self) -> str:
         return f"Prices(data_dir={str(self.data_dir)!r})"
@@ -117,6 +119,17 @@ class Prices:
             self.builder.flush()
         until = self.builder.last_stream_time if self.builder is not None else None
         self.stream.want(self.wanted(now), until_ms=until)
+        self.tell_positions()
+
+    def tell_positions(self) -> None:
+        """A status line whenever the number of open positions changes: the supervisor moves a
+        worker to a new release only while its trader has none (D82)."""
+        if self.builder is None or self.builder.batch:
+            return  # an account batch still coming in: wait for it whole
+        count = len(self.builder.open)
+        if count != self.told:
+            self.told = count
+            self.status(f"{POSITIONS_LINE}{count}")
 
     async def run(self) -> None:
         """Until cancelled, after `start`. An error here is reported and the loop goes on."""

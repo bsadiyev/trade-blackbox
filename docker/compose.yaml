@@ -12,6 +12,7 @@ x-program: &program
   build:
     context: ..
     dockerfile: docker/Dockerfile
+    target: program
   restart: on-failure
   init: true
   read_only: true
@@ -50,15 +51,34 @@ services:
     stop_grace_period: 20s
     mem_limit: 2g
 
+  release:
+    # copies this image's code into the volume of releases as the current one, then ends (D82)
+    <<: *program
+    restart: "no"
+    user: "0:0"
+    command: [release]
+    volumes:
+      - releases:/releases
+    network_mode: none
+
   supervisor:
     <<: *program
+    # its own small image with no code: it runs the current release from /releases, so an update does not
+    # recreate this container and the workers in it go on recording (D82)
+    image: trade-blackbox-keeper:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: keeper
+    # no dependency on it: a new release must never recreate this container; keeper.sh waits for the first one
     # root with these capabilities only, to start each trader's worker under its own user (D81):
     # the worker drops them all and reaches neither the keys nor another trader's folders
     user: "0:10001"
     cap_add: [SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE, KILL]
     command:
-      [blackbox, supervisor, --keys-dir, /keys, --private-key, /run/secrets/supervisor.key,
+      [--keys-dir, /keys, --private-key, /run/secrets/supervisor.key,
        --traders-dir, /traders, --inputs-dir, /inputs, --worker-uid-base, "300000"]
+    tmpfs: [/tmp, "/run/blackbox-ctl:mode=0700"]  # the control socket: root of this container only
     env_file:
       - /etc/blackbox/keys.env
     environment:
@@ -71,6 +91,7 @@ services:
       - /var/lib/blackbox/traders:/traders  # a worker per trader records here (D73)
       - /var/lib/blackbox/inputs:/inputs  # and takes its trader's inputs from the website here (D75)
       - keys-socket:/run/blackbox-keys
+      - releases:/releases  # read by the workers, cleaned by the supervisor
     networks:
       net:
         ipv4_address: 172.30.77.30
@@ -120,6 +141,7 @@ secrets:
 
 volumes:
   keys-socket:
+  releases:
   caddy-data:
   caddy-config:
 

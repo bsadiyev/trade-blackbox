@@ -229,8 +229,11 @@ The view is computed step by step (D77): the worker reads each new line of the d
 not the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. When no page of the trader is open the view and
 its state are let go; the next open page reads the day once again.
 
-**Updates.** A restart during a trade flags the trade. A new version therefore restarts each worker when its trader
-has no open position.
+**Updates.** A restart during a trade flags the trade, so an update does not stop the recording of open positions
+(D82). The code runs from releases, one folder per version; an update installs the new release and the supervisor
+moves to it in place, keeping its workers. Each worker moves when its trader has no open position, all of them by the
+next midnight in New York; an urgent fix moves them at once. The website restarts on its own and the workers do not
+notice. On several machines the same rule holds per worker: the launcher starts the new one when the old one is flat.
 
 ## Limits at the firm
 

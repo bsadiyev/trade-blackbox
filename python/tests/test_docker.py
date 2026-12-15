@@ -120,6 +120,23 @@ def test_the_domain_file_stays_out_of_git():
     assert "!docker/.env" not in ignore and "!.env" not in ignore
 
 
+def test_every_file_the_images_copy_is_in_the_build_context():
+    """A file left out by .dockerignore fails the build on the server, not in the tests."""
+    allowed = [line[1:] for line in text_root(".dockerignore") if line.startswith("!")]
+    for line in text("Dockerfile").splitlines():
+        if not line.startswith("COPY "):
+            continue
+        source = [w for w in line.split()[1:] if not w.startswith("--")][0]
+        assert any(
+            source == a.rstrip("/") or source.startswith(a) or a.startswith(source + "/")
+            for a in allowed
+        ), source
+
+
+def text_root(name: str) -> list[str]:
+    return (ROOT / name).read_text(encoding="utf-8").splitlines()
+
+
 def test_update_runs_without_root_and_stops_when_root_setup_is_needed():
     """D80: a member of the group docker updates; git runs as the code's owner; the root setup only
     when a release needs it."""
@@ -148,3 +165,38 @@ def test_setup_lets_the_group_docker_read_the_settings_but_not_the_private_key()
     assert 'install -d -o root -g "$OPS" -m 0750 "$ETC"' in setup
     assert 'chown root:"$OPS" "$ETC/$1"' in setup and 'chmod 0640 "$ETC/$1"' in setup
     assert 'chown 10002:root "$ETC/supervisor.key"' in setup  # the private key: the supervisor only
+
+
+# ---- updates that do not stop recording (D82)
+
+
+def test_the_supervisor_runs_a_release_from_a_container_an_update_keeps():
+    compose, dockerfile = text("compose.yaml"), text("Dockerfile")
+    supervisor = compose.split("\n  supervisor:\n")[1].split("\n  recorder:\n")[0]
+    assert "image: trade-blackbox-keeper:local" in supervisor and "target: keeper" in supervisor
+    assert "depends_on:" not in supervisor  # a new release never recreates it
+    assert "- releases:/releases" in supervisor
+    assert '"/run/blackbox-ctl:mode=0700"' in supervisor  # the control socket: root only
+    site = compose.split("\n  site:\n")[1].split("\n  release:\n")[0]
+    assert "releases" not in site and "blackbox-ctl" not in site
+    # the keeper's base is pinned, so `build --pull` leaves it as it is
+    keeper = dockerfile.split(" AS keeper")[0].rsplit("FROM ", 1)[1]
+    assert re.fullmatch(r"python:3\.12-slim-bookworm@sha256:[0-9a-f]{64}", keeper)
+    assert "COPY python" not in dockerfile.split(" AS program")[0]  # no code in the keeper
+
+
+def test_the_release_service_installs_the_images_code():
+    compose = text("compose.yaml")
+    release = compose.split("\n  release:\n")[1].split("\n  supervisor:\n")[0]
+    assert "command: [release]" in release and "- releases:/releases" in release
+    assert 'restart: "no"' in release and "network_mode: none" in release
+    assert "release.py install /opt/release /releases" in text("entrypoint.sh")
+
+
+def test_update_moves_to_the_release_and_is_read_whole_before_it_runs():
+    update = text("update.sh")
+    assert update.rstrip().endswith('main "$@"')  # a checkout cannot change the running script
+    assert "compose run --rm --no-deps release" in update
+    assert '"op": "upgrade", "now": true' in update and '"op": "upgrade"}' in update
+    assert "--now" in update and "git -C" not in update.replace("no `git -C`", "")
+    assert "blackbox-keeper ctl" in update
