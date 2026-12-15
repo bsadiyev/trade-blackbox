@@ -201,6 +201,7 @@ the harder test. Recording them only during a session or an open position is bui
 
 - The day plan page offers **Start session** with up to three markets from the firm's list, as long as no session was
   started that day. It saves the plan and starts the session; the session screen says when none is on.
+- While the session is on, the same page changes its markets ("Save markets", D78); the session goes on.
 - Prices of the session's markets are recorded until "End the day" or New York midnight. The market of every open
   position is recorded until the position is closed, in the list or not. After "End the day" only open positions.
 - Each market is subscribed and dropped on its own, on one socket, and every change is in the raw log. With no market

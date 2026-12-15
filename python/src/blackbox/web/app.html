@@ -692,7 +692,9 @@ async function loadPlan() {
     const p = await r.json();
     const line = $("planLine");
     line.replaceChildren();
-    const at = ms => new Date(ms).toLocaleTimeString();
+    // New York time, as on the plan page and in the header clock
+    const at = ms => new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hourCycle: "h23", timeZone: "America/New_York"}).format(new Date(ms)) + " NY";
     let text = p.saved_ms ? `Today's plan saved at ${at(p.saved_ms)}. ` : "No day plan today. ";
     if (!p.saved_ms && p.no_session_ms) text = `No session today, noted at ${at(p.no_session_ms)}. `;
     line.append(text);

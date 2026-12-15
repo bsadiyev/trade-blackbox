@@ -193,13 +193,14 @@ def test_markets_are_subscribed_and_dropped_one_by_one(tmp_path):
                 await ws.send(sub_ok(msg))
 
     sock = None
+    statuses: list[str] = []
 
     async def main():
         nonlocal sock
         async with FakeWs(script) as sock_:
             sock = sock_
             log = RawLog(tmp_path)
-            stream = MarketStream(sock.url, FAKE_KEY, [], log, dynamic=True)
+            stream = MarketStream(sock.url, FAKE_KEY, [], log, dynamic=True, status=statuses.append)
             task = asyncio.create_task(stream.run())
             await asyncio.sleep(0.2)
             assert connections == []  # nothing wanted: no socket
@@ -241,6 +242,15 @@ def test_markets_are_subscribed_and_dropped_one_by_one(tmp_path):
         ("idle", None, None),
     ]
     assert FAKE_KEY not in next(tmp_path.glob("events_*.jsonl")).read_text()
+    # the console names each market (the log of a hosted worker)
+    assert statuses == [
+        "market data: connected",
+        "market data: binance:BTCUSDT subscribed (session)",
+        "market data: composite:XYZ100 subscribed (position)",
+        "market data: binance:BTCUSDT dropped",
+        "market data: composite:XYZ100 dropped",
+        "market data: no market needed, closed",
+    ]
     status = RecorderStatus()
     for r in lines:
         status.feed(r)

@@ -372,6 +372,7 @@ def _input(spec: RuleSpec, param: str, value: Any, ceiling: Any, prev: Any, **ex
         "min": p.min,
         "max": p.max,
         "tighter": p.tighter,
+        "off": p.off,  # the value that turns the rule off: from it, any other value is stricter
         "value": value,
         "ceiling": ceiling,
         "prev": prev,
@@ -432,7 +433,8 @@ def form(
         row(
             "base", "Base risk per trade",
             [_input(spec, "base_usd", v, c, b, prefix="$", width=120, unit="usd")],
-            [0], f"up to ${_num(c)}", "Also the risk of the size hint.",
+            [0], "off in your settings" if c == 0 else f"up to ${_num(c)}",
+            "Also the risk of the size hint.",
         )  # fmt: skip
     limits = sorted(
         by_template.get("daily_limit", []),

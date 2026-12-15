@@ -31,6 +31,7 @@
   .tb-mk-opt .v { color: var(--text-soft); font-size: 11px; margin-left: 4px; }
   .tb-mk-none { font-size: 13px; color: var(--text-2); }
   .tb-mk-find { margin-top: 12px; max-width: 320px; }
+  .tb-mk-save { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
   @media (max-width: 1180px) {
     .tb-dayplan { padding: 24px 20px 40px; }
     .tb-pt { --pt-cols: 160px minmax(0, 1fr); }
@@ -66,6 +67,7 @@
     <div class="tb-mk-chosen" id="mkChosen"></div>
     <wa-input class="tb-mk-find" id="mkFind" placeholder="Find a market" size="small" with-clear></wa-input>
     <div class="tb-mk-list" id="mkList"></div>
+    <div class="tb-mk-save" id="mkSave" hidden></div>
   </section>
   <div class="tb-dp-actions" id="actions"></div>
   <div class="msg" id="msg" role="status"></div>
@@ -117,6 +119,7 @@ const group = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 const num = x => Number.isInteger(x) ? group(String(x)) : String(x);
 const clock = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
 function show(inp, v) {
+  if (inp.off != null && v === inp.off) return "off";
   if (inp.format === "clock") return clock(v);
   if (inp.prefix === "$") return "$" + num(v);
   return num(v) + (inp.unit === "r" ? " R" : "");
@@ -138,9 +141,11 @@ function parse(inp, raw) {  // -> {value} or {bad: text}
     return {bad: `Expected ${inp.kind === "int" && inp.format !== "clock" ? "a whole number" : "a value"} from ${range}.`};
   return {value: v};
 }
-// "tighter", "looser" or "same" for a value against a reference (D38)
+// "tighter", "looser" or "same" for a value against a reference (D38), as compare() on the
+// server: from the value that turns a rule off any other value is stricter, back to it looser
 function direction(inp, ref, v) {
   if (v === ref) return "same";
+  if (inp.off != null && (v === inp.off || ref === inp.off)) return v === inp.off ? "looser" : "tighter";
   return (v < ref) === (inp.tighter === "lower") ? "tighter" : "looser";
 }
 
@@ -196,7 +201,9 @@ function check() {
           ? "Looser than today's plan. Looser values wait for the next trading day."
           : "Above your rule. Change it in settings; it takes effect tomorrow.";
       } else if (row.inputs.length === 1) {
-        if (inp.prev != null && direction(inp, inp.prev, got.value) === "tighter") {
+        if (inp.off != null && inp.ceiling === inp.off && got.value !== inp.off) {
+          stricter = "Off in your settings: the plan turns it on for today.";
+        } else if (inp.prev != null && direction(inp, inp.prev, got.value) === "tighter") {
           const whose = plan.source === "yesterday" ? "yesterday's" : "the last plan's";
           stricter = `Stricter than ${whose} ${show(inp, inp.prev)}.`;
         } else if (direction(inp, inp.ceiling, got.value) === "tighter") {
@@ -265,9 +272,11 @@ function actions(fine) {
     const restFirst = !!plan.marked && !plan.entered;
     const look = main => `variant="neutral" appearance="${main ? "accent" : "filled"}" pill size="large"`;
     const none = plan.entered ? "" : `<wa-button id="none" ${look(restFirst)}>No session today</wa-button>`;
-    const startLabel = plan.markets ? "Start session" : "Start with this plan";
+    const bare = !!plan.markets && !chosen.length;  // a session with no market: prices only for positions
+    const startLabel = !plan.markets ? "Start with this plan" : bare ? "Start without markets" : "Start session";
     const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>${startLabel}</wa-button>`;
     const note = !fine ? "Start waits until every value is within your settings."
+      : bare ? "No market chosen: prices are recorded only for open positions, from a few seconds after the entry."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
     box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span><a href="../">Back to the app page</a>`;
     $("go").addEventListener("click", () => save(true));
@@ -296,10 +305,31 @@ function body(record) {
 
 // ---- the session's markets (the website's own recording, stage H4 part C3)
 let chosen = [];
+// the markets picked before the start, kept over a reload of the page (a visit to the rules)
+const draftKey = () => `tb-markets-${plan.day}`;
+function readDraft() {
+  try { const d = JSON.parse(sessionStorage.getItem(draftKey())); return Array.isArray(d) ? d : null; } catch (e) { return null; }
+}
+function keepDraft() {
+  try { sessionStorage.setItem(draftKey(), JSON.stringify(chosen)); } catch (e) { /* private mode: not kept */ }
+}
+function dropDraft() { try { sessionStorage.removeItem(draftKey()); } catch (e) { /* nothing kept */ } }
+function marketsChanged() {
+  if (!plan.markets.on) keepDraft();
+  renderMarkets();
+  if (!plan.recording) check();  // the Start button's label follows the choice
+}
 function renderMarkets() {
   const mk = plan.markets;
-  $("marketsCard").hidden = !mk || plan.recording;
+  $("marketsCard").hidden = !mk || (plan.recording && !mk.on);
   if ($("marketsCard").hidden) return;
+  const changed = mk.on && (chosen.length !== mk.chosen.length || chosen.some((m, i) => m !== mk.chosen[i]));
+  $("mkSave").hidden = !mk.on;
+  if (mk.on) {
+    $("mkSave").innerHTML = `<wa-button id="mkGo" variant="neutral" appearance="accent" pill${changed ? "" : " disabled"}>Save markets</wa-button>`
+      + `<span class="tb-note">${changed ? "The session goes on; prices switch to the new markets." : "The session's markets now."}</span>`;
+    $("mkGo").addEventListener("click", saveMarkets);
+  }
   $("mkMax").textContent = mk.max;
   const name = m => (mk.choices.find(c => c.market === m) || {}).symbol || m.split(":")[1];
   $("mkChosen").innerHTML = chosen.length
@@ -313,11 +343,11 @@ function renderMarkets() {
 }
 $("mkChosen").addEventListener("click", e => {
   const b = e.target.closest("[data-m]");
-  if (b) { chosen = chosen.filter(m => m !== b.dataset.m); renderMarkets(); }
+  if (b) { chosen = chosen.filter(m => m !== b.dataset.m); marketsChanged(); }
 });
 $("mkList").addEventListener("click", e => {
   const b = e.target.closest("[data-m]");
-  if (b && !b.disabled && chosen.length < plan.markets.max) { chosen.push(b.dataset.m); renderMarkets(); }
+  if (b && !b.disabled && chosen.length < plan.markets.max) { chosen.push(b.dataset.m); marketsChanged(); }
 });
 $("mkFind").addEventListener("input", renderMarkets);
 
@@ -338,8 +368,17 @@ async function save(record) {
   const r = await post("../api/plan/save", body(record));
   busy = false;
   say(r.ok, r.message);
-  if (r.ok && record) location.href = "../dashboard/";
+  if (r.ok && record) { dropDraft(); location.href = "../dashboard/"; }
   else if (r.ok) load();
+}
+
+async function saveMarkets() {
+  if (busy) return;
+  busy = true;
+  const r = await post("../api/plan/markets", {markets: [...chosen]});
+  busy = false;
+  say(r.ok, r.message);
+  if (r.ok) load();
 }
 
 async function noSession() {
@@ -388,7 +427,8 @@ function render() {
   renderScales();
   if (plan.markets) {
     const known = new Set(plan.markets.choices.map(c => c.market));
-    chosen = plan.markets.chosen.filter(m => known.has(m)).slice(0, plan.markets.max);
+    const draft = plan.markets.on ? null : readDraft();
+    chosen = (draft || plan.markets.chosen).filter(m => known.has(m)).slice(0, plan.markets.max);
   }
   renderMarkets();
   $("form").hidden = false;
