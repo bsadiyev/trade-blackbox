@@ -197,7 +197,28 @@ So before the server runs for long:
    flagged like any other gap in the ticks, never filled in.
 
 In H2 there is no website and so no "Start session": prices of one market are recorded around the clock, which is also
-the harder test. Recording them only during a session or an open position comes with H3.
+the harder test. Recording them only during a session or an open position is built in H4 part C3 (D76):
+
+- The day plan page offers **Start session** with up to three markets from the firm's list, as long as no session was
+  started that day. It saves the plan and starts the session; the session screen says when none is on.
+- Prices of the session's markets are recorded until "End the day" or New York midnight. The market of every open
+  position is recorded until the position is closed, in the list or not. After "End the day" only open positions.
+- Each market is subscribed and dropped on its own, on one socket, and every change is in the raw log. With no market
+  needed the socket is closed.
+- A trade on a market that was not recorded for all of its life is flagged `tick_gap`, never filled in.
+
+Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`composite:XYZ100`,
+`binance:BTCUSDT`, `binance:ETHUSDT`):
+
+| | Measured |
+|---|---|
+| Log lines | about 50 000 per hour for the three markets |
+| Raw log | about 16 MiB per hour |
+| Worker, no page open | about 50 MiB, flat over the run |
+| Session screen's view, 2 hours of the three markets (101 000 lines) | about 220 MiB more, 1 s for the first view, 0.2 s for each next one |
+
+The view grows with the day's log, so it is computed step by step before the server runs sessions with prices:
+the next step of H4 part C.
 
 **Updates.** A restart during a trade flags the trade. A new version therefore restarts each worker when its trader
 has no open position.

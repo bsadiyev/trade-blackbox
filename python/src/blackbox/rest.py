@@ -106,6 +106,7 @@ class RestReader:
         self.status = status or (lambda _msg: None)
         self.budget = budget or GetBudget()
         self._warned_at: float | None = None
+        self.market_list: list = []  # the newest GET /markets data
         self._client = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"}, timeout=timeout
         )
@@ -176,7 +177,10 @@ class RestReader:
         """GET /markets?venues=all, logged like every answer; the number of markets, or None."""
         status, body = await self.get("/markets", {"venues": "all"}, quiet=True)
         data = body.get("data") if status == 200 and isinstance(body, dict) else None
-        return len(data) if isinstance(data, list) else None
+        if not isinstance(data, list):
+            return None
+        self.market_list = data  # the newest list, for the hosted version's market picker
+        return len(data)
 
     async def first_fills_page(self, account_ids: list[str]) -> None:
         """The newest fills of each account. A page refused with HTTP 429 is read again after the

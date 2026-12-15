@@ -158,6 +158,12 @@ function casing() {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     title = st.tick_age_sec == null ? "Market data down" : `Market data down · <span class="m">${dur(st.tick_age_sec + elapsed())}</span>`;
     text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap get the tick_gap flag.";
+  } else if (view.own && view.prices && !view.prices.on && !view.prices.closed) {
+    // the website's own recording: prices start with the session (stage H4 part C3)
+    strip.innerHTML = '<b>No session started</b><span>Prices are recorded for open positions only. '
+      + '<a href="../plan/">Start the session</a> with today\'s plan and markets.</span>';
+    strip.hidden = false;
+    return;
   } else return;
   strip.innerHTML = `<b>${title}</b><span>${esc(text)}</span>`;
   strip.hidden = false;

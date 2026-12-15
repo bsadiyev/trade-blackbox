@@ -385,6 +385,24 @@ reads `GET /v1/markets?venues=all` after the accounts read and again after each 
   `coin` the stream name (`BTCUSDT`); ticks carry `provider` and `coin` as `symbol`, so the hint keys prices by
   `market_id` = `provider|coin`.
 
+## Seen in sandbox — subscriptions on one socket, 2026-12-15
+
+A probe script on the market socket alone (no account), 160 s: `sub` `composite:XYZ100`, after 40 s a second `sub`
+`binance:BTCUSDT` on the same socket, after 80 s `unsub` of it, after 110 s `unsub` of an id never used, after 120 s
+`sub` of BTCUSDT again. Fixture: `market_subs_2026-12-15.jsonl.gz` (market frames only).
+
+- **sandbox:** a `sub` on an open socket is answered like the first: `sub_ok` (`id`, `sub` = the subscription key as a
+  string, `ticks {"symbols":[...],"providers":[...]}`, `snapshotBoundary: true`), then `snapshot_end` (`id`). The
+  first tick follows within about 0.2 s.
+- **sandbox:** `{"op":"unsub","id":N}` stops that subscription's ticks at once. **No frame answers it**: no
+  acknowledgement, no error. An `unsub` with an unknown id is silent too.
+- **sandbox:** the other subscription kept ticking through the `sub` and the `unsub` (largest gap 0.47 s).
+- **sandbox:** a second `sub` of the market dropped earlier works the same as the first, with a new id.
+- Every `events` frame carries `sub`, the key of its subscription; each tick `type`, `provider`, `symbol` (the coin),
+  `kind` (`mark`), `price`, `time`, `receivedAt`.
+
+The recorder therefore logs an `unsubscribe` when it sends it (D76): there is nothing to wait for.
+
 ## Open questions
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
@@ -429,6 +447,10 @@ reads `GET /v1/markets?venues=all` after the accounts read and again after each 
     2026-12-06: after ~41 s also `resumed: false`, but with a complete replay (`window_exceeded: false`).
     `resumed: true` was never seen; with Wi-Fi off the socket drops at once, so the server may not hold the
     stream. Practical answer: outages up to ~1 min lose no account events; longer ones are covered by D26.
+15. Fills on a market whose `symbol` differs from its `coin` (`binance` `BTC` / `BTCUSDT`): which of the two the fill's
+    `symbol` carries is not recorded yet (every recorded fill is on `composite|XYZ100`, where both are `XYZ100`).
+    Prices are matched to a trade by the fill's `symbol` and the tick's `symbol` (the coin); the market of an open
+    position is subscribed with the coin found by either name (D76). Record a trade on such a market to settle it.
 14. Size units (2026-12-11): fills and positions carry `size` in the asset and `notional` in USD; markets list
     `size_step`, `size_decimals`, `min_size`, `min_notional` and `contract_size`. Not yet seen: the values of
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint

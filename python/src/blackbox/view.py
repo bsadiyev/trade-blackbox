@@ -84,6 +84,14 @@ class _Status:
                 self.running = False
             elif kind == "disconnect" and frame.get("stream") == "market":
                 self.market_down = True
+            elif kind in ("subscribe", "unsubscribe") and isinstance(frame.get("market"), str):
+                market = frame["market"]  # the markets change while recording (D76)
+                if market in self.markets:
+                    self.markets.remove(market)
+                if kind == "subscribe":
+                    self.markets.append(market)
+            elif kind == "idle" and frame.get("stream") == "market":
+                self.markets = []
             elif kind == LOCK_META and not frame.get("carried"):
                 for change in frame.get("changes") or []:
                     if isinstance(change, dict):

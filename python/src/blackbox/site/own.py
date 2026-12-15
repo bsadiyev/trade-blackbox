@@ -133,6 +133,30 @@ class Own:
         found = self.recording()
         return found is not None and found.get("state") == "running"
 
+    def _session(self) -> dict[str, Any]:
+        """Today's session (stage H4 part C3, D76): on from "Start session" until "End the day"."""
+        from ..presses import day_close
+        from ..session_markets import session_now
+
+        day = self._today().isoformat()
+        close = day_close(read_presses(press_path(self.folder, day)))
+        on, markets, started = session_now(self.folder, day, close["recv_ms"] if close else None)
+        return {"on": on, "closed": close is not None, "markets": markets, "started_ms": started}
+
+    def _market_choices(self) -> list[dict[str, Any]]:
+        from ..session_markets import read_markets
+
+        return [
+            {
+                "market": m["market"],
+                "symbol": m.get("symbol"),
+                "provider": m.get("provider"),
+                "default_venue": m.get("default_venue") is True,
+            }
+            for m in read_markets(self.folder)
+            if m.get("supported") is True
+        ]
+
     # ---- the session screen
 
     def view(self) -> dict[str, Any]:
@@ -144,7 +168,7 @@ class Own:
                 raise DemoError(NO_KEY, 503)
             raise DemoError("The recorder is preparing the screen: a few seconds.", 503)
         view.pop("written_ms", None)
-        return {**view, "plan_page": True, "own": True}
+        return {**view, "plan_page": True, "own": True, "prices": self._session()}
 
     def press(self, kind: str) -> None:
         if kind not in KINDS:
@@ -311,8 +335,10 @@ class Own:
             read_plans,
         )
         from ..checkout import last_note
+        from ..session_markets import MAX_MARKETS, last_markets
 
         ceiling, error = self._ceiling()
+        session = self._session()
         day = self._today()
         versions = read_plans(plan_path(self.folder, day.isoformat()))
         today = versions[-1] if versions else None
@@ -342,7 +368,13 @@ class Own:
             "last_note": last_note(self.folder, day),
             "marked": self._marked(ceiling, day),
             "error": error,
-            "recording": True,  # the recorder runs by itself: no "start" on this page
+            # the recorder runs by itself; "Start" here starts the session and its prices (D76)
+            "recording": session["on"] or session["closed"],
+            "markets": {
+                "choices": self._market_choices(),
+                "chosen": session["markets"] if session["on"] else last_markets(self.folder),
+                "max": MAX_MARKETS,
+            },
         }
 
     def _marked(self, ceiling, day: date) -> dict[str, Any] | None:
@@ -363,10 +395,35 @@ class Own:
         latest = versions[-1] if versions else None
         entered = first_fill_ms(self._log(day)) is not None
         plan, errors = check(ceiling, body, latest, entered)
+        start = body.get("record") is True
+        markets: list[str] = []
+        if start:  # "Start with this plan": the session and its markets (D76)
+            from ..session_markets import check_markets
+
+            session = self._session()
+            if session["on"] or session["closed"]:
+                start = False  # a second start changes nothing; after "End the day" none
+            else:
+                try:
+                    markets = check_markets(body.get("markets", []))
+                except ValueError as exc:
+                    errors.append(f"markets: {exc}")
+                offered = {m["market"] for m in self._market_choices()}
+                unknown = [m for m in markets if m not in offered]
+                if unknown:
+                    errors.append(f"markets: not in the firm's list: {', '.join(unknown)}")
         if errors:
             return 400, {"ok": False, "message": "; ".join(errors)}
-        done = self._hand({"kind": "plan", "plan": plan, "recv_ms": self._now_ms()})
-        return 200, {"ok": True, "message": self._later(done, "Day plan saved.")}
+        now = self._now_ms()
+        done = self._hand({"kind": "plan", "plan": plan, "recv_ms": now})
+        if not start:
+            return 200, {"ok": True, "message": self._later(done, "Day plan saved.")}
+        done = self._hand({"kind": "session", "markets": markets, "recv_ms": now}) and done
+        prices = ", ".join(m.split(":", 1)[1] for m in markets) or "no market"
+        return 200, {
+            "ok": True,
+            "message": self._later(done, f"Session started. Prices: {prices}, and open positions."),
+        }
 
     def plan_no_session(self) -> tuple[int, dict[str, Any]]:
         now = self._now_ms()

@@ -21,6 +21,16 @@
   .bad { color: var(--violation); font-size: 13px; margin: 0; }
   .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
   .msg.is-bad { color: var(--violation); }
+  /* the session's markets on the hosted version (stage H4 part C3) */
+  .tb-mk-chosen { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; align-items: center; }
+  .tb-mk-chip { font: 500 13px var(--font-mono); padding: 4px 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 999px; background: none; color: var(--text); cursor: pointer; }
+  .tb-mk-chip::after { content: "×"; margin-left: 6px; color: var(--text-soft); }
+  .tb-mk-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 168px; overflow-y: auto; margin-top: 10px; }
+  .tb-mk-opt { font: 13px var(--font-mono); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text-2); cursor: pointer; }
+  .tb-mk-opt:disabled { opacity: .45; cursor: default; }
+  .tb-mk-opt .v { color: var(--text-soft); font-size: 11px; margin-left: 4px; }
+  .tb-mk-none { font-size: 13px; color: var(--text-2); }
+  .tb-mk-find { margin-top: 12px; max-width: 320px; }
   @media (max-width: 1180px) {
     .tb-dayplan { padding: 24px 20px 40px; }
     .tb-pt { --pt-cols: 160px minmax(0, 1fr); }
@@ -49,6 +59,13 @@
     <h2 class="tb-sec" style="margin:0">State · optional, one tap per scale, skip any</h2>
     <p class="tb-scale-rule">Pick the line that fits best; between two, take the lower one. Answer before you open the chart.</p>
     <div class="tb-scales" id="scales"></div>
+  </section>
+  <section class="tb-card" aria-label="Markets" id="marketsCard" hidden>
+    <h2 class="tb-sec" style="margin:0">Markets · prices recorded during the session, up to <span id="mkMax">3</span></h2>
+    <p class="tb-scale-rule">MAE and MFE come from these prices. The market of any open position is recorded as well, until it is closed.</p>
+    <div class="tb-mk-chosen" id="mkChosen"></div>
+    <wa-input class="tb-mk-find" id="mkFind" placeholder="Find a market" size="small" with-clear></wa-input>
+    <div class="tb-mk-list" id="mkList"></div>
   </section>
   <div class="tb-dp-actions" id="actions"></div>
   <div class="msg" id="msg" role="status"></div>
@@ -248,7 +265,8 @@ function actions(fine) {
     const restFirst = !!plan.marked && !plan.entered;
     const look = main => `variant="neutral" appearance="${main ? "accent" : "filled"}" pill size="large"`;
     const none = plan.entered ? "" : `<wa-button id="none" ${look(restFirst)}>No session today</wa-button>`;
-    const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>Start with this plan</wa-button>`;
+    const startLabel = plan.markets ? "Start session" : "Start with this plan";
+    const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>${startLabel}</wa-button>`;
     const note = !fine ? "Start waits until every value is within your settings."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
     box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span><a href="../">Back to the app page</a>`;
@@ -272,8 +290,36 @@ function body(record) {
   }
   const out = {rules, state: {...state}, record};
   if (!plan.entered) out.start = start;
+  if (record && plan.markets) out.markets = [...chosen];
   return out;
 }
+
+// ---- the session's markets (the website's own recording, stage H4 part C3)
+let chosen = [];
+function renderMarkets() {
+  const mk = plan.markets;
+  $("marketsCard").hidden = !mk || plan.recording;
+  if ($("marketsCard").hidden) return;
+  $("mkMax").textContent = mk.max;
+  const name = m => (mk.choices.find(c => c.market === m) || {}).symbol || m.split(":")[1];
+  $("mkChosen").innerHTML = chosen.length
+    ? chosen.map(m => `<button type="button" class="tb-mk-chip" data-m="${esc(m)}" title="Remove">${esc(name(m))}</button>`).join("")
+    : '<span class="tb-mk-none">No market chosen: prices only for open positions.</span>';
+  const find = ($("mkFind").value || "").trim().toUpperCase();
+  const full = chosen.length >= mk.max;
+  const rest = mk.choices.filter(c => !chosen.includes(c.market) && (!find || c.symbol.toUpperCase().includes(find)));
+  $("mkList").innerHTML = mk.choices.length ? rest.map(c => `<button type="button" class="tb-mk-opt" data-m="${esc(c.market)}"${full ? " disabled" : ""}>${esc(c.symbol)} <span class="v">${esc(c.provider)}</span></button>`).join("")
+    : '<span class="tb-mk-none">The firm\'s market list is not read yet: it comes with the recorder\'s first minutes.</span>';
+}
+$("mkChosen").addEventListener("click", e => {
+  const b = e.target.closest("[data-m]");
+  if (b) { chosen = chosen.filter(m => m !== b.dataset.m); renderMarkets(); }
+});
+$("mkList").addEventListener("click", e => {
+  const b = e.target.closest("[data-m]");
+  if (b && !b.disabled && chosen.length < plan.markets.max) { chosen.push(b.dataset.m); renderMarkets(); }
+});
+$("mkFind").addEventListener("input", renderMarkets);
 
 async function post(path, data) {
   try {
@@ -340,6 +386,11 @@ function render() {
   for (const s of SCALES) state[s.key] = plan.state[s.key] ?? null;
   renderRows();
   renderScales();
+  if (plan.markets) {
+    const known = new Set(plan.markets.choices.map(c => c.market));
+    chosen = plan.markets.chosen.filter(m => known.has(m)).slice(0, plan.markets.max);
+  }
+  renderMarkets();
   $("form").hidden = false;
   customElements.whenDefined("wa-number-input").then(check);
   check();

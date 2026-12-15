@@ -18,10 +18,12 @@ from . import __version__
 from .account_stream import AccountStream, FatalStreamError
 from .days import trading_day, trading_day_start_ms
 from .market_stream import Market, MarketStream
+from .prices import Prices
 from .rawlog import RawLog, now_ms
 from .reconnect import Sleep
 from .rest import RestReader
 from .risk_poll import HOURLY_CAP, RiskPoller
+from .session_markets import write_markets
 
 if TYPE_CHECKING:
     from .alerts.live import LiveAlerts
@@ -57,11 +59,14 @@ async def record(
     telegram_meta: dict | None = None,
     unattended: Unattended | None = None,
     companion: Companion | None = None,
+    prices: bool = False,
     clock: Callable[[], int] = now_ms,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code.
     `unattended` (stage H2, D63): closes finished days and reports trouble; no risk snapshots.
-    `companion` (stage H4 part C1, D75): the inputs and the day view of the website's screens."""
+    `companion` (stage H4 part C1, D75): the inputs and the day view of the website's screens.
+    `prices` (stage H4 part C3, D76): the markets change while recording, by the session and the
+    open positions (`prices.py`); `markets` is then ignored."""
     log = RawLog(data_dir, clock)
     if alerts is not None:
         day = trading_day(log.clock())
@@ -104,6 +109,26 @@ async def record(
         log.meta("telegram", **telegram_meta)
     status(f"recording to {log.path}")
 
+    market: MarketStream | None = None
+    watcher: Prices | None = None
+    if prices:
+        market = MarketStream(
+            endpoints.market_data, api_key, [], log, status=status, sleep=sleep, dynamic=True
+        )
+        watcher = Prices(data_dir, market, status=status, clock=clock)
+        watcher.start()  # the positions open now, before any new frame
+        listeners = [f for f in (log.listener, watcher.on_record) if f is not None]
+
+        def to_all(rec: dict) -> None:
+            for listener in listeners:
+                listener(rec)
+
+        log.listener = to_all
+    elif markets:
+        market = MarketStream(
+            endpoints.market_data, api_key, markets, log, status=status, sleep=sleep
+        )
+
     accounts_task = asyncio.create_task(rest.startup_accounts(), name="rest-accounts")
     tasks.append(accounts_task)
 
@@ -125,6 +150,9 @@ async def record(
         while True:
             count = await rest.markets()
             now = log.clock()
+            if count is not None and prices:  # the website's market picker
+                with contextlib.suppress(OSError):
+                    write_markets(data_dir, rest.market_list, now)
             if count is None:
                 status(f"markets: not read, the size hint waits; again in {MARKETS_RETRY_SEC} s")
                 await asyncio.sleep(MARKETS_RETRY_SEC)
@@ -170,10 +198,9 @@ async def record(
         tasks.append(asyncio.create_task(alerts.run(), name="alerts"))
     if companion is not None:
         tasks.append(asyncio.create_task(companion.run(), name="screens"))
-    if markets:
-        market = MarketStream(
-            endpoints.market_data, api_key, markets, log, status=status, sleep=sleep
-        )
+    if watcher is not None:
+        tasks.append(asyncio.create_task(watcher.run(), name="prices"))
+    if market is not None:
         market_task = asyncio.create_task(market.run(), name="market-data")
         tasks.append(market_task)
         if unattended is not None:

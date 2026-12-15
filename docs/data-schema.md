@@ -13,6 +13,8 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
 | `display.json` | the app's screen setting `process_mode`, on the website | implemented (stage H3 part C, D68; H4 part C1) |
+| `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
+| `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
@@ -55,13 +57,15 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `connect` | `stream` (`account` / `market`), `resume` (bool) | A socket is open |
 | `disconnect` | `stream`, `code` (close code or null), `http_status` (upgrade refused, else null; on `market` since 2026-12-03), `reason` (for a refused market upgrade: `HTTP <status> <error.code>`), `next` (`resume` / `new` / `stop`; `stop` on `market` means no more ticks in this run), `delay_s` | A socket is lost |
 | `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known) | Right before a resume connect; the same values go into the URL |
-| `subscribe` | `stream`, `message` (the `sub` message sent) | After each subscribe on the market socket |
+| `subscribe` | `stream`, `message` (the `sub` message sent); since D76 with markets changed while recording also `market` (`provider:COIN`) and `reason` (`session`, `position`) | After each subscribe on the market socket. With `market`: one market per `sub`, so it can be dropped alone |
+| `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
+| `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one |
 | `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
 | `unattended` | `carried: true` on the copy after a `rotate` | `record` starts with `--unattended`; the copy is at the top of every new day file (D63) |
 | `telegram` | `trader` (TG_CHAT_ID set and a token), `summary`, `second_recipient` (the `[telegram]` settings in force), `second_reachable` (second recipient on, with a chat id and a token). Never a token or a chat id | Every `record` start (stage 8, D42) |
-| `unsubscribe`, `backfill` | — | Reserved for later stages |
+| `backfill` | — | Reserved for later stages |
 
 A change in `alert_settings.changes`: `rule` (null for the outcome bands and for `[telegram]`; then `section` is
 `"telegram"`), `param` (null when a whole rule was
@@ -138,7 +142,11 @@ Definitions:
   changed size there, or a new entry arrived while it was open). A `gap` trade has its exit from a REST fill when
   one exists, otherwise empty exit columns; its excursions stop at the last stream frame before the gap.
   `tick_gap` (D27: the market data socket was down while the trade was open, from the last tick before a market
-  `disconnect` or a restart to the first tick after it; MAE/MFE miss that stretch).
+  `disconnect` or a restart to the first tick after it; MAE/MFE miss that stretch). Also, on a market subscribed and
+  dropped while recording (D76): the trade is not inside one window of its market, from the first tick after a
+  `subscribe` with `market` to the `until_ms` of its `unsubscribe` (or the market's last tick at a disconnect, an
+  `idle` or a restart). So a position opened before its market was recorded is flagged. Logs without such metas are
+  read as before.
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with
@@ -298,9 +306,24 @@ What the trader does on the website waits in `inputs/<id>/inbox/`, one JSON obje
 | `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
 | `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
 | `display` | `process_mode` | `display.json` |
+| `session` | `markets` (up to 3, `provider:COIN`) | a line of `session_<day>.jsonl` (D76) |
 
 Every input has `recv_ms`, the time of the action, epoch ms. `inputs/<id>/watching` is touched by the website while a
 page is open; its time is all it carries.
+
+`session_<day>.jsonl` (D76): "Start session", one JSON object per line, appended.
+
+```json
+{"type": "session", "kind": "start", "markets": ["composite:XYZ100"], "recv_ms": 1797310000000}
+```
+
+A session is on from the first start of the day to the first `close` press; the markets are those of the newest start
+before it. A start after the `close` is kept and starts nothing. While a session is on, the worker records the prices of
+its markets; with or without it, the market of every open position.
+
+`markets.json` (D76): `recv_ms` and `markets`, the list the website's picker offers, from the newest `GET /markets`:
+per market `market` (`provider:coin`), `provider`, `symbol` (the short name), `coin` (the stream name),
+`default_venue`, `supported` (false for a coin `provider:coin` cannot carry). Replaced whole.
 
 ## Presses: `presses_<day>.jsonl`
 
