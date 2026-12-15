@@ -325,6 +325,9 @@ jobs:
           test -n "$old" && test "$old" = "$($DC exec -T supervisor cat /releases/current | tr -d '\r\n')"
           started=$(sudo docker inspect -f '{{.State.StartedAt}}' blackbox-supervisor-1)
           pid=$(sudo docker inspect -f '{{.State.Pid}}' blackbox-supervisor-1)
+          # update.sh tells a change of the supervisor's settings by this hash (D83): it must match the label
+          label=$(sudo docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' blackbox-supervisor-1)
+          test -n "$label" && test "$label" = "$($DC config --hash supervisor | awk '{ print $2 }')"
           # a new commit with other code: a new release
           git config user.email ci@example.invalid && git config user.name ci
           echo '# a change for the update test' >> ../python/src/blackbox/site/releases.py
@@ -349,6 +352,13 @@ jobs:
             --private-key /run/secrets/supervisor.key --traders-dir /traders --inputs-dir /inputs | grep -qx 'isolation: ok'
           # an update to the same code moves nothing
           ./update.sh "$ref" | grep -q '"supervisor_moves": false'
+          # a change to the supervisor's settings replaces its container, after the check of open positions
+          sed -i 's|^    stop_grace_period: 30s  # each worker gets 15 s to close its log$|&\n    labels: {ci-setting: "1"}|' compose.yaml
+          test "$(grep -c 'ci-setting' compose.yaml)" = 1
+          git commit -qam 'CI: a setting of the supervisor' && ref=$(git rev-parse HEAD)
+          ./update.sh "$ref" | tee out.txt
+          grep -q "the supervisor's container is replaced" out.txt
+          test "$(sudo docker inspect -f '{{.State.StartedAt}}' blackbox-supervisor-1)" != "$started"
       - name: Back to Caddy
         run: |
           sudo systemctl stop nginx

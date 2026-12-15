@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Trader folders keep their set-group-id bit (D83)
+- On some file systems (XFS on Linux 3.10) the trader folders lost their set-group-id bit when the supervisor gave
+  them to the trader, so a new file of a worker had the worker's group and the website could not read it (the
+  session screen, the market list, a new day's files), nor the worker a press queued by the website. The supervisor
+  now has the capability `FSETID` and sets a folder's mode after its owner; before each worker starts, files with
+  another group get the website's group back.
+- `--check-isolation` fails when a trader folder or inbox has lost the bit, or a worker's new file is not the
+  website's group.
+- `docker/update.sh` sees a change to the supervisor's settings in `compose.yaml`, not only to its image: that
+  replaces its container, so the update waits for no open position, as for a new image.
+
 ## [0.4.0] — 2026-12-15
 
 The hosted version: each worker runs under its trader's own user, isolated from the other

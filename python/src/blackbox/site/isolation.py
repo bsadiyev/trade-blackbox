@@ -2,7 +2,8 @@
 
 On a server each trader's worker runs under a user and group of its own: number `base + trader id`
 (base 300000 by default, `--worker-uid-base`). The supervisor starts it as root with a few
-capabilities only (to change user, to own folders, to signal its workers); the worker gets none.
+capabilities only (to change user, to own folders and keep their set-group-id bit, to signal its
+workers); the worker gets none.
 
 - `traders/<id>/`: the worker's user owns it, the website's group reads it (2750). Another worker
   can neither read nor write it.
@@ -22,6 +23,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -53,24 +55,33 @@ def _own(path: Path, uid: int, gid: int) -> None:
     os.lchown(path, uid, gid)
 
 
+def _ids_of(path: Path) -> tuple[int, int]:
+    st = os.lstat(path)
+    return st.st_uid, st.st_gid
+
+
 def _chown_tree(top: Path, uid: int, gid: int) -> None:
-    """Everything in a folder to its trader, symlinks themselves and never what they point to."""
-    _own(top, uid, gid)
-    for root, dirs, files in os.walk(top, followlinks=False):
-        for name in dirs + files:
-            _own(Path(root) / name, uid, gid)
+    """Everything in a folder to its trader, symlinks themselves and never what they point to.
+
+    Only what has another owner or group is changed: a file the worker made while the folder had
+    lost its set-group-id bit gets the website's group back."""
+    for path in [top] + [
+        Path(root) / name
+        for root, dirs, files in os.walk(top, followlinks=False)
+        for name in dirs + files
+    ]:
+        if _ids_of(path) != (uid, gid):
+            _own(path, uid, gid)
 
 
 def _folder(path: Path, uid: int, gid: int, mode: int) -> None:
-    """Owner, group and mode of a folder, the set-group-id bit kept.
+    """Owner, group, then mode of a folder, so the set-group-id bit is kept.
 
-    Without CAP_FSETID the kernel drops that bit from a chmod when the folder's group is not the
-    caller's; so the mode is set while the folder has the supervisor's group, then the owner and
-    group (a chown keeps the bit on a folder)."""
-    egid = os.getegid() if hasattr(os, "getegid") else -1
-    _own(path, -1, egid)
-    os.chmod(path, mode)
+    Some file systems (XFS on older kernels) drop that bit on any chown by a process without
+    CAP_FSETID, so the mode comes last; with CAP_FSETID, which the supervisor has, a chmod keeps
+    the bit whatever the folder's group (D83)."""
     _own(path, uid, gid)
+    os.chmod(path, mode)
 
 
 def _passable(parent: Path) -> None:
@@ -89,11 +100,9 @@ def prepare(base: int, user_id: int, folder: Path, inputs: Path | None) -> tuple
     _passable(folder.parent)
     site_gid = folder.parent.stat().st_gid  # the website's group reads every trader's folder
     folder.mkdir(parents=True, exist_ok=True)
-    st = folder.lstat()
     if folder.is_symlink() or not folder.is_dir():
         raise IsolationError(f"{folder} is not a folder")
-    if st.st_uid != uid or st.st_gid != site_gid:
-        _chown_tree(folder, uid, site_gid)
+    _chown_tree(folder, uid, site_gid)
     _folder(folder, uid, site_gid, 0o2750)
     if inputs is not None:
         inputs = Path(inputs)
@@ -174,6 +183,25 @@ def probe(args: dict[str, str]) -> dict[str, bool]:
 MUST_REACH = ("own folder", "own inputs")
 
 
+def _stat(path: Path) -> os.stat_result:
+    return os.lstat(path)
+
+
+def kept_groups(traders: Path, inputs: Path, user_id: int) -> list[str]:
+    """After the probe: the website reads what a worker writes, the worker what the website queues.
+
+    Both rest on the set-group-id bit of the trader's folders (D83)."""
+    problems = []
+    site_gid = _stat(traders).st_gid
+    for folder in (traders / str(user_id), inputs / str(user_id), inputs / str(user_id) / "inbox"):
+        if not _stat(folder).st_mode & stat.S_ISGID:
+            problems.append(f"{folder} lost its set-group-id bit: new files get the wrong group")
+    written = traders / str(user_id) / "probe-write"
+    if written.exists() and _stat(written).st_gid != site_gid:
+        problems.append("the website cannot read a worker's new file: not the website's group")
+    return problems
+
+
 def check(
     base: int,
     traders: Path,
@@ -216,10 +244,11 @@ def check(
         if done.returncode != 0:
             return [f"the probe did not run: {done.stderr.strip()[-300:]}"]
         found = json.loads(done.stdout)
+        kept = kept_groups(traders, inputs, a)
     finally:
         for path in made:
             shutil.rmtree(path, ignore_errors=True)
-    problems = []
+    problems = list(kept)
     for name, reached in found.items():
         if name in MUST_REACH:
             if not reached:

@@ -121,6 +121,7 @@ def test_the_supervisor_starts_workers_as_their_traders_and_has_the_private_key(
         "CAP_SETGID",
         "CAP_CHOWN",
         "CAP_FOWNER",
+        "CAP_FSETID",
         "CAP_DAC_OVERRIDE",
         "CAP_KILL",
     }

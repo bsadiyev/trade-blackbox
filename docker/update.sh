@@ -75,9 +75,19 @@ fi
 
 echo "== image"
 compose build --pull
-keeper_old="$(docker inspect -f '{{.Image}}' "$(compose ps -q supervisor 2>/dev/null || true)" 2>/dev/null || true)"
-keeper_new="$(docker image inspect -f '{{.Id}}' trade-blackbox-keeper:local 2>/dev/null || true)"
-if [[ -n "$keeper_old" && "$keeper_old" != "$keeper_new" ]]; then
+# the supervisor's container is replaced when its image or its settings in compose.yaml change (D83)
+running="$(compose ps -q supervisor 2>/dev/null || true)"
+replaced=0
+if [[ -n "$running" ]]; then
+    keeper_old="$(docker inspect -f '{{.Image}}' "$running" 2>/dev/null || true)"
+    keeper_new="$(docker image inspect -f '{{.Id}}' trade-blackbox-keeper:local 2>/dev/null || true)"
+    conf_old="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$running" \
+        2>/dev/null || true)"
+    conf_new="$(compose config --hash supervisor 2>/dev/null | awk '{ print $2 }' || true)"
+    [[ "$keeper_old" == "$keeper_new" ]] || replaced=1
+    [[ -z "$conf_old" || -z "$conf_new" || "$conf_old" == "$conf_new" ]] || replaced=1
+fi
+if [[ $replaced -eq 1 ]]; then
     # the supervisor's own container changes: every worker restarts once
     state="$(ctl '{"op": "state"}' || true)"
     if [[ $FORCE -eq 0 && $NOW -eq 0 ]] && ! grep -q '"open": 0, "unknown": 0' <<<"$state"; then
@@ -92,7 +102,7 @@ fi
 echo "== start"
 compose up -d --remove-orphans
 compose run --rm --no-deps release  # the new code is the current release, whatever `up` did with it
-if [[ -n "$keeper_old" && "$keeper_old" == "$keeper_new" ]]; then
+if [[ -n "$running" && $replaced -eq 0 ]]; then
     echo "== move to the new release"
     if [[ $NOW -eq 1 ]]; then answer="$(ctl '{"op": "upgrade", "now": true}')"; else answer="$(ctl '{"op": "upgrade"}')"; fi
     echo "   $answer"

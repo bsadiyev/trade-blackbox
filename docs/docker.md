@@ -12,9 +12,9 @@ the same settings files.
 | `recorder` | Optional: the recorder of stage H2 with one key from a file | The firm's API |
 
 Every program container runs on a read-only file system. The website and the recorder run as a user without rights
-(`blackbox`, id 10001) and without capabilities. The supervisor runs as root of its container with six capabilities
-only (`SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `DAC_OVERRIDE`, `KILL`), to start each trader's worker under that
-trader's own user, id 300000 + the trader's number, with none of them (D81). Only Caddy publishes ports; behind the
+(`blackbox`, id 10001) and without capabilities. The supervisor runs as root of its container with seven capabilities
+only (`SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `FSETID`, `DAC_OVERRIDE`, `KILL`), to start each trader's worker under
+that trader's own user, id 300000 + the trader's number, with none of them (D81, D83). Only Caddy publishes ports; behind the
 server's own web server, the website publishes one port to the server itself and nothing else.
 
 ## 1. What the server needs
@@ -169,8 +169,8 @@ cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper
 ```
 
 The second line shows each worker's release and open positions. Only a change to the supervisor's own container
-(its small image `keeper`, changed rarely and said in the release notes) restarts every worker: then `update.sh`
-waits, like the recorder, until no trader has an open position, unless `--force` or `--now`. The release before the
+(its small image `keeper` or its settings in `compose.yaml`, changed rarely and said in the release notes) restarts
+every worker: then `update.sh` waits, like the recorder, until no trader has an open position, unless `--force` or `--now`. The release before the
 current one stays in the volume, for going back. Run it as the owner of that folder; after a `sudo git clone` it
 is root's, so give it once to the person who updates: `sudo chown -R NAME /opt/blackbox/src`. When the recorder runs, it waits until no trade is open
 (`--force` restarts anyway; that trade is then flagged). Going back is the same command with the earlier tag.
