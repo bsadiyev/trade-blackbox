@@ -79,6 +79,8 @@ v0.2.5 released 2026-12-12: stage 10e, the app page in tabs, a light / dark swit
 v0.2.6 released 2026-12-13: `GET` requests within the firm's hourly limit (D60).
 v0.3.0 released 2026-12-13: the hosted version's server side (H2, H3, H4 part A); trades across midnight and compressed
 logs in the Windows program.
+v0.3.1 released 2026-12-15: the hosted version records with each connected key (H4 parts B, C1, C3): the app's pages
+on the trader's own recording, "Start session" and prices; the session screen's view computed step by step (D77).
 
 **Next step (2026-12-12).** An update to the Builders Program with screenshots of the new screens: 10a–10e are
 released. The author's beta (stage 10) goes on with this release.

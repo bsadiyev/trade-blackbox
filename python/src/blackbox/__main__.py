@@ -146,7 +146,11 @@ def _record(
     if unattended and stop is None:
         stop = _stop_on_sigterm()
         how = "Runs until the service stops it."
-    print(f"markets: {', '.join(str(m) for m in markets) or 'none'}. {how}")
+    if inputs_dir is not None:  # a worker: the trader picks them with "Start session" (D76)
+        chosen = "those of the session and of open positions"
+    else:
+        chosen = ", ".join(str(m) for m in markets) or "none"
+    print(f"markets: {chosen}. {how}")
     live = None
     if alerts:
         live = _live_alerts(alerts_config, cfg.data_dir, status, alerts_default)
@@ -667,7 +671,7 @@ def _worker(data_dir: Path, inputs_dir: Path | None = None) -> int:
     environ = {"FP_ENV": env, "FP_API_KEY": key, "FP_DATA_DIR": str(data_dir)}
     del line, given, key
     data_dir.mkdir(parents=True, exist_ok=True)
-    # the trader's own rules come with the screens of part C; until then the defaults
+    # the trader's own rules: `alerts.toml` in the folder, saved on the website (D75)
     return _record(
         [],
         unattended=True,
