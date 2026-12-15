@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-15
+
+The hosted version records with each connected key: a worker per trader, the app's pages on the trader's own
+recording, "Start session" with prices, and a session screen that stays small in memory. In the Windows program: the
+live session screen reads the day step by step and shows a trade open across midnight with its entry.
+
+### 2026-12-15 — Release 0.3.1
+- Package version 0.3.1. Release text in `.github/release-notes/v0.3.1.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+- The start line of a worker says its markets come from the session and the open positions, not "none".
+
 ### 2026-12-15 — The session screen's view computed step by step
 - The live view (the worker's `view.json` and `blackbox dashboard` on the PC) reads each new line of the day's log
   once and keeps the rebuild, not the lines (D77). Two hours of prices of three markets now take about 12 MiB instead
@@ -880,7 +891,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.0
 [0.2.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.6
 [0.2.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.2.5

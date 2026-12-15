@@ -80,7 +80,7 @@ The first lines of the journal show the key masked, the alert rules and Telegram
 ## 5. Update
 
 ```bash
-sudo /opt/blackbox/src/server/update.sh v0.3.0
+sudo /opt/blackbox/src/server/update.sh v0.3.1
 ```
 
 A release tag (or a commit). It refuses while a trade is open, because a restart during a trade flags it; `--force`
