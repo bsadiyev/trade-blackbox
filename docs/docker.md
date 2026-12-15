@@ -136,7 +136,7 @@ Check that each worker is isolated (D81), after an install or an update. A probe
 reports what it reaches; the last line must be `isolation: ok`:
 
 ```bash
-docker compose exec -T supervisor blackbox supervisor --check-isolation --worker-uid-base 300000 \
+docker compose exec -T supervisor blackbox-keeper --check-isolation --worker-uid-base 300000 \
   --keys-dir /keys --private-key /run/secrets/supervisor.key --traders-dir /traders --inputs-dir /inputs
 ```
 
@@ -155,13 +155,38 @@ As a member of the group `docker`, without sudo:
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
-sudo), builds the image and restarts what changed. Run it as the owner of that folder; after a `sudo git clone` it
+sudo), builds the image and restarts the website and the recorder.
+
+**Recording goes on through an update** (D82). The supervisor's container is not restarted: the new code is
+installed as a release in the volume `releases` and named current; the supervisor moves to it in place, without
+stopping a worker. Each trader's worker then moves to the new release when that trader has no open position, so no
+trade is cut by the update; a worker whose trader keeps a position moves at the next midnight in New York at the
+latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
+
+```bash
+/opt/blackbox/src/docker/update.sh v0.4.1 --now   # an urgent fix: every worker moves at once, open trades flagged
+cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
+```
+
+The second line shows each worker's release and open positions. Only a change to the supervisor's own container
+(its small image `keeper`, changed rarely and said in the release notes) restarts every worker: then `update.sh`
+waits, like the recorder, until no trader has an open position, unless `--force` or `--now`. The release before the
+current one stays in the volume, for going back. Run it as the owner of that folder; after a `sudo git clone` it
 is root's, so give it once to the person who updates: `sudo chown -R NAME /opt/blackbox/src`. When the recorder runs, it waits until no trade is open
 (`--force` restarts anyway; that trade is then flagged). Going back is the same command with the earlier tag.
 
 When a release needs setup that only root can do (a new folder or setting), `update.sh` moves the code, restarts
 nothing and says so (exit 3). Then root runs `sudo /opt/blackbox/src/docker/setup.sh` once: it builds and restarts
 too. `setup.sh` records the level of setup it did in `docker/.env`; each release's `setup.sh` names the level it needs.
+
+**From 0.3.2 to 0.4.0.** The update script of 0.3.2 does not know releases. Move the code by hand and run the new
+script, at a moment when no trader has an open position: the supervisor's container is replaced once, so every
+worker restarts this one time.
+
+```bash
+cd /opt/blackbox/src && git fetch --tags origin && git checkout --detach v0.4.0   # as the owner of the folder
+/opt/blackbox/src/docker/update.sh v0.4.0 --force
+```
 
 **From 0.3.1 or earlier** the update script of that release needs root. The first update to a release with this
 script is done by hand, then `update.sh` works as above:

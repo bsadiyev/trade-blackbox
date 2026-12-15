@@ -567,16 +567,19 @@ def _supervisor(
     inputs: Path | None = None,
     uid_base: int | None = None,
     check_isolation: bool = False,
+    control: str | None = None,
 ) -> int:
     """The supervisor of the hosted version (stage H4, D70): needs the `server` extra.
 
     With `uid_base` every worker runs under its trader's own user (D81); `check_isolation` starts
-    a probe in a worker's place, reports what it reached and stops."""
+    a probe in a worker's place, reports what it reached and stops. `control`: the control socket
+    of Docker (D82), with the releases in $BLACKBOX_RELEASES."""
     from dotenv import find_dotenv, load_dotenv
 
     try:
         from .site import isolation
         from .site import keys as sitekeys
+        from .site import releases as rel
         from .site.config import load_keys_settings
         from .site.supervisor import Supervisor, parse_address
         from .site.workers import LocalLauncher, Workers
@@ -640,24 +643,37 @@ def _supervisor(
     def status(msg: str) -> None:
         print(msg, flush=True)
 
+    releases_dir = os.environ.get("BLACKBOX_RELEASES", "")
+    releases = Path(releases_dir) if releases_dir else None
+    handoff_text = os.environ.pop(rel.HANDOFF_ENV, "")
+    try:
+        handoff = json.loads(handoff_text) if handoff_text else None
+    except ValueError:
+        print("supervisor: the hand-over from the earlier code was unreadable", file=sys.stderr)
+        handoff = None
     supervisor = Supervisor(private_key, folder, allowed, status=status)
+    supervisor.releases = releases
+    supervisor.release = rel.of_path(releases, os.environ.get("PYTHONPATH"))
+    supervisor.argv = sys.argv[1:]
     supervisor.workers = Workers(
         supervisor.open_key,
-        LocalLauncher(uid_base=uid_base),
+        LocalLauncher(uid_base=uid_base, releases=releases),
         traders,
         inputs_dir=inputs,
         status=status,
         max_workers=max_workers,
         memory_mb=memory_mb,
     )
+    supervisor.workers.target = supervisor.release
     print(
         f"Trade Blackbox {__version__} supervisor: keys {', '.join(allowed) or 'off'}, "
         f"folder {folder}; recording into {traders}, at most {max_workers} traders, "
         f"{memory_mb or 'no limit of'} MB each; "
         + ("each under its own user" if uid_base is not None else "under this user")
+        + (f"; release {supervisor.release}" if supervisor.release else "")
     )
     try:
-        asyncio.run(supervisor.serve(address))
+        asyncio.run(supervisor.serve(address, control, handoff))
     except KeyboardInterrupt:
         pass
     if supervisor.stopped_by is not None:
@@ -941,6 +957,11 @@ def main(argv: list[str] | None = None) -> int:
         help="run each worker under user and group N + trader id (a server; needs root, D81)",
     )
     sup.add_argument(
+        "--control",
+        metavar="SOCKET",
+        help="a control socket for updates, root only (Docker, D82): state, upgrade",
+    )
+    sup.add_argument(
         "--check-isolation",
         action="store_true",
         help="start a probe in a worker's place, report what it reaches, then stop",
@@ -1094,6 +1115,7 @@ def main(argv: list[str] | None = None) -> int:
             args.inputs_dir,
             args.worker_uid_base,
             args.check_isolation,
+            args.control,
         )
     if args.command == "worker":
         return _worker(args.data_dir, args.inputs_dir)

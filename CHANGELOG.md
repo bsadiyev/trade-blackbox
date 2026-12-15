@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Updates that do not stop recording (D82)
+- In Docker the code runs from releases in the volume `releases`; the supervisor has its own small container that an
+  update keeps. `docker/update.sh` installs the new release and the supervisor moves to it in place, its workers still
+  recording. Each trader's worker moves to the new release when that trader has no open position, at the next
+  midnight in New York at the latest; `--now` moves them all at once for an urgent fix.
+- Workers report their number of open positions. `blackbox-keeper ctl '{"op": "state"}'` in the supervisor's
+  container shows each worker's release and positions.
+- `docker/update.sh` is read whole before its checkout. `docs/docker.md`: the update to 0.4.0 by hand, once.
+- CI: an update to a new commit keeps the supervisor's container and process, and the supervisor reports the new
+  release.
+
 ### 2026-12-15 — Each worker under its trader's own user (D81)
 - On a server the supervisor starts every trader's worker under a user and group of that trader's own
   (id 300000 + the trader's number), with no capability: a worker reaches neither the keys nor another trader's

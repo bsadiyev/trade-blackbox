@@ -22,6 +22,8 @@ import asyncio
 import contextlib
 import json
 import os
+import re
+import signal
 import sys
 import time
 from collections.abc import Callable
@@ -43,6 +45,8 @@ RETRY_MAX_S = 300.0
 STABLE_S = 600.0  # a worker that ran this long starts again after the first pause
 STOP_TIMEOUT_S = 15.0
 MEMORY_CHECK_S = 30.0
+MOVE_CHECK_S = 5.0  # how often workers on an older release are looked at (D82)
+POSITIONS = re.compile(r"(?:^|\s)open positions: (\d+)$")  # the worker's line (`prices.py`)
 DEFAULT_MAX = 20
 DEFAULT_MEMORY_MB = 1024
 
@@ -57,6 +61,8 @@ class Handle(Protocol):
     """A started worker."""
 
     def pid(self) -> int | None: ...
+
+    def fd(self) -> int | None: ...
 
     async def wait(self) -> int: ...
 
@@ -74,6 +80,7 @@ class Launcher(Protocol):
         folder: Path,
         output: Status,
         inputs: Path | None = None,
+        release: str | None = None,
     ) -> Handle: ...
 
 
@@ -81,13 +88,33 @@ def worker_input(env: str, key: str) -> bytes:
     return json.dumps({"env": env, "key": key}).encode("utf-8") + b"\n"
 
 
+async def _reader(stream: asyncio.StreamReader, output: Status) -> None:
+    while line := await stream.readline():
+        output(line.decode("utf-8", "replace").rstrip())
+
+
+async def _read_fd(fd: int, output: Status) -> tuple[asyncio.Task, Any]:
+    """Read a worker's output from a pipe this process owns: it can be handed over by `exec`."""
+    loop = asyncio.get_running_loop()
+    reader = asyncio.StreamReader()
+    pipe = os.fdopen(fd, "rb", buffering=0)
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), pipe)
+    return asyncio.create_task(_reader(reader, output)), pipe
+
+
 class _Process:
-    def __init__(self, proc: asyncio.subprocess.Process, reader: asyncio.Task) -> None:
+    def __init__(
+        self, proc: asyncio.subprocess.Process, reader: asyncio.Task, pipe: Any = None
+    ) -> None:
         self.proc = proc
         self.reader = reader
+        self.pipe = pipe  # the output pipe on Linux, kept open across a hand-over
 
     def pid(self) -> int | None:
         return self.proc.pid
+
+    def fd(self) -> int | None:
+        return self.pipe.fileno() if self.pipe is not None and not self.pipe.closed else None
 
     async def wait(self) -> int:
         code = await self.proc.wait()
@@ -104,16 +131,62 @@ class _Process:
             self.proc.kill()
 
 
+class Adopted:
+    """A worker started by this process before it replaced its code (`exec`, D82): still its
+    child, its output pipe handed over by number."""
+
+    def __init__(self, pid: int, reader: asyncio.Task, pipe: Any) -> None:
+        self._pid = pid
+        self.reader = reader
+        self.pipe = pipe
+
+    @classmethod
+    async def take(cls, pid: int, fd: int, output: Status) -> Adopted:
+        reader, pipe = await _read_fd(fd, output)
+        return cls(pid, reader, pipe)
+
+    def pid(self) -> int | None:
+        return self._pid
+
+    def fd(self) -> int | None:
+        return self.pipe.fileno() if not self.pipe.closed else None
+
+    async def wait(self) -> int:
+        try:
+            _, status = await asyncio.to_thread(os.waitpid, self._pid, 0)
+            code = os.waitstatus_to_exitcode(status)
+        except ChildProcessError:
+            code = -1  # not this process's child: it ended and was taken before
+        with contextlib.suppress(Exception):
+            await self.reader
+        return code
+
+    def terminate(self) -> None:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(self._pid, signal.SIGTERM)
+
+    def kill(self) -> None:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(self._pid, signal.SIGKILL)
+
+
 class LocalLauncher:
     """A worker as a child process of the supervisor.
 
     With `uid_base` (a server, D81) each worker runs under its trader's own user and group, with no
     capability, in folders made its own first (`isolation.py`); without it (a PC, the tests) under
-    the supervisor's user."""
+    the supervisor's user. With `releases` (Docker, D82) a worker runs the code of the release it
+    is started with, `releases/<name>`."""
 
-    def __init__(self, command: list[str] | None = None, uid_base: int | None = None) -> None:
+    def __init__(
+        self,
+        command: list[str] | None = None,
+        uid_base: int | None = None,
+        releases: Path | None = None,
+    ) -> None:
         self.command = command or [sys.executable, "-m", "blackbox", "worker"]
         self.uid_base = uid_base
+        self.releases = Path(releases) if releases is not None else None
 
     async def start(
         self,
@@ -123,9 +196,12 @@ class LocalLauncher:
         folder: Path,
         output: Status,
         inputs: Path | None = None,
+        release: str | None = None,
     ) -> Handle:
         environ = {name: os.environ[name] for name in PASS_ENV if name in os.environ}
         environ["PYTHONUNBUFFERED"] = "1"
+        if self.releases is not None and release is not None:
+            environ["PYTHONPATH"] = str(self.releases / release)
         extra = ["--inputs-dir", str(inputs)] if inputs is not None else []
         options: dict[str, Any] = {}
         if self.uid_base is not None:
@@ -134,18 +210,32 @@ class LocalLauncher:
             uid, gid = isolation.prepare(self.uid_base, user_id, folder, inputs)
             options = isolation.spawn_options(uid, gid)
             options["cwd"] = str(folder)
-        proc = await asyncio.create_subprocess_exec(
-            *self.command,
-            "--data-dir",
-            str(folder),
-            *extra,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-            env=environ,
-            **options,
-        )
-        assert proc.stdin is not None and proc.stdout is not None
+        own_pipe = os.name == "posix"
+        if own_pipe:
+            read_fd, write_fd = os.pipe()
+            options["stdout"] = write_fd
+            options["stderr"] = write_fd
+        else:
+            options["stdout"] = asyncio.subprocess.PIPE
+            options["stderr"] = asyncio.subprocess.STDOUT
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *self.command,
+                "--data-dir",
+                str(folder),
+                *extra,
+                stdin=asyncio.subprocess.PIPE,
+                env=environ,
+                **options,
+            )
+        except BaseException:
+            if own_pipe:
+                os.close(read_fd)
+            raise
+        finally:
+            if own_pipe:
+                os.close(write_fd)
+        assert proc.stdin is not None
         try:
             proc.stdin.write(worker_input(env, key))
             await proc.stdin.drain()
@@ -153,12 +243,11 @@ class LocalLauncher:
             pass  # it ended at once; its exit code tells why
         finally:
             proc.stdin.close()
-
-        async def read(stream: asyncio.StreamReader) -> None:
-            while line := await stream.readline():
-                output(line.decode("utf-8", "replace").rstrip())
-
-        return _Process(proc, asyncio.create_task(read(proc.stdout)))
+        if own_pipe:
+            reader, pipe = await _read_fd(read_fd, output)
+            return _Process(proc, reader, pipe)
+        assert proc.stdout is not None
+        return _Process(proc, asyncio.create_task(_reader(proc.stdout, output)))
 
 
 def resident_mb(pid: int | None) -> float | None:
@@ -185,6 +274,8 @@ class Worker:
     handle: Handle | None = None
     task: asyncio.Task | None = None
     stopping: bool = False
+    release: str | None = None  # the code it runs (D82)
+    positions: int | None = None  # open positions it last reported; None: not known yet
 
 
 class Workers:
@@ -215,6 +306,10 @@ class Workers:
         self.clock = clock
         self.start_gap_s = start_gap_s
         self.workers: dict[int, Worker] = {}
+        # the release a worker starts with, and the move of running ones to it (D82)
+        self.target: str | None = None
+        self.deadline_ms: int | None = None  # moved even with an open position from then on
+        self.urgent = False  # moved at once, whatever their positions
 
     def __repr__(self) -> str:
         return f"Workers(traders_dir={str(self.traders_dir)!r}, running={self.running()})"
@@ -258,6 +353,44 @@ class Workers:
         self.workers[user_id] = w
         w.task = asyncio.create_task(self._run(w), name=f"worker-{user_id}")
 
+    async def adopt(self, state: dict[str, Any]) -> None:
+        """A worker still running from before the supervisor replaced its code (D82)."""
+        user_id = int(state["uid"])
+        w = Worker(user_id)
+        handle = await Adopted.take(int(state["pid"]), int(state["fd"]), self._output(w))
+        w.handle = handle
+        w.state = RUNNING
+        w.since_ms = int(state.get("since_ms") or self.clock() * 1000)
+        w.starts = int(state.get("starts") or 1)
+        w.release = state.get("release")
+        positions = state.get("positions")
+        w.positions = positions if isinstance(positions, int) else None
+        self.workers[user_id] = w
+        w.task = asyncio.create_task(self._run(w, adopted=handle), name=f"worker-{user_id}")
+
+    def handoff(self) -> list[dict[str, Any]]:
+        """What a new supervisor needs to adopt the running workers: no key, no secret."""
+        out = []
+        for w in self.workers.values():
+            if w.handle is None or w.stopping:
+                continue
+            pid, fd = w.handle.pid(), w.handle.fd()
+            if pid is None or fd is None:
+                continue
+            os.set_inheritable(fd, True)
+            out.append(
+                {
+                    "uid": w.user_id,
+                    "pid": pid,
+                    "fd": fd,
+                    "since_ms": w.since_ms,
+                    "starts": w.starts,
+                    "release": w.release,
+                    "positions": w.positions,
+                }
+            )
+        return out
+
     async def stop(self, user_id: int) -> bool:
         """Stop a trader's worker and wait for it; True when there was one."""
         w = self.workers.pop(user_id, None)
@@ -288,9 +421,14 @@ class Workers:
 
     # ---- one worker's life
 
-    async def _run(self, w: Worker) -> None:
+    async def _run(self, w: Worker, adopted: Handle | None = None) -> None:
         uid = w.user_id
         failures = 0
+        if adopted is not None:  # running already: wait for its end, then as usual
+            code = await adopted.wait()
+            w.handle = None
+            if w.stopping or not await self._after(w, code, 0):
+                return
         while not w.stopping:
             try:
                 env, key = self.open_key(uid)
@@ -307,8 +445,10 @@ class Workers:
             started = self.clock()
             try:
                 inputs = self.inputs_dir / str(uid) if self.inputs_dir is not None else None
+                release = self.target
+                w.release, w.positions = release, None
                 w.handle = await self.launcher.start(
-                    uid, env, key, folder, self._output(uid), inputs
+                    uid, env, key, folder, self._output(w), inputs, release
                 )
             except isolation.IsolationError as exc:
                 self._set(w, FAILED)
@@ -326,22 +466,81 @@ class Workers:
                 del key
             if w.stopping:
                 return
-            if code == EXIT_KEY_REFUSED:
-                self._set(w, REFUSED)
-                self.status(f"trader {uid}: the firm refused the key; recording stopped")
-                return
-            if code == EXIT_SETTINGS:
-                self._set(w, FAILED)
-                self.status(f"trader {uid}: the worker cannot run with its settings; stopped")
-                return
             failures = 0 if self.clock() - started >= STABLE_S else failures + 1
-            delay = min(RETRY_FIRST_S * 2 ** max(failures - 1, 0), RETRY_MAX_S)
-            self._set(w, WAITING)
-            self.status(f"trader {uid}: the worker ended (code {code}); again in {delay:.0f} s")
-            await self.sleep(delay)
+            if not await self._after(w, code, failures):
+                return
 
-    def _output(self, user_id: int) -> Status:
-        return lambda line: self.status(f"trader {user_id}: {line}")
+    async def _after(self, w: Worker, code: int | None, failures: int) -> bool:
+        """After a worker ended: False when it is not started again."""
+        uid = w.user_id
+        if code == EXIT_KEY_REFUSED:
+            self._set(w, REFUSED)
+            self.status(f"trader {uid}: the firm refused the key; recording stopped")
+            return False
+        if code == EXIT_SETTINGS:
+            self._set(w, FAILED)
+            self.status(f"trader {uid}: the worker cannot run with its settings; stopped")
+            return False
+        delay = min(RETRY_FIRST_S * 2 ** max(failures - 1, 0), RETRY_MAX_S)
+        self._set(w, WAITING)
+        self.status(f"trader {uid}: the worker ended (code {code}); again in {delay:.0f} s")
+        await self.sleep(delay)
+        return True
+
+    def _output(self, w: Worker) -> Status:
+        def line(text: str) -> None:
+            found = POSITIONS.search(text)
+            if found:
+                w.positions = int(found.group(1))
+            self.status(f"trader {w.user_id}: {text}")
+
+        return line
+
+    # ---- moving to a new release (D82)
+
+    def move_to(self, release: str, deadline_ms: int, urgent: bool = False) -> int:
+        """Workers start with `release` from now on; running ones move when their trader has no
+        open position, all of them at `deadline_ms`, or at once when urgent. Returns how many
+        are to move."""
+        self.target = release
+        self.deadline_ms = deadline_ms
+        self.urgent = urgent
+        return len(self.behind())
+
+    def behind(self) -> list[Worker]:
+        return [
+            w
+            for w in self.workers.values()
+            if w.handle is not None and not w.stopping and w.release != self.target
+        ]
+
+    async def move_one(self) -> int | None:
+        """Restart one worker that runs an older release, when it may move; returns its trader."""
+        now_ms = int(self.clock() * 1000)
+        late = self.deadline_ms is not None and now_ms >= self.deadline_ms
+        for w in sorted(self.behind(), key=lambda w: w.user_id):
+            if w.state != RUNNING:
+                continue
+            if self.urgent or late or w.positions == 0:
+                why = (
+                    "at once"
+                    if self.urgent
+                    else "deadline reached, a trade open over the restart is flagged"
+                    if late and w.positions != 0
+                    else "no open position"
+                )
+                self.status(f"trader {w.user_id}: moves to release {self.target} ({why})")
+                await self.restart(w.user_id)
+                return w.user_id
+        if not self.behind():
+            self.urgent = False
+        return None
+
+    async def watch_moves(self) -> None:
+        while True:
+            await self.sleep(MOVE_CHECK_S)
+            if self.target is not None and await self.move_one() is not None:
+                await self.sleep(self.start_gap_s)
 
     # ---- memory
 

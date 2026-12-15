@@ -6,20 +6,28 @@
 # root can do (a new folder or setting), it stops before restarting anything and says to run docker/setup.sh with
 # sudo. When the recorder runs, it waits for no open trade: a restart during a trade flags that trade. --force
 # restarts anyway. Going back is the same command with the earlier tag.
-# Written for old servers: no `git -C`, no bash 4.4 features.
+# The supervisor's container stays up (D82): the new code becomes the current release, the supervisor moves to it in
+# place, and each trader's worker moves when that trader has no open position, all of them by midnight in New York.
+# --now moves every worker at once (an urgent fix: a trade open over the move is flagged). Only a change to the
+# supervisor's own container restarts all workers; then it waits, like the recorder, unless --force or --now.
+# Written for old servers: no `git -C`, no bash 4.4 features. The whole script is read before it runs, so the
+# checkout below cannot change it under the running shell.
 set -euo pipefail
+main() {
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF=""
 FORCE=0
+NOW=0
 for arg in "$@"; do
     case "$arg" in
         --force) FORCE=1 ;;
+        --now) NOW=1 ;;
         -*) echo "unknown option: $arg" >&2; exit 2 ;;
         *) REF="$arg" ;;
     esac
 done
-[[ -n "$REF" ]] || { echo "usage: update.sh <tag or commit> [--force]" >&2; exit 2; }
+[[ -n "$REF" ]] || { echo "usage: update.sh <tag or commit> [--now] [--force]" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "this user cannot run Docker: add it to the group docker, or use sudo" >&2; exit 1; }
 [[ -e "$SRC/docker/.env" ]] || { echo "not set up yet: run sudo $SRC/docker/setup.sh --domain NAME first" >&2; exit 1; }
 compose() { (cd "$SRC/docker" && docker compose "$@"); }  # files and profiles from docker/.env
@@ -67,7 +75,35 @@ fi
 
 echo "== image"
 compose build --pull
+keeper_old="$(docker inspect -f '{{.Image}}' "$(compose ps -q supervisor 2>/dev/null || true)" 2>/dev/null || true)"
+keeper_new="$(docker image inspect -f '{{.Id}}' trade-blackbox-keeper:local 2>/dev/null || true)"
+if [[ -n "$keeper_old" && "$keeper_old" != "$keeper_new" ]]; then
+    # the supervisor's own container changes: every worker restarts once
+    state="$(ctl '{"op": "state"}' || true)"
+    if [[ $FORCE -eq 0 && $NOW -eq 0 ]] && ! grep -q '"open": 0, "unknown": 0' <<<"$state"; then
+        [[ -n "$state" ]] || state="(the running supervisor cannot be asked: a version before 0.4.0)"
+        echo "$state"
+        echo "this release restarts the supervisor's container, and with it every worker; a trader has an open" >&2
+        echo "position (or one not known yet). Update when none has, or add --force (open trades are flagged)" >&2
+        exit 1
+    fi
+    echo "   the supervisor's container is replaced: every worker restarts"
+fi
 echo "== start"
 compose up -d --remove-orphans
+compose run --rm --no-deps release  # the new code is the current release, whatever `up` did with it
+if [[ -n "$keeper_old" && "$keeper_old" == "$keeper_new" ]]; then
+    echo "== move to the new release"
+    if [[ $NOW -eq 1 ]]; then answer="$(ctl '{"op": "upgrade", "now": true}')"; else answer="$(ctl '{"op": "upgrade"}')"; fi
+    echo "   $answer"
+    grep -q '"ok": true' <<<"$answer" || { echo "the supervisor did not take the release" >&2; exit 1; }
+fi
 compose ps
 docker image prune -f >/dev/null
+}
+
+ctl() {  # one request to the supervisor's control socket (D82)
+    (cd "$SRC/docker" && docker compose exec -T supervisor blackbox-keeper ctl "$1")
+}
+
+main "$@"

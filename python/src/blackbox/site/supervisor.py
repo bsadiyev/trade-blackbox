@@ -14,6 +14,12 @@ supervisor, again after a new key, and stops when the key is dropped (`workers.p
 
 One JSON line asks, one JSON line answers. A key never travels back: no request returns one, and
 neither the log nor an answer ever holds one.
+
+In Docker (D82) a second socket, the control socket, is reachable by root of the supervisor's
+container only (`docker compose exec`): `state` (each worker's release and open positions) and
+`upgrade` (move to the current release: the supervisor replaces its own code at once and keeps its
+workers running, each worker moves when its trader has no open position, all by midnight in New
+York, or at once with `now`).
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ from nacl.public import PrivateKey
 
 from ..config import REST_URL
 from ..rest import is_allowed
+from . import releases as rel
 from .keys import SealError, unseal
 
 if TYPE_CHECKING:
@@ -113,6 +120,12 @@ class Supervisor:
         self.status = status
         self.workers: Workers | None = None  # set when keys also record (part B)
         self.stopped_by: int | None = None  # the signal that ended `serve`
+        # Docker (D82): the volume of releases, the one this process runs, its own arguments
+        self.releases: Path | None = None
+        self.release: str | None = None
+        self.argv: list[str] = []
+        self.exec_into: str | None = None  # set by `upgrade`: replace this process's code
+        self._stop: asyncio.Event | None = None
         self.keys_dir.mkdir(parents=True, exist_ok=True)
         if os.name == "posix":
             os.chmod(self.keys_dir, 0o700)
@@ -200,9 +213,109 @@ class Supervisor:
             await self.workers.restart(user_id)
         return {"ok": True}
 
+    # ---- the control socket (D82)
+
+    async def control(self, request: Any) -> dict[str, Any]:
+        if not isinstance(request, dict) or self.workers is None:
+            return {"ok": False, "reason": "bad"}
+        op = request.get("op")
+        if op == "state":
+            return {"ok": True, **self.state()}
+        if op != "upgrade":
+            return {"ok": False, "reason": "bad"}
+        if self.releases is None:
+            return {"ok": False, "reason": "no releases here"}
+        name = rel.current(self.releases)
+        if name is None:
+            return {"ok": False, "reason": "no current release"}
+        if not rel.fits(self.releases, name):
+            return {"ok": False, "reason": "release built for another Python: rebuild the keeper"}
+        now_ms = int(self.workers.clock() * 1000)
+        urgent = request.get("now") is True
+        moving = self.workers.move_to(name, rel.next_midnight_ms(now_ms), urgent)
+        restarts = name != self.release
+        self.status(
+            f"supervisor: release {name}: {moving} workers to move "
+            + ("at once" if urgent else "when flat, by midnight in New York")
+            + ("; the supervisor moves now" if restarts else "")
+        )
+        if restarts and self._stop is not None:
+            self.exec_into = name
+            asyncio.get_running_loop().call_later(0.2, self._stop.set)
+        return {
+            "ok": True,
+            "release": name,
+            "supervisor_moves": restarts,
+            "workers_to_move": moving,
+        }
+
+    def state(self) -> dict[str, Any]:
+        w = self.workers
+        rows = [
+            {
+                "uid": x.user_id,
+                "state": x.state,
+                "release": x.release,
+                "positions": x.positions,
+                "pid": x.handle.pid() if x.handle is not None else None,
+            }
+            for x in (w.workers.values() if w is not None else [])
+        ]
+        return {
+            "release": self.release,
+            "target": w.target if w is not None else None,
+            "deadline_ms": w.deadline_ms if w is not None else None,
+            "workers": sorted(rows, key=lambda r: r["uid"]),
+            "open": sum(r["positions"] or 0 for r in rows),
+            "unknown": sum(1 for r in rows if r["positions"] is None and r["state"] == "running"),
+        }
+
+    async def _control_client(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        await self._answer(reader, writer, self.control)
+
+    async def _tidy_releases(self) -> None:
+        while True:
+            await asyncio.sleep(60)
+            if self.releases is None or self.workers is None:
+                continue
+            keep = {self.release, self.workers.target}
+            keep |= {w.release for w in self.workers.workers.values()}
+            try:
+                for name in rel.prune(self.releases, keep):
+                    self.status(f"supervisor: release {name} removed, nothing runs it")
+            except OSError as exc:
+                self.status(f"supervisor: releases not tidied ({type(exc).__name__})")
+
+    def _exec(self, listen: int, control: int | None) -> None:
+        """Replace this process's code with the new release; the workers stay its children."""
+        assert self.releases is not None and self.exec_into is not None and self.workers is not None
+        state = {
+            "listen": listen,
+            "control": control,
+            "target": self.workers.target,
+            "deadline_ms": self.workers.deadline_ms,
+            "urgent": self.workers.urgent,
+            "workers": self.workers.handoff(),
+        }
+        for fd in (listen, control):
+            if fd is not None:
+                os.set_inheritable(fd, True)
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(self.releases / self.exec_into)
+        env[rel.HANDOFF_ENV] = json.dumps(state)
+        going = len(state["workers"])
+        self.status(f"supervisor: now on release {self.exec_into}; {going} workers go on")
+        sys.stdout.flush()
+        os.execve(sys.executable, [sys.executable, "-m", "blackbox", *self.argv], env)
+
     # ---- the socket
 
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await self._answer(reader, writer, self.handle)
+
+    async def _answer(self, reader, writer, handler) -> None:
         try:
             line = await reader.readline()
             if not line.endswith(b"\n") or len(line) > LINE_MAX:
@@ -213,7 +326,7 @@ class Supervisor:
                 except ValueError:
                     answer = {"ok": False, "reason": "bad"}
                 else:
-                    answer = await self.handle(request)
+                    answer = await handler(request)
             writer.write(json.dumps(answer).encode("utf-8") + b"\n")
             await writer.drain()
         except (ConnectionError, asyncio.LimitOverrunError, ValueError):
@@ -221,16 +334,35 @@ class Supervisor:
         finally:
             writer.close()
 
-    async def serve(self, address: str) -> None:
+    async def serve(
+        self, address: str, control: str | None = None, handoff: dict[str, Any] | None = None
+    ) -> None:
+        """Until SIGTERM or SIGINT; `handoff`: what the supervisor's earlier code left running."""
         kind, where = parse_address(address)
-        if kind == "unix":
+        if handoff is not None:
+            listening = socket.socket(fileno=int(handoff["listen"]))
+            server = await asyncio.start_unix_server(self._client, sock=listening, limit=LINE_MAX)
+        elif kind == "unix":
             path = Path(where)
             path.unlink(missing_ok=True)
             server = await asyncio.start_unix_server(self._client, str(path), limit=LINE_MAX)
             os.chmod(path, 0o660)  # the website's group may connect, nobody else
         else:
             server = await asyncio.start_server(self._client, *where, limit=LINE_MAX)
+        ctl_server = None
+        if handoff is not None and handoff.get("control") is not None:
+            ctl_sock = socket.socket(fileno=int(handoff["control"]))
+            ctl_server = await asyncio.start_unix_server(
+                self._control_client, sock=ctl_sock, limit=LINE_MAX
+            )
+        elif control is not None:
+            Path(control).unlink(missing_ok=True)
+            ctl_server = await asyncio.start_unix_server(
+                self._control_client, control, limit=LINE_MAX
+            )
+            os.chmod(control, 0o600)  # root of this container only
         stop = asyncio.Event()
+        self._stop = stop
         loop = asyncio.get_running_loop()
 
         def stop_on(sig: int) -> None:
@@ -244,18 +376,41 @@ class Supervisor:
         self.status(f"supervisor: {self.count()} keys, listening on {address}")
         helpers: list[asyncio.Task] = []
         if self.workers is not None:
+            if handoff is not None:
+                await self._adopt(handoff)
             helpers.append(asyncio.create_task(self.workers.start_all(self.stored())))
             helpers.append(asyncio.create_task(self.workers.watch_memory()))
+            helpers.append(asyncio.create_task(self.workers.watch_moves()))
+            if self.releases is not None:
+                helpers.append(asyncio.create_task(self._tidy_releases()))
         try:
             async with server:
                 await stop.wait()
+                if self.exec_into is not None:
+                    listen = server.sockets[0].fileno()
+                    ctl = ctl_server.sockets[0].fileno() if ctl_server is not None else None
+                    self._exec(listen, ctl)  # does not return
         finally:
             for task in helpers:
                 task.cancel()
+            if ctl_server is not None:
+                ctl_server.close()
             if self.workers is not None:
                 # each worker closes its log before the supervisor ends
                 await asyncio.shield(self.workers.stop_all())
             self.status("supervisor: stopped")
+
+    async def _adopt(self, handoff: dict[str, Any]) -> None:
+        assert self.workers is not None
+        self.workers.target = handoff.get("target")
+        self.workers.deadline_ms = handoff.get("deadline_ms")
+        self.workers.urgent = bool(handoff.get("urgent"))
+        for item in handoff.get("workers") or []:
+            try:
+                await self.workers.adopt(item)
+            except (OSError, KeyError, ValueError, TypeError) as exc:
+                self.status(f"supervisor: a running worker not taken over ({type(exc).__name__})")
+        self.status(f"supervisor: {len(self.workers.workers)} running workers taken over")
 
 
 class SupervisorDown(Exception):

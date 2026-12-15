@@ -45,6 +45,9 @@ class FakeHandle:
     def pid(self) -> int:
         return 1000 + self.user_id
 
+    def fd(self) -> int | None:
+        return None
+
     async def wait(self) -> int:
         return await asyncio.shield(self.done)
 
@@ -65,10 +68,14 @@ class FakeLauncher:
         self.started: list[tuple[int, str, str, Path]] = []
         self.handles: list[FakeHandle] = []
         self.inputs: list[Path | None] = []
+        self.releases: list[str | None] = []
+        self.outputs: list = []
 
-    async def start(self, user_id, env, key, folder, output, inputs=None):
+    async def start(self, user_id, env, key, folder, output, inputs=None, release=None):
         self.started.append((user_id, env, key, folder))
         self.inputs.append(inputs)
+        self.releases.append(release)
+        self.outputs.append(output)
         output("hello")
         handle = FakeHandle(user_id)
         self.handles.append(handle)
