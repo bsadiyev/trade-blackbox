@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-15
+
+The hosted version: each worker runs under its trader's own user, isolated from the other
+workers and from the keys, and an update in Docker no longer stops the recording. Nothing changes in the Windows
+program.
+
+### 2026-12-15 — Release 0.4.0
+- Package version 0.4.0. Release text in `.github/release-notes/v0.4.0.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-15 — Updates that do not stop recording (D82)
 - In Docker the code runs from releases in the volume `releases`; the supervisor has its own small container that an
   update keeps. `docker/update.sh` installs the new release and the supervisor moves to it in place, its workers still
@@ -949,7 +959,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.0
 [0.3.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.2
 [0.3.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.0
