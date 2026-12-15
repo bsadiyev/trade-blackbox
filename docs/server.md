@@ -180,7 +180,7 @@ Check from the PC: `https://blackbox.example.com` opens the start page, "Try the
 Stage H4 (D70). A trader connects a read-only key on the website, after a notice to read and confirm. The website
 seals the key with the public key of the **supervisor**, a third service, `blackbox-supervisor`, and cannot open it
 again. The supervisor checks a new key with the firm by one `GET /accounts` and keeps it, still sealed, in
-`/var/lib/blackbox-keys` (mode 700). It runs as root with six capabilities only (`CapabilityBoundingSet` in
+`/var/lib/blackbox-keys` (mode 700). It runs as root with seven capabilities only (`CapabilityBoundingSet` in
 `blackbox-supervisor.service`), to start each trader's worker under that trader's own user and group, id 300000 + the
 trader's number, which keeps none of them (D81). The website reaches it only through the socket
 `/run/blackbox-keys/supervisor.sock` (group `blackbox`).
@@ -219,7 +219,7 @@ the service's settings, and reports what it reaches. The last line must be `isol
 ```bash
 sudo systemd-run --wait --pipe --quiet -p Group=blackbox -p EnvironmentFile=/etc/blackbox/keys.env \
   -p Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock \
-  -p "CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_KILL" \
+  -p "CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_KILL" \
   /opt/blackbox/venv/bin/blackbox supervisor --check-isolation --worker-uid-base 300000 \
   --keys-dir /var/lib/blackbox-keys --private-key /etc/blackbox/supervisor.key \
   --traders-dir /var/lib/blackbox/traders --inputs-dir /var/lib/blackbox/inputs

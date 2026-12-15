@@ -72,9 +72,10 @@ services:
       target: keeper
     # no dependency on it: a new release must never recreate this container; keeper.sh waits for the first one
     # root with these capabilities only, to start each trader's worker under its own user (D81):
-    # the worker drops them all and reaches neither the keys nor another trader's folders
+    # the worker drops them all and reaches neither the keys nor another trader's folders.
+    # FSETID keeps the set-group-id bit of the trader folders on every file system (D83)
     user: "0:10001"
-    cap_add: [SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE, KILL]
+    cap_add: [SETUID, SETGID, CHOWN, FOWNER, FSETID, DAC_OVERRIDE, KILL]
     command:
       [--keys-dir, /keys, --private-key, /run/secrets/supervisor.key,
        --traders-dir, /traders, --inputs-dir, /inputs, --worker-uid-base, "300000"]

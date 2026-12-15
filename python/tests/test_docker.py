@@ -72,7 +72,7 @@ def test_the_supervisor_gets_the_private_key_and_the_website_does_not():
     assert "secrets:\n      - supervisor.key" in supervisor
     # root with a few capabilities, to start each worker under its trader's own user (D81)
     assert 'user: "0:10001"' in supervisor
-    assert "cap_add: [SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE, KILL]" in supervisor
+    assert "cap_add: [SETUID, SETGID, CHOWN, FOWNER, FSETID, DAC_OVERRIDE, KILL]" in supervisor
     assert '--worker-uid-base, "300000"]' in supervisor
     assert "privileged" not in supervisor and "SYS_ADMIN" not in supervisor
     assert "--private-key, /run/secrets/supervisor.key" in supervisor
@@ -200,3 +200,13 @@ def test_update_moves_to_the_release_and_is_read_whole_before_it_runs():
     assert '"op": "upgrade", "now": true' in update and '"op": "upgrade"}' in update
     assert "--now" in update and "git -C" not in update.replace("no `git -C`", "")
     assert "blackbox-keeper ctl" in update
+
+
+def test_update_sees_a_change_to_the_supervisors_settings():
+    """D83: a change to the supervisor's service in compose.yaml replaces its container like a new
+    image, so the update waits for no open position there too."""
+    update = text("update.sh")
+    assert "compose config --hash supervisor" in update
+    assert update.index('conf_old="$(compose config --hash') < update.index("checkout --quiet")
+    assert '[[ "$keeper_old" == "$keeper_new" ]] || replaced=1' in update
+    assert "if [[ $replaced -eq 1 ]]; then" in update

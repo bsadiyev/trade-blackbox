@@ -229,27 +229,80 @@ def test_the_folders_of_the_install_let_workers_pass_but_not_list():
         assert '-m 2771 "$DATA/inputs"' in text, script
 
 
-def test_the_set_group_id_bit_is_set_while_the_folder_has_the_supervisors_group(
-    tmp_path, monkeypatch
-):
-    """Without CAP_FSETID a chmod drops the bit when the folder's group is not the caller's."""
+class OldXfs:
+    """A file system that drops the set-group-id bit on every chown (XFS on kernel 3.10, D83)."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.mode: dict[Path, int] = {}
+        self.ids: dict[Path, tuple[int, int]] = {}
+        monkeypatch.setattr(isolation.os, "lchown", self.lchown, raising=False)
+        monkeypatch.setattr(isolation.os, "chmod", self.chmod)
+
+    def lchown(self, path, uid, gid) -> None:
+        path = Path(path)
+        old = self.ids.get(path, (-1, -1))
+        self.ids[path] = (old[0] if uid == -1 else uid, old[1] if gid == -1 else gid)
+        self.mode[path] = self.mode.get(path, 0o750) & ~0o2000
+
+    def chmod(self, path, mode) -> None:
+        self.mode[Path(path)] = mode  # the supervisor has CAP_FSETID: the bit is kept
+
+
+def test_the_set_group_id_bit_survives_a_file_system_that_drops_it_on_chown(tmp_path, monkeypatch):
     traders, inputs = layout(tmp_path)
-    events: list[tuple] = []
-    monkeypatch.setattr(isolation.os, "getegid", lambda: 10001, raising=False)
-    monkeypatch.setattr(
-        isolation.os, "lchown", lambda p, u, g: events.append(("own", Path(p), u, g)), raising=False
-    )
-    monkeypatch.setattr(isolation.os, "chmod", lambda p, m: events.append(("mode", Path(p), m)))
+    fs = OldXfs(monkeypatch)
     isolation.prepare(BASE, 7, traders / "7", inputs / "7")
-    expected = {
-        traders / "7": (0o2750, 300_007, traders.stat().st_gid),
-        inputs / "7" / "inbox": (0o2770, inputs.stat().st_uid, 300_007),
+    assert fs.mode[traders / "7"] == 0o2750
+    assert fs.mode[inputs / "7"] == 0o2770
+    assert fs.mode[inputs / "7" / "inbox"] == 0o2770
+
+
+def test_a_file_the_worker_made_with_its_own_group_goes_back_to_the_website(tmp_path, monkeypatch):
+    """Only what has another owner or group is changed; the rest is left alone."""
+    traders, inputs = layout(tmp_path)
+    folder = traders / "7"
+    folder.mkdir()
+    for name in ("events_2026-12-15.jsonl", "markets.json"):
+        (folder / name).write_text("{}")
+    site_gid = traders.stat().st_gid
+    right = (300_007, site_gid)
+    ids = {folder: right, folder / "events_2026-12-15.jsonl": right}
+    ids[folder / "markets.json"] = (300_007, 300_007)  # made while the bit was lost
+    monkeypatch.setattr(isolation, "_ids_of", lambda p: ids[Path(p)])
+    owners = Owners(monkeypatch)
+    isolation.prepare(BASE, 7, folder, None)
+    changed = {p for p in owners.owner if p.parent == folder}
+    assert changed == {folder / "markets.json"}
+    assert owners.owner[folder / "markets.json"] == right
+
+
+def _stats(table):
+    from types import SimpleNamespace
+
+    return lambda p: SimpleNamespace(**table[Path(p)])
+
+
+def test_the_check_fails_when_a_folder_lost_its_set_group_id_bit(tmp_path, monkeypatch):
+    traders, inputs = tmp_path / "t", tmp_path / "i"
+    for d in (traders / "5", inputs / "5" / "inbox"):
+        d.mkdir(parents=True)
+    (traders / "5" / "probe-write").write_text("x")
+    good = {
+        traders: {"st_mode": 0o42751, "st_gid": 10001},
+        traders / "5": {"st_mode": 0o42750, "st_gid": 10001},
+        inputs / "5": {"st_mode": 0o42770, "st_gid": 300005},
+        inputs / "5" / "inbox": {"st_mode": 0o42770, "st_gid": 300005},
+        traders / "5" / "probe-write": {"st_mode": 0o100640, "st_gid": 10001},
     }
-    for part, (mode, uid, gid) in expected.items():
-        steps = [e for e in events if e[1] == part]
-        at = steps.index(("mode", part, mode))
-        assert steps[at - 1] == ("own", part, -1, 10001)  # the caller's group first
-        assert steps[at + 1] == ("own", part, uid, gid)  # then the owners: a chown keeps the bit
+    monkeypatch.setattr(isolation, "_stat", _stats(good))
+    assert isolation.kept_groups(traders, inputs, 5) == []
+    lost = dict(good)
+    lost[traders / "5"] = {"st_mode": 0o40750, "st_gid": 10001}
+    lost[traders / "5" / "probe-write"] = {"st_mode": 0o100640, "st_gid": 300005}
+    monkeypatch.setattr(isolation, "_stat", _stats(lost))
+    problems = isolation.kept_groups(traders, inputs, 5)
+    assert len(problems) == 2
+    assert "set-group-id" in problems[0] and "website cannot read" in problems[1]
 
 
 def test_the_probe_runs_the_supervisors_own_code(tmp_path, monkeypatch):
@@ -273,6 +326,7 @@ def test_the_probe_runs_the_supervisors_own_code(tmp_path, monkeypatch):
     monkeypatch.setattr(isolation, "prepare", fake_prepare)
     monkeypatch.setattr(isolation.os, "lchown", lambda *a: None, raising=False)
     monkeypatch.setattr(isolation.subprocess, "run", fake_run)
+    monkeypatch.setattr(isolation, "kept_groups", lambda *a: [])
     monkeypatch.setenv("PYTHONPATH", "/releases/0.4.0-aaaaaaaaaaaa")
     monkeypatch.setenv("BLACKBOX_KEYS", "sandbox")  # a setting of the supervisor: not passed
     problems = isolation.check(BASE, tmp_path / "t", tmp_path / "i", tmp_path / "k", tmp_path, None)

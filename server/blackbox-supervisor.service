@@ -56,7 +56,7 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 # no RestrictSUIDSGID: each trader folder keeps the set-group-id bit, so the website's group reads new files
 LockPersonality=yes
-CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_KILL
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_KILL
 SystemCallArchitectures=native
 
 [Install]
