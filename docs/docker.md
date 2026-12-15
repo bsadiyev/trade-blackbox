@@ -151,7 +151,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.0      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.1      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -178,6 +178,13 @@ is root's, so give it once to the person who updates: `sudo chown -R NAME /opt/b
 When a release needs setup that only root can do (a new folder or setting), `update.sh` moves the code, restarts
 nothing and says so (exit 3). Then root runs `sudo /opt/blackbox/src/docker/setup.sh` once: it builds and restarts
 too. `setup.sh` records the level of setup it did in `docker/.env`; each release's `setup.sh` names the level it needs.
+
+**From 0.4.0 to 0.4.1.** 0.4.1 gives the supervisor one more capability (D83), which replaces its container once;
+the update script of 0.4.0 does not see that change. Update at a moment when no trader has an open position:
+
+```bash
+/opt/blackbox/src/docker/update.sh v0.4.1 --force
+```
 
 **From 0.3.2 to 0.4.0.** The update script of 0.3.2 does not know releases. Move the code by hand and run the new
 script, at a moment when no trader has an open position: the supervisor's container is replaced once, so every
