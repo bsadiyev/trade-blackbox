@@ -233,6 +233,9 @@
         keyState = k;
         $("keyClosed").hidden = k.allowed.length > 0 || !!k.key;
         $("keyOn").hidden = !k.key;
+        // with a key the recording comes first, and the bar to the trader's own pages is shown
+        $("recCard").hidden = !k.key;
+        if ($("siteNav")) $("siteNav").hidden = !k.key;
         $("keyForm").hidden = !!k.key || k.allowed.length === 0;
         if (k.key) {
           $("keyEnv").textContent = k.key.env;

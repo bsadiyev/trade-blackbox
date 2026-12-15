@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — Navigation of the website
+- Every page of the app on the website (`/my/`, `/demo/` and the day reports) has a bar of links under the casing:
+  session screen, overview, plan, rules, reports, settings and the account. Before, the session screen had no way
+  back. The PC pages are unchanged: the website adds the bar when it serves them.
+- The account page leads with "Your recording" when a key is connected, with the links to the trader's own pages
+  and the same bar; the demo comes after it.
+- README: pictures of the website; recording with a key on the server is described as a closed beta.
+
 ### 2026-12-15 — The screens on the trader's own recording (stage H4, part C1)
 - Under `/my/` a signed-in trader with a key has the pages of the app on the recording of the server: the session
   screen, the presses, the day plan, the check-out, the rules, the process mode and the reports (D75). The account

@@ -87,14 +87,64 @@ def one_script(html: str) -> str:
 SCREENS = {"": "app.html", "plan": "plan.html", "checkout": "checkout.html"}
 
 
+DEMO, OWN = "/demo/", "/my/"
+
+# The website's navigation over the pages of the app: the pages are the PC's, which has no such bar
+# (its session screen opens in a tab of its own), so the website adds it under the casing when it
+# serves them. Links only: no script. `current` marks the page shown.
+NAV = (
+    ("dashboard", "Session screen", "dashboard/"),
+    ("", "Overview", ""),
+    ("plan", "Plan", "plan/"),
+    ("rules", "Rules", "#rules"),
+    ("reports", "Reports", "#reports"),
+    ("settings", "Settings", "#settings"),
+)
+NAV_STYLE = (
+    "<style>"
+    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;padding:8px 16px;overflow-x:auto;"
+    "white-space:nowrap;border-bottom:1px solid var(--line,rgba(127,127,127,.3));"
+    "font:600 14px/1.4 var(--font-sans,var(--sans,system-ui,sans-serif));scrollbar-width:none}"
+    ".tb-sitenav a{color:var(--text-2,var(--dim,inherit));text-decoration:none;padding:2px 0;"
+    "border-bottom:2px solid transparent}"
+    ".tb-sitenav a:hover{color:var(--text,inherit)}"
+    ".tb-sitenav a[aria-current]{color:var(--text,inherit);border-bottom-color:currentColor}"
+    ".tb-sitenav .grow{flex:1}"
+    "</style>"
+)
+
+
+def site_nav(base: str, current: str, *, hidden: bool = False) -> str:
+    """The navigation bar of the website over the pages under `base` (DEMO or OWN)."""
+    links = []
+    for name, text, href in NAV:
+        mark = ' aria-current="page"' if name == current else ""
+        links.append(f'<a href="{base}{href}"{mark}>{text}</a>')
+    links.append('<span class="grow"></span>')
+    mark = ' aria-current="page"' if current == "account" else ""
+    links.append(f'<a href="/app"{mark}>Account</a>')
+    attrs = ' id="siteNav" hidden' if hidden else ""
+    return f'{NAV_STYLE}<nav class="tb-sitenav" aria-label="Pages"{attrs}>{"".join(links)}</nav>'
+
+
+def with_nav(html: str, base: str, current: str) -> str:
+    """`html` with the website's navigation right under its casing (the page's first header), or at
+    the top of its body when it has none. A page with neither is served as it is."""
+    found = re.search(r"</header>", html) or re.search(r"<body[^>]*>", html)
+    if found is None:
+        return html
+    return html[: found.end()] + site_nav(base, current) + html[found.end() :]
+
+
 @cache
-def screen(name: str) -> tuple[str, str]:
-    """A page of the demo and the CSP source that lets its inline script run."""
+def screen(name: str, base: str = DEMO) -> tuple[str, str]:
+    """A page of the app under `base` and the CSP source that lets its inline script run."""
     if name == "dashboard":
         html = session_page(None, assets.PREFIX)
     else:
         page = resources.files("blackbox").joinpath(f"web/{SCREENS[name]}").read_text("utf-8")
         html = page.replace(ASSETS, assets.PREFIX)
+    html = with_nav(html, base, name)
     return html, one_script(html)
 
 
@@ -199,6 +249,8 @@ class Site:
             return self._secure(RedirectResponse("/app", 303))
         html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
+        # on the account page: the bar to the trader's own pages, shown once a key is connected
+        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "account", hidden=True))
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp()
         return self._secure(response)
@@ -255,7 +307,7 @@ class Site:
             return self._off()
         if not request.url.path.endswith("/"):  # the relative links between the pages need it
             return self._secure(RedirectResponse(f"/demo/{name}/", 308))
-        html, script = screen(name)
+        html, script = screen(name, DEMO)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(script)
         return self._secure(response)
@@ -345,6 +397,7 @@ class Site:
         html = await run_in_threadpool(demo.report, request.path_params["name"], demos.clock())
         if html is None:
             return self._off()
+        html = with_nav(html, DEMO, "reports")
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(one_script(html))
         return self._secure(response)
@@ -368,7 +421,7 @@ class Site:
             return self._secure(RedirectResponse("/signin", 303))
         if not request.url.path.endswith("/"):
             return self._secure(RedirectResponse(f"/my/{name}/", 308))
-        html, script = screen(name)
+        html, script = screen(name, OWN)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(script)
         return self._secure(response)
@@ -444,6 +497,7 @@ class Site:
         html = await run_in_threadpool(own.report, request.path_params["name"])
         if html is None:
             return self._off()
+        html = with_nav(html, OWN, "reports")
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(one_script(html))
         return self._secure(response)

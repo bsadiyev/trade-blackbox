@@ -15,10 +15,17 @@
 </head>
 <body data-page="app">
 <header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="grow"></span><span class="tb-clock" id="who"></span><button type="button" id="signout" class="tb-chip-btn">Sign out</button><button type="button" class="tb-theme-btn"></button></header>
+<!--SITE_NAV-->
 <div class="tb-stripes"></div>
 <main class="page wide">
 <h1>Account</h1>
 <p class="lead">Your account is ready. In the demo your rules are kept with the account.</p>
+
+<section class="tb-card" id="recCard" hidden aria-labelledby="hRec">
+<h2 id="hRec">Your recording</h2>
+<p id="keyRec"></p>
+<div class="row"><wa-button href="/my/dashboard/" variant="neutral" appearance="accent" pill>Open my session screen</wa-button><wa-button href="/my/" appearance="outlined" pill>Rules, plan and reports</wa-button></div>
+</section>
 
 <section class="tb-card" aria-labelledby="hDemo">
 <h2 id="hDemo">Demo session</h2>
@@ -31,8 +38,6 @@
 <p id="keyClosed" hidden>Connecting a key is not open on this server yet. The demo works without one.</p>
 <div id="keyOn" hidden class="narrow">
 <p class="ok">Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span id="keyAdded"></span></p>
-<p id="keyRec"></p>
-<div class="row"><wa-button href="/my/dashboard/" variant="neutral" appearance="accent" pill>Open my session screen</wa-button><wa-button href="/my/" appearance="outlined" pill>Rules, plan and reports</wa-button></div>
 <p>The site keeps only this mask; the key itself is kept encrypted and is never shown again. To stop its use at once, revoke it at the firm too.</p>
 <p class="msg" id="dropMsg"></p>
 <div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button></div>

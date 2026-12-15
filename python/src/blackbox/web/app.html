@@ -355,6 +355,12 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
   scrollTo(0, 0);
   if (configured && location.hash.slice(1) !== e.detail.name && (location.hash || e.detail.name !== "session"))
     location.hash = e.detail.name;
+  // the website's bar of links over this page (the PC has none): the tab shown is the current link
+  for (const a of document.querySelectorAll(".tb-sitenav a")) {
+    const tab = a.hash ? a.hash.slice(1) : a.pathname === location.pathname ? "session" : "";
+    if (tab === e.detail.name) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
 });
 addEventListener("hashchange", showTab);
 
