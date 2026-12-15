@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-15
+
+The trader folders of the hosted version keep their set-group-id bit on every file system, so the website reads
+what a worker writes and the worker what the website queues. Nothing changes in the Windows program.
+
+### 2026-12-15 — Release 0.4.1
+- Package version 0.4.1. Release text in `.github/release-notes/v0.4.1.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-15 — Trader folders keep their set-group-id bit (D83)
 - On some file systems (XFS on Linux 3.10) the trader folders lost their set-group-id bit when the supervisor gave
   them to the trader, so a new file of a worker had the worker's group and the website could not read it (the
@@ -970,7 +979,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.1
 [0.4.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.0
 [0.3.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.2
 [0.3.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.3.1
