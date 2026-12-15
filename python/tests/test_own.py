@@ -378,7 +378,9 @@ def test_plan_rules_display_and_checkout_of_each_trader_stay_apart(own):
     a, folder_a = recording(own, "a@example.com")
     b, folder_b = recording(own, "b@example.com")
     plan = a.get("/my/api/plan").json()
-    assert plan["recording"] and plan["day"] == today()
+    # no session yet today: the page offers "Start session" with the markets (D76)
+    assert not plan["recording"] and plan["day"] == today()
+    assert plan["markets"]["max"] == 3 and plan["markets"]["chosen"] == []
     assert mypost(a, "plan/no-session").json()["ok"]
     assert plan_path(folder_a, today()).is_file() and not plan_path(folder_b, today()).exists()
 
@@ -503,3 +505,39 @@ def test_the_pc_pages_have_no_website_navigation():
         page = resources.files("blackbox").joinpath(f"web/{name}").read_text("utf-8")
         assert 'class="tb-sitenav"' not in page
     assert 'class="tb-sitenav"' not in session_page(None)
+
+
+def test_start_session_with_markets_is_the_traders_own(own):
+    """Stage H4 part C3 (D76): "Start session" queues the day plan and the session's markets."""
+    from blackbox.session_markets import session_now, write_markets
+
+    a, folder_a = recording(own, "a@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    data = [
+        {"provider": "composite", "symbol": "XYZ100", "coin": "XYZ100", "default_venue": True},
+        {"provider": "binance", "symbol": "BTC", "coin": "BTCUSDT", "default_venue": True},
+    ]
+    write_markets(folder_a, data, int(time.time() * 1000))
+    plan = a.get("/my/api/plan").json()
+    assert [m["market"] for m in plan["markets"]["choices"]] == [
+        "binance:BTCUSDT",
+        "composite:XYZ100",
+    ]
+    assert b.get("/my/api/plan").json()["markets"]["choices"] == []  # b's worker read no list
+
+    r = mypost(a, "plan/save", {"rules": {}, "record": True, "markets": ["binance:ETH"]})
+    assert r.status_code == 400 and "not in the firm's list" in r.json()["message"]
+    four = ["composite:XYZ100", "binance:BTCUSDT", "a:A", "b:B"]
+    assert mypost(a, "plan/save", {"rules": {}, "record": True, "markets": four}).status_code == 400
+    r = mypost(a, "plan/save", {"rules": {}, "record": True, "markets": ["composite:XYZ100"]})
+    assert r.status_code == 200 and r.json()["message"].startswith(
+        "Session started. Prices: XYZ100"
+    )
+    assert session_now(folder_a, today(), None)[:2] == (True, ["composite:XYZ100"])
+    assert session_now(folder_b, today(), None) == (False, [], None)
+    after = a.get("/my/api/plan").json()
+    assert after["recording"] and after["markets"]["chosen"] == ["composite:XYZ100"]
+    assert not b.get("/my/api/plan").json()["recording"]
+    # a second start the same day changes nothing
+    mypost(a, "plan/save", {"rules": {}, "record": True, "markets": ["binance:BTCUSDT"]})
+    assert session_now(folder_a, today(), None)[1] == ["composite:XYZ100"]

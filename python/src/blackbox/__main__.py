@@ -199,6 +199,7 @@ def _record(
         telegram_meta=telegram_meta,
         unattended=watch,
         companion=companion,
+        prices=inputs_dir is not None,  # the hosted version: prices by session and position
     )
     start_ms = int(time.time() * 1000)
     try:

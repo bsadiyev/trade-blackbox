@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-15 — "Start session" and prices on the server (stage H4, part C3)
+- The day plan page on the website offers "Start session" with up to three markets from the firm's list (D76).
+  Prices of those markets are recorded until "End the day" or New York midnight, and the market of every open
+  position until it is closed, also one outside the list. With no session and no open position no price is recorded.
+- The worker subscribes and drops each market on its own on one market data socket and logs every change
+  (`subscribe` and `unsubscribe` with the market, `idle` when the socket is closed for want of a market).
+- `rebuild`: a trade on a market recorded only for part of its life gets `tick_gap`. Logs without the new markers
+  read as before; `record --market` on the PC is unchanged.
+- The session screen says when no session is started. `docs/api-notes.md`: subscriptions on one socket, seen on the
+  sandbox (an `unsub` has no answer); a fixture of those frames. `docs/hosted.md`: memory measured with prices.
+
 ### 2026-12-15 — Navigation of the website
 - Every page of the app on the website (`/my/`, `/demo/` and the day reports) has a bar of links under the casing:
   session screen, overview, plan, rules, reports, settings and the account. Before, the session screen had no way

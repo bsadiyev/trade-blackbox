@@ -14,6 +14,11 @@ stream stopped.
 
 Tick gaps: while the market data socket is down (a market `disconnect` meta, or a restart, until the
 next tick) MAE/MFE cannot see the price. A trade open during such a gap gets `incomplete=tick_gap`.
+On the hosted version markets are subscribed and dropped while recording (D76): each `subscribe`
+meta with a `market` opens a window of that market at its first tick after, an `unsubscribe` closes
+it at its `until_ms`, a disconnect or a restart at the market's last tick. A trade on such a market
+that is not inside one window, as a position opened before its market was recorded, gets
+`tick_gap` too.
 
 Midnight (D62): when the recorder ran across New York midnight, the new day's log opens with a
 `rotate` meta. `rebuild_log` then reads the day before as well, as far back as the entry of a trade
@@ -303,6 +308,10 @@ class _Builder:
         self.last_tick: float | None = None  # newest tick server `time`, any market
         self.market_down = False  # a market disconnect was logged and no tick came since
         self.tick_gaps: list[tuple[float, float]] = []  # (last tick before, first tick after)
+        # markets subscribed while recording (D76): [first tick, until] by (provider, symbol)
+        self.windows: dict[tuple[str, str], list[list[float]]] = {}
+        self.window_wait: set[tuple[str, str]] = set()  # subscribed, no tick yet
+        self.market_tick: dict[tuple[str, str], float] = {}  # newest tick by market
         self.gap_trades: list[tuple[tuple[str, str], Trade]] = []
         self.rotated: str | None = None  # day of a `rotate` just read: the next record opens it
         self.day = ""  # the day begun with the last `rotate`
@@ -340,9 +349,13 @@ class _Builder:
             for trade in self.open.values():
                 trade.incomplete.add("restart")
             self.market_down = True  # no ticks while the recorder was not running
+            self._close_windows()
         elif src == "meta" and frame.get("type") == "disconnect":
             if frame.get("stream") == "market":
                 self.market_down = True
+                self._close_windows()
+        elif src == "meta" and frame.get("type") in ("subscribe", "unsubscribe", "idle"):
+            self._window(frame)
         elif src == "meta" and frame.get("type") == "rotate":
             self.rotated = _rotate_to(rec)
 
@@ -384,10 +397,54 @@ class _Builder:
             self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
         for trade in self.trades:
             _excursions(trade, self.ticks.get((trade.provider, trade.symbol), []))
-            if trade.entry_order_id is not None and _overlaps(trade, self.tick_gaps):
+            if trade.entry_order_id is not None and (
+                _overlaps(trade, self.tick_gaps) or self._outside_windows(trade)
+            ):
                 trade.incomplete.add("tick_gap")
         self.fills.sort(key=lambda f: f.time_ms)
         return Result(self.fills, self.trades, self.skipped_replays)
+
+    # ---- markets subscribed while recording (D76)
+
+    def _window(self, frame: dict) -> None:
+        if frame.get("stream") != "market":
+            return
+        if frame["type"] == "idle":
+            self._close_windows()
+            return
+        text = frame.get("market")
+        provider, _, symbol = text.partition(":") if isinstance(text, str) else ("", "", "")
+        if not provider or not symbol:
+            return  # the fixed subscriptions of `record --market`: nothing to track
+        key = (provider, symbol)
+        windows = self.windows.setdefault(key, [])
+        is_open = bool(windows) and windows[-1][1] == float("inf")
+        if frame["type"] == "subscribe":
+            if not is_open:
+                self.window_wait.add(key)
+            return
+        self.window_wait.discard(key)
+        if is_open:
+            until = frame.get("until_ms")
+            if not isinstance(until, (int, float)) or isinstance(until, bool):
+                until = self.market_tick.get(key, windows[-1][0])
+            windows[-1][1] = max(float(until), windows[-1][0])
+
+    def _close_windows(self) -> None:
+        """The socket is gone: every open window ends at its market's last tick."""
+        self.window_wait.clear()
+        for key, windows in self.windows.items():
+            if windows and windows[-1][1] == float("inf"):
+                windows[-1][1] = self.market_tick.get(key, windows[-1][0])
+
+    def _outside_windows(self, trade: Trade) -> bool:
+        """True for a trade on a market subscribed while recording that no window covers whole."""
+        windows = self.windows.get((trade.provider, trade.symbol))
+        if windows is None:
+            return False
+        end = trade.exit_time if trade.exit_time is not None else trade.gap_from
+        end = float("inf") if end is None else end
+        return not any(lo <= trade.entry_time and end <= hi for lo, hi in windows)
 
     # ---- gaps (D26)
 
@@ -486,7 +543,12 @@ class _Builder:
             price, t = _num_str(ev.get("price")), ev.get("time")
             if price is None or not isinstance(t, int):
                 continue
-            self.ticks.setdefault((ev.get("provider"), ev.get("symbol")), []).append((t, price))
+            key = (ev.get("provider"), ev.get("symbol"))
+            self.ticks.setdefault(key, []).append((t, price))
+            if key in self.window_wait:
+                self.window_wait.discard(key)
+                self.windows.setdefault(key, []).append([t, float("inf")])
+            self.market_tick[key] = max(t, self.market_tick.get(key, t))
             if self.market_down:
                 if self.last_tick is not None:
                     self.tick_gaps.append((self.last_tick, t))

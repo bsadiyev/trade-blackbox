@@ -1,0 +1,358 @@
+"""Stage H4 part C3 (D76): the session, the markets a worker records, and the per-market windows.
+
+A worker records prices while a session is on (its markets) or a position is open (its market).
+The market socket subscribes and drops markets one by one; the rebuild flags a trade on such a
+market that no subscription window covers whole.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+import time
+from pathlib import Path
+
+import pytest
+from fakes import FAKE_KEY, FakeWs, wait_for
+from test_rebuild import T0, fill, rec, tick
+
+from blackbox.days import trading_day
+from blackbox.inbox import InputError, apply
+from blackbox.market_stream import Market, MarketStream
+from blackbox.prices import Prices
+from blackbox.rawlog import RawLog
+from blackbox.rebuild import rebuild, trade_row
+from blackbox.session_markets import (
+    check_markets,
+    coin_of,
+    last_markets,
+    market_choices,
+    read_markets,
+    read_starts,
+    record_start,
+    session_now,
+    session_path,
+    write_markets,
+)
+from blackbox.view import _Status as RecorderStatus
+
+S = 1000
+BTC, XYZ = Market("binance", "BTCUSDT"), Market("composite", "XYZ100")
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def today() -> str:
+    return trading_day(now_ms()).isoformat()
+
+
+# ---- the session file
+
+
+def test_markets_of_a_start_are_checked():
+    assert check_markets(["composite:XYZ100", "binance:BTCUSDT", "composite:XYZ100"]) == [
+        "composite:XYZ100",
+        "binance:BTCUSDT",
+    ]
+    for bad in ("composite:XYZ100", [1], ["nocolon"], ["a:A", "b:B", "c:C", "d:D"]):
+        with pytest.raises(ValueError):
+            check_markets(bad)
+
+
+def test_a_session_runs_from_its_start_to_the_close(tmp_path):
+    start = now_ms()
+    day = trading_day(start).isoformat()
+    assert session_now(tmp_path, day, None) == (False, [], None)
+    record_start(tmp_path, ["composite:XYZ100"], start)
+    record_start(tmp_path, ["binance:BTCUSDT"], start + 5 * S)  # a second start: new markets
+    assert session_now(tmp_path, day, None) == (True, ["binance:BTCUSDT"], start)
+    # "End the day" at start + 3 s: the session is over, with the markets it had then
+    assert session_now(tmp_path, day, start + 3 * S) == (False, ["composite:XYZ100"], start)
+    assert last_markets(tmp_path) == ["binance:BTCUSDT"]
+    session_path(tmp_path, day).open("a").write("not json\n")
+    assert len(read_starts(session_path(tmp_path, day))) == 2
+
+
+def test_the_session_input(tmp_path):
+    item = {"kind": "session", "markets": ["composite:XYZ100"], "recv_ms": now_ms()}
+    assert apply(tmp_path, item, today=today()) == "session"
+    assert session_now(tmp_path, today(), None)[:2] == (True, ["composite:XYZ100"])
+    with pytest.raises(InputError):
+        apply(tmp_path, {**item, "markets": ["x"]}, today=today())
+
+
+def test_the_market_list_for_the_website(tmp_path):
+    data = [
+        {"provider": "composite", "symbol": "XYZ100", "coin": "XYZ100", "default_venue": True},
+        {"provider": "hyperliquid", "symbol": "XYZ100", "coin": "xyz:XYZ100"},
+        {"provider": "binance", "symbol": "BTC", "coin": "BTCUSDT", "default_venue": True},
+        {"provider": "binance", "symbol": "BTC", "coin": "BTCUSDT"},  # a repeat
+        "junk",
+    ]
+    assert write_markets(tmp_path, data, now_ms()) == 3
+    got = read_markets(tmp_path)
+    assert [(m["market"], m["supported"]) for m in got] == [
+        ("binance:BTCUSDT", True),
+        ("composite:XYZ100", True),
+        ("hyperliquid:xyz:XYZ100", False),
+    ]
+    assert market_choices("x") == []
+    assert coin_of(got, "binance", "BTC") == "BTCUSDT"  # the short name
+    assert coin_of(got, "binance", "BTCUSDT") == "BTCUSDT"  # the coin itself
+    assert coin_of(got, "hyperliquid", "XYZ100") == "XYZ100"  # unsupported: the symbol itself
+    assert coin_of([], "composite", "XYZ100") == "XYZ100"
+
+
+# ---- the markets a worker wants
+
+
+class Wants:
+    def __init__(self) -> None:
+        self.calls: list[tuple[dict, float | None]] = []
+
+    def want(self, reasons, until_ms=None):
+        self.calls.append((dict(reasons), until_ms))
+
+
+def xyz_fill(seq, t, fid, side, size, side_after, size_after):
+    f = {
+        "account_id": "acc_1", "coin": "XYZ100", "fee": 0.1, "id": fid,
+        "market_id": "composite|XYZ100", "notional": size * 100.0, "order_id": fid,
+        "order_type": "market", "position_side_after": side_after,
+        "position_size_after": size_after, "price": 100.0, "provider": "composite",
+        "realized_pnl": 0.0, "reduce_only": False, "side": side, "size": size,
+        "symbol": "XYZ100", "time": float(t),
+    }  # fmt: skip
+    frame = {"seq": seq, "account_id": "acc_1", "fill": f, "time": t, "type": "fill"}
+    return {"recv_ms": t, "src": "account", "frame": frame}
+
+
+def test_session_markets_then_a_position_then_the_close(tmp_path):
+    clock = [now_ms()]
+    stream = Wants()
+    prices = Prices(tmp_path, stream, status=print, clock=lambda: clock[0])
+    prices.start()
+    prices.step()
+    assert stream.calls[-1][0] == {}  # no session, no position: nothing
+
+    record_start(tmp_path, ["binance:BTCUSDT"], clock[0])
+    prices.step()
+    assert stream.calls[-1][0] == {BTC: "session"}
+
+    # a position on a market outside the session's list
+    prices.on_record(xyz_fill(1, clock[0], "o1", "buy", 1.0, "long", 1.0))
+    clock[0] += 2 * S  # the batch is complete after a quiet moment
+    prices.step()
+    assert stream.calls[-1][0] == {BTC: "session", XYZ: "position"}
+
+    # "End the day": the session's market goes, the position's stays
+    from blackbox.presses import record_press
+
+    record_press(tmp_path, "close", clock[0], None)
+    prices.step()
+    assert stream.calls[-1][0] == {XYZ: "position"}
+
+    prices.on_record(xyz_fill(2, clock[0] + 10, "o2", "sell", 1.0, "flat", 0.0))
+    clock[0] += 2 * S
+    prices.step()
+    assert stream.calls[-1] == ({}, clock[0] - 2 * S + 10)  # dropped, needed up to the exit
+
+
+def test_a_position_open_since_an_earlier_log_is_known_at_start(tmp_path):
+    t = now_ms()
+    log = tmp_path / f"events_{trading_day(t).isoformat()}.jsonl"
+    log.write_text(json.dumps(xyz_fill(1, t - 60 * S, "o1", "buy", 1.0, "long", 1.0)) + "\n")
+    stream = Wants()
+    prices = Prices(tmp_path, stream, status=print, clock=lambda: t)
+    prices.start()
+    prices.step()
+    assert stream.calls[-1][0] == {XYZ: "position"}
+
+
+# ---- the market socket
+
+
+def sub_ok(msg: str) -> str:
+    sent = json.loads(msg)
+    p = sent["payload"]
+    key = "ticks " + json.dumps({"symbols": p["symbols"], "providers": p["providers"]})
+    return json.dumps({"op": "sub_ok", "id": sent["id"], "sub": key})
+
+
+def test_markets_are_subscribed_and_dropped_one_by_one(tmp_path):
+    connections = []
+
+    async def script(ws, n):
+        connections.append(n)
+        async for msg in ws:
+            sock.received.append(msg)
+            if json.loads(msg)["op"] == "sub":
+                await ws.send(sub_ok(msg))
+
+    sock = None
+
+    async def main():
+        nonlocal sock
+        async with FakeWs(script) as sock_:
+            sock = sock_
+            log = RawLog(tmp_path)
+            stream = MarketStream(sock.url, FAKE_KEY, [], log, dynamic=True)
+            task = asyncio.create_task(stream.run())
+            await asyncio.sleep(0.2)
+            assert connections == []  # nothing wanted: no socket
+            stream.want({BTC: "session"})
+            await wait_for(lambda: len(sock.received) == 1)
+            stream.want({BTC: "session", XYZ: "position"})
+            await wait_for(lambda: len(sock.received) == 2)
+            stream.want({XYZ: "position"}, until_ms=T0)
+            await wait_for(lambda: len(sock.received) == 3)
+            stream.want({}, until_ms=T0 + 5)
+            await wait_for(lambda: len(sock.received) == 4)
+            await wait_for(lambda: stream.active == {})
+            await asyncio.sleep(0.1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            log.close()
+
+    asyncio.run(main())
+    sent = [json.loads(m) for m in sock.received]
+    assert [(m["op"], m["id"]) for m in sent] == [
+        ("sub", 1),
+        ("sub", 2),
+        ("unsub", 1),
+        ("unsub", 2),
+    ]
+    assert sent[1]["payload"] == {"symbols": ["XYZ100"], "providers": ["composite"]}
+    assert sock.requests[0]["headers"]["authorization"] == f"Bearer {FAKE_KEY}"
+    lines = [json.loads(x) for x in next(tmp_path.glob("events_*.jsonl")).read_text().splitlines()]
+    meta = [r["frame"] for r in lines if r["src"] == "meta"]
+    kinds = [
+        (m["type"], m.get("market"), m.get("until_ms")) for m in meta if m["type"] != "connect"
+    ]
+    assert kinds == [
+        ("subscribe", "binance:BTCUSDT", None),
+        ("subscribe", "composite:XYZ100", None),
+        ("unsubscribe", "binance:BTCUSDT", T0),
+        ("unsubscribe", "composite:XYZ100", T0 + 5),
+        ("idle", None, None),
+    ]
+    assert FAKE_KEY not in next(tmp_path.glob("events_*.jsonl")).read_text()
+    status = RecorderStatus()
+    for r in lines:
+        status.feed(r)
+    assert status.markets == [] and not status.market_down
+
+
+# ---- the rebuild: windows of markets subscribed while recording
+
+
+def sub_meta(kind, recv, **extra):
+    return rec("meta", {"type": kind, "stream": "market", "market": "p:X", **extra}, recv)
+
+
+def test_a_trade_inside_one_window_is_whole():
+    res = rebuild(
+        [
+            sub_meta("subscribe", 0, reason="session"),
+            tick(100, 100.0),
+            fill(1, 200, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(300, 99.0),
+            fill(2, 400, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+            sub_meta("unsubscribe", 500, until_ms=T0 + 400),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == ""
+
+
+def test_a_position_opened_before_its_market_was_recorded_is_flagged():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            sub_meta("subscribe", 100, reason="position"),
+            tick(800, 99.0),  # the first price comes after the entry
+            fill(2, 1000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+            sub_meta("unsubscribe", 1100, until_ms=T0 + 1000),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == "tick_gap"
+
+
+def test_a_trade_across_a_dropped_and_resubscribed_market_is_flagged():
+    res = rebuild(
+        [
+            sub_meta("subscribe", 0, reason="session"),
+            tick(100, 100.0),
+            fill(1, 200, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            sub_meta("unsubscribe", 300, until_ms=T0 + 250),
+            sub_meta("subscribe", 600, reason="position"),
+            tick(700, 99.0),
+            fill(2, 1000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == "tick_gap"
+
+
+def test_logs_without_market_metas_are_unchanged():
+    res = rebuild(
+        [
+            rec("meta", {"type": "subscribe", "stream": "market", "message": {}}, 0),
+            tick(100, 100.0),
+            fill(1, 200, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            tick(300, 100.0),
+            fill(2, 400, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        ]
+    )
+    assert trade_row(res.trades[0])["incomplete"] == ""
+
+
+# ---- the sandbox probe (fixture): one socket, markets added and dropped
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "market_subs_2026-12-15.jsonl.gz"
+
+
+def test_sandbox_frames_of_subscriptions_on_one_socket():
+    lines = [json.loads(x) for x in gzip.decompress(FIXTURE.read_bytes()).splitlines()]
+    frames = [(r["recv_ms"], r["frame"]) for r in lines if r["src"] == "market"]
+    oks = [f for _, f in frames if f["op"] == "sub_ok"]
+    assert [f["id"] for f in oks] == [1, 2, 3]  # a sub on the open socket is answered alike
+    assert oks[1]["sub"] == 'ticks {"symbols":["BTCUSDT"],"providers":["binance"]}'
+    assert {f["op"] for _, f in frames} == {"sub_ok", "snapshot_end", "events"}  # unsub: no answer
+    meta = {r["frame"]["type"]: r["recv_ms"] for r in lines if r["src"] == "meta"}
+
+    def btc_ticks(lo, hi):
+        return [
+            t for t, f in frames if f["op"] == "events" and lo < t < hi and "BTCUSDT" in f["sub"]
+        ]
+
+    unsub_at = next(
+        r["recv_ms"]
+        for r in lines
+        if r["src"] == "meta" and r["frame"].get("market") and r["frame"]["type"] == "unsubscribe"
+    )
+    assert btc_ticks(unsub_at + 50, meta["subscribe"]) == []  # dropped at once, until the next sub
+    assert btc_ticks(meta["subscribe"], float("inf"))  # and back after it
+
+    from blackbox.rebuild import read_log
+
+    status = RecorderStatus()
+    for r in read_log(FIXTURE):
+        status.feed(r)
+    assert status.markets == ["composite:XYZ100", "binance:BTCUSDT"]
+    builder_windows = rebuild_windows(lines)
+    btc = builder_windows[("binance", "BTCUSDT")]
+    assert len(btc) == 2 and btc[0][1] < btc[1][0] and btc[1][1] == float("inf")
+    assert len(builder_windows[("composite", "XYZ100")]) == 1
+
+
+def rebuild_windows(_lines):
+    from blackbox.rebuild import _Builder, read_log
+
+    builder = _Builder()
+    for r in read_log(FIXTURE):  # frames parsed, as `rebuild` reads a log
+        builder.feed(r)
+    return builder.windows

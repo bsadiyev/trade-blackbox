@@ -14,7 +14,8 @@ Both are made group-writable (2770 on Linux) whatever the website's umask: the w
 another user in the same group and deletes what it has applied.
 
 Kinds: `press` (`press`, `server_ms`), `plan` (`plan`), `no_session`, `checkout` (`day`,
-`answers`), `rules` (`toml`: the rules file as the website wrote it), `display` (`process_mode`).
+`answers`), `rules` (`toml`: the rules file as the website wrote it), `display` (`process_mode`),
+`session` (`markets`: "Start session" with up to three markets, stage H4 part C3, D76).
 Every input carries `recv_ms`, the time of the action. An input the worker cannot apply is
 reported in its output and deleted; none can name a path.
 """
@@ -41,7 +42,7 @@ DISPLAY_FILE = "display.json"
 RULES_FILE = "alerts.toml"
 WATCH_SEC = 10.0  # a page asks every 2 s; a closed page stops the view after this long
 ITEM_MAX = 65_536
-KINDS = ("press", "plan", "no_session", "checkout", "rules", "display")
+KINDS = ("press", "plan", "no_session", "checkout", "rules", "display", "session")
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 NAME = re.compile(r"\d{13,}-[0-9a-f]{8}\.json")
 
@@ -177,6 +178,15 @@ def apply(data_dir: Path, item: Any, *, today: str) -> str:
         if errors:
             raise InputError("bad answers")
         save_checkout(data_dir, day, answers, recv)
+        return kind
+    if kind == "session":
+        from .session_markets import check_markets, record_start
+
+        try:
+            markets = check_markets(item.get("markets"))
+        except ValueError as exc:
+            raise InputError("bad markets") from exc
+        record_start(data_dir, markets, recv)
         return kind
     if kind == "display":
         mode = item.get("process_mode")
