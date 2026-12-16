@@ -18,6 +18,7 @@ from blackbox.site import demo as demo_mod
 from blackbox.site.demo import (
     DEMO_RULES,
     LEASE_SEC,
+    MAX_PER_ADDRESS,
     STARTS_PER_MINUTE,
     DemoError,
     Demos,
@@ -145,17 +146,29 @@ def test_a_demo_not_asked_for_stops_and_its_folder_goes(demos):
 
 def test_demos_at_once_and_per_address_are_limited(demos):
     found, clock = demos
+    for _ in range(MAX_PER_ADDRESS):
+        found.start("10.0.0.1")
+    with pytest.raises(DemoError) as exc:
+        found.start("10.0.0.1")  # one address cannot hold more
+    assert exc.value.status == 429 and exc.value.retry_after == LEASE_SEC
+    for n in range(2, 2 + found.max_demos - MAX_PER_ADDRESS):
+        found.start(f"10.0.0.{n}")
+    with pytest.raises(DemoError) as exc:
+        found.start("10.0.1.1")  # the site is full
+    assert exc.value.status == 503
+    clock.t += LEASE_SEC + 1
+    found.start("10.0.0.1", 7)  # the old ones were not asked for: stopped, the address is free
+    assert found.count() == 1
+
+
+def test_starts_per_minute_are_limited_per_address(demos, monkeypatch):
+    found, _clock = demos
+    monkeypatch.setattr(demo_mod, "MAX_PER_ADDRESS", STARTS_PER_MINUTE + 1)
     for _ in range(STARTS_PER_MINUTE):
         found.start("10.0.0.1")
     with pytest.raises(DemoError) as exc:
         found.start("10.0.0.1")
     assert exc.value.status == 429
-    with pytest.raises(DemoError) as exc:
-        found.start("10.0.0.2")  # the site is full
-    assert exc.value.status == 503
-    clock.t += LEASE_SEC + 1
-    found.start("10.0.0.2", 7)  # the old ones were not asked for: stopped
-    assert found.count() == 1
 
 
 def test_a_new_site_clears_folders_left_by_the_last_one(tmp_path, day):

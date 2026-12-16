@@ -3,6 +3,9 @@
 # 443 must reach this server. No access log: no record of addresses and paths (docs/hosted.md, "Data and deletion").
 {$BLACKBOX_DOMAIN} {
 	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server

@@ -206,6 +206,27 @@ def test_weak_passwords_and_bad_addresses_are_refused(env):
     assert box.sent == []
 
 
+@pytest.mark.parametrize(
+    "email",
+    ["a,b@x.com", "a;b@x.com", "a<b@x.com", "a>b@x.com", '"a"@x.com', "a b@x.com", "a@b@x.com",
+     ".a@x.com", "a.@x.com", "a..b@x.com", "a@x", "a@-x.com", "a@x.c", "a@x_y.com",
+     "a" * 65 + "@x.com"],
+)  # fmt: skip
+def test_an_address_a_mail_header_could_split_is_refused(email):
+    from blackbox.site.accounts import AccountError, normal_email
+
+    with pytest.raises(AccountError):
+        normal_email(email)
+
+
+def test_common_addresses_are_accepted():
+    from blackbox.site.accounts import normal_email
+
+    good = ("a@x.com", "First.Last+tag@mail.example.co.uk", "o'neil@x.io", "a_b-c@sub-x.xn--p1ai")
+    for email in good:
+        assert normal_email(f"  {email} ") == email.lower()
+
+
 def test_resend_is_limited(env):
     accounts, box, clock, app = env
     c = client(app)
@@ -470,6 +491,25 @@ def test_posts_need_the_header_the_origin_and_json(env):
     assert box.sent == []
 
 
+def test_a_large_body_is_refused_before_it_is_read(env):
+    from blackbox.site.web import MAX_BODY
+
+    accounts, box, clock, app = env
+    c = client(app)
+    h = {"X-Blackbox": "1", "Origin": SITE, "Content-Type": "application/json"}
+    big = b'{"email": "' + b"x" * MAX_BODY + b'"}'
+    assert c.post("/api/register", content=big, headers=h).status_code == 413
+    bad = {**h, "Content-Length": "lots"}
+    assert c.post("/api/register", content=b"{}", headers=bad).status_code == 413
+
+    def chunks():  # no Content-Length: the size is counted while the body streams
+        for _ in range(MAX_BODY // 1024 + 2):
+            yield b" " * 1024
+
+    assert c.post("/api/register", content=chunks(), headers=h).status_code == 413
+    assert box.sent == []
+
+
 def test_account_api_needs_a_session(env):
     accounts, box, clock, app = env
     c = client(app)
@@ -658,3 +698,13 @@ def test_schema_is_versioned(tmp_path):
     again = Store(tmp_path / "app.db")  # opening again changes nothing
     assert again.one("PRAGMA user_version")[0] == len(STEPS)
     again.close()
+
+
+def test_sign_in_and_reset_still_look_up_an_address_made_under_the_earlier_rule():
+    from blackbox.site.accounts import AccountError, normal_email
+
+    with pytest.raises(AccountError):
+        normal_email("a,b@x.com")
+    assert normal_email("a,b@x.com", new=False) == "a,b@x.com"
+    with pytest.raises(AccountError):
+        normal_email("not-an-address", new=False)

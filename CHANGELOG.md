@@ -13,6 +13,15 @@ Every entry carries the date the change was made.
 - Website: the "Not recording" strip of the session screen links to the Account page, where the recording's state
   and its reason are shown.
 
+### 2026-12-17 — Website and isolation hardening (D85)
+- Website: at most 3 demos open at once from one address; the site holds 30 (was 10).
+- Website: a request body is checked against its size limit before it is read; the Docker install's Caddy also
+  refuses bodies over 1 MB.
+- Website: a new email address must be a plain address (no quotes, commas, semicolons or angle brackets).
+  Accounts made before sign in as they did.
+- Workers: the supervisor sets a trader folder's mode on the folder it opened without following links;
+  `--check-isolation` also checks that the kernel's link protections are on.
+
 ## [0.4.2] — 2026-12-15
 
 Security fixes from a review: a new account on the website can no longer be taken by someone who signed up

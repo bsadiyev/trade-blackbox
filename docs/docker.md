@@ -140,6 +140,9 @@ docker compose exec -T supervisor blackbox-keeper --check-isolation --worker-uid
   --keys-dir /keys --private-key /run/secrets/supervisor.key --traders-dir /traders --inputs-dir /inputs
 ```
 
+The check also needs the host's `fs.protected_hardlinks = 1` and `fs.protected_symlinks = 1`, the default of current
+distributions (`sysctl fs.protected_hardlinks fs.protected_symlinks` on the host).
+
 Do not edit `compose.yaml` or `Caddyfile` on the server: an update replaces them. Every choice they need is an
 option of `setup.sh`.
 

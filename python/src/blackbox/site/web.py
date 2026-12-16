@@ -222,9 +222,18 @@ class Site:
             raise AccountError("Forbidden.", 403)
         if not request.headers.get("content-type", "").startswith("application/json"):
             raise AccountError("Send JSON.", 415)
-        raw = await request.body()
-        if len(raw) > MAX_BODY:
+        # the size is checked before the body is read: by its header, then while it streams
+        length = request.headers.get("content-length")
+        if length is not None and (not length.isdigit() or int(length) > MAX_BODY):
             raise AccountError("Too large.", 413)
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > MAX_BODY:
+                raise AccountError("Too large.", 413)
+            chunks.append(chunk)
+        raw = b"".join(chunks)
         try:
             data = json.loads(raw or b"{}")
         except ValueError:

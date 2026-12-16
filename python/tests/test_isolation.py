@@ -7,6 +7,7 @@ here the folder preparation, the launcher's options and the refusals are checked
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import sys
 from pathlib import Path
@@ -22,6 +23,11 @@ from blackbox.site.workers import FAILED, LocalLauncher, Workers  # noqa: E402
 BASE = 300_000
 
 
+@contextlib.contextmanager
+def by_name(path, uid, gid):
+    yield path
+
+
 class Owners:
     """Records lchown and chmod in place of the real ones, which need root."""
 
@@ -30,6 +36,7 @@ class Owners:
         self.mode: dict[Path, int] = {}
         monkeypatch.setattr(isolation.os, "lchown", self.lchown, raising=False)
         monkeypatch.setattr(isolation.os, "chmod", self.chmod)
+        monkeypatch.setattr(isolation, "_opened", by_name)  # the owners above are not real
 
     def lchown(self, path, uid, gid) -> None:
         self.owner[Path(path)] = (uid, gid)
@@ -237,6 +244,7 @@ class OldXfs:
         self.ids: dict[Path, tuple[int, int]] = {}
         monkeypatch.setattr(isolation.os, "lchown", self.lchown, raising=False)
         monkeypatch.setattr(isolation.os, "chmod", self.chmod)
+        monkeypatch.setattr(isolation, "_opened", by_name)  # the owners above are not real
 
     def lchown(self, path, uid, gid) -> None:
         path = Path(path)
@@ -327,6 +335,7 @@ def test_the_probe_runs_the_supervisors_own_code(tmp_path, monkeypatch):
     monkeypatch.setattr(isolation.os, "lchown", lambda *a: None, raising=False)
     monkeypatch.setattr(isolation.subprocess, "run", fake_run)
     monkeypatch.setattr(isolation, "kept_groups", lambda *a: [])
+    monkeypatch.setattr(isolation, "kernel_guards", lambda: [])
     monkeypatch.setenv("PYTHONPATH", "/releases/0.4.0-aaaaaaaaaaaa")
     monkeypatch.setenv("BLACKBOX_KEYS", "sandbox")  # a setting of the supervisor: not passed
     problems = isolation.check(BASE, tmp_path / "t", tmp_path / "i", tmp_path / "k", tmp_path, None)
@@ -334,3 +343,31 @@ def test_the_probe_runs_the_supervisors_own_code(tmp_path, monkeypatch):
     assert seen["env"]["PYTHONPATH"] == "/releases/0.4.0-aaaaaaaaaaaa"
     assert set(seen["env"]) <= {"PATH", "PYTHONPATH"}
     assert not (tmp_path / "t" / str(isolation.PROBES[0])).exists()  # cleaned up
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no descriptors of folders on Windows")
+def test_a_mode_is_set_only_on_the_folder_just_given_to_the_trader(tmp_path):
+    folder = tmp_path / "7"
+    folder.mkdir()
+    st = folder.stat()
+    with isolation._opened(folder, st.st_uid, st.st_gid) as fd:
+        assert isinstance(fd, int)
+    with pytest.raises(isolation.IsolationError, match="changed"):
+        with isolation._opened(folder, st.st_uid + 1, st.st_gid):
+            pass  # another owner: the name now leads elsewhere
+    link = tmp_path / "link"
+    link.symlink_to(folder, target_is_directory=True)
+    with pytest.raises(isolation.IsolationError, match="not a folder"):
+        with isolation._opened(link, st.st_uid, st.st_gid):
+            pass
+
+
+def test_the_check_reads_the_kernel_guards_of_links(tmp_path):
+    for name in isolation.KERNEL_GUARDS:
+        (tmp_path / name).write_text("1\n")
+    assert isolation.kernel_guards(tmp_path) == []
+    (tmp_path / "protected_hardlinks").write_text("0\n")
+    (tmp_path / "protected_symlinks").unlink()
+    problems = isolation.kernel_guards(tmp_path)
+    assert len(problems) == 2 and "fs.protected_hardlinks is 0" in problems[0]
+    assert "fs.protected_symlinks cannot be read" in problems[1]

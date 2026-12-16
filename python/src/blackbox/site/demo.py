@@ -18,7 +18,8 @@ day: a guest's in the demo's folder, gone with it; a signed-in trader's in the a
 money at stake, so the settings lock of the PC does not hold anything back here.
 
 A demo lives while its page asks: one not asked for `LEASE_SEC` is stopped and its folder deleted.
-At most `max_demos` run at once, and one address starts at most `STARTS_PER_MINUTE` a minute.
+At most `max_demos` run at once, at most `MAX_PER_ADDRESS` of them from one address, and one address
+starts at most `STARTS_PER_MINUTE` a minute.
 No key, no network: a demo reads the package and writes only below its folders.
 """
 
@@ -58,7 +59,8 @@ DEMO_RULES = {"rules": {"size_vs_base": {"base_usd": 100}}}
 LEAD_MS = 60_000  # the demo starts this long before the first fill
 STEP_MS = int(TICK_SEC * 1000)
 LEASE_SEC = 90  # a background tab asks about once a minute
-MAX_DEMOS = 10
+MAX_DEMOS = 30  # the recorded day is read once and shared; a demo holds its own replay state only
+MAX_PER_ADDRESS = 3  # demos open at once from one address: one office may share it
 STARTS_PER_MINUTE = 10  # one office may share an address
 RULES_FILE = "alerts.toml"
 DISPLAY_FILE = "display.json"
@@ -492,6 +494,7 @@ class Demos:
         self.clock = clock
         self.limits = Limits(clock)
         self._open: dict[str, Demo] = {}
+        self._address: dict[str, str] = {}  # the address that started each open demo
         self._lock = threading.Lock()
         shutil.rmtree(self.root, ignore_errors=True)  # folders left by a stopped site
 
@@ -507,6 +510,8 @@ class Demos:
         with self._lock:
             gone = [key for key, d in self._open.items() if now - d.seen > LEASE_SEC]
             done = [self._open.pop(key) for key in gone]
+            for key in gone:
+                self._address.pop(key, None)
         for demo in done:
             demo.close()
 
@@ -533,10 +538,14 @@ class Demos:
         key = digest(token)
         settings = None if user_id is None else self.users / str(int(user_id))
         with self._lock:
+            if sum(1 for a in self._address.values() if a == ip) >= MAX_PER_ADDRESS:
+                raise DemoError("Too many demos open from here. Close one or try again soon.",
+                                429, LEASE_SEC)  # fmt: skip
             if len(self._open) >= self.max_demos:
                 raise DemoError("The demo is full right now. Try again in a minute.", 503, 60)
             demo = Demo(day, self.root / key[:32], self.clock(), user_id, settings)
             self._open[key] = demo
+            self._address[key] = ip
         return token, demo
 
     def count(self) -> int:
@@ -547,5 +556,6 @@ class Demos:
         with self._lock:
             done = list(self._open.values())
             self._open.clear()
+            self._address.clear()
         for demo in done:
             demo.close()
