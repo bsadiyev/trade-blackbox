@@ -106,6 +106,21 @@ def test_recording_state_from_meta_and_arrival():
     assert st["recording"] is False and st["stopped"] is True
 
 
+def test_recording_after_midnight_rotation():
+    # a recorder running through New York midnight opens the new day file with `rotate`, not `start`
+    records = [r for r in read_log(SAMPLE) if r["frame"].get("type") not in ("start", "stop")]
+    first = min(r["recv_ms"] for r in records)
+    last = max(r["recv_ms"] for r in records if r["src"] == "account")
+    st = day_view(records, DAY, pc_now_ms=last + 1000)["status"]
+    assert st["stopped"] is True  # no `start` and no `rotate`: not known to run
+    rotate = {"type": "rotate", "from_day": "2026-11-15", "to_day": DAY}
+    rotated = [{"recv_ms": first - 1, "src": "meta", "frame": rotate}] + records
+    st = day_view(rotated, DAY, pc_now_ms=last + 1000)["status"]
+    assert st["stopped"] is False and st["recording"] is True
+    stopped = rotated + [{"recv_ms": last + 1, "src": "meta", "frame": {"type": "stop"}}]
+    assert day_view(stopped, DAY, pc_now_ms=last + 1000)["status"]["stopped"] is True
+
+
 def test_empty_log():
     view = day_view([], DAY)
     assert view["accounts"] == [] and view["trades"] == [] and view["now_ms"] is None
