@@ -167,6 +167,13 @@ jobs:
       DC: docker compose
     steps:
       - uses: actions/checkout@v4
+      - name: Pull images without the runner's Docker Hub login
+        # The runner user's Docker login was refused by Docker Hub (401, then 429), while the steps under sudo
+        # pull anonymously. A server pulls anonymously too: give the runner user an empty Docker config.
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker"
+          echo '{}' > "$RUNNER_TEMP/docker/config.json"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
       - name: Busy ports are refused
         # The runner image has a program on port 443; setup.sh must name it and stop, then the port is freed.
         run: |

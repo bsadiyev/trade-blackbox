@@ -82,6 +82,10 @@ class _Status:
                 self.markets = [str(m) for m in frame.get("markets") or []]
             elif kind == "stop":
                 self.running = False
+            elif kind == "rotate":
+                # a day file opened at New York midnight by a recorder that keeps running:
+                # it carries no `start`, the recording goes on
+                self.running = True
             elif kind == "disconnect" and frame.get("stream") == "market":
                 self.market_down = True
             elif kind in ("subscribe", "unsubscribe") and isinstance(frame.get("market"), str):
