@@ -149,7 +149,13 @@ function casing() {
   if (st.stopped || age == null) {
     rec.classList.add("is-off"); strip.classList.add("is-off");
     title = "Not recording";
-    text = view.own ? "The recorder on the server is not running: the app page says why." : "Start recording on the app page.";
+    if (view.own) {  // the website's own recording: its state and the reason are on the Account page
+      strip.innerHTML = '<b>Not recording</b><span>The recorder on the server is not running. '
+        + '<a href="/app">Account</a> says why.</span>';
+      strip.hidden = false;
+      return;
+    }
+    text = "Start recording on the app page.";
   } else if (age >= 45) {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     title = `Account stream silent · <span class="m">${dur(age)}</span>`;

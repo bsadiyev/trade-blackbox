@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-17 — Recording status after New York midnight
+- Session screen: a recording that runs through New York midnight (`record --unattended`, the website's workers,
+  or `record` left on overnight) no longer shows "Not recording" and a grey REC for the whole new day. The new day
+  file opens with `rotate` instead of `start`, and the day view now reads `rotate` as a running recorder.
+- Website: the "Not recording" strip of the session screen links to the Account page, where the recording's state
+  and its reason are shown.
+
 ## [0.4.2] — 2026-12-15
 
 Security fixes from a review: a new account on the website can no longer be taken by someone who signed up
