@@ -26,6 +26,7 @@ import socket
 import stat
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,28 @@ def _chown_tree(top: Path, uid: int, gid: int) -> None:
             _own(path, uid, gid)
 
 
+@contextlib.contextmanager
+def _opened(path: Path, uid: int, gid: int) -> Iterator[int | Path]:
+    """The folder just given to (uid, gid), opened without following a link, to set its mode on.
+
+    The mode is set on what was opened, not on the name, and only when it is still a folder with
+    that owner: a name swapped for a link or another folder in between is refused."""
+    if not hasattr(os, "O_NOFOLLOW") or os.chmod not in os.supports_fd:
+        yield path  # not a server (Windows): nothing to isolate
+        return
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise IsolationError(f"{path} is not a folder") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISDIR(st.st_mode) or (st.st_uid, st.st_gid) != (uid, gid):
+            raise IsolationError(f"{path} changed while it was prepared")
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def _folder(path: Path, uid: int, gid: int, mode: int) -> None:
     """Owner, group, then mode of a folder, so the set-group-id bit is kept.
 
@@ -81,7 +104,8 @@ def _folder(path: Path, uid: int, gid: int, mode: int) -> None:
     CAP_FSETID, so the mode comes last; with CAP_FSETID, which the supervisor has, a chmod keeps
     the bit whatever the folder's group (D83)."""
     _own(path, uid, gid)
-    os.chmod(path, mode)
+    with _opened(path, uid, gid) as target:
+        os.chmod(target, mode)
 
 
 def _passable(parent: Path) -> None:
@@ -202,6 +226,24 @@ def kept_groups(traders: Path, inputs: Path, user_id: int) -> list[str]:
     return problems
 
 
+KERNEL_GUARDS = ("protected_hardlinks", "protected_symlinks")
+
+
+def kernel_guards(proc: Path = Path("/proc/sys/fs")) -> list[str]:
+    """The kernel settings the isolation also rests on: a worker cannot link to a file it does
+    not own, nor have a link it made followed in a shared folder."""
+    problems = []
+    for name in KERNEL_GUARDS:
+        try:
+            value = (proc / name).read_text().strip()
+        except OSError:
+            problems.append(f"fs.{name} cannot be read: set it to 1 (sysctl)")
+            continue
+        if not value.isdigit() or int(value) < 1:
+            problems.append(f"fs.{name} is {value or 'empty'}: set it to 1 (sysctl)")
+    return problems
+
+
 def check(
     base: int,
     traders: Path,
@@ -248,7 +290,7 @@ def check(
     finally:
         for path in made:
             shutil.rmtree(path, ignore_errors=True)
-    problems = list(kept)
+    problems = kernel_guards() + list(kept)
     for name, reached in found.items():
         if name in MUST_REACH:
             if not reached:

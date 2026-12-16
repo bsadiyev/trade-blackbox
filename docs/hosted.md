@@ -111,7 +111,7 @@ and group of its trader's own, id 300000 + the trader's number, with no capabili
 group. It reaches neither the private key, nor the sealed keys, nor the supervisor's socket, nor another trader's
 folders, nor another worker's process. The supervisor starts it as root with the capabilities this needs only, and
 `blackbox supervisor --check-isolation` proves it on an installed server: a probe in a worker's place reports what it
-reaches. On several machines the same contract runs as a container per trader (section "Scaling").
+reaches, and the kernel's link protections (`fs.protected_hardlinks`, `fs.protected_symlinks`) must be on. On several machines the same contract runs as a container per trader (section "Scaling").
 
 ## Screens on the trader's recording
 
@@ -146,7 +146,7 @@ browser ── web ──reads──────────── traders/<id>/
 | Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per account and per address; an optional second factor; a sign-in from a new device is told by mail |
 | Someone signs up first with another person's address | Until the address is confirmed the latest sign-up sets the password, and the link works only with it (D84) |
 | Finding out who is registered | Registration, sign-in and reset answer the same way whether the address exists or not; the details go by mail |
-| Mass registration by bots | The address is confirmed before anything runs; registrations limited per address; a demo runs only while its page is open, with a cap on demos at a time |
+| Mass registration by bots | The address is confirmed before anything runs; registrations limited per address; a demo runs only while its page is open, with a cap on demos at a time and per address |
 | A stolen web session | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Lax`; "sign out everywhere"; the key is write-only on the page |
 | A foreign site sends requests | The checks of D43 stay: JSON body, own header, `Origin`; the strict CSP stays |
 | A key that can trade is connected | See "Read-only cannot be verified" |

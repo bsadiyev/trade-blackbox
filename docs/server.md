@@ -225,6 +225,9 @@ sudo systemd-run --wait --pipe --quiet -p Group=blackbox -p EnvironmentFile=/etc
   --traders-dir /var/lib/blackbox/traders --inputs-dir /var/lib/blackbox/inputs
 ```
 
+The check also needs `fs.protected_hardlinks = 1` and `fs.protected_symlinks = 1`, the default of current
+distributions (`sysctl fs.protected_hardlinks fs.protected_symlinks`).
+
 No login of the server may have an id from 300000 to 399999, the workers' users: `install.sh` warns when one has.
 
 | Path | What |

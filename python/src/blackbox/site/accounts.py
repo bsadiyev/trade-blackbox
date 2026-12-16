@@ -37,7 +37,13 @@ TICKET_MS = 5 * MINUTE
 TICKET_TRIES = 5
 RECOVERY_CODES = 10
 DEVICE_NEW_AFTER_MS = 90 * DAY
-EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+# the dot-atom of RFC 5322: no quotes, commas, semicolons or angle brackets, which a mail header
+# would read as more than one address; the domain in letters, digits and hyphens
+_ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+[a-z0-9-]{{2,63}}")
+# the earlier rule, for looking up an account that exists: it may have been made under it
+KNOWN_EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}")
 
 WRONG = "Email or password is wrong."
 CONFIRM_PASSWORD = "Enter the password you chose for this account."
@@ -63,9 +69,13 @@ class Session:
     totp_on: bool
 
 
-def normal_email(text: str) -> str:
+def normal_email(text: str, new: bool = True) -> str:
+    """The address, trimmed and lowercased. A new one (sign-up, a change) must fit `EMAIL_RE`;
+    one only looked up (sign-in, a reset) the earlier, looser rule."""
     email = (text or "").strip().lower()
-    if len(email) > 254 or not EMAIL_RE.match(email):
+    local = email.split("@")[0]
+    rule = EMAIL_RE if new else KNOWN_EMAIL_RE
+    if len(email) > 254 or len(local) > 64 or not rule.fullmatch(email):
         raise AccountError("Enter a valid email address.")
     return email
 
@@ -340,7 +350,7 @@ class Accounts:
         self, email_text: str, password: str, keep: bool, user_agent: str, ip: str
     ) -> tuple[str, Any]:
         """("session", (token, Session)) or ("code", ticket) when the second step is on."""
-        email = normal_email(email_text)
+        email = normal_email(email_text, new=False)
         self._limit(f"signin-ip:{ip}", 50, 900)
         self._limit(f"signin:{email}", 10, 900)
         user = self.store.one("SELECT * FROM users WHERE email = ?", email)
@@ -527,7 +537,7 @@ class Accounts:
     # ---- password
 
     def reset_request(self, email_text: str, ip: str) -> None:
-        email = normal_email(email_text)
+        email = normal_email(email_text, new=False)
         self._limit(f"reset-ip:{ip}", 10, 3600)
         self._limit(f"reset:{email}", 3, 3600)
         user = self.store.one("SELECT * FROM users WHERE email = ?", email)
