@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.3] — 2026-12-17
+
+The session screen no longer shows "Not recording" for a recording that runs through New York midnight, and
+hardening of the website and the worker isolation.
+
+### 2026-12-17 — Release 0.4.3
+- Package version 0.4.3. Release text in `.github/release-notes/v0.4.3.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-17 — Recording status after New York midnight
 - Session screen: a recording that runs through New York midnight (`record --unattended`, the website's workers,
   or `record` left on overnight) no longer shows "Not recording" and a grey REC for the whole new day. The new day
@@ -1011,7 +1020,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.3
 [0.4.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.2
 [0.4.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.1
 [0.4.0]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.0
