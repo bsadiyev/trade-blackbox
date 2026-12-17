@@ -127,7 +127,8 @@ browser ── web ──reads──────────── traders/<id>/
   on the PC, then queued in `inputs/<id>/inbox/`; the worker applies it within half a second with the functions the
   PC uses and deletes it. An answer waits up to 3 s for it; an input for a stopped worker waits for its next start.
 - The session screen's view is computed by the worker, once per trader, every 2 s while a page of the trader is open,
-  into `view.json`. No page open, no view: the worker lets it go.
+  into `view.json`. Once a page has asked for it, the worker keeps it for the rest of the trading day and reads
+  the log every minute while no page is open, so a page opened again shows at once (D87).
 - Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
   trading day. The worker replays the day with them without restarting the recording.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
@@ -234,8 +235,10 @@ Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`
 | The same view computed step by step (D77): 12 hours (612 000 lines, 200 MiB of log) | about 21 MiB more, 5 s for the first view, under 0.1 s for each next one |
 
 The view is computed step by step (D77): the worker reads each new line of the day's log once and keeps the rebuild,
-not the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. When no page of the trader is open the view and
-its state are let go; the next open page reads the day once again.
+not the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. Once a page of the trader has
+asked for it, the view is kept until the trading day ends and keeps up with the log every minute while no page is open
+(D87); only the first page of a day reads the day from its start. The check-out of a day reads the log without its
+market data: its facts need no prices (on a test log of 311 000 lines, 2.4 s down to 0.2 s).
 
 **Updates.** A restart during a trade flags the trade, so an update does not stop the recording of open positions
 (D82). The code runs from releases, one folder per version; an update installs the new release and the supervisor

@@ -166,7 +166,9 @@ class Own:
         if view is None:
             if not self.has_key():
                 raise DemoError(NO_KEY, 503)
-            raise DemoError("The recorder is preparing the screen: a few seconds.", 503)
+            raise DemoError(
+                "Reading today's recording: the first time each day it takes a moment.", 503
+            )
         view.pop("written_ms", None)
         return {
             **view,
@@ -513,8 +515,14 @@ class Own:
         presses = read_presses(press_path(self.folder, day))
         log = self._log(day)
         alerts = read_alert_file(self.folder / f"alerts_{day}.jsonl")
-        view = day_view(
-            read_log(log), day, alerts=alerts, presses=presses, builder=builder_for(log)
+        view = (
+            day_view(  # the facts need no prices: the market data, most of a day's log, is skipped
+                read_log(log, market=False),
+                day,
+                alerts=alerts,
+                presses=presses,
+                builder=builder_for(log),
+            )
         )
         return 200, {
             "ok": True,

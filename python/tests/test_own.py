@@ -8,10 +8,12 @@ second trader, who must never see or change the first one's folder.
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
 import os
 import threading
 import time
+from importlib import resources
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,7 @@ from blackbox.alerts.editor import dumps
 from blackbox.alerts.live import LiveAlerts
 from blackbox.alerts.plan import plan_path, read_plans
 from blackbox.checkout import checkout_path, read_checkout
+from blackbox.checkout import facts as checkout_facts
 from blackbox.companion import Companion, process_mode
 from blackbox.days import trading_day
 from blackbox.inbox import (
@@ -218,8 +221,30 @@ def test_companion_applies_inputs_and_writes_the_view_only_while_watched(tmp_pat
     asyncio.run(comp.step())
     assert reloads == [1]
     os.utime(inputs / WATCHING, (1, 1))  # the page was closed long ago
+    written = json.loads((data / VIEW_FILE).read_text("utf-8"))["written_ms"]
+    asyncio.run(comp.step())
+    # the view is kept for the day, so the page opens again at once; nothing is written meanwhile
+    assert comp.live is not None
+    assert json.loads((data / VIEW_FILE).read_text("utf-8"))["written_ms"] == written
+    comp.live_day = "2000-01-01"  # the trading day is over
     asyncio.run(comp.step())
     assert comp.live is None
+
+
+def test_the_check_out_facts_need_no_prices(tmp_path):
+    from blackbox.rebuild import builder_for, read_log
+    from blackbox.view import day_view
+
+    raw = resources.files("blackbox").joinpath("demo/scenario_2026-12-02.jsonl.gz").read_bytes()
+    log = tmp_path / "events_2026-12-02.jsonl"
+    log.write_bytes(gzip.decompress(raw))
+    both = [
+        checkout_facts(
+            day_view(read_log(log, market=m), "2026-12-02", builder=builder_for(log)), None
+        )
+        for m in (True, False)
+    ]
+    assert both[0] == both[1] and both[0]["trades"] > 0
 
 
 def test_saved_rules_replay_the_day_without_telling_again(tmp_path):

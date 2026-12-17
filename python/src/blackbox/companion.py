@@ -4,9 +4,10 @@ Every half second:
 - the inputs the website queued (`inbox.py`) are applied to the trader's folder; saved rules are
   put in force under the settings lock, as at a new start of `record`;
 - while a page of the trader is open, the day view is written to `view.json` every 2 s. It is
-  built here, once per trader, not once per open page: the website only serves the file. When no
-  page is open, the view and the rebuild it kept are let go. The view reads each new line of the
-  day's log once (`dashboard.LiveView`, D77).
+  built here, once per trader, not once per open page: the website only serves the file. The view
+  reads each new line of the day's log once (`dashboard.LiveView`, D77). Once a page has asked for
+  it, it is kept for the rest of the trading day and keeps reading the log every minute while no
+  page is open, so a page opened again shows at once; a new trading day lets it go.
 
 An error here is reported and the loop goes on: recording never waits for the screens.
 """
@@ -25,6 +26,7 @@ from .inbox import DISPLAY_FILE, drain, watched, write_view
 
 STEP_SEC = 0.5
 VIEW_SEC = 2.0
+IDLE_SEC = 60.0  # how often a kept view reads the log while no page is open
 
 
 def process_mode(data_dir: Path) -> bool:
@@ -52,7 +54,8 @@ class Companion:
         self.status = status
         self.reload_rules = reload_rules
         self.clock = clock
-        self.live: Any = None  # dashboard.LiveView while a page is open
+        self.live: Any = None  # dashboard.LiveView, from the first open page to the day's end
+        self.live_day = ""
         self.view_at = 0.0
         self.failing: str | None = None
 
@@ -65,8 +68,12 @@ class Companion:
         changed = drain(self.inputs_dir, self.data_dir, today=today, status=self.status)
         if "rules" in changed:
             self.reload_rules()
+        if self.live is not None and self.live_day != today:
+            self.live = None  # a new trading day: the next open page starts the new day's view
         if not watched(self.inputs_dir, now):
-            self.live = None
+            if self.live is not None and now - self.view_at >= IDLE_SEC:
+                self.view_at = now  # keep up with the log, so the next page opens at once
+                await asyncio.to_thread(self.live.current)
             return
         if now - self.view_at < VIEW_SEC and not changed:  # a press shows at once
             return
@@ -75,6 +82,7 @@ class Companion:
             from .dashboard import LiveView
 
             self.live = LiveView(self.data_dir, process_mode=lambda: process_mode(self.data_dir))
+            self.live_day = today
         view = await asyncio.to_thread(self.live.current)
         view["written_ms"] = int(now * 1000)
         write_view(self.data_dir, view)
