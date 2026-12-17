@@ -416,3 +416,14 @@ def test_live_alerts_pick_up_a_plan_saved_during_the_session(tmp_path):
     assert codes == ["daily_limit", "entry_over_limit"]
     assert any(s.startswith("day plan applied: max_trades.max 2") for s in statuses)
     assert not live.failed
+
+
+def test_a_value_above_its_ceiling_is_offered_the_ceiling():
+    """The plan page says what today allows and offers "Use $50"; it sends no one to the settings
+    to get round the lock, which only loosens from the next trading day (D38)."""
+    from importlib import resources
+
+    page = resources.files("blackbox").joinpath("web/plan.html").read_text("utf-8")
+    assert "Change it in settings" not in page
+    assert "data-use=" in page and "A looser setting applies from the next trading day." in page
+    assert "Use the ceiling" in page
