@@ -13,6 +13,7 @@ against the server, but the time passed on one clock is fine (D24).
 
 from __future__ import annotations
 
+import bisect
 from collections.abc import Iterable
 from typing import Any
 
@@ -164,6 +165,63 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     return out
 
 
+def _price_range(b: _Builder, key, t, ticks) -> tuple[float, float] | None:
+    """The lowest and highest price since the entry: fill prices and the market's prices. Kept on
+    the builder (index read up to, lowest, highest) and read on from where the last view stopped,
+    so a long trade with prices is not read again every 2 s."""
+    fills = [step[1] for step in t.path]
+    if not fills:
+        return None
+    lo, hi = min(fills), max(fills)
+    if ticks is None:
+        return lo, hi
+    ranges = b.__dict__.setdefault("price_ranges", {})
+    k = (key, t.no, t.entry_time)
+    seen = ranges.get(k)
+    times, prices = ticks.times, ticks.prices
+    if seen is None or seen[0] > len(prices):
+        start, plo, phi = bisect.bisect_left(times, int(t.entry_time)), lo, hi
+    else:
+        start, plo, phi = seen
+    if start < len(prices):
+        part = prices[start:]
+        plo, phi = min(plo, min(part)), max(phi, max(part))
+    ranges[k] = (len(prices), plo, phi)
+    return min(lo, plo), max(hi, phi)
+
+
+def _price_r(
+    b: _Builder, key, t, ticks, mark: float | None, stop_price: float | None
+) -> dict[str, Any] | None:
+    """The position in price R (D90): the distance from the average entry in units of the
+    distance from the entry to the stop at entry. The size plays no part: a partial exit changes
+    nothing."""
+    if t.first_entry_price is None or t.stop_at_entry is None:
+        return None
+    unit = abs(t.first_entry_price - t.stop_at_entry)
+    if unit <= EPS or not t.avg_entry:
+        return None
+
+    def r(price: float) -> float:
+        return (price - t.avg_entry) * t.direction / unit
+
+    seen = _price_range(b, key, t, ticks)
+    ends = sorted((r(seen[0]), r(seen[1]))) if seen else (None, None)
+    cuts = [
+        {"r": r(price), "left": after / t.max_size}
+        for _, price, before, _, after, _ in t.path
+        if after < before - EPS and after > EPS and t.max_size > EPS
+    ]
+    return {
+        "unit": unit,
+        "now": r(mark) if mark is not None else None,
+        "stop": r(stop_price) if stop_price is not None else None,
+        "low": ends[0],
+        "high": ends[1],
+        "cuts": cuts,
+    }
+
+
 def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[str, Any]:
     stops = b._active_stops(key, t.direction)
     risk, covered, stop_price = _risk(t.direction, t.size, t.avg_entry, stops)
@@ -195,6 +253,10 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "no_stop_now_sec": since_stop if not stops else None,
         "entry_known": t.entry_order_id is not None,
         "initial_risk_usd": t.initial_risk if t.initial_risk and t.initial_risk > EPS else None,
+        # what the trade has taken so far, net of all its fees; with the open part, its net result
+        "realized_usd": t.gross - t.fees,
+        "partly_closed": t.exit_qty > EPS,
+        "price_r": _price_r(b, key, t, ticks, mark, stop_price) if t.entry_order_id else None,
     }
 
 

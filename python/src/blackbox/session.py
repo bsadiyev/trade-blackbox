@@ -223,26 +223,36 @@ def _side(side: str) -> str:
     return {"long": "Long", "short": "Short"}.get(side, side)
 
 
-def _r_of(p: dict) -> float | None:
-    if p.get("initial_risk_usd") and p.get("unrealized_usd") is not None:
-        return p["unrealized_usd"] / p["initial_risk_usd"]
-    return None
+def _net_of(p: dict) -> float | None:
+    """The open trade's net result: what it has taken, net of its fees, and the open part."""
+    if p.get("unrealized_usd") is None:
+        return None
+    return p["unrealized_usd"] + (p.get("realized_usd") or 0.0)
 
 
 def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
-    """Points of the range bar for one position, in R when it had a stop at entry (D52 mock-ups)."""
-    unit = p.get("initial_risk_usd")
-    if not p["has_stop"] or not unit:
-        return {"r": False, "now_usd": p.get("unrealized_usd"), "has_stop": p["has_stop"]}
-    stop = -p["risk_usd"] / unit if p.get("risk_usd") is not None else None
+    """Points of the range bar for one position: in price R when it had a stop at entry (D90),
+    else in dollars from the entry, or the hatched side of a position with no stop."""
+    pr = p.get("price_r")
+    if not p["has_stop"] or not pr:
+        return {"r": False, "now_usd": _net_of(p), "has_stop": p["has_stop"]}
     return {
         "r": True,
         "has_stop": True,
-        "stop": stop,
-        "now": _r_of(p),
-        "mae": -trade["mae_r"] if trade and trade.get("mae_r") is not None else None,
-        "mfe": trade["mfe_r"] if trade and trade.get("mfe_r") is not None else None,
+        "stop": pr["stop"],
+        "now": pr["now"],
+        "low": pr["low"],
+        "high": pr["high"],
+        "cuts": [{"r": c["r"], "left": _share(c["left"])} for c in pr["cuts"]],
     }
+
+
+def _share(left: float) -> str:
+    """What is left of the largest size after a partial exit: ½, ¼, ¾, ⅓, ⅔ or a percent."""
+    for value, glyph in ((0.5, "½"), (0.25, "¼"), (0.75, "¾"), (1 / 3, "⅓"), (2 / 3, "⅔")):
+        if abs(left - value) < 0.02:
+            return glyph
+    return f"{left * 100:.0f}%"
 
 
 def position_rows(
@@ -281,21 +291,38 @@ def position_rows(
             for p in g
             if len(g) > 1 and abs(p["size"] - common) >= EPS
         ]
-        rs = [r for r in (_r_of(p) for p in g) if r is not None]
-        if len(rs) == len(g):
-            result = _span(rs, fmt_r) + (" each" if len(g) > 1 else "")
-        else:
-            usd = [p["unrealized_usd"] for p in g if p["unrealized_usd"] is not None]
-            result = fmt_usd(sum(usd), plus=True) if usd else ""
+        # dollars first, as in the trades (D90): the net result of the trade so far
+        nets = [n for n in (_net_of(p) for p in g) if n is not None]
+        result = fmt_usd(sum(nets), plus=True) + (" in all" if len(g) > 1 else "") if nets else ""
+        split = ""
+        if nets and len(nets) == len(g) and any(p.get("partly_closed") for p in g):
+            taken = sum(p.get("realized_usd") or 0.0 for p in g)
+            split = (
+                f"taken {fmt_usd(taken, plus=True)} · open {fmt_usd(sum(nets) - taken, plus=True)}"
+            )
         risks = [p["risk_usd"] for p in stopped if p["risk_usd"] is not None]
+        locked = False
         if len(stopped) < len(g):
             risk_text = "risk not bounded"
+        elif risks and all(r < 0 for r in risks):  # every stop past the entry: profit is locked
+            locked = True
+            risk_text = f"{fmt_usd(-sum(risks), plus=True)} locked at stop"
         elif risks:
             risk_text = f"{_span(risks, fmt_usd)} at stop" + (
                 f" · {fmt_usd(sum(risks))} in all" if len(g) > 1 else ""
             )
         else:
             risk_text = ""
+        warn = ""
+        pr = first.get("price_r")
+        if (
+            pr
+            and pr.get("stop") is not None
+            and pr["stop"] < -1.05
+            and first.get("initial_risk_usd")
+        ):
+            ratio = (first.get("risk_usd") or 0.0) / first["initial_risk_usd"]
+            warn = f"stop moved away · risk {ratio:.1f}× the entry risk"
         tags = []
         for p in g:
             if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None:
@@ -314,7 +341,10 @@ def position_rows(
                 "entry_ms": first["entry_ms"],
                 "differs": differs,
                 "result": result,
+                "split": split,
                 "risk": risk_text,
+                "locked": locked,
+                "warn": warn,
                 "tags": tags,
                 "bar": _range_bar(first, by_key.get((first["account"], first["trade_no"]))),
                 "accounts": nos,
@@ -334,17 +364,18 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         first = g[0]
         nos = sorted(t["account"] for t in g)
         closed = [t for t in g if not t["open"]]
+        result_r = ""
         if len(closed) < len(g):
             outcome, result = "open", ""
-            rs = [t for t in g if t["open"]]
         else:
             kinds = Counter(t["outcome"] for t in g).most_common()
             outcome = kinds[0][0] if kinds[0][0] in ("win", "loss", "scratch") else "scratch"
+            # dollars first for every trade, R second where the trade had a stop at entry (D90)
+            result = fmt_usd(sum(t["result_usd_net"] or 0.0 for t in g), plus=True)
+            if len(g) > 1:
+                result += " in all"
             rs = [t["result_r"] for t in g if t["result_r"] is not None]
-            if len(rs) == len(g):
-                result = _span(rs, fmt_r)
-            else:
-                result = fmt_usd(sum(t["result_usd_net"] or 0.0 for t in g), plus=True)
+            result_r = _span(rs, fmt_r) if len(rs) == len(g) else "" if rs else "no stop at entry"
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
         tags, seen = [], set()
         for t in g:
@@ -382,6 +413,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 "exit_reason": ", ".join(sorted(r for r in reasons if r)),
                 "outcome": outcome,
                 "result": result,
+                "result_r": result_r,
                 "tags": tags,
                 "accounts": nos,
             }
@@ -427,6 +459,48 @@ def close_row(closed_ms: float, accounts: list[int], open_now: int) -> dict[str,
 
 
 # --------------------------------------------------------------------------- the large signal
+
+
+# signals that tell the state of the day, not something the trader did: a loss streak, a limit
+# or the session's end reached, profit given back, a break. An entry during one of them is a break.
+STATE_CODES = frozenset(
+    {
+        "loss_streak",
+        "daily_limit",
+        "session_deadline",
+        "state_limit",
+        "peak_giveback",
+        "scheduled_break",
+    }
+)
+
+
+def rule_breaks(feed: list[dict]) -> list[set[tuple[Any, Any]]]:
+    """The day's rule breaks (D90), each as the set of (account, trade) it touched. One rule in one
+    trade is one break however often it fires; outside a trade every alert is one. An alert of
+    level pause, violation or limit counts unless it is a state signal. Copies on several accounts
+    within 5 s are one break, as in the check-out (D57)."""
+    first: dict[tuple, dict] = {}
+    for i, a in enumerate(feed):
+        if a.get("severity") not in ("pause", "violation", "limit") or a.get("code") in STATE_CODES:
+            continue
+        no = a.get("trade_no")
+        key = (a.get("account"), no, a.get("code") if no is not None else i)
+        first.setdefault(key, a)
+    groups: list[tuple[str, float, set[tuple[Any, Any]]]] = []  # (code, first time, touched)
+    for (acc, no, _), a in sorted(first.items(), key=lambda kv: kv[1].get("time_ms") or 0):
+        t = a.get("time_ms") or 0
+        for code, at, touched in groups:
+            if (
+                code == a.get("code")
+                and t - at <= 5000
+                and all(x != acc for x, _ in touched)
+            ):  # fmt: skip
+                touched.add((acc, no))
+                break
+        else:
+            groups.append((a.get("code"), t, {(acc, no)}))
+    return [touched for _, _, touched in groups]
 
 
 def _day_result(accounts: list[dict]) -> str:
@@ -635,11 +709,8 @@ def signal(
             )
     risks = [p["risk_usd"] for p in positions if p["has_stop"] and p["risk_usd"] is not None]
     trades = view["trades"]
-    broken = {
-        (a.get("account"), a.get("trade_no")) for a in feed
-        if a.get("severity") in ("pause", "violation", "limit") and a.get("trade_no") is not None
-    }  # fmt: skip
-    kept = sum(1 for t in trades if (t["account"], t["trade_no"]) not in broken)
+    breaks = rule_breaks(feed)
+    broken = {x for touched in breaks for x in touched if x[1] is not None}
     losses = [t["exit_ms"] for t in trades if t.get("outcome") == "loss" and t["exit_ms"]]
     facts = []
     if positions:
@@ -656,7 +727,10 @@ def signal(
         label = "Trades today" if len(per_account) == 1 else "Trades, most on one account"
         facts.append({"label": label, "value": f"{max(per_account.values())} of {limit:g}"})
     if trades and view["alerts"] is not None:
-        facts.append({"label": "Without a rule break", "value": f"{kept} of {len(trades)}"})
+        # the day's rule breaks (D90): one rule in one trade is one break; outside a trade, each
+        facts.append({"label": "Rule breaks today", "value": str(len(breaks))})
+        with_break = sum(1 for t in trades if (t["account"], t["trade_no"]) in broken)
+        facts.append({"label": "Trades with a break", "value": f"{with_break} of {len(trades)}"})
     if losses and now is not None:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
     if closed_ms is not None:

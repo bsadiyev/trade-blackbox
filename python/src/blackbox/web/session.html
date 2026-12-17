@@ -277,17 +277,33 @@ function accounts() {
 }
 
 function rangeBar(b, row, i) {
-  const X = r => Math.max(20, Math.min(580, 300 + 280 * r));
   const sign = (x, d = 2) => (x < 0 ? "−" : x > 0 ? "+" : "") + Math.abs(x).toFixed(d);
-  if (b.r) {
-    let o = '<line class="track" x1="20" y1="24" x2="580" y2="24"/>';
-    if (b.mae != null && b.mfe != null) o += `<rect class="band" x="${X(b.mae).toFixed(1)}" y="21" width="${Math.max(2, X(b.mfe) - X(b.mae)).toFixed(1)}" height="6" rx="3"/>`;
-    if (b.stop != null) o += `<line class="stop" x1="${X(b.stop).toFixed(1)}" y1="12" x2="${X(b.stop).toFixed(1)}" y2="36"/><text class="stop-t mono" x="${(X(b.stop) - 3).toFixed(1)}" y="47"${X(b.stop) > 540 ? ' text-anchor="end"' : ""}>stop ${sign(b.stop, 2)} R</text>`;
-    o += '<line class="entry" x1="300" y1="14" x2="300" y2="34"/><text class="entry-t" x="300" y="47" text-anchor="middle">entry</text>';
-    if (b.now != null) o += `<circle class="now" cx="${X(b.now).toFixed(1)}" cy="24" r="7"/><text class="now-t mono" x="${X(b.now).toFixed(1)}" y="9" text-anchor="middle">now ${sign(b.now)} R</text>`;
-    o += '<text class="end-t mono" x="580" y="47" text-anchor="end">+1 R</text>';
-    const label = `In R: stop ${b.stop != null ? sign(b.stop) : "none"}, now ${b.now != null ? sign(b.now) : "unknown"}`;
-    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="${esc(label)}">${o}</svg>`;
+  if (b.r) {  // price R (D90): the scale grows to hold the stop, the price range and the price; a tick on every whole R
+    const pts = [-1, 1, b.stop, b.low, b.high, b.now].filter(x => x != null);
+    const lo = Math.min(...pts) - 0.25, hi = Math.max(...pts) + 0.25, L = 20, R = 580;
+    const X = r => L + (r - lo) / (hi - lo) * (R - L), f = x => X(x).toFixed(1);
+    let o = `<line class="track" x1="${L}" y1="30" x2="${R}" y2="30"/>`;
+    const row = [], busy = [X(0)];
+    if (b.low != null && b.high != null) {
+      o += `<rect class="band" x="${f(b.low)}" y="27" width="${Math.max(2, X(b.high) - X(b.low)).toFixed(1)}" height="6" rx="3"/>`;
+      row.push([X(b.low), `low ${sign(b.low)}`, "band-t"], [X(b.high), `high ${sign(b.high)}`, "band-t"]);
+      busy.push(X(b.low), X(b.high));
+    }
+    if (b.stop != null) busy.push(X(b.stop));
+    for (let k = Math.ceil(lo); k <= Math.floor(hi); k++) {
+      if (k === 0) continue;
+      o += `<line class="tick" x1="${f(k)}" y1="35" x2="${f(k)}" y2="39"/>`;
+      if (busy.every(x => Math.abs(x - X(k)) > 44)) row.push([X(k), `${k > 0 ? "+" : "−"}${Math.abs(k)} R`, "end-t"]);
+    }
+    for (const [x, t, c] of row) o += `<text class="${c} mono" x="${x.toFixed(1)}" y="50" text-anchor="middle">${t}</text>`;
+    for (const c of b.cuts || []) o += `<path class="cut" d="M${(X(c.r) - 4).toFixed(1)} 16 L${(X(c.r) + 4).toFixed(1)} 16 L${f(c.r)} 22 Z"/><text class="cut-t" x="${f(c.r)}" y="12" text-anchor="middle">${esc(c.left)}</text>`;
+    // entry and stop on the bottom row, pushed apart when they are close
+    const near = b.stop != null && Math.abs(X(b.stop) - X(0)) < 80, side = b.stop != null && b.stop < 0 ? -1 : 1;
+    o += `<line class="entry" x1="${f(0)}" y1="22" x2="${f(0)}" y2="38"/><text class="entry-t" x="${(X(0) - (near ? side * 6 : 0)).toFixed(1)}" y="64" text-anchor="${near ? (side < 0 ? "start" : "end") : "middle"}">entry</text>`;
+    if (b.stop != null) o += `<line class="stop" x1="${f(b.stop)}" y1="20" x2="${f(b.stop)}" y2="40"/><text class="stop-t mono" x="${(X(b.stop) + (near ? side * 6 : 0)).toFixed(1)}" y="64" text-anchor="${near ? (side < 0 ? "end" : "start") : "middle"}">stop ${sign(b.stop)} R</text>`;
+    if (b.now != null) o += `<circle class="now" cx="${f(b.now)}" cy="30" r="7"/><text class="now-t mono" x="${f(b.now)}" y="12" text-anchor="middle">now ${sign(b.now)} R</text>`;
+    const label = `In price R: stop ${b.stop != null ? sign(b.stop) : "none"}, now ${b.now != null ? sign(b.now) : "unknown"}`;
+    return `<svg class="tb-range" viewBox="0 -2 600 72" role="img" aria-label="${esc(label)}">${o}</svg>`;
   }
   const now = b.now_usd;
   const nowText = now == null ? "now —" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
@@ -317,9 +333,10 @@ function positions() {
     const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
     return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
       <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
-      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div><div class="tb-s">${esc(r.risk)}</div>${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
+      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div>${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
       <div class="bar-wrap">${rangeBar(r.bar, r, i)}</div></div>`;
-  }).join("") : '<div class="tb-text">No open positions.</div>');
+  }).join("") + (rows.some(r => r.bar && r.bar.r) ? '<p class="tb-s tb-legend">Price in R: the distance from the entry, in units of the distance to the stop at entry. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.</p>' : "")
+    : '<div class="tb-text">No open positions.</div>');
 }
 
 function alerts() {
@@ -341,7 +358,7 @@ function trades() {
     const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
     return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
       <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div>${tags}</div>
-      <div class="m tb-t tb-end">${esc(t.result)}</div></div>`;
+      <div class="tb-end"><div class="m tb-t">${esc(t.result)}</div>${t.result_r ? `<div class="tb-s${t.result_r.includes("R") ? " m" : ""}">${esc(t.result_r)}</div>` : ""}</div></div>`;
   }).join("") : '<div class="tb-text">No trades yet today.</div>');
 }
 

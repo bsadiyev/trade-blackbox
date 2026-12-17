@@ -260,3 +260,16 @@ def test_report_shares_the_theme_choice_and_the_header_colours():
     assert 'store.get("bb-theme")' in report and 'store.set("bb-theme", theme)' in report
     theme = root.joinpath("web/theme.css").read_text("utf-8")
     assert "--casing: #ff5f15" in theme and "--brand: #ff5f15" in report
+
+
+def test_open_position_in_price_r_matches_the_trade_excursions():
+    records = _records_until(_ms(14, 36, 9))  # trade 1 open, a stop at entry, just before its exit
+    view = day_view(records, DAY, pc_now_ms=records[-1]["recv_ms"])
+    [pos] = view["positions"]
+    pr = pos["price_r"]
+    trades = {int(t["trade_no"]): t for t in csv.DictReader(SAMPLE_TRADES.open(encoding="utf-8"))}
+    # one entry fill: the price range in R is the trade's MAE and MFE in R (D90)
+    assert pr["low"] == pytest.approx(-float(trades[1]["mae_r"]))
+    assert pr["high"] == pytest.approx(float(trades[1]["mfe_r"]))
+    assert pr["stop"] == pytest.approx(-1.0) and pr["cuts"] == []
+    assert pos["realized_usd"] < 0 and not pos["partly_closed"]  # the entry fee so far

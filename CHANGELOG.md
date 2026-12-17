@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-18 — Session screen figures (D90)
+- Open positions: the bar is in price R, the distance from the entry in units of the distance to the stop at entry,
+  so a partial exit no longer moves it. The scale grows to hold a stop moved away, the price range and the price;
+  every whole R has a tick, the range ends are labelled, and partial exits are marked (½, ¼).
+- Open positions: the net result so far comes first in dollars, as "taken · open" after a partial exit. A stop past
+  the entry reads "+$13 locked at stop"; a stop moved further than the entry risk is named with the ratio.
+- Trades today: every trade shows its net dollars first and its R second, or "no stop at entry".
+- Calm state: "Rule breaks today" and "Trades with a break 2 of 4" replace "Without a rule break". One rule in one
+  trade counts once; the day's state signals (a loss streak, a limit) are not breaks.
+
 ### 2026-12-18 — Folded "Size raised" tags (D89)
 - Session screen: a trade with several "Size raised" alerts shows them as one tag:
   "Size raised ×10: 22.4 -> 32.97, 37-246 s after entry". The alert list and the alert file keep each alert.
