@@ -28,6 +28,7 @@ from blackbox.session import (
     market_specs,
     pauses,
     position_rows,
+    rule_breaks,
     signal,
     size_hint,
     trade_rows,
@@ -141,7 +142,10 @@ def position(
         "stop_price": 26222.5 if has_stop else None, "risk_usd": 100.0 if has_stop else None,
         "uncovered_size": 0.0, "no_stop_sec": 0.0 if has_stop else 42.0,
         "no_stop_now_sec": None if has_stop else 42.0, "entry_known": True,
-        "initial_risk_usd": 100.0 if has_stop else None, **kw,
+        "initial_risk_usd": 100.0 if has_stop else None, "realized_usd": 0.0,
+        "partly_closed": False,
+        "price_r": {"unit": 190.0, "now": 0.46, "stop": -1.0, "low": -0.2, "high": 0.6, "cuts": []}
+        if has_stop else None, **kw,
     }  # fmt: skip
 
 
@@ -170,7 +174,7 @@ def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
                     "severity": "pause", "message": "Entry 18 s after a loss"}]  # fmt: skip
     facts = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert facts["Trades, most on one account"] == "2 of 15"
-    assert facts["Without a rule break"] == "2 of 3"
+    assert facts["Trades by your rules"] == "2 of 3" and facts["Rule breaks today"] == "1"
     v["rules"] = {"trade_limit": None}
     facts = {f["label"] for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert "Trades, most on one account" not in facts
@@ -247,7 +251,7 @@ def test_copies_within_five_seconds_are_one_row():
     row = rows[1]
     assert row["title"] == "XYZ100 · Long · accounts 1\u20136, 9"
     assert row["differs"] == ["Account 9 · size 0.75"]
-    assert "stop 26 222.50 on all 7" in row["line"] and row["result"] == "+0.50 R each"
+    assert "stop 26 222.50 on all 7" in row["line"] and row["result"] == "+$350 in all"
 
 
 def test_a_copy_without_a_stop_is_named():
@@ -272,7 +276,8 @@ def test_trades_and_alerts_merge_the_copies():
             "message": "Entry 18 s after a loss", "trade_no": 1}  # fmt: skip
     rows = trade_rows(trades, [fast])
     assert [r["title"] for r in rows] == ["XYZ100 long · Account 1", "XYZ100 long · 2 accounts"]
-    assert rows[1]["result"] == "\u22121.00 R" and rows[1]["outcome"] == "loss"
+    assert rows[1]["result"] == "\u2212$200 in all" and rows[1]["outcome"] == "loss"
+    assert rows[1]["result_r"] == "\u22121.00 R"  # dollars first, R second (D90)
     assert rows[1]["tags"] == [{"level": "pause", "text": "Account 2: Entry 18 s after a loss"}]
     same = [dict(fast, account=n, time_ms=T + n * 100) for n in (1, 2, 3)]
     [row] = alert_rows(same)
@@ -447,3 +452,54 @@ def test_the_adds_of_a_trade_fold_into_one_tag():
     assert [a["code"] for a in folded] == ["size_increase", "no_stop"]
     assert folded[0]["message"] == "Size raised ×3: 22.4 -> 32.97, 37-246 s after entry"
     assert fold_adds(rows[:2]) == rows[:2]
+
+
+# --------------------------------------------------------------------------- figures (D90)
+
+
+def test_the_bar_is_in_price_r_and_keeps_a_stop_moved_away():
+    moved = {"unit": 10.0, "now": 0.13, "stop": -2.23, "low": -0.61, "high": 0.4, "cuts": []}
+    [row] = position_rows([position(1, risk_usd=223.0, price_r=moved)], [], set(), T)
+    assert row["bar"] == {"r": True, "has_stop": True, "stop": -2.23, "now": 0.13,
+                          "low": -0.61, "high": 0.4, "cuts": []}  # fmt: skip
+    assert row["warn"] == "stop moved away · risk 2.2× the entry risk"
+    assert row["risk"] == "$223 at stop" and not row["locked"]
+
+
+def test_after_cuts_the_result_splits_and_a_stop_past_the_entry_locks_profit():
+    cut = {"unit": 10.0, "now": 1.6, "stop": 0.05, "low": -0.61, "high": 1.72,
+           "cuts": [{"r": 1.1, "left": 0.5}, {"r": 1.3, "left": 0.25}]}  # fmt: skip
+    p = position(1, unrealized_usd=118.26, realized_usd=787.2, partly_closed=True,
+                 risk_usd=-13.06, price_r=cut)  # fmt: skip
+    [row] = position_rows([p], [], set(), T)
+    assert row["result"] == "+$905"
+    assert row["split"] == "taken +$787 · open +$118"
+    assert row["risk"] == "+$13.06 locked at stop" and row["locked"]
+    assert [c["left"] for c in row["bar"]["cuts"]] == ["½", "¼"]
+    assert row["warn"] == ""
+
+
+def test_a_trade_without_a_stop_at_entry_says_so_beside_its_dollars():
+    t = trade(1, 1, T) | {"result_r": None, "result_usd_net": 44.34, "outcome": "win"}
+    [row] = trade_rows([t], [])
+    assert (row["result"], row["result_r"]) == ("+$44.34", "no stop at entry")
+
+
+def test_one_rule_in_one_trade_is_one_break():
+    def a(code, no, sev="violation"):
+        return {"time_ms": T, "account": 1, "trade_no": no, "code": code, "severity": sev}
+
+    feed = [a("size_increase", 1)] * 10 + [a("no_stop", 1), a("fast_reentry", 2, "pause")]
+    feed += [a("entry_after_close", None), a("entry_after_close", None)]  # outside a trade
+    feed += [
+        a("loss_streak", None, "pause"),
+        a("daily_limit", None, "limit"),
+        a("warmup", 3, "info"),
+    ]
+    assert len(rule_breaks(feed)) == 5  # 2 in trade 1, 1 in trade 2, 2 outside; states not counted
+    copy = [
+        dict(a("no_stop", 1), account=2, time_ms=T + 2 * S)
+    ]  # the same entry copied to account 2
+    assert len(rule_breaks(feed + copy)) == 5
+    later = [dict(a("no_stop", 4), time_ms=T + 60 * S)]  # another trade: a break of its own
+    assert len(rule_breaks(feed + later)) == 6
