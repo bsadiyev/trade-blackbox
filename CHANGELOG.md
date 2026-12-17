@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-18 — Folded "Size raised" tags (D89)
+- Session screen: a trade with several "Size raised" alerts shows them as one tag:
+  "Size raised ×10: 22.4 -> 32.97, 37-246 s after entry". The alert list and the alert file keep each alert.
+- Alerts: should an add order ever fill in parts, "Size raised" counts it once, at its first fill, as the trades
+  table counts adds by order. Partial fills have not been seen on the sandbox yet; every add so far was its own
+  order and keeps its own alert.
+
 ### 2026-12-18 — The day plan offers its ceiling
 - Day plan: a value above its ceiling says what today allows ("Today up to $50: your settings. A looser setting
   applies from the next trading day.") and offers a button that sets it there: "Use $50", "Use 120 min", or
