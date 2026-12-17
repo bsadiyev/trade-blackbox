@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-12-18
+
+The session screen in price R and dollars, and what was kept today beside what was broken.
+
+### 2026-12-18 — Release 0.4.5
+- Package version 0.4.5. Release text in `.github/release-notes/v0.4.5.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-18 — Kept today; one rule break (D91)
 - Session screen, check-out and day report: what was kept, as facts beside what was broken. "Trades by your rules",
   "Stop at entry" (or "Stop within 0:30"), "Pause kept", "Urge passed", "Size within base", "Limit kept" and "Day ended";
@@ -1105,7 +1113,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.5
 [0.4.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.4
 [0.4.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.3
 [0.4.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.2
