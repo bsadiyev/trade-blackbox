@@ -728,9 +728,9 @@ def signal(
         facts.append({"label": label, "value": f"{max(per_account.values())} of {limit:g}"})
     if trades and view["alerts"] is not None:
         # the day's rule breaks (D90): one rule in one trade is one break; outside a trade, each
+        clean = sum(1 for t in trades if (t["account"], t["trade_no"]) not in broken)
+        facts.append({"label": "Trades by your rules", "value": f"{clean} of {len(trades)}"})
         facts.append({"label": "Rule breaks today", "value": str(len(breaks))})
-        with_break = sum(1 for t in trades if (t["account"], t["trade_no"]) in broken)
-        facts.append({"label": "Trades with a break", "value": f"{with_break} of {len(trades)}"})
     if losses and now is not None:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
     if closed_ms is not None:

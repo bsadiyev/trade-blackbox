@@ -174,7 +174,7 @@ def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
                     "severity": "pause", "message": "Entry 18 s after a loss"}]  # fmt: skip
     facts = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert facts["Trades, most on one account"] == "2 of 15"
-    assert facts["Rule breaks today"] == "1" and facts["Trades with a break"] == "1 of 3"
+    assert facts["Trades by your rules"] == "2 of 3" and facts["Rule breaks today"] == "1"
     v["rules"] = {"trade_limit": None}
     facts = {f["label"] for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert "Trades, most on one account" not in facts

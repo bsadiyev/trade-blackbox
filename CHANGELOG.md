@@ -13,8 +13,8 @@ Every entry carries the date the change was made.
 - Open positions: the net result so far comes first in dollars, as "taken · open" after a partial exit. A stop past
   the entry reads "+$13 locked at stop"; a stop moved further than the entry risk is named with the ratio.
 - Trades today: every trade shows its net dollars first and its R second, or "no stop at entry".
-- Calm state: "Rule breaks today" and "Trades with a break 2 of 4" replace "Without a rule break". One rule in one
-  trade counts once; the day's state signals (a loss streak, a limit) are not breaks.
+- Calm state: "Trades by your rules 2 of 4" comes first, then "Rule breaks today", in place of "Without a rule
+  break". One rule in one trade counts once; the day's state signals (a loss streak, a limit) are not breaks.
 
 ### 2026-12-18 — Folded "Size raised" tags (D89)
 - Session screen: a trade with several "Size raised" alerts shows them as one tag:
