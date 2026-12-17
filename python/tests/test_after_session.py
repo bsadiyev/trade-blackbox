@@ -216,8 +216,18 @@ def test_facts_of_the_day_from_the_recording(tmp_path):
     assert f["break_entries"] == [] and f["urges"] == [T0 + 140 * S]
     assert f["no_stop_sec"] == pytest.approx(25)
     assert f["closed_ms"] == T0 + 400 * S and f["limit_ms"] is None
-    assert f["broken"]["rules"] == 2 and f["broken"]["times"] == 2
-    assert f["broken"]["text"] == ["entry during a pause: 1", "entry after closing the day: 1"]
+    # a burst of entries is a rule broken too (D91), not only a violation
+    assert f["broken"]["rules"] == 3 and f["broken"]["times"] == 3
+    assert f["broken"]["text"] == [
+        "entry during a pause: 1",
+        "burst of entries: 1",
+        "entry after closing the day: 1",
+    ]
+    # kept (D91): the pause was never released and the urge's 10 min have not passed: not listed
+    assert [(k["label"], k["value"]) for k in f["kept"]] == [
+        ("Trades by your rules", "2 of 5"),
+        ("Stop at entry", "0 of 5"),
+    ]
     assert f["result"].startswith("Day result: ")
 
 
@@ -228,12 +238,17 @@ def test_copies_of_one_violation_count_once():
     got = violations(
         [row(1, 0), row(2, 400), row(1, 900), row(1, 0, "other"), row(1, 50, severity="pause")]
     )
-    # accounts 1 and 2 copied one entry; the second entry on account 1 is another violation
-    assert [(v["rule"], v["accounts"]) for v in got] == [
-        ("day_closed", [1, 2]),
-        ("day_closed", [1]),
-        ("other", [1]),
+    # accounts 1 and 2 copied one entry; the second entry on account 1 is another violation;
+    # a pause-level alert is a rule broken too (D91)
+    assert [(v["rule"], v["time_ms"], v["accounts"]) for v in got] == [
+        ("day_closed", 0, [1, 2]),
+        ("day_closed", 900, [1]),
+        ("other", 0, [1]),
+        ("day_closed", 50, [1]),
     ]
+    # the after_violations count stays as D57 set it: violations only
+    marked = violations(got_rows := [row(1, 0), row(1, 50, severity="pause")], marked=True)
+    assert len(marked) == 1 and len(got_rows) == 2
     assert violations(None) == []
 
 

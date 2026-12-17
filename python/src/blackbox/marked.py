@@ -31,7 +31,9 @@ def mark(data_dir: Path, day: str, threshold: int) -> dict[str, Any] | None:
     from .checkout import violations
 
     rows = read_alert_rows(alerts_before(data_dir, day)) or []
-    broken = violations(feed(rows, everything=True))  # also rules not shown on the dashboard
+    broken = violations(
+        feed(rows, everything=True), marked=True
+    )  # also rules not shown on the dashboard
     after_limit = any(v["code"] in AFTER_LIMIT for v in broken)
     if not after_limit and len(broken) < max(1, threshold):
         return None

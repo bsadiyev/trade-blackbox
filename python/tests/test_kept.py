@@ -1,0 +1,87 @@
+"""What was kept today (D91): the rules followed, counted from the trades, alerts and presses."""
+
+from __future__ import annotations
+
+from blackbox.kept import kept
+
+T = 1_796_000_000_000
+S = 1000
+MIN = 60 * S
+
+
+def trade(account, no, entry, stop=True, open_=False, carried=False):
+    return {
+        "account": account, "trade_no": no, "symbol": "XYZ100", "side": "long", "entry_ms": entry,
+        "open": open_, "carried": carried, "initial_risk_usd": 100.0 if stop else None,
+    }  # fmt: skip
+
+
+def alert(t, code, severity="violation", no=None, account=1, **data):
+    return {"time_ms": t, "account": account, "trade_no": no, "code": code, "severity": severity,
+            "data": data}  # fmt: skip
+
+
+def view(trades, **rules):
+    return {"trades": trades, "rules": rules}
+
+
+def got(*args, **kw):
+    return {k["key"]: (k["label"], k["value"], k["since_ms"]) for k in kept(*args, **kw)}
+
+
+def test_nothing_is_known_without_alerts():
+    assert kept(view([trade(1, 1, T)]), None, [], 0.0, T) == []
+
+
+def test_only_facts_whose_occasion_arose():
+    k = got(view([trade(1, 1, T), trade(1, 2, T + MIN, stop=False)]), [], None, 0.0, T + 5 * MIN)
+    assert k == {
+        "rules": ("Trades by your rules", "2 of 2", None),
+        "stop": ("Stop at entry", "1 of 2", None),
+    }
+
+
+def test_copies_are_one_trade_and_a_carried_trade_is_not_today():
+    trades = [trade(1, 1, T), trade(2, 1, T + 300), trade(1, 9, T - 9 * MIN, carried=True)]
+    feed = [alert(T + 2 * S, "size_increase", no=1)]
+    k = got(view(trades), feed, None, 0.0, T + MIN)
+    assert k["rules"][1] == "0 of 1" and k["stop"][1] == "1 of 1"
+
+
+def test_a_pause_kept_until_i_am_back_and_one_broken():
+    trades = [trade(1, 1, T), trade(1, 2, T + 20 * MIN), trade(1, 3, T + 31 * MIN)]
+    feed = [
+        alert(T + 2 * MIN, "loss_streak", "pause", countdown_sec=300),  # kept: back at 10 min
+        alert(T + 25 * MIN, "loss_streak", "pause", countdown_sec=300),  # broken: entry at 31
+        alert(T + 31 * MIN, "entry_in_countdown", "pause", no=3),
+    ]
+    presses = [{"kind": "back", "ms": T + 10 * MIN}, {"kind": "back", "ms": T + 33 * MIN}]
+    presses = [{"kind": p["kind"], "recv_ms": p["ms"], "server_ms": p["ms"]} for p in presses]
+    k = got(view(trades), feed, presses, 0.0, T + 40 * MIN)
+    assert k["pause"] == ("Pause kept", "1 of 2", None)
+    assert k["rules"][1] == "2 of 3"  # the streak's pause itself is no break, the entry in it is
+
+
+def test_an_urge_passes_after_ten_minutes_without_an_entry():
+    trades = [trade(1, 1, T + 5 * MIN)]
+    at = [T + m * MIN for m in (1, 7, 30)]
+    presses = [{"kind": "urge", "recv_ms": t, "server_ms": t} for t in at]
+    # at 1 an entry followed (at 5); at 7 none within 10 min; at 30 the window is still open
+    assert got(view(trades), [], presses, 0.0, T + 35 * MIN)["urge"][1] == "1 of 2"
+
+
+def test_stop_within_size_within_base_the_limit_and_the_day_ended():
+    trades = [trade(1, 1, T), trade(1, 2, T + 10 * MIN), trade(1, 3, T + 60 * MIN, open_=True)]
+    feed = [
+        alert(T + 40 * S, "stop_late", no=1),
+        alert(T + 10 * MIN, "size_vs_base", "pause", no=2),
+        alert(T + 20 * MIN, "daily_limit", "limit"),
+    ]
+    v = view(trades, stop_within_sec=30, base_risk_usd=100)
+    k = got(v, feed, None, 0.0, T + 60 * MIN + 10 * S, closed_ms=T + 15 * MIN)
+    assert k["stop"] == ("Stop within 0:30", "1 of 2", None)  # trade 3 is inside its 30 s
+    assert k["size"] == ("Size within base", "2 of 3", None)
+    assert "limit" not in k and "closed" not in k  # an entry came after both
+    k = got(view(trades[:2], base_risk_usd=100), feed, None, 0.0, T + 60 * MIN, T + 15 * MIN)
+    assert k["limit"] == ("Limit kept", None, T + 20 * MIN)
+    assert k["closed"] == ("Day ended", None, T + 15 * MIN)

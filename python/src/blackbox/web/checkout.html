@@ -33,6 +33,7 @@
   <div class="tb-dp-head"><div><p class="tb-crumb"><a href="../#reports">Reports</a> › Check-out</p><h1 class="signal-m">Check-out</h1><p>The facts come from the recording; the two answers below them are optional, the same on every day.</p></div><div class="tb-dp-day" id="day"></div></div>
   <section class="tb-card" aria-label="Facts of the day">
     <h2 class="tb-sec">Facts of the day · from the recording</h2>
+    <div id="keptBox" hidden><h3 class="tb-cf-h">Kept</h3><dl class="tb-cf" id="kept"></dl><h3 class="tb-cf-h">Counted</h3></div>
     <dl class="tb-cf" id="facts"></dl>
     <div class="tb-cf-end" id="end"></div>
   </section>
@@ -74,6 +75,11 @@ const row = (name, value, sub) => `<div class="tb-cf-row"><dt>${name}${sub ? `<s
 
 function facts() {
   const f = out.facts, b = f.broken, unknown = "not checked";
+  // what was kept (D91), before what was broken; a fact only once its occasion arose
+  const kept = f.kept || [];
+  $("keptBox").hidden = !kept.length;
+  $("kept").innerHTML = kept.map(k => row(esc(k.label), k.value != null ? `<span class="tb-cf-ok">${esc(k.value)}</span>`
+    : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("");
   const broken = !f.alerts_known ? unknown : b.times ? `${b.rules} rule${b.rules === 1 ? "" : "s"} · ${b.times} time${b.times === 1 ? "" : "s"}` : "0";
   $("facts").innerHTML = row("Trades", f.trades, esc(f.trades_on))
     + row("Rules broken", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day.")

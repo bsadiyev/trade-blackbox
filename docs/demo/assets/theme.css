@@ -380,6 +380,12 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-signal.is-ok .tb-day { color: var(--text-2); }
 .tb-signal.is-ok .tb-facts { display: flex; gap: 40px; }
 .tb-signal.is-ok .tb-facts span { display: block; font-size: 13px; color: var(--text-2); }
+/* kept today (D91): the rules followed, in the calm state's green, as quiet as the facts */
+.tb-kept-h { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-soft); margin-bottom: 8px; }
+.tb-kept-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-kept-c { display: inline-flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 5px 12px; border-radius: 999px;
+             box-shadow: inset 0 0 0 1px var(--ok-frame); color: var(--text-2); }
+.tb-kept-c b { font: 600 13px var(--font-mono); color: var(--ok); }
 .tb-signal.is-pause { background: var(--pause-wash); box-shadow: inset 0 0 0 2px var(--pause); flex-direction: row; align-items: center; gap: 32px; }
 .tb-signal.is-pause .tb-label { color: var(--pause-ink); }
 .tb-signal.is-pause .tb-sub, .tb-signal.is-pause .tb-day, .tb-signal.is-pause .tb-note { color: var(--pause-sub); }
@@ -569,6 +575,8 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-cf .tb-cf-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-l); padding: 12px 0;
                     border-top: 1px solid var(--divider); }
 .tb-cf .tb-cf-row:first-child { border-top: 0; }
+.tb-cf-h { margin: 10px 0 0; font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--text-soft); }
+.tb-cf-ok { color: var(--ok); }
 .tb-cf dt { font-size: 15px; font-weight: 400; color: var(--text-soft); }
 .tb-cf dt .tb-s { display: block; }
 .tb-cf dd { margin: 0; text-align: right; white-space: nowrap; font: 600 15px/1.4 var(--font-mono); font-variant-numeric: tabular-nums;

@@ -158,6 +158,8 @@ def chronology(
     if broken:
         code = broken[0]["code"]
         text = BROKEN_TEXT.get(code, code.replace("_", " "))
+        if sign and (sign["time_ms"], sign.get("code")) == (broken[0]["time_ms"], code):
+            text = ""  # the sign itself broke the rule: its own words say it once
         event(broken[0]["time_ms"], "break", "violation", "First rule break", text, True)
     limit = first_limit(feed)
     after = entries_after(groups, limit["time_ms"]) if limit else []
@@ -212,6 +214,7 @@ def chronology(
         "pause_entries": day["pause_entries"] if feed is not None else None,
         "break_entries": day["break_entries"] if feed is not None else None,
         "urges": urges,
+        "kept": day["kept"] if feed is not None else None,
         "limit": {
             "time_ms": limit["time_ms"],
             "text": limit_text,

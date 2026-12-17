@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-18 — Kept today; one rule break (D91)
+- Session screen, check-out and day report: what was kept, as facts beside what was broken. "Trades by your rules",
+  "Stop at entry" (or "Stop within 0:30"), "Pause kept", "Urge passed", "Size within base", "Limit kept" and "Day ended";
+  each only once its occasion arose. The session screen shows them under the day's figures in the calm state, the
+  check-out lists them first, the report has a "Kept" card.
+- One rule break everywhere: a fast re-entry, a burst of entries or a risk above the base counts as broken on the
+  check-out too, as on the session screen and in the report. The day's state signals (a loss streak, a limit) do not;
+  an entry during them does. "After a day of violations" keeps its own count.
+- Session screen: "Trades by your rules" counts copies of one entry on several accounts as one trade.
+
 ### 2026-12-18 — Session screen figures (D90)
 - Open positions: the bar is in price R, the distance from the entry in units of the distance to the stop at entry,
   so a partial exit no longer moves it. The scale grows to hold a stop moved away, the price range and the price;

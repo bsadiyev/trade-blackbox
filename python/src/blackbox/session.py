@@ -475,6 +475,13 @@ STATE_CODES = frozenset(
 )
 
 
+def is_break(a: dict) -> bool:
+    """A broken rule (D90, D91): an alert of level pause, violation or limit that is not a signal
+    of the day's state. A fast re-entry is one; the loss streak's pause itself is not, an entry
+    during it is. The session screen, the check-out and the day report count with this."""
+    return a.get("severity") in ("pause", "violation", "limit") and a.get("code") not in STATE_CODES
+
+
 def rule_breaks(feed: list[dict]) -> list[set[tuple[Any, Any]]]:
     """The day's rule breaks (D90), each as the set of (account, trade) it touched. One rule in one
     trade is one break however often it fires; outside a trade every alert is one. An alert of
@@ -482,7 +489,7 @@ def rule_breaks(feed: list[dict]) -> list[set[tuple[Any, Any]]]:
     within 5 s are one break, as in the check-out (D57)."""
     first: dict[tuple, dict] = {}
     for i, a in enumerate(feed):
-        if a.get("severity") not in ("pause", "violation", "limit") or a.get("code") in STATE_CODES:
+        if not is_break(a):
             continue
         no = a.get("trade_no")
         key = (a.get("account"), no, a.get("code") if no is not None else i)
@@ -909,6 +916,14 @@ def session_view(
     press = day_close(presses)
     closed_ms = press_time(press, offset) if press is not None else None
     sig = signal(view, pause_list, naked_alerted, now, closed_ms)
+    if sig["level"] == "ok":  # what was kept today (D91), under the day's figures
+        from .kept import kept
+
+        day = kept(view, view["alerts"], presses, offset, now, closed_ms)
+        for f in sig.get("facts") or []:
+            if f["label"] == "Trades by your rules":  # copies of one entry are one trade
+                f["value"] = next(k["value"] for k in day if k["key"] == "rules")
+        sig["kept"] = [k for k in day if k["key"] != "rules"]
     if not process_mode and sig["level"] == "ok":
         sig["label"] = "Calm" if closed_ms is None else "Day closed"
     tiles = account_tiles(view, sig, naked_alerted, now, closed_ms is not None)

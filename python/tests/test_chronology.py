@@ -94,10 +94,10 @@ def test_a_day_that_reached_the_limit():
     ]
     c = chronology(view(trades), feed, [press(192), press(270)])
     e = events(c)
-    assert [x["kind"] for x in c["events"]] == ["peak", "sign", "break", "limit", "last"]
+    # the fast re-entry is the first sign and, a rule broken (D91), the first break: one event
+    assert [x["kind"] for x in c["events"]] == ["peak", "sign", "limit", "last"]
     assert c["peak"] == 420 and e["peak"]["time_ms"] == T0 + 57 * MIN
     assert e["sign"]["text"] == "fast re-entry, 1 min 42 s after a loss"
-    assert e["break"]["text"] == "entry during a pause"
     assert e["limit"]["text"] == "your limit: 300 USD loss"
     assert e["last"]["text"] == "26 min after the limit"
     assert c["sign_to_last_sec"] == 152 * 60
@@ -116,10 +116,10 @@ def test_one_entry_that_is_the_sign_and_the_last_is_one_event():
     feed = [alert(21, "fast_reentry", trade_no=2, after_sec=60)]
     c = chronology(view(trades, closed=T0 + 31 * MIN), feed, [press(31, "close")])
     assert [x["title"] for x in c["events"]] == [
-        "First sign, also the last entry",
+        "First sign, also the first rule break, also the last entry",
         "Day closed by you",
     ]
-    assert c["events"][0]["level"] == "pause" and c["sign_to_last_sec"] == 0
+    assert c["events"][0]["level"] == "violation" and c["sign_to_last_sec"] == 0
     assert c["events"][1]["text"] == "no entry after it"
     assert c["peak"] < 0  # never above zero: no peak in the list
 
