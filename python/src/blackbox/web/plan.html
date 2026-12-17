@@ -17,6 +17,11 @@
   .tb-dayplan { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
   .tb-dayplan[hidden], .tb-dp-banner[hidden], section[hidden] { display: none; }
   .tb-pr-val .unit { color: var(--text-soft); }
+  /* the page width (--page-max) holds three columns; the note of a row goes under its value */
+  .tb-pt { --pt-cols: 200px minmax(0, 380px) minmax(0, 1fr); }
+  .tb-pr-note, .tb-pr-msg { grid-column: 2 / -1; }
+  .tb-pr-note:empty { display: none; }
+  .tb-pr.is-head > span:last-child { display: none; }
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
   .bad { color: var(--violation); font-size: 13px; margin: 0; }
   .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
