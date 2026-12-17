@@ -88,7 +88,7 @@
   #rulesPreview:empty { display: none; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
-    .tb-casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
+    .tb-casing { padding: 11px 16px; }
     .app { padding: 16px 12px 32px; }
     .app .tb-card { padding: 18px 16px; }
     .savebar { margin: 0 -16px; padding: 12px 16px; }
@@ -100,8 +100,8 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">IDLE</span></span><span class="tb-clock" id="envText"></span><button type="button" class="tb-theme-btn"></button></header>
-<div class="tb-stripes"></div>
+<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">IDLE</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock"></span><button type="button" class="tb-theme-btn"></button></header>
+<div class="tb-stripes is-loading" id="stripes"></div>
 <main class="tb-dayplan app">
 
   <section class="tb-card" id="welcome" hidden>
@@ -294,6 +294,7 @@
 const $ = (id) => document.getElementById(id);
 const typed = (id) => ($(id).value || "").trim();  // an empty field of the kit is null
 let state = null;
+let clockSkew = 0;  // ms to add to this PC's clock; null: no clock (the demo before its day)
 
 async function post(path, body) {
   try {
@@ -453,6 +454,8 @@ async function refresh() {
     render(await r.json());
   } catch (e) {
     $("recText").textContent = "NO CONNECTION";
+  } finally {
+    $("stripes").classList.remove("is-loading");
   }
 }
 
@@ -658,6 +661,7 @@ function renderSite(s) {
   $("processMode").checked = s.settings.process_mode !== false;
   $("dayPlanOn").checked = s.settings.day_plan !== false;
   if (d.own) return renderOwn(s);
+  clockSkew = d.now_ms != null ? d.now_ms - Date.now() : null;  // the demo's clock is the replayed day's
   $("rec").classList.toggle("is-off", d.ended);
   $("recText").textContent = "DEMO";
   $("envText").textContent = "SANDBOX DEMO · v" + s.version;
@@ -1070,6 +1074,12 @@ loadRules();
 
 refresh();
 setInterval(refresh, 2000);
+// the New York clock of the casing, as on the other screens
+const nyClock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  timeZone: "America/New_York"});
+const showClock = () => { $("clock").textContent = clockSkew == null ? "" : `${nyClock.format(new Date(Date.now() + clockSkew))} NY`; };
+setInterval(showClock, 1000);
+showClock();
 setInterval(checkDay, 30000);
 </script>
 </body>

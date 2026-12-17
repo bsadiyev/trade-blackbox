@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-17 — One casing on every page (D86)
+- Every page has the same orange casing: the name links home (the app page; on the website `/my/` for a trader
+  with a key, `/app` without one, `/` for a guest), REC, then the environment and version, the New York clock and
+  the theme. On the website the pages under `/my/` also show the address signed in and "Sign out"; the account
+  page shows REC and the environment once a key is connected. On a phone the address and the environment are
+  left out of the casing.
+- REC on the day plan shows whether the recorder runs, as on the other pages; on the website it showed whether
+  the session had started.
+- The website's tabs come below the hazard stripes, which sit right under the casing again, and line up with the
+  casing's left edge. A tab keeps no focus ring after a click; the keyboard still shows one.
+- The check-out marks the Reports tab and has a "Reports › Check-out" link back.
+- The stripes under the casing run while a page waits for what it shows (the session screen, the plan, the
+  check-out, the app page); they stand still when the system asks for reduced motion.
+
 ## [0.4.3] — 2026-12-17
 
 The session screen no longer shows "Not recording" for a recording that runs through New York midnight, and

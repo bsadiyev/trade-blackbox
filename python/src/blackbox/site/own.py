@@ -402,6 +402,7 @@ class Own:
             "error": error,
             # the recorder runs by itself; "Start" here starts the session and its prices (D76)
             "recording": session["on"] or session["closed"],
+            "rec": self._running(),  # REC in the casing: the recorder, as on every other page
             "markets": {
                 "choices": self._market_choices(),
                 "chosen": session["markets"] if session["on"] else last_markets(self.folder),

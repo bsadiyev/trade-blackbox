@@ -274,30 +274,59 @@
 .tb-theme .num { font-family: var(--font-mono); font-size: 15px; line-height: 1.4; font-weight: 400; font-variant-numeric: tabular-nums; }
 .tb-theme .num-s { font-family: var(--font-mono); font-size: 13px; line-height: 1.4; font-weight: 400; font-variant-numeric: tabular-nums; }
 
-/* ---- Casing: the orange header carries the name and REC only ---- */
-.tb-casing { display: flex; align-items: center; gap: 28px; padding: 11px var(--space-page);
+/* ---- Casing: the orange header, one for every page (D86) ----
+   Left: the name, a link home, and REC. Right: chips of one height, one shape and one gap (environment and
+   version, the New York clock, on the website the address and "Sign out", the theme). */
+.tb-casing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px var(--space-page);
              background: var(--casing); color: var(--casing-ink); }
-.tb-name { text-transform: uppercase; color: var(--casing-ink); }
+.tb-casing .grow { flex: 1; }
+.tb-name { text-transform: uppercase; color: var(--casing-ink); text-decoration: none; margin-right: 20px; }
+a.tb-name:hover { color: var(--casing-ink); }
+a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 3px; }
 .tb-rec { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: var(--radius-casing-chip);
           background: var(--casing-ink); color: var(--casing-chip-text); }
 .tb-rec i { width: 9px; height: 9px; border-radius: 50%; background: var(--rec-on); }
 .tb-rec.is-gap i { background: var(--rec-gap); }
 .tb-rec.is-off i { background: var(--rec-off); }
-.tb-clock { margin-left: auto; padding: 6px 10px; border-radius: var(--radius-casing-chip);
-            background: var(--casing-ink); color: var(--casing-chip-text); font: 14px/1 var(--font-mono); }
-.tb-theme-btn { flex: none; min-width: 56px; min-height: 0; height: auto; margin: 0 0 0 -16px; padding: 7px 10px; border: 0; cursor: pointer;
+.tb-rec[hidden] { display: none; }
+.tb-clock, .tb-casing .tb-theme-btn, .tb-chip-btn { box-sizing: border-box; height: 28px; margin: 0; }
+.tb-clock { display: inline-block; margin-left: auto; padding: 6px 10px; border-radius: var(--radius-casing-chip);
+            background: var(--casing-ink); color: var(--casing-chip-text); font: 14px/16px var(--font-mono);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34ch; }
+.tb-clock ~ .tb-clock, .tb-casing .grow ~ .tb-clock { margin-left: 0; }
+.tb-clock:empty { display: none; }
+.tb-clock:empty + .tb-clock { margin-left: auto; }
+.tb-casing .grow ~ .tb-clock:empty + .tb-clock { margin-left: 0; }
+.tb-casing #who { font: 13px/16px var(--font-sans); }
+.tb-theme-btn { flex: none; min-width: 56px; min-height: 0; padding: 7px 10px; border: 0; cursor: pointer;
                 border-radius: var(--radius-casing-chip); background: var(--casing-ink); color: var(--casing-chip-text);
                 font: 600 13px/1 var(--font-sans); }
 .tb-theme-btn:hover { background: #2a2a2a; }
 .tb-theme-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
-/* a phone: the name stays on one line, the clock and the theme go to a second row when they do not fit */
+.tb-chip-btn { display: inline-flex; align-items: center; padding: 0 10px; border: 1.5px solid var(--casing-ink);
+               border-radius: var(--radius-casing-chip); background: transparent; color: var(--casing-ink);
+               font: 600 13px/1 var(--font-sans); cursor: pointer; text-decoration: none; }
+.tb-chip-btn:hover { background: var(--casing-ink); color: var(--casing-chip-text); }
+.tb-chip-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
+.tb-chip-btn:disabled { opacity: 0.6; cursor: default; }
+/* a phone: the name stays on one line, the chips go to a second row when they do not fit */
 @media (max-width: 640px) {
-  .tb-casing { flex-wrap: wrap; gap: 10px 12px; padding: 10px 16px; }
+  .tb-casing { gap: 10px 8px; padding: 10px 16px; }
   .tb-casing .wordmark { font-size: 18px; white-space: nowrap; }
-  .tb-casing .tb-theme-btn { margin-left: 0; }
+  .tb-name { margin-right: 4px; }
+  .tb-casing #who, .tb-casing #envText { display: none; }  /* on the account page and the app page */
   .tb-dp-actions { flex-wrap: wrap; }
 }
-.tb-stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--casing) 0 10px, var(--casing-ink) 10px 20px); }
+/* the way back to the tab a page was opened from (D86) */
+.tb-crumb { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.tb-crumb a { color: var(--value); text-decoration: none; }
+.tb-crumb a:hover { text-decoration: underline; }
+/* the stripes under the casing; they run while a page waits for what it shows */
+.tb-stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--casing) 0 10px, var(--casing-ink) 10px 20px);
+              background-size: 28.2843px 100%; }
+.tb-stripes.is-loading { animation: tb-stripes-run 0.9s linear infinite; }
+@keyframes tb-stripes-run { to { background-position: 28.2843px 0; } }
+@media (prefers-reduced-motion: reduce) { .tb-stripes.is-loading { animation: none; } }
 .tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }
 .tb-strip.is-gap { background: var(--pause-wash); }

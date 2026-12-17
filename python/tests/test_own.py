@@ -251,9 +251,17 @@ from starlette.testclient import TestClient  # noqa: E402
 from test_site_keys import GOOD, SITE, connect, trader, uid  # noqa: E402
 from test_site_keys import env as site_env  # noqa: E402, F401
 
+from blackbox import __version__  # noqa: E402
 from blackbox.inbox import write_view  # noqa: E402
 from blackbox.site.connect import KeyService  # noqa: E402
-from blackbox.site.web import DEMO, create_app, one_script, screen  # noqa: E402
+from blackbox.site.web import (  # noqa: E402
+    DEMO,
+    THEME_BUTTON,
+    create_app,
+    one_script,
+    own_casing,
+    screen,
+)
 
 
 class Workers:
@@ -467,13 +475,25 @@ def test_no_own_route_takes_a_trader_from_the_request(own):
 
 def test_every_own_page_carries_the_navigation(own):
     a, folder = recording(own, "a@example.com")
-    current = {"/my/": "Overview", "/my/dashboard/": "Session screen", "/my/plan/": "Plan"}
+    current = {
+        "/my/": "Overview",
+        "/my/dashboard/": "Session screen",
+        "/my/plan/": "Plan",
+        "/my/checkout/": "Reports",  # opened from the reports: that tab is marked (D86)
+    }
     for path in ("/my/", "/my/dashboard/", "/my/plan/", "/my/checkout/"):
         r = a.get(path)
         assert r.status_code == 200
         html = r.text
         assert html.count('class="tb-sitenav"') == 1
-        assert html.index("</header>") < html.index('class="tb-sitenav"')
+        # the stripes stay right under the casing, the tabs come below them (D86)
+        order = [html.index(x) for x in ("</header>", 'class="tb-stripes', 'class="tb-sitenav"')]
+        assert order == sorted(order)
+        # one casing on every page: home, the address and "Sign out", the version
+        assert html.count('<a class="wordmark tb-name" href="') == 1
+        assert '<span class="tb-clock" id="who">a@example.com</span>' in html
+        assert 'id="signout"' in html and "/assets/casing.js" in html
+        assert f"v{__version__}</span>" in html
         for href in ("/my/dashboard/", "/my/plan/", "/my/#rules", "/my/#reports", "/app"):
             assert f'href="{href}"' in html
         assert "/demo/" not in html.split('class="tb-sitenav"')[1].split("</nav>")[0]
@@ -486,6 +506,20 @@ def test_every_own_page_carries_the_navigation(own):
     )
     report = a.get("/my/reports/report_2026-12-01.html").text
     assert "<body><style>" in report and 'aria-current="page">Reports</a>' in report
+
+
+def test_the_casing_address_is_escaped(own):
+    page = '<span class="tb-clock" id="envText"></span>' + THEME_BUTTON
+    html = own_casing(page, "live", '<a>&"')
+    assert "LIVE · v" in html and "&lt;a&gt;&amp;&quot;" in html and "<a>" not in html
+
+
+def test_the_plan_tells_rec_apart_from_the_session(own, monkeypatch):
+    a, _ = recording(own, "a@example.com")
+    assert a.get("/my/api/plan").json()["rec"] is False  # no supervisor answers here
+    monkeypatch.setattr(KeyService, "recording", lambda self, uid: {"state": "running"})
+    plan = a.get("/my/api/plan").json()
+    assert plan["rec"] is True and plan["recording"] is False  # recording, no session started yet
 
 
 def test_the_account_page_shows_the_navigation_only_with_a_key(own):

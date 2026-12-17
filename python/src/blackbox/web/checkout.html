@@ -26,11 +26,11 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
-<div class="tb-stripes"></div>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<div class="tb-stripes is-loading" id="stripes"></div>
 
 <main class="tb-dayplan" id="page" hidden>
-  <div class="tb-dp-head"><div><h1 class="signal-m">Check-out</h1><p>The facts come from the recording; the two answers below them are optional, the same on every day.</p></div><div class="tb-dp-day" id="day"></div></div>
+  <div class="tb-dp-head"><div><p class="tb-crumb"><a href="../#reports">Reports</a> › Check-out</p><h1 class="signal-m">Check-out</h1><p>The facts come from the recording; the two answers below them are optional, the same on every day.</p></div><div class="tb-dp-day" id="day"></div></div>
   <section class="tb-card" aria-label="Facts of the day">
     <h2 class="tb-sec">Facts of the day · from the recording</h2>
     <dl class="tb-cf" id="facts"></dl>
@@ -134,6 +134,8 @@ async function load() {
     $("noneText").textContent = "The check-out did not load: open this page from the app page.";
     $("none").hidden = false;
     return;
+  } finally {
+    $("stripes").classList.remove("is-loading");
   }
   $("rec").classList.toggle("is-off", !out.recording);
   if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
