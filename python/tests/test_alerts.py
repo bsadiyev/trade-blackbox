@@ -161,6 +161,20 @@ def test_size_increase_after_the_entry_window():
         "size_before": 2.0, "size_after": 3.0, "after_sec": 10.0,
     }  # fmt: skip
 
+    """The partial fills of one add order are one add: one alert, at its first fill.
+    Another order is another add."""
+    entry = fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0)
+    parts = []
+    for i in range(4):  # one limit order filled in four parts
+        part = fill(2 + i, (40 + 30 * i) * S, f"b{i}", "buy", 0.5, 100.0, "long", 1.5 + 0.5 * i)
+        part["frame"]["fill"]["order_id"] = "b"
+        parts.append(part)
+    other = fill(6, 300 * S, "c", "buy", 1.0, 100.0, "long", 4.0)
+    alerts = run([entry, with_stop(0, "a", size=9), *parts, other])
+    assert codes(alerts) == ["size_increase", "size_increase"]
+    assert alerts[0].data["size_before"] == 1.0 and alerts[0].data["after_sec"] == 40.0
+    assert alerts[1].data == {"size_before": 3.0, "size_after": 4.0, "after_sec": 300.0}
+
 
 def test_state_counter_reports_once_at_the_threshold():
     recs = [*loss(0, "a")]

@@ -87,6 +87,33 @@ def fmt_size(x: float) -> str:
     return text or "0"
 
 
+def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One trade's alerts with its "Size raised" alerts as one: "Size raised ×10: 22.4 -> 33,
+    37-246 s after entry". The alert file keeps each one; only the trade's tags are folded."""
+    adds = [a for a in rows if a.get("code") == "size_increase"]
+    if len(adds) < 2:
+        return rows
+    first, last = adds[0], adds[-1]
+    d0, d1 = first.get("data") or {}, last.get("data") or {}
+    text = f"Size raised ×{len(adds)}"
+    if d0.get("size_before") is not None and d1.get("size_after") is not None:
+        text += f": {fmt_size(d0['size_before'])} -> {fmt_size(d1['size_after'])}"
+    secs = [
+        a["data"]["after_sec"] for a in adds if (a.get("data") or {}).get("after_sec") is not None
+    ]
+    if secs:
+        span = (
+            f"{min(secs):.0f}"
+            if round(min(secs)) == round(max(secs))
+            else f"{min(secs):.0f}-{max(secs):.0f}"
+        )
+        text += f", {span} s after entry"
+    folded = {**first, "message": text}
+    return [
+        folded if a is first else a for a in rows if a.get("code") != "size_increase" or a is first
+    ]
+
+
 def fmt_clock(sec: float) -> str:
     sec = max(0, int(sec))
     h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
@@ -321,7 +348,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
         tags, seen = [], set()
         for t in g:
-            for a in by_trade.get((t["account"], t["trade_no"]), []):
+            for a in fold_adds(by_trade.get((t["account"], t["trade_no"]), [])):
                 if a.get("severity") not in ("pause", "violation", "limit", "info"):
                     continue
                 key = (a.get("code"), a.get("message"))

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-18 — "Size raised" once per order (D89)
+- Alerts: an add order filled in parts raises "Size raised" once, at its first fill, instead of once per fill.
+  Adds count by order, as in the trades table. Another order in the same trade is another alert.
+- Session screen: when a trade still has several "Size raised", its tags show them as one:
+  "Size raised ×10: 22.4 -> 32.97, 37-246 s after entry". The alert list and the alert file keep each alert.
+
 ### 2026-12-18 — The day plan offers its ceiling
 - Day plan: a value above its ceiling says what today allows ("Today up to $50: your settings. A looser setting
   applies from the next trading day.") and offers a button that sets it there: "Use $50", "Use 120 min", or

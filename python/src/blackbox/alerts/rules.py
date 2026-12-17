@@ -194,12 +194,22 @@ class SizeIncrease(Rule):
         ),
     )
 
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.orders: set[tuple[int, str]] = set()  # (trade, order) already told
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if ev.kind != "add" or ev.fill is None:
             return
         after_sec = (ev.time - ev.trade.entry_time) / 1000
         if after_sec <= self.p["entry_window_sec"]:
             return
+        # one alert per order: the partial fills of one order are one add (adds count by order)
+        order = ev.fill.order_id
+        if order:
+            if (ev.trade.no, order) in self.orders:
+                return
+            self.orders.add((ev.trade.no, order))
         size_after = ev.trade.path[-1][4]
         size_before = ev.trade.path[-1][2]
         self.alert(

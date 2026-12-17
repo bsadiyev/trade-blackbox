@@ -226,7 +226,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `entry_in_countdown` | `loss_streak` | entry before the countdown ended |
 | `no_stop` | `no_stop` | position without a stop for `alert_sec` |
 | `no_stop_short` | `no_stop` | (info) a stretch without a stop that ended after `quiet_sec` but before `alert_sec` |
-| `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry |
+| `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry; one alert per order, at its first fill (D89) |
 | `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
 | `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time) |
 | `entry_after_deadline` | `session_deadline` | entry after the deadline |

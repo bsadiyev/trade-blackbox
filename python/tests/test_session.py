@@ -23,6 +23,7 @@ from blackbox.session import (
     alert_rows,
     fmt_r,
     fmt_usd,
+    fold_adds,
     mark_pause_entries,
     market_specs,
     pauses,
@@ -428,3 +429,21 @@ def test_base_risk_comes_from_size_vs_base_only_when_set():
     assert base({"base_usd": 150})["base_risk_usd"] == 150
     assert base({"base_usd": 0})["base_risk_usd"] is None
     assert base({"base_usd": 150, "enabled": False})["base_risk_usd"] is None
+
+
+def test_the_adds_of_a_trade_fold_into_one_tag():
+    """Several "Size raised" of one trade are one tag with the count, the sizes and the times;
+    one stays as it is, and other alerts are kept."""
+
+    def add(before, after, sec):
+        return {
+            "code": "size_increase", "severity": "violation", "message": f"Size raised {sec} s",
+            "data": {"size_before": before, "size_after": after, "after_sec": sec},
+        }  # fmt: skip
+
+    stop = {"code": "no_stop", "severity": "violation", "message": "No stop"}
+    rows = [add(22.4, 23.46, 37.2), stop, add(23.46, 24.51, 90.0), add(24.51, 32.97, 246.4)]
+    folded = fold_adds(rows)
+    assert [a["code"] for a in folded] == ["size_increase", "no_stop"]
+    assert folded[0]["message"] == "Size raised ×3: 22.4 -> 32.97, 37-246 s after entry"
+    assert fold_adds(rows[:2]) == rows[:2]
