@@ -713,8 +713,12 @@ class App:
         else:
             alerts = read_alert_file(data / f"alerts_{day}.jsonl")
             log = log_file(data, day)
-            view = day_view(
-                read_log(log), day, alerts=alerts, presses=presses, builder=builder_for(log)
+            view = day_view(  # the facts need no prices: the market data is skipped
+                read_log(log, market=False),
+                day,
+                alerts=alerts,
+                presses=presses,
+                builder=builder_for(log),
             )
         return 200, {
             "ok": True,

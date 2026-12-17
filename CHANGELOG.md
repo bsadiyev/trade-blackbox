@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-17 — Faster pages on days with prices (D87)
+- The check-out of a day with prices opens in a fraction of the time: its facts are read from the log without the
+  market data (on a test log of 311 000 lines, 2.4 s down to 0.2 s). On the PC and on the website.
+- Website: the session screen opens at once when it is opened again the same trading day. The worker keeps the
+  day's view from the first open page to the end of the trading day and keeps up with the log every minute while no
+  page is open; before, it let the view go 10 s after the page closed and read the whole day again on the next open.
+- Website: while the first view of the day is being read, the session screen says so ("Reading today's recording")
+  and the stripes under the casing run.
+
 ### 2026-12-17 — One casing on every page (D86)
 - Every page has the same orange casing: the name links home (the app page; on the website `/my/` for a trader
   with a key, `/app` without one, `/` for a guest), REC, then the environment and version, the New York clock and
