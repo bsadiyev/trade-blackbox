@@ -67,6 +67,11 @@ class KeyService:
             self.inputs / str(uid),
             recording=lambda: self.recording(uid),
             key_env=lambda: row["env"] if (row := self._row(uid)) else None,
+            key_info=lambda: (
+                {"env": row["env"], "masked": row["masked"], "added_ms": row["added_ms"]}
+                if (row := self._row(uid))
+                else None
+            ),
         )
 
     def recording(self, user_id: int) -> dict[str, Any] | None:

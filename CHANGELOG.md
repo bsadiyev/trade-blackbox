@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-17 — One home for a trader with a key (D88)
+- Website: with a key connected, the overview `/my/` is home. Signing in leads there, and its first card is the
+  recording: its state, the key (environment, mask, date), "Open the session screen" and, while the day has no
+  plan, "Plan today". A new "Today" card shows the trading day at a glance: the plan, the session, the alerts and
+  the check-out. The check-out opens with "End the day", and the trading day runs to midnight in New York; an
+  earlier day with a recording and an empty check-out gets its own line with a link. The demo is one line below.
+- Website: the Account tab is gone. Its key, email, password, second step and devices are the Settings tab (`/app`);
+  without a key `/app` stays the account page with the demo.
+- Website: the right side of the casing is the New York clock and an account button. Its menu holds the address,
+  the key's environment and the version, Settings, the theme and "Sign out". REC shows only whether the recorder
+  runs. The environment and the version are also at the foot of the page.
+- The PC pages keep the clock and the theme button on the right; the app page shows the environment and the
+  version at its foot.
+- Every page but the session screen has the same content width (1100 px).
+
 ### 2026-12-17 — Faster pages on days with prices (D87)
 - The check-out of a day with prices opens in a fraction of the time: its facts are read from the log without the
   market data (on a test log of 311 000 lines, 2.4 s down to 0.2 s). On the PC and on the website.

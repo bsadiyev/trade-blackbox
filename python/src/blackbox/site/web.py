@@ -127,10 +127,9 @@ def site_nav(base: str, current: str, *, hidden: bool = False) -> str:
     links = []
     for name, text, href in NAV:
         mark = ' aria-current="page"' if name == current else ""
-        links.append(f'<a href="{base}{href}"{mark}>{text}</a>')
-    links.append('<span class="grow"></span>')
-    mark = ' aria-current="page"' if current == "account" else ""
-    links.append(f'<a href="/app"{mark}>Account</a>')
+        # the trader's settings are the account page (D88); the demo keeps its own tab
+        url = "/app" if base == OWN and name == "settings" else f"{base}{href}"
+        links.append(f'<a href="{url}"{mark}>{text}</a>')
     attrs = ' id="siteNav" hidden' if hidden else ""
     return f'{NAV_STYLE}<nav class="tb-sitenav" aria-label="Pages"{attrs}>{"".join(links)}</nav>'
 
@@ -161,18 +160,7 @@ def screen(name: str, base: str = DEMO) -> tuple[str, str]:
         page = resources.files("blackbox").joinpath(f"web/{SCREENS[name]}").read_text("utf-8")
         html = page.replace(ASSETS, assets.PREFIX)
     html = with_nav(html, base, PARENT.get(name, name))
-    if base == DEMO:  # the casing says what it is, as on the demo's app page
-        html = fill_env(html, f"SANDBOX DEMO · v{__version__}")
     return html, one_script(html)
-
-
-def fill_env(html: str, text: str) -> str:
-    """The environment and version chip of a page's casing, while it is empty."""
-    return html.replace(
-        '<span class="tb-clock" id="envText"></span>',
-        f'<span class="tb-clock" id="envText">{escape(text)}</span>',
-        1,
-    )
 
 
 SITE_ASSETS = {
@@ -181,19 +169,28 @@ SITE_ASSETS = {
     "casing.js": "text/javascript; charset=utf-8",
 }
 THEME_BUTTON = '<button type="button" class="tb-theme-btn"></button></header>'
+CASING_SCRIPT = f'<script src="{assets.PREFIX}casing.js" defer></script>'
 
 
-def own_casing(html: str, env: str | None, email: str) -> str:
-    """A page under /my/ with what its casing shows on the website (D86): the environment of the
-    key and the version, the address signed in and "Sign out"."""
-    html = fill_env(html, f"{env.upper()} · v{__version__}" if env else f"v{__version__}")
-    end = (
-        f'<span class="tb-clock" id="who">{escape(email)}</span>'
-        '<button type="button" id="signout" class="tb-chip-btn">Sign out</button>'
-        + THEME_BUTTON
-        + f'<script src="{assets.PREFIX}casing.js" defer></script>'
+def account_menu(email: str, env: str | None) -> str:
+    """The account button of the website's casing and its menu (D88): the address, the key's
+    environment and the version, Settings, the theme, "Sign out". `casing.js` opens it."""
+    initial = escape((email[:1] or "?").upper())
+    kind = f"{env.capitalize()} key · " if env else ""
+    return (
+        '<span class="tb-acct">'
+        f'<button type="button" class="tb-acct-btn" id="acctBtn" aria-haspopup="true" '
+        'aria-expanded="false" aria-controls="acctMenu" '
+        f'aria-label="Account menu">{initial}</button>'
+        '<span class="tb-acct-menu" id="acctMenu" hidden>'
+        f'<span class="tb-acct-who"><span id="who">{escape(email)}</span>'
+        f'<span id="acctEnv" data-version="{__version__}">'
+        f"{escape(kind)}v{__version__}</span></span>"
+        '<a href="/app">Settings</a>'
+        '<button type="button" class="tb-theme-btn" data-long></button>'
+        '<button type="button" id="signout">Sign out</button>'
+        "</span></span>"
     )
-    return html.replace(THEME_BUTTON, end, 1)
 
 
 def site_asset(route: str) -> tuple[str, bytes] | None:
@@ -202,6 +199,11 @@ def site_asset(route: str) -> tuple[str, bytes] | None:
     if name not in SITE_ASSETS:
         return None
     return SITE_ASSETS[name], resources.files("blackbox").joinpath(f"web/site/{name}").read_bytes()
+
+
+def own_casing(html: str, env: str | None, email: str) -> str:
+    """A page under /my/ with the account menu in place of the theme button (D88)."""
+    return html.replace(THEME_BUTTON, account_menu(email, env) + "</header>" + CASING_SCRIPT, 1)
 
 
 class Site:
@@ -292,20 +294,31 @@ class Site:
 
     # ---- pages
 
+    def _home(self, session: Session) -> str:
+        """Where a signed-in trader starts (D88): the overview with a key, else the account page."""
+        own = self.keys.own(session)
+        return "/my/" if own is not None and own.has_key() else "/app"
+
     async def page(self, request: Request) -> Response:
         name = request.path_params.get("name") or "start"
         if name not in PAGES:
             return self._secure(Response("Not found", 404, media_type="text/plain"))
-        signed_in = self._session(request) is not None
-        if name == "app" and not signed_in:
+        session = self._session(request)
+        if name == "app" and session is None:
             return self._secure(RedirectResponse("/signin", 303))
-        if name in ("start", "create", "signin") and signed_in:
-            return self._secure(RedirectResponse("/app", 303))
+        if name in ("start", "create", "signin") and session is not None:
+            return self._secure(RedirectResponse(self._home(session), 303))
         html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         html = html.replace("__BLACKBOX_VERSION__", __version__)
-        # on the account page: the bar to the trader's own pages, shown once a key is connected
-        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "account", hidden=True))
+        if session is not None:
+            own = self.keys.own(session)
+            env = own.key_env() if own is not None else None
+            menu = account_menu(session.email, env) + CASING_SCRIPT
+            html = html.replace("<!--ACCOUNT_MENU-->", menu)
+        # on the account page: the bar to the trader's own pages, shown once a key is connected;
+        # with a key the account page is the trader's Settings tab
+        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "settings", hidden=True))
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp()
         return self._secure(response)
@@ -604,7 +617,7 @@ class Site:
         )
         if found is None:
             return self._json({"ok": True, "next": "/signin"})
-        response = self._json({"ok": True, "next": "/app"})
+        response = self._json({"ok": True, "next": self._home(found[1])})
         self._set_cookie(response, found[0], keep=False)
         return response
 
@@ -619,7 +632,7 @@ class Site:
         )
         if kind == "code":
             return self._json({"step": "code", "ticket": value})
-        response = self._json({"ok": True, "next": "/app"})
+        response = self._json({"ok": True, "next": self._home(value[1])})
         self._set_cookie(response, value[0], keep)
         return response
 
@@ -630,7 +643,7 @@ class Site:
         keep = self.accounts.store.one(
             "SELECT keep FROM sessions WHERE token_hash = ?", session.token_hash
         )["keep"]
-        response = self._json({"ok": True, "next": "/app"})
+        response = self._json({"ok": True, "next": self._home(session)})
         self._set_cookie(response, token, bool(keep))
         return response
 

@@ -131,6 +131,7 @@
   --space-card: 22px;
   --space-signal: 32px;
   --space-page: 56px;
+  --page-max: 1100px;  /* the content of every page but the session screen (D88) */
   --radius-casing-chip: 3px;
   --radius-field: 12px;
   --radius-tile: 16px;
@@ -297,7 +298,6 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-clock:empty { display: none; }
 .tb-clock:empty + .tb-clock { margin-left: auto; }
 .tb-casing .grow ~ .tb-clock:empty + .tb-clock { margin-left: 0; }
-.tb-casing #who { font: 13px/16px var(--font-sans); }
 .tb-theme-btn { flex: none; min-width: 56px; min-height: 0; padding: 7px 10px; border: 0; cursor: pointer;
                 border-radius: var(--radius-casing-chip); background: var(--casing-ink); color: var(--casing-chip-text);
                 font: 600 13px/1 var(--font-sans); }
@@ -309,12 +309,33 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-chip-btn:hover { background: var(--casing-ink); color: var(--casing-chip-text); }
 .tb-chip-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
 .tb-chip-btn:disabled { opacity: 0.6; cursor: default; }
+/* the account button of the website and its menu (D88): the address, the environment and the version,
+   Settings, the theme, "Sign out" */
+.tb-acct { position: relative; display: inline-flex; }
+.tb-acct-btn { box-sizing: border-box; height: 28px; min-width: 36px; padding: 0 10px; border: 0; cursor: pointer;
+               border-radius: var(--radius-casing-chip); background: var(--casing-ink); color: var(--casing-chip-text);
+               font: 600 13px/1 var(--font-sans); }
+.tb-acct-btn::after { content: " \25BE"; font-size: 11px; }
+.tb-acct-btn:hover { background: #2a2a2a; }
+.tb-acct-btn:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 2px; }
+.tb-acct-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; min-width: 240px; padding: 6px 0;
+                display: flex; flex-direction: column; background: var(--surface); color: var(--text);
+                border-radius: var(--radius-card); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); font: 14px/1.4 var(--font-sans); }
+.tb-acct-menu[hidden] { display: none; }
+.tb-acct-who { display: flex; flex-direction: column; gap: 2px; padding: 8px 16px 10px; margin-bottom: 4px;
+               border-bottom: 1px solid var(--surface-3); color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.tb-acct-who #who { color: var(--text); font-size: 14px; }
+.tb-acct-menu a, .tb-acct-menu button { display: block; width: 100%; box-sizing: border-box; height: auto; margin: 0;
+               padding: 9px 16px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: left;
+               text-decoration: none; font: 14px/1.4 var(--font-sans); cursor: pointer; }
+.tb-acct-menu a:hover, .tb-acct-menu button:hover { background: var(--surface-2); color: var(--text); }
+.tb-acct-menu a:focus-visible, .tb-acct-menu button:focus-visible { outline: 2px solid var(--value); outline-offset: -2px; }
+.tb-acct-menu #signout { border-top: 1px solid var(--surface-3); margin-top: 4px; }
 /* a phone: the name stays on one line, the chips go to a second row when they do not fit */
 @media (max-width: 640px) {
   .tb-casing { gap: 10px 8px; padding: 10px 16px; }
   .tb-casing .wordmark { font-size: 18px; white-space: nowrap; }
   .tb-name { margin-right: 4px; }
-  .tb-casing #who, .tb-casing #envText { display: none; }  /* on the account page and the app page */
   .tb-dp-actions { flex-wrap: wrap; }
 }
 /* the way back to the tab a page was opened from (D86) */

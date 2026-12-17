@@ -16,7 +16,7 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font-sans); }
   /* every label, value and hint of the kit in the text colours of the theme */
   .app { --wa-form-control-label-color: var(--text); --wa-form-control-value-color: var(--text);
-         --wa-form-control-hint-color: var(--text-2); max-width: 1100px; margin: 0 auto; box-sizing: border-box; }
+         --wa-form-control-hint-color: var(--text-2); max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
   .app .tb-card { gap: var(--space-m); }
   .app h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; }
   .app h3 { margin: 12px 0 0; font-size: 15px; color: var(--text); }
@@ -68,6 +68,11 @@
   .tb-pr wa-select::part(display-input) { color: var(--value); }
   .app ul { margin: 6px 0 0; padding-left: 20px; }
   .foot { font-size: 13px; color: var(--text-2); }
+  .kv { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; gap: 8px 16px; margin: 0; }
+  @media (max-width: 640px) { .kv { grid-template-columns: 88px 1fr; gap: 8px 12px; } }
+  .kv dt { color: var(--text-2); } .kv dd { margin: 0; }
+  .kv .m { font-family: var(--font-mono); font-size: 14px; }
+  #envText:not(:empty)::before { content: " · "; }
   /* tabs by how often they are needed: every day, regularly, after the session, once */
   #tabs { --indicator-color: var(--text); --track-color: var(--line); }
   #tabs.is-setup::part(nav) { display: none; }
@@ -100,7 +105,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">IDLE</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock"></span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">IDLE</span></span><span class="tb-clock" id="clock"></span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <main class="tb-dayplan app">
 
@@ -126,9 +131,15 @@
       <wa-button id="stopBtn" variant="neutral" appearance="filled" pill>Stop</wa-button>
       <wa-button variant="brand" appearance="plain" pill id="openScreen" href="dashboard/" target="_blank" rel="noopener">Open the live dashboard</wa-button>
       <wa-button id="replayBtn" variant="neutral" appearance="filled" pill hidden>Replay the day</wa-button>
+      <wa-button id="planBtn" href="plan/" variant="neutral" appearance="outlined" pill hidden>Plan today</wa-button>
     </div>
     <p class="tb-s" id="recInfo"></p>
+    <p class="tb-s" id="keyLine" hidden></p>
     <div class="msg" id="recMsg" role="status"></div>
+  </section>
+  <section class="tb-card" id="todayCard" hidden aria-labelledby="todayTitle">
+    <h2 id="todayTitle">Today</h2>
+    <dl class="kv" id="todayList"></dl>
   </section>
   <section class="tb-card">
     <h2>Day plan and session screen</h2>
@@ -136,6 +147,7 @@
     <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen.">Show the day plan at the first Start</wa-switch>
     <wa-switch id="processMode" hint="The state large, the day result small.">Process mode on the session screen</wa-switch>
   </section>
+  <p class="tb-s" id="demoLine" hidden>Demo: a recorded sandbox day on the same screens · <a href="/demo/">Open the demo</a></p>
     </div></wa-tab-panel>
 
     <wa-tab-panel name="rules">
@@ -285,7 +297,7 @@
     </div></wa-tab-panel>
   </wa-tab-group>
 
-  <p class="foot">Read-only: never places, changes or cancels orders.</p>
+  <p class="foot">Read-only: never places, changes or cancels orders<span id="envText"></span></p>
 </main>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
@@ -376,7 +388,7 @@ function render(s) {
   const rec = s.recording.state;
   $("rec").classList.toggle("is-off", rec !== "recording");
   $("recText").textContent = rec === "recording" ? "REC" : rec === "stopping" ? "STOPPING" : "IDLE";
-  $("envText").textContent = (s.settings.env === "live" ? "LIVE" : "SANDBOX") + " · v" + s.version;
+  $("envText").textContent = (s.settings.env === "live" ? "Live" : "Sandbox") + " · v" + s.version;
   $("protection").textContent = "encryption: " + s.protection;
   $("startBtn").disabled = rec !== "idle";
   $("stopBtn").disabled = rec !== "recording";
@@ -631,7 +643,10 @@ function renderSite(s) {
       "that loosens it waits until the next trading day (settings lock). Review shows which is which.";
     $("siteCard").hidden = false;
     $("replayBtn").hidden = !!d.own;
-    $("recTitle").textContent = d.own ? "Recording on the server" : "Demo session";
+    $("recTitle").textContent = d.own ? "Your recording" : "Demo session";
+    // the trader's overview (D88): the day in its own card, the demo one line below
+    $("planLine").hidden = !!d.own;
+    $("demoLine").hidden = !d.own;
     $("openScreen").textContent = "Open the session screen";
     $("openScreen").removeAttribute("target");
     $("openScreen").setAttribute("variant", "neutral");
@@ -640,7 +655,7 @@ function renderSite(s) {
       ? "A report is written for each day a few minutes after midnight in New York."
       : "The report of the demo day is ready when the recorded day is over.";
     $("siteText").textContent = d.own
-      ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are on the account page."
+      ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are in Settings."
       : d.signed_in
       ? "Your rules and the process mode are kept with your account. The email address, the password, the second step and the devices are on the account page."
       : "What you change in the demo is gone when the demo ends. With an account your rules are kept, and later a read-only key can be connected.";
@@ -653,7 +668,7 @@ function renderSite(s) {
       b.setAttribute("href", href);
       links.append(b);
     };
-    if (d.signed_in) go("Account settings", "/app", true);
+    if (d.signed_in) go(d.own ? "Settings" : "Account settings", "/app", true);
     else { go("Create account", "/create", true); go("Sign in", "/signin", false); }
     loadPlan();
     showTab();
@@ -664,7 +679,7 @@ function renderSite(s) {
   clockSkew = d.now_ms != null ? d.now_ms - Date.now() : null;  // the demo's clock is the replayed day's
   $("rec").classList.toggle("is-off", d.ended);
   $("recText").textContent = "DEMO";
-  $("envText").textContent = "SANDBOX DEMO · v" + s.version;
+  $("envText").textContent = "Sandbox demo · v" + s.version;
   const hm = (ms) => new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", hourCycle: "h23",
     timeZone: "America/New_York"}).format(new Date(ms));
   $("recInfo").textContent = d.ended
@@ -679,18 +694,61 @@ const OWN_STATE = {
   running: "Recording: the account stream is followed, alerts and the day plan apply as on the PC.",
   starting: "The recorder is starting.",
   waiting: "The recorder stopped and starts again in a moment.",
-  refused: "The firm refused the key: connect a new read-only key on the account page.",
-  failed: "The recorder stopped. It is not started again by itself; reconnect the key on the account page.",
+  refused: "The firm refused the key: connect a new read-only key in Settings.",
+  failed: "The recorder stopped. It is not started again by itself; reconnect the key in Settings.",
   unknown: "The recording service does not answer now; the screens show what was recorded.",
-  none: "No key is connected: connect a read-only API key on the account page to start recording.",
+  none: "No key is connected: connect a read-only API key in Settings to start recording.",
 };
+const NY_HM = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
 function renderOwn(s) {
   const d = s.site, on = d.worker === "running";
   $("rec").classList.toggle("is-off", !on);
   $("recText").textContent = on ? "REC" : "OFF";
-  $("envText").textContent = (s.settings.env ? s.settings.env.toUpperCase() + " · " : "") + "v" + s.version;
+  $("envText").textContent = (s.settings.env === "live" ? "Live · " : s.settings.env ? "Sandbox · " : "") + "v" + s.version;
   $("recInfo").textContent = OWN_STATE[d.worker] || OWN_STATE.unknown;
+  $("planBtn").hidden = !d.plan_first;
+  showKeyLine(d.key_info);
+  drawToday(d.today);
   drawReports(s.reports);
+}
+
+// the key behind the recording, as Settings shows it (D88): its environment, mask and date only
+function showKeyLine(k) {
+  $("keyLine").hidden = !k;
+  if (!k) return;
+  const since = new Date(k.added_ms).toLocaleDateString("en-GB", {year: "numeric", month: "short", day: "numeric"});
+  $("keyLine").textContent = `${k.env === "live" ? "Live" : "Sandbox"} key ${k.masked}, connected ${since}.`;
+}
+
+// the trading day at a glance (D88): it runs to midnight in New York, so the check-out of today is still today's
+function drawToday(t) {
+  $("todayCard").hidden = !t;
+  if (!t) return;
+  $("todayTitle").textContent = `Today · ${t.weekday} ${t.day}`;
+  const list = $("todayList");
+  list.replaceChildren();
+  const line = (name, ...parts) => {
+    const dt = el("dt", "", name), dd = el("dd", "", "");
+    for (const p of parts) dd.append(p);
+    list.append(dt, dd);
+  };
+  const link = (text, href) => { const a = el("a", "", text); a.href = href; return a; };
+  const at = (ms) => el("span", "m", NY_HM.format(new Date(ms)));
+  if (t.plan_ms != null) line("Day plan", "Saved at ", at(t.plan_ms), " · ", link("change", "plan/"));
+  else if (t.no_session_ms != null) line("Day plan", "No session today, noted at ", at(t.no_session_ms));
+  else line("Day plan", "Not set yet · ", link("set it", "plan/"));
+  const ss = t.session, where = (ss.markets || []).map(m => String(m).split(":").pop()).join(", ");
+  if (ss.closed) line("Session", "Closed at ", at(ss.closed_ms));
+  else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : "");
+  else line("Session", "Not started · ", link("start it with the plan", "plan/"));
+  line("Alerts", String(t.alerts));
+  if (t.checkout_ms != null) line("Check-out", "Saved at ", at(t.checkout_ms), " · ", link("open", "checkout/"));
+  else if (ss.closed) line("Check-out", link("Fill in", "checkout/"));
+  else line("Check-out", "Opens with “End the day”; the trading day runs to 00:00 New York");
+  if (t.open_checkout) {
+    const o = t.open_checkout;
+    line(`${o.weekday} ${o.day}`, "Check-out not filled · ", link("fill in", `checkout/?day=${o.day}`));
+  }
 }
 
 $("replayBtn").addEventListener("click", async () => {
