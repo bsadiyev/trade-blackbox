@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-18 — The day plan offers its ceiling
+- Day plan: a value above its ceiling says what today allows ("Today up to $50: your settings. A looser setting
+  applies from the next trading day.") and offers a button that sets it there: "Use $50", "Use 120 min", or
+  "Use the ceiling" for a row of several values such as the pause. It no longer sends the trader to the settings,
+  which cannot loosen today. After the first entry the same holds against the plan saved then.
+
 ### 2026-12-17 — Day plan and account menu layout
 - Day plan: at the common page width of 0.4.4 (D88) the rows had no room for their note, which stood one word per
   line at the right. The plan has three columns now (rule, today, ceiling); a row's note stands under its value.

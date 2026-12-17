@@ -21,6 +21,11 @@
   .tb-pt { --pt-cols: 200px minmax(0, 380px) minmax(0, 1fr); }
   .tb-pr-note, .tb-pr-msg { grid-column: 2 / -1; }
   .tb-pr-note:empty { display: none; }
+  .tb-pr .tb-pr-use { display: inline-flex; align-items: center; box-sizing: border-box; height: 24px; min-height: 0;
+               margin: 0 0 0 8px; padding: 0 10px; border: 1px solid var(--text-2); border-radius: 999px; background: none;
+               color: var(--text); font: 600 12px/1 var(--font-sans); cursor: pointer; white-space: nowrap; vertical-align: middle; }
+  .tb-pr .tb-pr-use:hover { border-color: var(--text); background: var(--surface-2); }
+  .tb-pr-use:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   .tb-pr.is-head > span:last-child { display: none; }
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
   .bad { color: var(--violation); font-size: 13px; margin: 0; }
@@ -180,6 +185,20 @@ function renderRows() {
   $("rows").innerHTML = html;
   $("rows").querySelectorAll("wa-input, wa-number-input").forEach(el => el.addEventListener("input", check));
 }
+// "Use $50": the values above their ceiling take the ceiling
+$("rows").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-use]");
+  if (!b || !plan) return;
+  const ids = b.dataset.use.split(" ");
+  for (const row of plan.rows) for (const inp of row.inputs) {
+    if (!ids.includes(inp.id)) continue;
+    const box = inputEl(inp.id);
+    if (box) box.value = inp.format === "clock" ? clock(inp.ceiling) : String(inp.ceiling);
+  }
+  check();
+  const first = inputEl(ids[0]);
+  if (first) first.focus();
+});
 
 function inputEl(id) { return $("rows").querySelector(`[data-id="${CSS.escape(id)}"]`); }
 function raw(inp) {  // the typed value; before Web Awesome upgrades the field, the value from the server
@@ -197,15 +216,18 @@ function check() {
     const el = $("rows").querySelector(`[data-row="${r}"]`);
     const note = el.querySelector("[data-note]");
     let problem = "", stricter = "";
+    const over = [];  // the inputs looser than their ceiling: "Use" sets them to it
     for (const inp of row.inputs) {
       const got = parse(inp, raw(inp));
       if (got.bad) { problem = got.bad; continue; }
       values[inp.id] = got.value;
       if (inp.format === "time") continue;
       if (direction(inp, inp.ceiling, got.value) === "looser") {
+        over.push(inp);
+        // what today allows, and when a looser value can apply; no way around the lock is offered
         problem = plan.entered
-          ? "Looser than today's plan. Looser values wait for the next trading day."
-          : "Above your rule. Change it in settings; it takes effect tomorrow.";
+          ? `Today ${row.ceiling_text}: the plan saved at the first entry. A looser value applies from the next trading day.`
+          : `Today ${row.ceiling_text}: your settings. A looser setting applies from the next trading day.`;
       } else if (row.inputs.length === 1) {
         if (inp.off != null && inp.ceiling === inp.off && got.value !== inp.off) {
           stricter = "Off in your settings: the plan turns it on for today.";
@@ -221,7 +243,18 @@ function check() {
     if (problem) {
       fine = false;
       note.className = "tb-pr-msg";
-      note.innerHTML = `${LOCK}<span>${esc(problem)}</span>`;
+      // one value names itself ("Use $50"); a row of several, like the pause, takes the row's ceiling
+      const own = row.inputs.filter(i => i.format !== "time").length;  // the start time has no ceiling
+      let use = "Use the ceiling";
+      if (own === 1) {  // the unit the row writes after its field: "Use 120 min", "Use 3 trades"
+        const shown = show(over[0], over[0].ceiling);
+        const after = row.parts[row.parts.indexOf(row.inputs.indexOf(over[0])) + 1];
+        const unit = typeof after === "string" && after.length <= 8 && !/[$R]|off/.test(shown) ? ` ${after}` : "";
+        use = `Use ${shown}${unit}`;
+      }
+      const button = over.length
+        ? ` <button type="button" class="tb-pr-use" data-use="${esc(over.map(i => i.id).join(" "))}">${esc(use)}</button>` : "";
+      note.innerHTML = `${LOCK}<span>${esc(problem)}${button}</span>`;
       return;
     }
     note.className = "tb-pr-note";
@@ -281,7 +314,7 @@ function actions(fine) {
     const bare = !!plan.markets && !chosen.length;  // a session with no market: prices only for positions
     const startLabel = !plan.markets ? "Start with this plan" : bare ? "Start without markets" : "Start session";
     const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>${startLabel}</wa-button>`;
-    const note = !fine ? "Start waits until every value is within your settings."
+    const note = !fine ? "Start waits until every value is within its ceiling; “Use” sets it there."
       : bare ? "No market chosen: prices are recorded only for open positions, from a few seconds after the entry."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
     // the website's own recording opens this page first on a day with no plan (D79): the screen stays one link away
