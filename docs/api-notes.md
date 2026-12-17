@@ -274,6 +274,8 @@ Where these differ from the doc sections above, these win.
   (`market` / `stop_market` / `take_profit`), `position_side_after`, `position_size_after`, `price`, `provider`,
   `realized_pnl`, `reduce_only`, `side`, `size`, `symbol`, `time`. No `client_order_id`, no `bracket_role`
   (the role is on the order). `fill.id == fill.order_id` for all 20 fills (every order filled in one piece).
+  The same on a sandbox session of 2026-12-16 with ten adds to one position: 25 fills, 25 orders, one fill each
+  (`sandbox`). A partial fill has not been seen yet.
 - **Order** events seen: `created`, `edited`, `filled`, `canceled`. Not seen: `triggered`, `partially_filled`,
   `rejected`, `expired`; a stop or take profit that hits goes straight to `fill` + `order/filled`.
   `filled_size` is `0` on filled orders (stream and REST): do not use it, use `size` / the fill.
