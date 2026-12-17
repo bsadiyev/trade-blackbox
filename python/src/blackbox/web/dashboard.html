@@ -176,6 +176,7 @@
   .facts { margin: 6px 0 0; }
   .facts div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--row); }
   .facts div:first-child { border-top: 0; }
+  .facts .kept { color: var(--win); }
   .facts small { display: block; font-size: 13px; color: var(--dim); }
   .facts dd { margin: 0; font: 600 15px/1.45 var(--mono); white-space: nowrap; }
   .c-plus { fill: var(--plain); } .c-loss { fill: var(--ok-wash); stroke: var(--win); stroke-width: 1.5; }
@@ -288,6 +289,9 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
+// signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
+const STATE = new Set(["loss_streak", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break"]);
+const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
 const ICON = {
   info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.2M8 4.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',
   pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2"/></svg>',
@@ -438,8 +442,11 @@ function dayCards(c, ends) {
     u ? ["Urge presses", u.times.length, times(u.times)] : ["Urge presses", UNKNOWN, "no presses were recorded"],
     u && u.times.length ? [`Followed by an entry within ${u.window_min} min`, `${followed} of ${u.times.length}`, times(u.entries)] : null,
   ])}</section>`;
-  if (l) return day + `<div class="half">${after}${pauses}</div>` + ends;
-  return day + (ends ? `<div class="split pair">${ends}${pauses}</div>` : `<div class="half">${pauses}</div>`);
+  // what was kept (D91): the rules followed, only once their occasion arose; never the result
+  const kept = c.kept && c.kept.length ? `<section class="card"><h2>Kept</h2><p>Rules followed that day, from the same recording and alerts as the breaks.</p>${factRows(
+    c.kept.map(k => [esc(k.label), `<span class="kept">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]))}</section>` : "";
+  if (l) return day + kept + `<div class="half">${after}${pauses}</div>` + ends;
+  return day + kept + (ends ? `<div class="split pair">${ends}${pauses}</div>` : `<div class="half">${pauses}</div>`);
 }
 
 const ENDS = [
@@ -546,8 +553,8 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
   if (feed == null) out.push(kpi("Clean trades", DASH, "alerts did not run"));
   else if (!trades.length) out.push(kpi("Clean trades", DASH, "no trades yet"));
   else {
-    const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(a => BREAKS.has(level(a.severity))));
-    const n = broken.reduce((a, t) => a + byTrade.get(t.trade_no).filter(x => BREAKS.has(level(x.severity))).length, 0);
+    const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(broke));
+    const n = broken.reduce((a, t) => a + byTrade.get(t.trade_no).filter(broke).length, 0);
     out.push(kpi("Clean trades", `${trades.length - broken.length} / ${trades.length}`,
       n ? `${plural(n, "rule break")} in ${plural(broken.length, "trade")}` : "no rule breaks"));
   }

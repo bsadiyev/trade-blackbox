@@ -30,6 +30,7 @@ MODULES = (
     "blackbox.appstore",
     "blackbox.assets",
     "blackbox.checkout",
+    "blackbox.kept",
     "blackbox.chronology",
     "blackbox.companion",
     "blackbox.config",

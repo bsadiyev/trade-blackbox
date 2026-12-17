@@ -25,6 +25,7 @@ from .session import (
     _day_result,
     _group_copies,
     accounts_text,
+    is_break,
     press_time,
 )
 
@@ -43,6 +44,9 @@ BROKEN_TEXT = {  # what a violation was, in the check-out's words
     "stop_late": "late stop",
     "size_increase": "size increase",
     "size_vs_base": "risk above the base",
+    "fast_reentry": "fast re-entry after a loss",
+    "tilt_burst": "burst of entries",
+    "same_side_chain": "same side again at a worse price",
     "add_to_loser": "add to a losing position",
     "outside_hours": "entry outside trading hours",
     "cross_account": "entry on another account during a pause or a limit",
@@ -56,12 +60,15 @@ _write_lock = threading.Lock()
 # --------------------------------------------------------------------------- the facts
 
 
-def violations(feed: list[dict] | None) -> list[dict[str, Any]]:
-    """The violations of a day, oldest first. The same rule broken by copies of one action on
-    several accounts within 5 s counts once."""
+def violations(feed: list[dict] | None, marked: bool = False) -> list[dict[str, Any]]:
+    """The rules broken in a day, oldest first (`is_break`, D91). The same rule broken by copies
+    of one action on several accounts within 5 s counts once. `marked`: the count of the
+    `after_violations` rule, which stays as D57 set it: violations and entries during a pause."""
     groups: list[list[dict]] = []
     for a in feed or []:
-        broken = a.get("severity") == "violation" or a.get("code") in BREAKS
+        broken = (
+            a.get("severity") == "violation" or a.get("code") in BREAKS if marked else is_break(a)
+        )
         if not broken or a.get("time_ms") is None:
             continue
         for g in groups:
@@ -110,7 +117,10 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         ]
 
     limits = [a for a in feed or [] if a.get("code") == "daily_limit" and a.get("time_ms")]
+    from .kept import kept
+
     return {
+        "kept": kept(view, feed, presses, offset, view.get("now_ms")),
         "trades": len(groups),
         "trades_on": f"each on {where}" if everywhere else f"on {where}" if len(nos) > 1 else "",
         "alerts_known": feed is not None,

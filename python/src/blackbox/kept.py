@@ -1,0 +1,89 @@
+"""What the trader kept today (D91): the rules followed, counted from the same recording, alerts and
+presses as the rules broken. Process only, never the result. A fact is listed only once its occasion
+arose: no pause, no "Pause kept". Copies of one entry on several accounts are one trade.
+
+Each fact is `{"key", "label", "value", "since_ms"}`: `value` is "N of M", or None with `since_ms`
+when the fact is "no entry since" a moment.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .session import _group_copies, pauses, press_time, rule_breaks
+
+URGE_WINDOW_MS = 10 * 60_000  # an entry this soon after an urge press follows it (D58)
+
+
+def _clock(sec: float) -> str:
+    sec = round(sec)
+    return f"{sec // 60}:{sec % 60:02d}"
+
+
+def kept(
+    view: dict[str, Any],
+    feed: list[dict] | None,
+    presses: list[dict] | None,
+    offset: float,
+    now: float | None,
+    closed_ms: float | None = None,
+) -> list[dict[str, Any]]:
+    """The day's kept rules, in a fixed order. `feed` None: alerts did not run, nothing is known
+    about rules; `presses` None: no presses file, the pause ends with its countdown."""
+    if feed is None:
+        return []
+    groups = _group_copies([t for t in view["trades"] if not t.get("carried")])
+    entries = [g[0]["entry_ms"] for g in groups]
+    rules = view.get("rules") or {}
+    now = now if now is not None else float("inf")
+    out: list[dict[str, Any]] = []
+
+    def fact(key: str, label: str, n: int, of: int) -> None:
+        if of:
+            out.append({"key": key, "label": label, "value": f"{n} of {of}", "since_ms": None})
+
+    def since(key: str, label: str, ms: float) -> None:
+        if not any(e > ms for e in entries):
+            out.append({"key": key, "label": label, "value": None, "since_ms": ms})
+
+    def on(g: list[dict], codes: tuple[str, ...]) -> bool:
+        keys = {(t["account"], t["trade_no"]) for t in g}
+        return any(
+            a.get("code") in codes and (a.get("account"), a.get("trade_no")) in keys for a in feed
+        )
+
+    broken = {x for touched in rule_breaks(feed) for x in touched}
+    clean = sum(1 for g in groups if not any((t["account"], t["trade_no"]) in broken for t in g))
+    fact("rules", "Trades by your rules", clean, len(groups))
+
+    within = rules.get("stop_within_sec")
+    if within:  # a trade still inside its window is not counted yet
+        due = [g for g in groups if g[0]["entry_ms"] + within * 1000 <= now or not g[0]["open"]]
+        ok = sum(1 for g in due if not on(g, ("stop_late", "no_stop", "no_stop_short")))
+        fact("stop", f"Stop within {_clock(within)}", ok, len(due))
+    else:
+        ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
+        fact("stop", "Stop at entry", ok, len(groups))
+
+    ended = [
+        p for p in pauses(feed, presses, offset) if p["released_ms"] and p["released_ms"] <= now
+    ]
+    held = sum(1 for p in ended if not any(p["start_ms"] < e < p["released_ms"] for e in entries))
+    fact("pause", "Pause kept", held, len(ended))
+
+    urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
+    passed = [u for u in urges if u + URGE_WINDOW_MS <= now]
+    calm = sum(1 for u in passed if not any(u < e <= u + URGE_WINDOW_MS for e in entries))
+    fact("urge", "Urge passed", calm, len(passed))
+
+    if rules.get("base_risk_usd"):
+        fact("size", "Size within base", sum(1 for g in groups if not on(g, ("size_vs_base",))),
+             len(groups))  # fmt: skip
+
+    limits = [a["time_ms"] for a in feed if a.get("code") == "daily_limit" and a.get("time_ms")]
+    if limits:
+        since("limit", "Limit kept", min(limits))
+    closed = closed_ms if closed_ms is not None else (view.get("session") or {}).get("closed_ms")
+    if closed is not None:
+        since("closed", "Day ended", closed)
+    return out

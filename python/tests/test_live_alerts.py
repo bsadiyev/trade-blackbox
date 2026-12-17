@@ -306,6 +306,7 @@ def test_view_and_live_page_carry_the_feed(tmp_path):
     assert view["rules"] == {
         "trade_limit": 8,
         "stop_within_sec": 30,
+        "base_risk_usd": None,
         "day_closed": False,
         "marked": None,
     }

@@ -252,7 +252,15 @@ function signal() {
   const at = sig.at_ms != null ? ` · <span class="m">${clockAt(sig.at_ms)}</span>` : "";
   el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
       <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}${at}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
-    ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${foot}`;
+    ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${keptRow(sig.kept)}${foot}`;
+}
+
+// what was kept today (D91): process facts in the calm state, only once their occasion arose
+function keptRow(list) {
+  if (!list || !list.length) return "";
+  const chips = list.map(k => `<span class="tb-kept-c">${esc(k.label)} <b>${k.value != null ? esc(k.value)
+    : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b></span>`).join("");
+  return `<div class="tb-kept"><div class="tb-kept-h">Kept today</div><div class="tb-kept-l">${chips}</div></div>`;
 }
 
 // ---- accounts, positions, alerts, trades
