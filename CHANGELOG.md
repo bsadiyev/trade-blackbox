@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.4] — 2026-12-17
+
+One casing on every page, faster pages on days with prices, and on the website one home for a trader with a key.
+
+### 2026-12-17 — Release 0.4.4
+- Package version 0.4.4. Release text in `.github/release-notes/v0.4.4.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-17 — One home for a trader with a key (D88)
 - Website: with a key connected, the overview `/my/` is home. Signing in leads there, and its first card is the
   recording: its state, the key (environment, mask, date), "Open the session screen" and, while the day has no
@@ -1058,7 +1066,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.4
 [0.4.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.3
 [0.4.2]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.2
 [0.4.1]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.1
