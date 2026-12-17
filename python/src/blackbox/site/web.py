@@ -25,6 +25,7 @@ import hashlib
 import json
 import re
 from functools import cache
+from html import escape
 from importlib import resources
 from typing import Any
 
@@ -36,7 +37,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from .. import assets
+from .. import __version__, assets
 from ..dashboard import ASSETS, session_page
 from ..presses import KINDS
 from .accounts import AccountError, Accounts, Session
@@ -102,7 +103,8 @@ NAV = (
 )
 NAV_STYLE = (
     "<style>"
-    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;padding:8px 16px;overflow-x:auto;"
+    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;padding:8px var(--space-page,16px);"
+    "overflow-x:auto;"
     "white-space:nowrap;border-bottom:1px solid var(--line,rgba(127,127,127,.3));"
     "font:600 14px/1.4 var(--font-sans,var(--sans,system-ui,sans-serif));scrollbar-width:none}"
     ".tb-sitenav a{color:var(--text-2,var(--dim,inherit));text-decoration:none;padding:2px 0;"
@@ -110,6 +112,10 @@ NAV_STYLE = (
     ".tb-sitenav a:hover{color:var(--text,inherit)}"
     ".tb-sitenav a[aria-current]{color:var(--text,inherit);border-bottom-color:currentColor}"
     ".tb-sitenav .grow{flex:1}"
+    # a click leaves no ring; the keyboard still shows where it is
+    ".tb-sitenav a:focus{outline:none}"
+    ".tb-sitenav a:focus-visible{outline:2px solid var(--value,currentColor);outline-offset:2px}"
+    "@media (max-width:640px){.tb-sitenav{padding:8px 16px}}"
     # the app page's own tabs repeat these links on the website: the bar alone switches them
     "#tabs::part(nav){display:none}"
     "</style>"
@@ -129,10 +135,18 @@ def site_nav(base: str, current: str, *, hidden: bool = False) -> str:
     return f'{NAV_STYLE}<nav class="tb-sitenav" aria-label="Pages"{attrs}>{"".join(links)}</nav>'
 
 
+# a page opened from a tab marks that tab (the check-out is opened from the reports)
+PARENT = {"checkout": "reports"}
+
+
 def with_nav(html: str, base: str, current: str) -> str:
-    """`html` with the website's navigation right under its casing (the page's first header), or at
-    the top of its body when it has none. A page with neither is served as it is."""
-    found = re.search(r"</header>", html) or re.search(r"<body[^>]*>", html)
+    """`html` with the website's navigation under its casing and the stripes below it (D86), or at
+    the top of its body when it has neither. A page with none of them is served as it is."""
+    found = (
+        re.search(r'<div class="tb-stripes[^"]*"[^>]*></div>', html)
+        or re.search(r"</header>", html)
+        or re.search(r"<body[^>]*>", html)
+    )
     if found is None:
         return html
     return html[: found.end()] + site_nav(base, current) + html[found.end() :]
@@ -146,11 +160,40 @@ def screen(name: str, base: str = DEMO) -> tuple[str, str]:
     else:
         page = resources.files("blackbox").joinpath(f"web/{SCREENS[name]}").read_text("utf-8")
         html = page.replace(ASSETS, assets.PREFIX)
-    html = with_nav(html, base, name)
+    html = with_nav(html, base, PARENT.get(name, name))
+    if base == DEMO:  # the casing says what it is, as on the demo's app page
+        html = fill_env(html, f"SANDBOX DEMO · v{__version__}")
     return html, one_script(html)
 
 
-SITE_ASSETS = {"site.css": "text/css; charset=utf-8", "site.js": "text/javascript; charset=utf-8"}
+def fill_env(html: str, text: str) -> str:
+    """The environment and version chip of a page's casing, while it is empty."""
+    return html.replace(
+        '<span class="tb-clock" id="envText"></span>',
+        f'<span class="tb-clock" id="envText">{escape(text)}</span>',
+        1,
+    )
+
+
+SITE_ASSETS = {
+    "site.css": "text/css; charset=utf-8",
+    "site.js": "text/javascript; charset=utf-8",
+    "casing.js": "text/javascript; charset=utf-8",
+}
+THEME_BUTTON = '<button type="button" class="tb-theme-btn"></button></header>'
+
+
+def own_casing(html: str, env: str | None, email: str) -> str:
+    """A page under /my/ with what its casing shows on the website (D86): the environment of the
+    key and the version, the address signed in and "Sign out"."""
+    html = fill_env(html, f"{env.upper()} · v{__version__}" if env else f"v{__version__}")
+    end = (
+        f'<span class="tb-clock" id="who">{escape(email)}</span>'
+        '<button type="button" id="signout" class="tb-chip-btn">Sign out</button>'
+        + THEME_BUTTON
+        + f'<script src="{assets.PREFIX}casing.js" defer></script>'
+    )
+    return html.replace(THEME_BUTTON, end, 1)
 
 
 def site_asset(route: str) -> tuple[str, bytes] | None:
@@ -260,6 +303,7 @@ class Site:
             return self._secure(RedirectResponse("/app", 303))
         html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
+        html = html.replace("__BLACKBOX_VERSION__", __version__)
         # on the account page: the bar to the trader's own pages, shown once a key is connected
         html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "account", hidden=True))
         response = Response(html, media_type="text/html; charset=utf-8")
@@ -428,11 +472,14 @@ class Site:
         name = request.path_params.get("screen", "")
         if self.keys.traders is None or not (name in SCREENS or name == "dashboard"):
             return self._off()
-        if self._session(request) is None:
+        session = self._session(request)
+        if session is None:
             return self._secure(RedirectResponse("/signin", 303))
         if not request.url.path.endswith("/"):
             return self._secure(RedirectResponse(f"/my/{name}/", 308))
         html, script = screen(name, OWN)
+        own = self.keys.own(session)
+        html = own_casing(html, own.key_env() if own is not None else None, session.email)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(script)
         return self._secure(response)

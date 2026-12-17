@@ -50,8 +50,8 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
-<div class="tb-stripes"></div>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<div class="tb-stripes is-loading" id="stripes"></div>
 <div class="tb-strip" id="strip" hidden></div>
 
 <main class="page">
@@ -511,11 +511,15 @@ function busy(text) {
   t.textContent = text;
   strip.append(b, t);
   strip.hidden = false;
+  if (!location.pathname.startsWith("/my/")) $("stripes").classList.remove("is-loading");  // the demo waits minutes
 }
 
 // between polls only the clocks move
 function tick() {
-  if (!view || !view.session) return;
+  if (!view || !view.session) {  // the clock runs while the page waits; the demo's runs on its own time
+    if (!embedded && !location.pathname.startsWith("/demo/")) $("clock").textContent = `${clockAt(Date.now())} NY`;
+    return;
+  }
   $("clock").textContent = `${clockAt(nowMs())} NY`;
   const sig = view.session.signal;
   if (sig.level === "pause" && sig.pause) {
@@ -563,6 +567,7 @@ async function poll(again = true) {
     const r = await fetch("api/view", {cache: "no-store"});
     if (r.ok) {
       view = await r.json(); received = Date.now();
+      $("stripes").classList.remove("is-loading");
       // the website's own recording: a trading day with no plan, no session and no entry opens the plan first
       if (view.own && view.plan_first && !planOffered(view.day)) { location.replace("../plan/"); return; }
       render();
@@ -573,11 +578,12 @@ async function poll(again = true) {
     }
   } catch (e) {
     $("rec").classList.add("is-off");
+    $("stripes").classList.remove("is-loading");
   }
   if (again) setTimeout(poll, wait);
 }
 
-if (embedded) { view = embedded; render(); }
+if (embedded) { view = embedded; $("stripes").classList.remove("is-loading"); render(); }
 else poll();
 setInterval(tick, 1000);
 </script>

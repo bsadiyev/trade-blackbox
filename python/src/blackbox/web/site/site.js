@@ -246,6 +246,12 @@
         // with a key the recording comes first, and the bar to the trader's own pages is shown
         $("recCard").hidden = !k.key;
         if ($("siteNav")) $("siteNav").hidden = !k.key;
+        // the casing, as on the pages under /my/ (D86): REC, the environment and the version, home
+        const env = $("envText"), recording = k.key && k.key.recording && k.key.recording.state === "running";
+        $("rec").hidden = !k.key;
+        $("rec").classList.toggle("is-off", !recording);
+        env.textContent = k.key ? `${String(k.key.env).toUpperCase()} · v${env.dataset.version}` : "";
+        $("home").setAttribute("href", k.key ? "/my/" : "/app");
         $("keyForm").hidden = !!k.key || k.allowed.length === 0;
         if (k.key) {
           $("keyEnv").textContent = k.key.env;

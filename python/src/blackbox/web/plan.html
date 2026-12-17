@@ -43,8 +43,8 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><span class="wordmark tb-name">Trade Blackbox</span><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
-<div class="tb-stripes"></div>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<div class="tb-stripes is-loading" id="stripes"></div>
 
 <main class="tb-dayplan" id="form" hidden>
   <div class="tb-dp-head"><div><h1 class="signal-m">Today's plan</h1><p id="sub"></p></div><div class="tb-dp-day" id="day"></div></div>
@@ -397,7 +397,7 @@ async function noSession() {
 
 // ---- the page
 function render() {
-  $("rec").classList.toggle("is-off", !plan.recording);
+  $("rec").classList.toggle("is-off", !(plan.rec ?? plan.recording));
   $("day").innerHTML = `${esc(plan.weekday)} <span class="m">${esc(plan.day)}</span>`;
   const sub = {
     today: `Saved at ${clockAt(plan.saved_ms)}. Each value can equal your settings or be stricter.`,
@@ -453,6 +453,7 @@ async function load() {
     $("form").hidden = false;
     say(false, "The plan did not load: open this page from the app page.");
   }
+  $("stripes").classList.remove("is-loading");
 }
 let skew = 0;
 setInterval(() => { $("clock").textContent = `${clockAt(Date.now() + skew)} NY`; }, 1000);
