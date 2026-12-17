@@ -69,6 +69,7 @@ class Own:
         recording: Callable[[], dict[str, Any] | None],
         key_env: Callable[[], str | None],
         clock: Callable[[], float] = time.time,
+        key_info: Callable[[], dict[str, Any] | None] = lambda: None,
         wait: float = APPLY_WAIT_S,
     ) -> None:
         self.user_id = user_id
@@ -76,6 +77,7 @@ class Own:
         self.inputs = Path(inputs)
         self.recording = recording
         self.key_env = key_env
+        self.key_info = key_info  # the key's environment, mask and date, never the key
         self.clock = clock
         self.wait = wait
 
@@ -141,7 +143,13 @@ class Own:
         day = self._today().isoformat()
         close = day_close(read_presses(press_path(self.folder, day)))
         on, markets, started = session_now(self.folder, day, close["recv_ms"] if close else None)
-        return {"on": on, "closed": close is not None, "markets": markets, "started_ms": started}
+        return {
+            "on": on,
+            "closed": close is not None,
+            "closed_ms": close["recv_ms"] if close else None,
+            "markets": markets,
+            "started_ms": started,
+        }
 
     def _market_choices(self) -> list[dict[str, Any]]:
         from ..session_markets import read_markets
@@ -290,7 +298,40 @@ class Own:
                 "key": key,
                 "worker": worker if found is not None or not key else "unknown",
                 "plan_first": key and self.plan_first(),
+                "today": self.today_state() if key else None,
+                "key_info": self.key_info() if key else None,
             },
+        }
+
+    def today_state(self) -> dict[str, Any]:
+        """The overview's card of the trading day (D88): the plan, the session, the alerts and the
+        check-out, and the last earlier day with a recording whose check-out is still empty."""
+        from ..alerts.live import read_alert_file
+        from ..alerts.plan import no_session_ms, plan_path, read_plans
+        from ..checkout import checkout_path, read_checkout
+
+        day = self._today()
+        name = day.isoformat()
+        versions = read_plans(plan_path(self.folder, name))
+        session = self._session()
+        alerts = read_alert_file(self.folder / f"alerts_{name}.jsonl")
+        saved = read_checkout(checkout_path(self.folder, name))
+        open_day = None
+        for back in range(1, 8):  # a weekend or a holiday between: the last day with a recording
+            prior = (day - timedelta(days=back)).isoformat()
+            if self._log(prior).is_file():
+                if read_checkout(checkout_path(self.folder, prior)) is None:
+                    open_day = {"day": prior, "weekday": date.fromisoformat(prior).strftime("%a")}
+                break
+        return {
+            "day": name,
+            "weekday": day.strftime("%a"),
+            "plan_ms": versions[-1]["recv_ms"] if versions else None,
+            "no_session_ms": no_session_ms(plan_path(self.folder, name)),
+            "session": session,
+            "alerts": len((alerts or {}).get("feed", [])),
+            "checkout_ms": saved["recv_ms"] if saved else None,
+            "open_checkout": open_day,
         }
 
     # ---- rules, under the settings lock as on the PC: the worker applies them at once

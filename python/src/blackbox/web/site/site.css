@@ -27,7 +27,7 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .cards .tb-card h2 { margin: 0; font-size: 17px; }
 .cards .tb-card p { margin: 0; color: var(--text-2); }
 /* the account page */
-.wide { max-width: 860px; margin: 0 auto; padding: 32px var(--space-page) 40px; box-sizing: border-box;
+.wide { width: 100%; max-width: var(--page-max, 1100px); margin: 0 auto; padding: 32px var(--space-page) 40px; box-sizing: border-box;
         display: flex; flex-direction: column; gap: 18px; }
 .wide .tb-card { gap: 14px; }
 .wide h2 { margin: 0; font-size: 19px; }

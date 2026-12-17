@@ -514,13 +514,17 @@ def test_every_own_page_carries_the_navigation(own):
         # the stripes stay right under the casing, the tabs come below them (D86)
         order = [html.index(x) for x in ("</header>", 'class="tb-stripes', 'class="tb-sitenav"')]
         assert order == sorted(order)
-        # one casing on every page: home, the address and "Sign out", the version
+        # one casing on every page: home, the clock and the account menu (D88), where the address,
+        # the key's environment and the version, Settings and "Sign out" are
         assert html.count('<a class="wordmark tb-name" href="') == 1
-        assert '<span class="tb-clock" id="who">a@example.com</span>' in html
-        assert 'id="signout"' in html and "/assets/casing.js" in html
-        assert f"v{__version__}</span>" in html
+        casing = html.split("</header>")[0]
+        assert 'id="acctBtn"' in casing and '<span id="who">a@example.com</span>' in casing
+        assert f"Sandbox key · v{__version__}</span>" in casing and 'id="signout"' in casing
+        assert "/assets/casing.js" in html and 'id="envText"' not in casing
+        nav = html.split('class="tb-sitenav"')[1].split("</nav>")[0]
         for href in ("/my/dashboard/", "/my/plan/", "/my/#rules", "/my/#reports", "/app"):
-            assert f'href="{href}"' in html
+            assert f'href="{href}"' in nav
+        assert ">Account</a>" not in nav  # the account is the Settings tab (D88)
         assert "/demo/" not in html.split('class="tb-sitenav"')[1].split("</nav>")[0]
         if path in current:
             assert f'aria-current="page">{current[path]}</a>' in html
@@ -534,9 +538,9 @@ def test_every_own_page_carries_the_navigation(own):
 
 
 def test_the_casing_address_is_escaped(own):
-    page = '<span class="tb-clock" id="envText"></span>' + THEME_BUTTON
-    html = own_casing(page, "live", '<a>&"')
-    assert "LIVE · v" in html and "&lt;a&gt;&amp;&quot;" in html and "<a>" not in html
+    html = own_casing("<header>" + THEME_BUTTON, "live", '<a>&"')
+    assert "Live key · v" in html and "&lt;a&gt;&amp;&quot;" in html and "<a>" not in html
+    assert ">&lt;</button>" in html  # the initial on the account button
 
 
 def test_the_plan_tells_rec_apart_from_the_session(own, monkeypatch):
@@ -550,10 +554,30 @@ def test_the_plan_tells_rec_apart_from_the_session(own, monkeypatch):
 def test_the_account_page_shows_the_navigation_only_with_a_key(own):
     c = trader(own, "a@example.com")
     html = c.get("/app").text
-    assert '<nav class="tb-sitenav" aria-label="Pages" id="siteNav" hidden>' in html
-    assert '<section class="tb-card" id="recCard" hidden' in html
-    # the recording comes before the demo; site.js shows both once a key is connected
-    assert html.index('id="recCard"') < html.index('id="hDemo"')
+    nav = '<nav class="tb-sitenav" aria-label="Pages" id="siteNav" hidden>'
+    assert nav in html
+    # with a key the account page is the Settings tab (D88); site.js shows the bar then
+    assert 'aria-current="page">Settings</a>' in html.split(nav)[1].split("</nav>")[0]
+    assert 'id="acctBtn"' in html and '<span id="who">a@example.com</span>' in html
+    assert 'id="recCard"' not in html and 'id="demoCard"' in html
+
+
+def test_a_trader_with_a_key_starts_on_the_overview(own):
+    """Signed in with a key, / and the sign-in page lead to /my/; without one, to /app (D88)."""
+    c = trader(own, "a@example.com")
+    assert c.get("/signin", follow_redirects=False).headers["location"] == "/app"
+    a, _ = recording(own, "b@example.com")
+    assert a.get("/signin", follow_redirects=False).headers["location"] == "/my/"
+    assert a.get("/app").status_code == 200  # Settings stays open with a key
+
+
+def test_the_overview_has_the_trading_day(own):
+    a, folder = recording(own, "a@example.com")
+    site = a.get("/my/api/state").json()["site"]
+    today = site["today"]
+    assert today["plan_ms"] is None and today["checkout_ms"] is None and today["alerts"] == 0
+    assert today["session"]["on"] is False and today["open_checkout"] is None
+    assert set(site["key_info"]) == {"env", "masked", "added_ms"}  # never the key itself
 
 
 def test_the_demo_navigation_stays_in_the_demo():

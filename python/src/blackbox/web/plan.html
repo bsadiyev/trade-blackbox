@@ -14,7 +14,7 @@
 <script src="__BLACKBOX_ASSETS__theme.js"></script>
 <style>
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
-  .tb-dayplan { max-width: 1440px; margin: 0 auto; box-sizing: border-box; }
+  .tb-dayplan { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
   .tb-dayplan[hidden], .tb-dp-banner[hidden], section[hidden] { display: none; }
   .tb-pr-val .unit { color: var(--text-soft); }
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 
 <main class="tb-dayplan" id="form" hidden>

@@ -9,7 +9,7 @@
   const label = () => {
     for (const b of document.querySelectorAll(".tb-theme-btn")) {
       const next = isLight() ? "Dark" : "Light";
-      b.textContent = next;
+      b.textContent = b.hasAttribute("data-long") ? `${next} theme` : next;
       b.setAttribute("aria-label", `Switch to the ${next.toLowerCase()} theme`);
     }
   };

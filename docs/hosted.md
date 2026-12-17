@@ -133,12 +133,14 @@ browser ── web ──reads──────────── traders/<id>/
   trading day. The worker replays the day with them without restarting the recording.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
 - The website adds a bar of links under the casing and its stripes on every page under `/my/` and `/demo/`, and on
-  the day reports: session screen, overview, plan, rules, reports, settings, account. A page opened from a tab marks
+  the day reports: session screen, overview, plan, rules, reports, settings. A page opened from a tab marks
   that tab (the check-out marks Reports). The PC pages stay without it: the bar is added when the website serves
-  them. With a key, the account page leads with the recording and carries the same bar.
-- Every page has one casing (D86): the name links home, REC shows whether the recorder runs, then the environment
-  and version, the New York clock and the theme; under `/my/` the website adds the address signed in and
-  "Sign out".
+  them. For a trader with a key the Settings tab is the account page `/app`, with the same bar (D88).
+- With a key the overview `/my/` is home (D88): the recording, the trading day (plan, session, alerts, check-out),
+  the display switches and a line to the demo.
+- Every page has one casing (D86): the name links home, REC shows whether the recorder runs, then the New York
+  clock; on the website an account menu (the address, the key's environment and the version, Settings, the theme,
+  "Sign out"), on the PC the theme button (D88).
 
 ## Threats
 

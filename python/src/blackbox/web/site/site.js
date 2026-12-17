@@ -177,10 +177,6 @@
         $("others").hidden = me.sessions.length < 2;
       };
       await show();
-      $("signout").addEventListener("click", async () => {
-        const r = await call("signout", {});
-        location.assign(r.next || "/");
-      });
       $("others").addEventListener("click", async () => {
         const r = await call("sessions/revoke-others", {});
         if (r.ok) show();
@@ -221,7 +217,7 @@
       // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
       let keyState = null;
       const RECORDING = {
-        running: "Recording: on, around the clock. Your session screen, rules, day plan and reports work on it.",
+        running: "Recording: on, around the clock.",
         starting: "Recording: starting.",
         waiting: "Recording: interrupted, starting again in a moment.",
         refused: "Recording stopped: the firm refused the key. It may have been revoked or have expired: disconnect it and connect a new one.",
@@ -243,14 +239,22 @@
         keyState = k;
         $("keyClosed").hidden = k.allowed.length > 0 || !!k.key;
         $("keyOn").hidden = !k.key;
-        // with a key the recording comes first, and the bar to the trader's own pages is shown
-        $("recCard").hidden = !k.key;
+        // with a key this page is the trader's Settings tab (D88): the recording and the demo are on the
+        // overview, the bar to the trader's own pages is shown
+        $("demoCard").hidden = !!k.key;
+        $("pageTitle").textContent = k.key ? "Settings" : "Account";
+        $("pageLead").textContent = k.key
+          ? "The key, the email address, the password, the second step and the devices of your account."
+          : "Your account is ready. In the demo your rules are kept with the account.";
         if ($("siteNav")) $("siteNav").hidden = !k.key;
-        // the casing, as on the pages under /my/ (D86): REC, the environment and the version, home
-        const env = $("envText"), recording = k.key && k.key.recording && k.key.recording.state === "running";
+        // the casing, as on the pages under /my/ (D86): REC, home; the environment in the account menu
+        const env = $("acctEnv"), recording = k.key && k.key.recording && k.key.recording.state === "running";
         $("rec").hidden = !k.key;
         $("rec").classList.toggle("is-off", !recording);
-        env.textContent = k.key ? `${String(k.key.env).toUpperCase()} · v${env.dataset.version}` : "";
+        if (env) {
+          const kind = k.key ? `${k.key.env === "live" ? "Live" : "Sandbox"} key · ` : "";
+          env.textContent = `${kind}v${env.dataset.version}`;
+        }
         $("home").setAttribute("href", k.key ? "/my/" : "/app");
         $("keyForm").hidden = !!k.key || k.allowed.length === 0;
         if (k.key) {
@@ -262,14 +266,6 @@
           const state = rec ? rec.state : "unknown";
           $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
           $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
-          // a trading day with no plan yet: the plan is the first thing to open (D79)
-          try {
-            const r = await fetch("/my/api/plan", {cache: "no-store"});
-            const p = r.ok ? await r.json() : null;
-            const first = !!(p && p.plan_first);
-            $("planToday").hidden = !first;
-            $("openMine").setAttribute("appearance", first ? "outlined" : "accent");
-          } catch (e) { /* the buttons stay as they are */ }
           return;
         }
         const same = String(k.notice_version) === $("notice").dataset.notice;
@@ -301,7 +297,7 @@
         if (!r.ok) return say("keyMsg", false, r.error);
         $("keyText").value = "";
         say("keyMsg", true, "");
-        showKey();
+        location.assign("/my/");  // with a key the overview is home (D88)
       });
       $("keyDrop").addEventListener("click", () => {
         $("keyDrop").hidden = true;

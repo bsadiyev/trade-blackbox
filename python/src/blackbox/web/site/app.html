@@ -14,20 +14,14 @@
 <script defer src="__BLACKBOX_ASSETS__site.js"></script>
 </head>
 <body data-page="app">
-<header class="tb-casing"><a class="wordmark tb-name" href="/app" id="home" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec" hidden><i></i><span class="rec-label">REC</span></span><span class="grow"></span><span class="tb-clock" id="envText" data-version="__BLACKBOX_VERSION__"></span><span class="tb-clock" id="who"></span><button type="button" id="signout" class="tb-chip-btn">Sign out</button><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="/app" id="home" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec" hidden><i></i><span class="rec-label">REC</span></span><span class="grow"></span><span class="tb-clock" id="clock" data-tick></span><!--ACCOUNT_MENU--></header>
 <div class="tb-stripes"></div>
 <!--SITE_NAV-->
 <main class="page wide">
-<h1>Account</h1>
-<p class="lead">Your account is ready. In the demo your rules are kept with the account.</p>
+<h1 id="pageTitle">Account</h1>
+<p class="lead" id="pageLead">Your account is ready. In the demo your rules are kept with the account.</p>
 
-<section class="tb-card" id="recCard" hidden aria-labelledby="hRec">
-<h2 id="hRec">Your recording</h2>
-<p id="keyRec"></p>
-<div class="row"><wa-button id="planToday" href="/my/plan/" variant="neutral" appearance="accent" pill hidden>Plan today</wa-button><wa-button id="openMine" href="/my/dashboard/" variant="neutral" appearance="accent" pill>Open my session screen</wa-button><wa-button href="/my/" appearance="outlined" pill>Rules, plan and reports</wa-button></div>
-</section>
-
-<section class="tb-card" aria-labelledby="hDemo">
+<section class="tb-card" id="demoCard" aria-labelledby="hDemo">
 <h2 id="hDemo">Demo session</h2>
 <p>A recorded sandbox day, replayed on the live session screen: trades, alerts, pauses and the day plan as they happen. Change the rules and replay the day to see what they do.</p>
 <div class="row"><wa-button href="/demo/dashboard/" variant="neutral" appearance="accent" pill>Open the session screen</wa-button><wa-button href="/demo/" appearance="outlined" pill>Rules and reports</wa-button></div>
@@ -38,6 +32,7 @@
 <p id="keyClosed" hidden>Connecting a key is not open on this server yet. The demo works without one.</p>
 <div id="keyOn" hidden class="narrow">
 <p class="ok">Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span id="keyAdded"></span></p>
+<p id="keyRec"></p>
 <p>The site keeps only this mask; the key itself is kept encrypted and is never shown again. To stop its use at once, revoke it at the firm too.</p>
 <p class="msg" id="dropMsg"></p>
 <div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button></div>
@@ -123,6 +118,6 @@
 <div><wa-button id="others" appearance="outlined" pill hidden>Sign out everywhere else</wa-button></div>
 </section>
 </main>
-<footer class="ft">Independent tool, not the software of any prop firm. Read-only: it never places, changes or cancels orders.</footer>
+<footer class="ft">Independent tool, not the software of any prop firm. Read-only: it never places, changes or cancels orders · v__BLACKBOX_VERSION__</footer>
 </body>
 </html>

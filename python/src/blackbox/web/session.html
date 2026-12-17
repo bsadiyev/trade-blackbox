@@ -50,7 +50,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="envText"></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <div class="tb-strip" id="strip" hidden></div>
 
@@ -151,7 +151,7 @@ function casing() {
     title = "Not recording";
     if (view.own) {  // the website's own recording: its state and the reason are on the Account page
       strip.innerHTML = '<b>Not recording</b><span>The recorder on the server is not running. '
-        + '<a href="/app">Account</a> says why.</span>';
+        + '<a href="../">Overview</a> says why.</span>';
       strip.hidden = false;
       return;
     }
