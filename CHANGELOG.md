@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-17 — Day plan and account menu layout
+- Day plan: at the common page width of 0.4.4 (D88) the rows had no room for their note, which stood one word per
+  line at the right. The plan has three columns now (rule, today, ceiling); a row's note stands under its value.
+- Website: "Light theme" / "Dark theme" in the account menu has the height of the other items; the account button
+  keeps its outline while its menu is open.
+
 ## [0.4.4] — 2026-12-17
 
 One casing on every page, faster pages on days with prices, and on the website one home for a trader with a key.
