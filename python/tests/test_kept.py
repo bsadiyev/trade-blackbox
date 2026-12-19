@@ -13,6 +13,7 @@ def trade(account, no, entry, stop=True, open_=False, carried=False):
     return {
         "account": account, "trade_no": no, "symbol": "XYZ100", "side": "long", "entry_ms": entry,
         "open": open_, "carried": carried, "initial_risk_usd": 100.0 if stop else None,
+        "risk_usd_max": 100.0 if stop else None,
     }  # fmt: skip
 
 
@@ -77,18 +78,35 @@ def test_an_urge_passes_after_ten_minutes_without_an_entry():
     assert got(view(trades), [], presses, 0.0, T + 35 * MIN)["urge"][1] == "1 of 2"
 
 
-def test_stop_within_size_within_base_the_limit_and_the_day_ended():
+def test_stop_within_risk_within_the_limit_and_the_day_ended():
     trades = [trade(1, 1, T), trade(1, 2, T + 10 * MIN), trade(1, 3, T + 60 * MIN, open_=True)]
     feed = [
         alert(T + 40 * S, "stop_late", no=1),
         alert(T + 10 * MIN, "size_vs_base", "pause", no=2),
         alert(T + 20 * MIN, "daily_limit", "limit"),
     ]
-    v = view(trades, stop_within_sec=30, base_risk_usd=100)
+    v = view(trades, stop_within_sec=30, risk_limit_usd=150)
     k = got(v, feed, None, 0.0, T + 60 * MIN + 10 * S, closed_ms=T + 15 * MIN)
     assert k["stop"] == ("Stop within 0:30", "1 of 2", None)  # trade 3 is inside its 30 s
-    assert k["size"] == ("Size within base", "2 of 3", None)
+    assert k["size"] == ("Risk within $150", "2 of 3", None)
     assert "limit" not in k and "closed" not in k  # an entry came after both
-    k = got(view(trades[:2], base_risk_usd=100), feed, None, 0.0, T + 60 * MIN, T + 15 * MIN)
+    k = got(view(trades[:2], risk_limit_usd=150), feed, None, 0.0, T + 60 * MIN, T + 15 * MIN)
     assert k["limit"] == ("Limit kept", None, T + 20 * MIN)
     assert k["closed"] == ("Day ended", None, T + 15 * MIN)
+
+
+def test_the_stop_s_time_is_the_trader_s_and_short_naked_trades_do_not_count():
+    naked = trade(1, 1, T, stop=False)
+    late = trade(1, 2, T + 10 * MIN)  # its stop came after 57 s: an info alert, not a miss
+    fresh = trade(1, 3, T + 20 * MIN, open_=True)
+    feed = [alert(T + 11 * MIN, "no_stop_short", "info", no=2)]
+    v = view([naked, late, fresh], no_stop_alert_sec=60)
+    assert got(v, feed, None, 0.0, T + 20 * MIN + 30 * S)["stop"][:2] == (
+        "Stop within 1:00",
+        "1 of 1",
+    )
+    assert got(v, feed, None, 0.0, T + 22 * MIN)["stop"][1] == "2 of 2"
+    feed.append(alert(T + 21 * MIN, "no_stop", no=3))
+    assert got(v, feed, None, 0.0, T + 22 * MIN)["stop"][1] == "1 of 2"
+    v["rules"]["stop_within_sec"] = 30  # the stricter rule of the trader gives the time
+    assert got(v, feed, None, 0.0, T + 22 * MIN)["stop"][0] == "Stop within 0:30"

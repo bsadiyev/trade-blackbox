@@ -42,6 +42,7 @@ BROKEN_TEXT = {  # what a violation was, in the check-out's words
     "entry_on_marked_day": "entry on a marked day",
     "no_stop": "no stop",
     "stop_late": "late stop",
+    "stop_widened": "stop moved away",
     "size_increase": "size increase",
     "size_vs_base": "risk above the base",
     "fast_reentry": "fast re-entry after a loss",

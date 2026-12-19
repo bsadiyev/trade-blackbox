@@ -583,7 +583,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             rules[name] = r
         config = {**config, "rules": rules}
     limits, stops = [], []
-    base, closing, minutes = None, False, None
+    base, risk_limit, closing, minutes = None, None, False, None
+    naked = []
     for r in (config.get("rules") or {}).values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
@@ -600,14 +601,21 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             params.get("base_usd"), int | float
         ):
             base = params["base_usd"] if params["base_usd"] > 0 else None
+            if base is not None and isinstance(params.get("k"), int | float):
+                risk_limit = base * params["k"]
+        elif r.get("template") == "no_stop":
+            naked.append(params.get("alert_sec"))
     nums = (int, float)
     limits = [x for x in limits if isinstance(x, nums)]
     stops = [x for x in stops if isinstance(x, nums)]
+    naked = [x for x in naked if isinstance(x, nums)]
     return {
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
+        "no_stop_alert_sec": min(naked) if naked else None,
         "base_risk_usd": base,
+        "risk_limit_usd": risk_limit,  # base_usd x k: above it the trade is reported
         "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
         "session_minutes": minutes if isinstance(minutes, nums) else None,
         "sessions": sessions,  # going on since the day before (D93)
