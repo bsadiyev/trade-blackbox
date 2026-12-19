@@ -530,11 +530,11 @@ class App:
         settings, error = current(path)
         day, next_day, log = self._rules_day()
         # saved changes the lock holds back until the next trading day (what `record` did today)
-        pending = []
-        if error is None:
-            pending = [c for c in lock_preview(settings, log)["changes"] if not c["applied"]]
+        preview = lock_preview(settings, log)
+        pending = [c for c in preview["changes"] if not c["applied"]] if error is None else []
         return {
             "pending": pending,
+            "locked": preview["locked"],
             "schema": form_schema(),
             "current": settings_data(settings),
             "defaults": settings_data(parse({}, "defaults")),
@@ -592,7 +592,7 @@ class App:
         settings, error = current(self.store.alerts_path)
         _, _, log = self._rules_day()
         settings, _, _ = in_force(settings, last_lock(lock_records(log)), log)
-        return [s for s in settings.rules if s.settings["enabled"]], error
+        return [s for s in settings.rules if s.settings["enabled"]], settings.locked, error
 
     def _plan_now(self):
         """Today, today's plan in force (or None), the PC time of the first fill (or None)."""
@@ -610,7 +610,7 @@ class App:
         from .checkout import last_note
 
         data = self.store.settings().data_path()
-        ceiling, error = self._plan_ceiling()
+        ceiling, locked, error = self._plan_ceiling()
         day, today, first_ms = self._plan_now()
         entered = first_ms is not None
         last = None if today is not None else last_plan(data, day)
@@ -632,7 +632,8 @@ class App:
             "entered": entered,
             "first_fill_ms": first_ms or None,
             "no_session_ms": no_session_ms(plan_path(data, day.isoformat())),
-            "rows": form(ceiling, today, last, entered),
+            "rows": form(ceiling, today, last, entered, locked),
+            "locked": locked,  # false: a value may be looser than the rules (D105)
             "state": {k: state.get(k) for k in STATE},
             "last_note": last_note(data, day),  # from the last check-out (stage 10c)
             "marked": self._marked(ceiling, data, day),
@@ -654,9 +655,9 @@ class App:
     def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from .alerts.plan import check, save
 
-        ceiling, _ = self._plan_ceiling()
+        ceiling, locked, _ = self._plan_ceiling()
         _, latest, first_ms = self._plan_now()
-        plan, errors = check(ceiling, body, latest, first_ms is not None)
+        plan, errors = check(ceiling, body, latest, first_ms is not None, locked)
         if errors:
             return 400, {"ok": False, "message": "; ".join(errors)}
         save(self.store.settings().data_path(), plan, int(time.time() * 1000))

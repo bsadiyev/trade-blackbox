@@ -697,6 +697,8 @@ function sessionCard(st, trades) {
   const set = view.settings || {changes: [], alerts_off: []};
   if (set.changes.length) rows.push(["Settings changed", set.changes.map(c =>
     `<span class="m">${clock(c.time_ms)}</span> ${esc(c.text)}`).join("<br>")]);
+  if ((set.loosened || []).length) rows.push(["Limits loosened", set.loosened.map(c =>
+    `<span class="m">${clock(c.time_ms)}</span> ${esc(c.text)}${c.by === "plan" ? " (day plan)" : ""}`).join("<br>")]);
   if (set.alerts_off.length) rows.push(["Started without alerts",
     set.alerts_off.map(t => `<span class="m">${clock(t)}</span>`).join(", ")]);
   // stage 8 (D42): second recipient on in alerts.toml, but no chat id or token at a start

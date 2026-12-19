@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — The settings lock is the trader's option (D105)
+- One switch for every rule at the top of the Rules page, `[lock] enabled` in `alerts.toml`. On by default, so nothing
+  changes until you turn it off. Turned on, it holds at once; turned off, it ends on the next trading day.
+- Without the lock a looser rule applies at once, but only from then on: what was broken before stays broken, a limit
+  already reached and a closed day hold until midnight in New York.
+- Without the lock the day plan may be looser than the rules, before and after the first entry.
+- "Limits loosened" on the session screen, in the day report and in the check-out: the time, the rule, what it was and
+  what it became. It is a fact of the day and not a rule break.
+- These wait for the next trading day with or without the lock: turning off the second recipient, a looser rule after a
+  day of violations, and the bands of loss, scratch and win.
+
 ### 2026-12-20 — A pause after a trade above the base risk (D104)
 - When a trade whose risk went above `base_usd` x `k` closes, won or lost, the session screen shows a pause with a
   countdown, held until "I'm back", as after a losing streak. Before, the signal went away with the trade.

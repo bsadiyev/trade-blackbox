@@ -130,7 +130,8 @@ browser ── web ──reads──────────── traders/<id>/
   into `view.json`. Once a page has asked for it, the worker keeps it for the rest of the trading day and reads
   the log every minute while no page is open, so a page opened again shows at once (D87).
 - Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
-  trading day. The worker replays the day with them without restarting the recording.
+  trading day. For a trader who turned the lock off a looser rule counts from the moment of saving on (D105). The
+  worker replays the day with them without restarting the recording.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
 - The website adds a bar of links under the casing and its stripes on every page under `/my/` and `/demo/`, and on
   the day reports: session screen, overview, plan, rules, reports, settings. A page opened from a tab marks

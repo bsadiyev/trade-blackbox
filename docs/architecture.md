@@ -167,8 +167,11 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `after_violations` asks for it at an entry; `record`, the day plan and `alerts --replay` use the same function.
 - `LiveAlerts` writes the `marked` line at the start, or after midnight once the server's clock is in the new day,
   and sends the one message (`Telegram.marked_day`). An entry already in the log after a restart counts as told.
+- `lock.day_versions` turns the day's `alert_settings` records into the settings the day ran with and since when
+  (D105). `AlertSession` applies them between the frames, as it does the day plan; `Engine.reached` names the rules that
+  already ended the day, which keep their settings. `record` and `alerts --replay` use the same functions.
 - `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
-  or, at a day's first start, against the day before's config line when that marks the day.
+  or, at a day's first start, against the settings of the day before when that marks the day.
 
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one

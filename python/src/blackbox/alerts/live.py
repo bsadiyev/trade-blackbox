@@ -31,6 +31,7 @@ from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
 from .engine import Alert, AlertSession
+from .lock import LOCK_META, day_versions, lock_records, loosened_text
 from .plan import alert_row, plan_path, read_plans
 from .settings import Settings
 from .sound import Sound
@@ -72,14 +73,7 @@ class LiveAlerts:
         self.sound = sound
         self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
-        self.session = AlertSession(
-            settings.outcome,
-            settings.rules,
-            sink=self._sink,
-            on_plan=self._plan_applied,
-            marks=self._mark,
-        )
-        self.session.engine.on_session = self._session_row
+        self._begin(settings)
         self._read_settings()
         self.sessions_noted: set[str] = set()  # trading days whose carried sessions are written
         self.marks: dict[tuple[str, int], dict[str, Any] | None] = {}
@@ -100,6 +94,46 @@ class LiveAlerts:
         self.day = trading_day(self.clock()).isoformat()
         self._files: dict[str, TextIO] = {}
 
+    def _begin(self, settings: Settings, versions: Iterable[tuple[int, Settings]] = ()) -> None:
+        """A session that starts with `settings`; `versions` take effect later in the day."""
+        self.file_settings = settings  # the config line of an alert file opened from now on
+        self.session = AlertSession(
+            settings.outcome,
+            settings.rules,
+            sink=self._sink,
+            on_plan=self._plan_applied,
+            marks=self._mark,
+            locked=settings.locked,
+            versions=versions,
+            on_settings=self._settings_applied,
+        )
+        self.session.engine.on_session = self._session_row
+
+    def _day_so_far(self, log_path: Path) -> None:
+        """A rule loosened today counts from when it was loosened (D105): the replay begins with the
+        settings of the day's start. The run's own record is not in the log yet at a start."""
+        if self.lock_record is None:
+            return
+        logged = list(lock_records(log_path))
+        mine = {"type": LOCK_META, **self.lock_record}
+        if not logged or logged[-1].get("frame") != mine:
+            logged.append({"src": "meta", "recv_ms": self.clock(), "frame": mine})
+        versions = day_versions(logged)
+        if len(versions) > 1:
+            self._begin(versions[0][1], versions[1:])
+
+    def _settings_applied(self, settings: Settings, row: dict) -> None:
+        self.file_settings = settings
+        fh = self._file(row["trading_day"])
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        fh.flush()
+        if self.notify_from is not None:
+            self._tell_marks(row["loosened"])
+
+    def _tell_marks(self, marks: list[dict]) -> None:
+        for mark_ in marks:
+            self.status(f"limits loosened today: {loosened_text(mark_)}")
+
     def _read_settings(self) -> None:
         rules = self.settings.rules
         self.channels = {s.name: set(s.settings["channels"]) for s in rules}
@@ -112,6 +146,7 @@ class LiveAlerts:
 
     def catch_up(self, log_path: Path, day: str) -> int:
         """Replay the day's log so far without notifying; return the number of alerts found."""
+        self._day_so_far(log_path)
         self._file(day)
         before = self.count
         self._load_plans(day)
@@ -228,9 +263,9 @@ class LiveAlerts:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()
 
-    def _plan_applied(self, version: dict, applied: dict) -> None:
+    def _plan_applied(self, version: dict, applied: dict, marks: list[dict]) -> None:
         fh = self._file(version["day"])
-        fh.write(json.dumps(alert_row(version, applied), ensure_ascii=False) + "\n")
+        fh.write(json.dumps(alert_row(version, applied, marks), ensure_ascii=False) + "\n")
         fh.flush()
         if self.notify_from is not None:
             values = ", ".join(
@@ -239,6 +274,7 @@ class LiveAlerts:
                 for param, value in params.items()
             )
             self.status(f"day plan applied: {values or 'as the rules'}")
+            self._tell_marks(marks)
 
     def _guard(self, action: Callable[[], None]) -> None:
         if self.failed:
@@ -264,14 +300,7 @@ class LiveAlerts:
         self._files.clear()
         self.settings = settings
         self.lock_record = lock_record
-        self.session = AlertSession(
-            settings.outcome,
-            settings.rules,
-            sink=self._sink,
-            on_plan=self._plan_applied,
-            marks=self._mark,
-        )
-        self.session.engine.on_session = self._session_row
+        self._begin(settings)
         self._read_settings()
         self.sessions_noted = set()
         self.marks = {}
@@ -368,6 +397,8 @@ class LiveAlerts:
         settings, record = found
         self.settings = settings
         self._read_settings()
+        self.file_settings = settings
+        self.session.locked = settings.locked
         engine = self.session.engine
         engine.outcome = settings.outcome
         engine.specs = [s for s in settings.rules if s.settings["enabled"]]
@@ -419,7 +450,7 @@ class LiveAlerts:
             self._files.clear()
             self.data_dir.mkdir(parents=True, exist_ok=True)
             fh = open(self.data_dir / f"alerts_{day}.jsonl", "w", encoding="utf-8", newline="\n")
-            fh.write(json.dumps(self.settings.config_record(), ensure_ascii=False) + "\n")
+            fh.write(json.dumps(self.file_settings.config_record(), ensure_ascii=False) + "\n")
             fh.flush()
             self._files[day] = fh
         return fh
@@ -450,12 +481,14 @@ def feed(rows: Iterable[dict], everything: bool = False) -> list[dict[str, Any]]
     channels: dict[str, list] = {}
     out = []
     for row in rows:
-        if row.get("type") == "config":
+        if row.get("type") in ("config", "settings"):
             rules = row.get("rules") or {}
-            channels = {
+            if row["type"] == "config":
+                channels, out = {}, []  # one config per file; a new one starts over
+            # settings changed during the day (D105): the alerts before keep their channels
+            channels |= {
                 name: (r.get("params") or {}).get("channels", []) for name, r in rules.items()
             }
-            out = []  # one config per file; a new one starts over
         elif row.get("type") == "alert" and (
             everything or "dashboard" in channels.get(row.get("rule"), [])
         ):
@@ -584,9 +617,17 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     plan: dict = {}
     marked = None
     sessions: list[dict] = []
+    looser: list[dict] = []  # limits loosened during the day (D105)
     for row in rows:
+        if row.get("type") in ("plan", "settings"):
+            looser += [
+                {"recv_ms": row.get("recv_ms"), "by": row["type"], "text": loosened_text(c)}
+                for c in row.get("loosened") or []
+            ]
         if row.get("type") == "config":
-            config, plan, marked, sessions = row, {}, None, []
+            config, plan, marked, sessions, looser = row, {}, None, [], []
+        elif row.get("type") == "settings":
+            config, plan = row, {}  # the plan's line follows
         elif row.get("type") == "marked":
             marked = {k: v for k, v in row.items() if k != "type"}
         elif row.get("type") == "session":
@@ -631,7 +672,9 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     stops = [x for x in stops if isinstance(x, nums)]
     naked = [x for x in naked if isinstance(x, nums)]
     breaks = [x for x in breaks if isinstance(x, nums)]
+    lock = config.get("lock") if isinstance(config.get("lock"), dict) else {}
     return {
+        "locked": bool(lock.get("enabled", True)),  # the settings lock (D105)
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
@@ -642,6 +685,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
         "session_minutes": minutes if isinstance(minutes, nums) else None,
         "sessions": sessions,  # going on since the day before (D93)
+        "loosened": looser,
         "marked": marked,  # why today is marked after yesterday (stage 10c part B)
         "plan": plan_chips(config.get("rules") or {}),
     }

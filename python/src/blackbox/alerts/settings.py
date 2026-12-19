@@ -20,6 +20,9 @@ Layout:
     summary = true
     second_recipient = false
 
+    [lock]                  # the settings lock (D38, D105): one switch for every rule
+    enabled = true
+
 Without the file every behavior pattern runs with its defaults and there are no own rules.
 """
 
@@ -35,7 +38,7 @@ from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
 from .params import Param, SettingsError, validate
 
 DEFAULT_FILE = "alerts.toml"
-SECTIONS = ("outcome", "rules", "sound", "telegram")
+SECTIONS = ("outcome", "rules", "sound", "telegram", "lock")
 
 SOUND_PARAMS = (
     Param("info", "wav", "", "Sound of info alerts."),
@@ -63,6 +66,17 @@ TELEGRAM_PARAMS = (
     ),
 )
 
+LOCK_PARAMS = (
+    Param(
+        "enabled",
+        "bool",
+        True,
+        "Hold a change that loosens a rule back until the next trading day. Turning the lock off "
+        "takes effect on the next trading day; turning it on, at once.",
+        tighter="higher",
+    ),
+)
+
 
 @dataclass
 class Settings:
@@ -73,6 +87,12 @@ class Settings:
     telegram: dict[str, Any] = field(
         default_factory=lambda: {p.name: p.default for p in TELEGRAM_PARAMS}
     )
+    lock: dict[str, Any] = field(default_factory=lambda: {p.name: p.default for p in LOCK_PARAMS})
+
+    @property
+    def locked(self) -> bool:
+        """Whether a looser setting waits for the next trading day (D105)."""
+        return bool(self.lock["enabled"])
 
     def config_record(self) -> dict[str, Any]:
         """First line of `alerts_<day>.jsonl`: the effective settings the alerts were made with."""
@@ -85,6 +105,7 @@ class Settings:
                 for s in self.rules
             },
             "telegram": dict(self.telegram),
+            "lock": dict(self.lock),
         }
 
 
@@ -108,6 +129,11 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
         errors.append("telegram: expected a table")
         telegram_table = {}
     telegram = validate(TELEGRAM_PARAMS, telegram_table, "telegram", errors)
+    lock_table = data.get("lock", {})
+    if not isinstance(lock_table, dict):
+        errors.append("lock: expected a table")
+        lock_table = {}
+    lock = validate(LOCK_PARAMS, lock_table, "lock", errors)
 
     rules_table = data.get("rules", {})
     if not isinstance(rules_table, dict):
@@ -139,7 +165,7 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
         specs.append(RuleSpec(name, template, settings, params_id(template, settings)))
     if errors:
         raise SettingsError(f"{source}:\n  " + "\n  ".join(errors))
-    return Settings(outcome, specs, source, sound, telegram)
+    return Settings(outcome, specs, source, sound, telegram, lock)
 
 
 def load(path: Path | None) -> Settings:

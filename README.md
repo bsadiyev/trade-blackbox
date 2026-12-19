@@ -35,7 +35,8 @@ execute.
 
 ## One session with it
 
-**1. Before: the day plan.** Your limits for today. Each value can equal your rules or be stricter, never looser.
+**1. Before: the day plan.** Your limits for today. Each value can equal your rules or be stricter.
+Looser works only with the settings lock turned off, and then the day's record shows it.
 
 ![Day plan: base risk, daily loss limit, trade limit, pause and session length, each with its ceiling from the settings](docs/images/screen-day-plan.png)
 

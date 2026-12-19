@@ -478,7 +478,7 @@ def test_rules_state_and_save_through_the_page(served):
     form = state["current"]
     form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 3}
     r = _post(app, client, "/api/rules/preview", {"settings": form}).json()
-    assert r["ok"] is True and r["preview"] == {"first": True, "changes": []}
+    assert r["ok"] is True and r["preview"] == {"first": True, "locked": True, "changes": []}
     assert not app.store.alerts_path.exists()  # a preview writes nothing
 
     r = _post(app, client, "/api/rules/save", {"settings": form}).json()

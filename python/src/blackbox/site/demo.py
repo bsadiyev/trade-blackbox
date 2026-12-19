@@ -333,6 +333,7 @@ class Demo:
         next_day = date.fromisoformat(self.day.day) + timedelta(days=1)
         return {
             "pending": [],
+            "locked": settings.locked,
             "schema": form_schema(),
             "current": settings_data(settings),
             "defaults": settings_data(demo_rules()),
@@ -382,6 +383,7 @@ class Demo:
             first_ms = self._first_fill_ms()
             entered = first_ms is not None
             state = (today or {}).get("state") or {}
+            locked = self.alerts.settings.locked
             return {
                 "day": day,
                 "weekday": date.fromisoformat(day).strftime("%a"),
@@ -392,7 +394,8 @@ class Demo:
                 "entered": entered,
                 "first_fill_ms": first_ms,
                 "no_session_ms": no_session_ms(plan_path(self.data, day)),
-                "rows": form(self._ceiling(), today, None, entered),
+                "rows": form(self._ceiling(), today, None, entered, locked),
+                "locked": locked,
                 "state": {k: state.get(k) for k in STATE},
                 "last_note": None,
                 "marked": None,
@@ -411,7 +414,8 @@ class Demo:
             versions = read_plans(plan_path(self.data, self.day.day))
             latest = versions[-1] if versions else None
             entered = self._first_fill_ms() is not None
-            plan, errors = check(self._ceiling(), body, latest, entered)
+            locked = self.alerts.settings.locked
+            plan, errors = check(self._ceiling(), body, latest, entered, locked)
             if errors:
                 return 400, {"ok": False, "message": "; ".join(errors)}
             save(self.data, plan, self.vnow)

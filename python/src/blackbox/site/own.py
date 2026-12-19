@@ -346,13 +346,11 @@ class Own:
     def rules_state(self) -> dict[str, Any]:
         settings, error = self._rules()
         day, next_day, log = self._rules_day()
-        pending_changes = []
-        if error is None:
-            pending_changes = [
-                c for c in lock_preview(settings, log)["changes"] if not c["applied"]
-            ]
+        preview = lock_preview(settings, log)
+        waiting = [c for c in preview["changes"] if not c["applied"]] if error is None else []
         return {
-            "pending": pending_changes,
+            "pending": waiting,
+            "locked": preview["locked"],
             "schema": form_schema(),
             "current": settings_data(settings),
             "defaults": settings_data(parse({}, "defaults")),
@@ -362,6 +360,7 @@ class Own:
             "day": day.isoformat(),
             "next_day": next_day.isoformat(),
             "next_start_ms": trading_day_start_ms(next_day),
+            "own": True,
             "recording": False,  # saved rules apply at once: nothing waits for a restart
         }
 
@@ -393,7 +392,7 @@ class Own:
         settings, error = self._rules()
         log = self._log(self._today())
         settings, _, _ = in_force(settings, last_lock(lock_records(log)), log)
-        return [s for s in settings.rules if s.settings["enabled"]], error
+        return [s for s in settings.rules if s.settings["enabled"]], settings.locked, error
 
     def plan_state(self) -> dict[str, Any]:
         from ..alerts.plan import (
@@ -408,7 +407,7 @@ class Own:
         from ..checkout import last_note
         from ..session_markets import MAX_MARKETS, last_markets
 
-        ceiling, error = self._ceiling()
+        ceiling, locked, error = self._ceiling()
         session = self._session()
         day = self._today()
         versions = read_plans(plan_path(self.folder, day.isoformat()))
@@ -434,7 +433,8 @@ class Own:
             "entered": entered,
             "first_fill_ms": first_ms or None,
             "no_session_ms": no_session_ms(plan_path(self.folder, day.isoformat())),
-            "rows": form(ceiling, today, last, entered),
+            "rows": form(ceiling, today, last, entered, locked),
+            "locked": locked,  # false: a value may be looser than the rules (D105)
             "state": {k: state.get(k) for k in STATE},
             "last_note": last_note(self.folder, day),
             "marked": self._marked(ceiling, day),
@@ -463,12 +463,12 @@ class Own:
     def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from ..alerts.plan import check, first_fill_ms, plan_path, read_plans
 
-        ceiling, _ = self._ceiling()
+        ceiling, locked, _ = self._ceiling()
         day = self._today()
         versions = read_plans(plan_path(self.folder, day.isoformat()))
         latest = versions[-1] if versions else None
         entered = first_fill_ms(self._log(day)) is not None
-        plan, errors = check(ceiling, body, latest, entered)
+        plan, errors = check(ceiling, body, latest, entered, locked)
         start = body.get("record") is True
         markets: list[str] = []
         if start:  # "Start with this plan": the session and its markets (D76)

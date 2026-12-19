@@ -16,13 +16,16 @@ import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..breaks import COPY_MS, is_break, rule_breaks
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent, _Builder
 from ..sessions import Session
 from .params import Param, common_params
+
+if TYPE_CHECKING:
+    from .settings import Settings
 
 # --------------------------------------------------------------------------- outcome
 
@@ -298,6 +301,11 @@ class Rule:
     def on_alert(self, alert: Alert, ctx: Context) -> None:
         """Another rule's alert on the same account and day."""
 
+    def reached(self, ctx: Context, at: float) -> bool:
+        """Whether the rule ended the day by `at`: then it stays as it is until midnight, whatever
+        the settings or the plan become (D105)."""
+        return False
+
     # ---- helper
 
     def alert(
@@ -381,17 +389,36 @@ class Engine:
 
     def apply_plan(self, day: str, specs: list[RuleSpec]) -> None:
         """The day plan (stage 10b, D55): `specs` replace the settings for trading day `day`.
-        Rules already running that day keep their state and read the new settings from now on."""
+        Rules already running that day keep their state and read the new settings from now on;
+        one no longer in `specs` stops, a new one begins (settings changed during the day, D105)."""
         self.day_specs[day] = specs
-        by_name = {s.name: s for s in specs}
         for current in self.days.values():
             if current.ctx.day != day:
                 continue
-            for rule in current.rules:
-                spec = by_name.get(rule.name)
-                if spec is not None:
-                    rule.p = spec.settings
-                    rule.params_id = spec.params_id
+            running = {rule.name: rule for rule in current.rules}
+            rules = []
+            for spec in (s for s in specs if s.settings["enabled"]):
+                rule = running.get(spec.name)
+                if rule is None or rule.template != spec.template:
+                    rule = TEMPLATES[spec.template](spec.name, spec.settings, spec.params_id)
+                rule.p = spec.settings
+                rule.params_id = spec.params_id
+                rules.append(rule)
+            current.rules = rules
+
+    def reached(self, day: str, at: float) -> set[str]:
+        """The rules that ended trading day `day` by `at`, on any account (`Rule.reached`)."""
+        shared = self.shared.get(day)
+        out = set()
+        if shared is not None and shared.closed_at is not None and shared.closed_at <= at:
+            out = {s.name for s in self.in_force(day) if s.template == "day_closed"}
+        for current in self.days.values():
+            if current.ctx.day == day:
+                out |= {r.name for r in current.rules if r.reached(current.ctx, at)}
+        return out
+
+    def in_force(self, day: str) -> list[RuleSpec]:
+        return self.day_specs.get(day, self.specs)
 
     def close_day(self, day: str, at: float) -> None:
         """The trader closed trading day `day` at server time `at` (stage 10c): all accounts."""
@@ -404,7 +431,7 @@ class Engine:
         current = self.days.get(account_id)
         if current is None or current.ctx.day != day:
             no = self.numbers.setdefault(account_id, len(self.numbers) + 1)
-            specs = self.day_specs.get(day, self.specs)
+            specs = self.in_force(day)
             rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
             shared = self.shared.setdefault(day, DayShared(day, marks=self.marks))
             session = self.sessions.get(account_id)
@@ -506,34 +533,102 @@ class AlertSession:
         specs: Iterable[RuleSpec],
         sink: Callable[[Alert], None] | None = None,
         plans: Iterable[dict] = (),
-        on_plan: Callable[[dict, dict], None] | None = None,
+        on_plan: Callable[[dict, dict, list[dict]], None] | None = None,
         marks: Marks | None = None,
         sessions: dict[str, Session] | None = None,
+        locked: bool = True,
+        versions: Iterable[tuple[int, Settings]] = (),
+        on_settings: Callable[[Settings, dict], None] | None = None,
     ) -> None:
         self.engine = Engine(outcome, specs, sink, marks, sessions)
         # No rule reads a price tick. Kept, they grew by about 175 MB a day for one market.
         self.builder = _Builder(listener=self.engine.handle, keep_ticks=False)
         self.plans: list[dict] = []  # day plan versions not applied yet (`plan.read_plans`)
         self.on_plan = on_plan
+        self.locked = locked  # the settings lock: the day plan may only tighten (D105)
+        # settings that take effect during the day, not applied yet (`lock.day_versions`)
+        self.versions = sorted(versions, key=lambda v: v[0])
+        self.on_settings = on_settings  # with the line for the alert file
+        self.base: dict[str, list[RuleSpec]] = {}  # by trading day: its rules without the plan
+        self.plan: dict[str, dict] = {}  # by trading day: the plan version in force
+        self.applied: dict[str, dict] = {}  # by trading day: the plan's values in force
         self.add_plans(plans)
 
     def add_plans(self, versions: Iterable[dict]) -> None:
         self.plans = sorted([*self.plans, *versions], key=lambda v: v["recv_ms"])
 
     def apply_plans(self, upto_recv_ms: float) -> None:
-        """Apply every plan version saved at or before `upto_recv_ms` (PC time, as `recv_ms`)."""
+        """Apply every plan version and every change of the settings saved at or before
+        `upto_recv_ms` (PC time, as `recv_ms`), in the order they were saved."""
+        while self.plans or self.versions:
+            plan_at = self.plans[0]["recv_ms"] if self.plans else float("inf")
+            settings_at = self.versions[0][0] if self.versions else float("inf")
+            if min(plan_at, settings_at) > upto_recv_ms:
+                return
+            if settings_at <= plan_at:
+                self._apply_settings(*self.versions.pop(0))
+            else:
+                self._apply_plan(self.plans.pop(0))
+
+    def _apply_plan(self, version: dict) -> None:
+        from .plan import plan_marks
+
+        day, at = version["day"], version["recv_ms"]
+        before = self.engine.in_force(day)
+        self.plan[day] = version
+        self._put(day, before, self.engine.reached(day, at))
+        if self.on_plan is not None:
+            shared = self.engine.shared.get(day)
+            entered = shared is not None and bool(shared.entries)
+            base = self.base.get(day, self.engine.specs)
+            marks = plan_marks(before, self.engine.in_force(day), base, entered)
+            self.on_plan(version, self.applied[day], marks)
+
+    def _apply_settings(self, recv_ms: int, settings: Settings) -> None:
+        """Settings changed during the day (D105): they count from here on. A rule that already
+        ended the day stays as it was, the plan included."""
+        from .lock import loosened, settings_row
+
+        day = trading_day(int(recv_ms)).isoformat()
+        before = self.engine.in_force(day)
+        reached = self.engine.reached(day, recv_ms)
+        new = [s for s in settings.rules if s.settings["enabled"]]
+        kept = {s.name: s for s in before if s.name in reached}
+        base = [kept.pop(s.name, s) for s in new]
+        self.base[day] = base + list(kept.values())
+        self.applied[day] = {}
+        self.locked = settings.locked
+        self.engine.specs = new
+        self._put(day, before, reached)
+        if self.on_settings is not None:
+            marks = loosened(before, self.engine.in_force(day))
+            row = settings_row(settings, int(recv_ms), day, self.base[day], marks)
+            self.on_settings(settings, row)
+        if day in self.plan and self.on_plan is not None:
+            self.on_plan(self.plan[day], self.applied[day], [])  # its values over the new rules
+
+    def _put(self, day: str, before: list[RuleSpec], reached: set[str]) -> None:
+        """The day's rules from its settings and its plan; those in `reached` stay as they are."""
         from .plan import merge
 
-        while self.plans and self.plans[0]["recv_ms"] <= upto_recv_ms:
-            version = self.plans.pop(0)
-            specs, applied = merge(self.engine.specs, version["rules"], version.get("start"))
-            self.engine.apply_plan(version["day"], specs)
-            if self.on_plan is not None:
-                self.on_plan(version, applied)
+        version = self.plan.get(day) or {"rules": {}}
+        wanted = {name: v for name, v in version["rules"].items() if name not in reached}
+        base = self.base.get(day, self.engine.specs)
+        specs, applied = merge(base, wanted, version.get("start"), self.locked)
+        kept = {s.name: s for s in before if s.name in reached}
+        for name in kept:
+            if name in self.applied.get(day, {}):
+                applied[name] = self.applied[day][name]
+        self.applied[day] = applied
+        self.engine.apply_plan(day, [kept.get(s.name, s) for s in specs])
 
     def feed(self, rec: dict) -> None:
         recv = rec.get("recv_ms")
-        if self.plans and isinstance(recv, (int, float)) and not isinstance(recv, bool):
+        if (
+            (self.plans or self.versions)
+            and isinstance(recv, (int, float))
+            and not isinstance(recv, bool)
+        ):
             self.apply_plans(recv)
         days = self.builder.days
         self.builder.feed(rec)

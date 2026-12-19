@@ -396,6 +396,8 @@ def test_rules_view_reads_the_trader_limits():
         "base_risk_usd": None,
         "risk_limit_usd": None,
         "plan": [],
+        "loosened": [],
+        "locked": True,
     }
 
 

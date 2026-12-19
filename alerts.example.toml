@@ -145,6 +145,13 @@ pause = ""
 violation = ""
 limit = ""
 
+# ---------------------------------------------------------------- settings lock
+
+# A change that loosens a rule waits for the next trading day. Turned off (from the next trading day), a looser
+# rule applies at once, from then on, and the day's record shows it.
+[lock]
+enabled = true
+
 # ---------------------------------------------------------------- Telegram (record)
 
 # The bot token and chat ids live in .env, never here. Without TG_BOT_TOKEN Telegram is off.

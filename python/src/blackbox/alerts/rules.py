@@ -1058,7 +1058,10 @@ class DailyLimit(Rule):
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.reached = False
+        self.hit = False  # the limit was reached: it holds for the rest of the day
+
+    def reached(self, ctx: Context, at: float) -> bool:
+        return self.hit or self.name in ctx.shared.breaks_over
 
     def _value(self, ctx: Context) -> float:
         kind = self.p["count"]
@@ -1111,14 +1114,14 @@ class DailyLimit(Rule):
             if self.p["count"] == "breaks":
                 over = self._entry_after_breaks(ev, ctx)
             else:
-                over = ctx.entries > self.p["max"] if self.p["count"] == "trades" else self.reached
+                over = ctx.entries > self.p["max"] if self.p["count"] == "trades" else self.hit
             if over:
                 self.alert(
                     ctx, ev.time, "entry_over_limit",
                     f"Entry over the daily limit of {self._text()}", ev.trade,
                     severity="violation", value=float(self._value(ctx)),
                 )  # fmt: skip
-        if self.reached or self.p["count"] == "breaks":
+        if self.hit or self.p["count"] == "breaks":
             return
         hit = (
             self.p["count"] == "trades" and ev.kind == "entry" and ctx.entries >= self.p["max"]
@@ -1126,7 +1129,7 @@ class DailyLimit(Rule):
             self.p["count"] != "trades" and ev.kind == "exit" and self._value(ctx) >= self.p["max"]
         )
         if hit:
-            self.reached = True
+            self.hit = True
             self.alert(
                 ctx, ev.time, "daily_limit", f"Daily limit reached: {self._text()}", ev.trade,
                 value=float(self._value(ctx)), max=float(self.p["max"]),

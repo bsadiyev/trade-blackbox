@@ -860,14 +860,14 @@ def _alerts(args: argparse.Namespace) -> int:
         print(f"log not found: {log_path}", file=sys.stderr)
         return 2
     settings = None
-    if not args.config:  # the settings in force at the day's last start, if `record` logged them
-        from .alerts.lock import last_lock, settings_from_record
+    versions: list = []
+    if not args.config:  # the settings the day ran with, if `record` logged them
+        from .alerts.lock import day_versions
 
-        logged = last_lock(read_log(log_path))
-        if logged is not None:
-            settings = settings_from_record(logged["effective"])
-            if settings is not None:
-                settings.source = "the log (in force at the day's last start)"
+        versions = day_versions(read_log(log_path))
+        if versions:
+            settings = versions.pop(0)[1]
+            settings.source = "the log (in force that day)"
     if settings is None:
         settings = _alert_settings(args.config)
     if settings is None:
@@ -882,12 +882,15 @@ def _alerts(args: argparse.Namespace) -> int:
     closes = {day_text: closed_at} if closed_at is not None else {}
     marks = partial(mark, log_path.parent)
     sessions = sessions_before(log_path.parent, day_text)
-    alerts = replay(read_log(log_path), settings, plans, closes, marks, sessions)
+    rows: list = []
+    alerts = replay(read_log(log_path), settings, plans, closes, marks, sessions, versions, rows)
     out_dir = Path(args.out) if args.out else data_dir
     out_path = out_dir / f"alerts_{day_text}.jsonl"
-    write_alerts(out_path, settings, alerts, plans)
+    write_alerts(out_path, settings, rows)
     print(f"read {log_path}")
     print(f"settings: {settings.source}")
+    if versions:
+        print(f"settings changed during the day: {len(versions)} time(s), each from its moment on")
     if plans:
         print(f"day plan: {len(plans)} version(s) from {plan_path(log_path.parent, day_text)}")
     for a in alerts:

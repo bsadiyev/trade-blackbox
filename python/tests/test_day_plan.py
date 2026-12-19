@@ -371,7 +371,9 @@ def test_alert_file_carries_the_plan_and_the_screen_chips_follow_it(tmp_path):
     settings = parse({"rules": {**MAX5, **brk}})
     plans = [version(T0 + 50 * S, {"max_trades": {"max": 2}, "scheduled_break": {"after_min": 45}})]
     path = tmp_path / "alerts.jsonl"
-    write_alerts(path, settings, replay(three_trades(), settings, plans), plans)
+    lines: list = []
+    replay(three_trades(), settings, plans, rows=lines)
+    write_alerts(path, settings, lines)
     rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
     assert rows[1]["type"] == "plan" and rows[1]["rules"]["max_trades"] == {"max": 2.0}
     view = read_alert_file(path)

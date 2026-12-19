@@ -99,6 +99,7 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         },
         "pause_entries": entries("entry_in_countdown", "streak", "risk"),
         "break_entries": entries("entry_in_break", "break"),
+        "loosened": (view.get("settings") or {}).get("loosened") or [],  # not a rule break (D105)
         "urges": sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "urge"),
         "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in groups),
         "no_stop_on": f"in all, {where}" if len(nos) > 1 else "",
