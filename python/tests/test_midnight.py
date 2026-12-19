@@ -20,6 +20,7 @@ from blackbox.days import trading_day, trading_day_start_ms
 from blackbox.logfiles import CompressError, compress_log, log_file, packed_path
 from blackbox.rawlog import RawLog
 from blackbox.rebuild import builder_for, logs_before, read_log, rebuild, rebuild_log, trade_row
+from blackbox.sessions import sessions_before
 from blackbox.view import day_view
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -241,9 +242,11 @@ def test_live_alerts_past_midnight_number_trades_as_the_table_does(tmp_path):
             live.on_record(rec)
     live.close()
     assert not live.failed
-    alone = replay(read_log(log_file(tmp_path, DAY2)), parse({}))
+    sessions = sessions_before(tmp_path, DAY2.isoformat())
+    alone = replay(read_log(log_file(tmp_path, DAY2)), parse({}), sessions=sessions)
     path = tmp_path / "live" / f"alerts_{DAY2}.jsonl"
-    found = [json.loads(line) for line in path.read_text("utf-8").splitlines()][1:]
+    found = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    found = [row for row in found if row["type"] == "alert"]
     key = ("time_utc", "account", "code", "trade_no", "message")
     assert found and [[a[k] for k in key] for a in found] == [
         [a.as_dict()[k] for k in key] for a in alone

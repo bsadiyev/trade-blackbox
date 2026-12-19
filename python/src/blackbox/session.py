@@ -16,19 +16,22 @@ The large signal shows the most pressing state across all accounts, in this orde
    ends with its countdown. A day the trader closed has no pause to wait for;
 5. a `pause` or `violation` alert with no lasting condition (a fast re-entry, risk above the base),
    held for `HOLD_MS` after it fired;
-6. calm: "In order", or "Day closed" from the trader's close on.
+6. the deadline of a session that began the day before (D93): "Session over." with the time a new
+   session can start, then "Ready for a new session." It does not hold the day, as a limit does;
+7. calm: "In order", or "Day closed" from the trader's close on.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from .days import NEW_YORK
+from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
 from .marked import reason
 from .presses import day_close
+from .sessions import REST_HOURS, REST_MS, ny_time, resume_text
 
 HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal this long
 COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
@@ -576,7 +579,10 @@ def signal(
             "timer_note": "without a stop",
         }
 
-    limits = [a for a in feed if a.get("severity") == "limit" and a.get("time_ms") is not None]
+    limits = [
+        a for a in feed
+        if a.get("severity") == "limit" and a.get("time_ms") is not None and not _carried(a)
+    ]  # fmt: skip
     if limits:
         a = limits[0]
         sub = [f"{a.get('message') or 'Limit reached'}."]
@@ -584,6 +590,8 @@ def signal(
             sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
         if FOLLOW_UP.get(a.get("code")):
             sub.append(FOLLOW_UP[a["code"]])
+        if a.get("code") == "session_deadline":
+            sub.append(_next_session(view, a))
         return base | {
             "level": "limit",
             "label": f"Limit · {LIMIT_REASON.get(a.get('code'), 'limit')}",
@@ -671,9 +679,29 @@ def signal(
                     f"{a['severity'].capitalize()} · {(a.get('code') or '').replace('_', ' ')}"
                 ),
                 "phrase": a.get("message") or "",
-                "sub": [" · ".join(x for x in (where, trade) if x)],
+                "sub": [
+                    " · ".join(x for x in (where, trade) if x),
+                    resume_text(a.get("data") or {}),
+                ],
                 "since_ms": a["time_ms"],
             }
+
+    sessions = carried_sessions(view) if now is not None and closed_ms is None else []
+    over = [s for s in sessions if s["traded"] and s["deadline_ms"] <= now]
+    if over:
+        s = max(over, key=lambda s: s["free_ms"] if s["free_ms"] is not None else float("inf"))
+        if s["free_ms"] is None or now < s["free_ms"]:
+            return base | _session_over(s, (view.get("rules") or {})["session_minutes"])
+        return base | {
+            "level": "ok",
+            "label": "Process mode · calm",
+            "phrase": "Ready for a new session",
+            "sub": [
+                "Your next entry starts it, with its own "
+                f"{view['rules']['session_minutes']:g} min deadline."
+            ],
+            "facts": [],
+        }
 
     groups = len(_group_copies(positions))
     if closed_ms is not None:
@@ -714,6 +742,17 @@ def signal(
                 "Today is marked after a day of violations"
                 + (": an entry on any account is reported." if reported else ".")
             )
+        for s in sessions:
+            if s["deadline_ms"] > now:
+                continue
+            ended = f"Yesterday's session ended at {ny_time(s['deadline_ms'])} NY."
+            if s["free_ms"] is None:
+                lines.append(f"{ended} {_REST_OPEN}")
+            elif now < s["free_ms"]:
+                lines.append(
+                    f"{ended} A new one can start from {ny_time(s['free_ms'])} NY, {REST_HOURS} "
+                    "hours after your last trade closed; an entry before that is a violation."
+                )
     risks = [p["risk_usd"] for p in positions if p["has_stop"] and p["risk_usd"] is not None]
     trades = view["trades"]
     breaks = rule_breaks(feed)
@@ -726,6 +765,15 @@ def signal(
         facts.append(
             {"label": "Open risk at stop", "value": f"{open_risk} · {n} position{'s' * (n != 1)}"}
         )
+    for s in sessions:
+        if now < s["deadline_ms"]:
+            facts.append(
+                {
+                    "label": f"Session since {ny_time(s['start_ms'])}",
+                    "value": f"until {ny_time(s['deadline_ms'])} NY",
+                }
+            )
+            break
     limit = (view.get("rules") or {}).get("trade_limit")
     if trades and limit:
         per_account: dict[int, int] = {}
@@ -757,6 +805,123 @@ def signal(
         "sub": lines,
         "facts": facts,
     }
+
+
+# --------------------------------------------------------------------------- past midnight (D93)
+
+_REST_OPEN = (
+    f"The {REST_HOURS} hours before a new session start when your position is closed. "
+    "A new entry before that is reported as a violation."
+)
+
+
+def _carried(a: dict) -> bool:
+    return a.get("code") == "session_deadline" and bool((a.get("data") or {}).get("carried"))
+
+
+def _last_close(trades: list[dict], ms: float, last: float) -> float | None:
+    """The last close before `ms` (`last`: the one of the day before), None with a position open
+    at that time. A close seen only as a gap has no time of its own and is left out."""
+    for t in trades:
+        if t["entry_ms"] is not None and t["entry_ms"] >= ms:
+            continue
+        if t["open"] or (t["exit_ms"] is not None and t["exit_ms"] > ms):
+            return None
+        if t["exit_ms"] is not None:
+            last = max(last, t["exit_ms"])
+    return last
+
+
+def carried_sessions(view: dict) -> list[dict[str, Any]]:
+    """The sessions of the day before that still hold: `start_ms`, `deadline_ms`, `free_ms` (when a
+    new session can start, None while a position is open) and `traded`, whether the account entered
+    today. One that a new session replaced is left out. Empty when no deadline counts from the first
+    fill."""
+    rules = view.get("rules") or {}
+    minutes = rules.get("session_minutes")
+    rows = rules.get("sessions") or []
+    if minutes is None or not rows:
+        return []
+    numbered = [r for r in rows if r.get("account") is not None]
+    waiting = [r for r in rows if r.get("account") is None]
+    for r in numbered:  # the same session, written again once its account had a number
+        same = next((w for w in waiting if w["start_ms"] == r["start_ms"]), None)
+        if same is not None:
+            waiting.remove(same)
+    taken = {r["account"] for r in numbered}
+    out = []
+    for r in [*numbered, *waiting]:
+        if r.get("account") is not None:
+            trades = [t for t in view["trades"] if t["account"] == r["account"]]
+        else:  # nothing entered today: at most a position held since yesterday
+            trades = [t for t in view["trades"] if t["account"] not in taken and t.get("carried")]
+        last = r.get("last_exit_ms") or r["start_ms"]
+        replaced = traded = False
+        for t in sorted(trades, key=lambda t: t["entry_ms"] or 0):
+            if t.get("carried") or t["entry_ms"] is None:
+                continue
+            before = _last_close(trades, t["entry_ms"], last)
+            if before is not None and t["entry_ms"] - before >= REST_MS:
+                replaced = True
+                break
+            traded = True
+        if replaced:
+            continue
+        end = _last_close(trades, float("inf"), last)
+        if r.get("open") and not any(t.get("carried") for t in trades):
+            end = None  # held since yesterday, not in today's log yet
+        out.append(
+            {
+                "start_ms": r["start_ms"],
+                "deadline_ms": r["start_ms"] + minutes * 60_000,
+                "closed_ms": end,
+                "free_ms": None if end is None else end + REST_MS,
+                "traded": traded,
+            }
+        )
+    return out
+
+
+def _session_over(s: dict[str, Any], minutes: float) -> dict[str, Any]:
+    sub = [
+        f"{minutes:g} min since the session start at {ny_time(s['start_ms'])}. "
+        f"Deadline reached at {ny_time(s['deadline_ms'])}."
+    ]
+    if s["free_ms"] is None:
+        sub.append(_REST_OPEN)
+    else:
+        sub.append(
+            f"{REST_HOURS} hours after your last trade closed at {ny_time(s['closed_ms'])}. "
+            "An entry before that is reported as a violation."
+        )
+    return {
+        "level": "limit",
+        "label": "Limit · session over",
+        "phrase": "Session over.",
+        "sub": sub,
+        "resume_ms": s["free_ms"],
+    }
+
+
+def _next_session(view: dict, a: dict) -> str:
+    """After today's own deadline: when the next session can start. "" when the day plan sets it."""
+    if (view.get("rules") or {}).get("session_minutes") is None:
+        return ""
+    day = trading_day(int(a["time_ms"])) + timedelta(days=1)
+    midnight = trading_day_start_ms(day)
+    mine = [t for t in view["trades"] if t["account"] == a.get("account")]
+    if any(t["open"] for t in mine):
+        return (
+            f"The next session can start after midnight NY, {REST_HOURS} hours after your "
+            "position is closed at the earliest."
+        )
+    free = max((t["exit_ms"] or 0 for t in mine), default=0) + REST_MS
+    if free <= midnight:
+        return "The next session can start after midnight NY."
+    return (
+        f"The next session can start from {ny_time(free)} NY, {REST_HOURS} hours after your last "
+        "trade closed."
+    )
 
 
 def _entry_facts(alerts: list[dict], view: dict) -> list[str]:
@@ -829,7 +994,7 @@ def account_tiles(
         if naked:
             level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
         elif sig["level"] == "limit":
-            level, state = "limit", "Day over"
+            level, state = "limit", "Session over" if "resume_ms" in sig else "Day over"
         elif no in after_close:
             level = "violation"
             added = after_close[no] == "add_after_close"

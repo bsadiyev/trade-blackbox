@@ -49,6 +49,7 @@ MODULES = (
     "blackbox.risk_poll",
     "blackbox.session",
     "blackbox.session_markets",
+    "blackbox.sessions",
     "blackbox.summary",
     "blackbox.telegram",
     "blackbox.unattended",

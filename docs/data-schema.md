@@ -193,6 +193,10 @@ replay does not write it. Whether a day is marked comes from the day before's `a
            "session_deadline": {"mode": "time", "start": "09:30", "timezone": "America/New_York"}}}
 ```
 
+When a session of the day before may still go on (D93), a `session` line follows: `trading_day`, `account` (null before
+the account's first trade of the day; written again with the number then), `start_ms`, `last_exit_ms` (null: no trade
+closed yet) and `open` (a position was open). The session screen reads it; `alerts --replay` does not write it.
+
 Then one line per alert, in time order:
 
 | Field | Meaning |
@@ -228,8 +232,8 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `no_stop_short` | `no_stop` | (info) a stretch without a stop that ended after `quiet_sec` but before `alert_sec` |
 | `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry; one alert per order, at its first fill (D89) |
 | `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
-| `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time). Not after that day's New York midnight (D92) |
-| `entry_after_deadline` | `session_deadline` | entry after the deadline |
+| `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time). A session past New York midnight keeps its deadline while the account trades on (D93): `data` then has `carried`, `start_ms` and, with no position open, `new_session_ms`. Any other deadline from the first fill has `next_session_ms`, when the next session can start (null with a position open) |
+| `entry_after_deadline` | `session_deadline` | entry after the deadline; in a session past midnight `data` has `carried` and, with no other position open, `since_exit_sec`, the rest since the last trade closed (a new session needs 4 hours) |
 | `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss or R loss reached (once) |
 | `entry_over_limit` | template `daily_limit` | entry after the limit was reached |
 | `stop_late` | template `stop_within` | no stop `seconds` after the entry |
@@ -242,7 +246,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
 | `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
-| `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, not after that day's New York midnight, D92; off by default) |
+| `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, counted across New York midnight like the deadline, D93; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 | `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press) |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close (once per order; not the rest of the entry order) |
