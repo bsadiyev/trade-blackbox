@@ -176,7 +176,7 @@
   .facts { margin: 6px 0 0; }
   .facts div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--row); }
   .facts div:first-child { border-top: 0; }
-  .facts .kept { color: var(--win); }
+  .facts .kept { color: var(--win); } .facts .kept.missed { color: var(--pause); }
   .facts small { display: block; font-size: 13px; color: var(--dim); }
   .facts dd { margin: 0; font: 600 15px/1.45 var(--mono); white-space: nowrap; }
   .c-plus { fill: var(--plain); } .c-loss { fill: var(--ok-wash); stroke: var(--win); stroke-width: 1.5; }
@@ -444,7 +444,7 @@ function dayCards(c, ends) {
   ])}</section>`;
   // what was kept (D91): the rules followed, only once their occasion arose; never the result
   const kept = c.kept && c.kept.length ? `<section class="card"><h2>Kept</h2><p>Rules followed that day, from the same recording and alerts as the breaks.</p>${factRows(
-    c.kept.map(k => [esc(k.label), `<span class="kept">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]))}</section>` : "";
+    c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]))}</section>` : "";
   if (l) return day + kept + `<div class="half">${after}${pauses}</div>` + ends;
   return day + kept + (ends ? `<div class="split pair">${ends}${pauses}</div>` : `<div class="half">${pauses}</div>`);
 }

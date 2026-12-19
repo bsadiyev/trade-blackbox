@@ -195,11 +195,21 @@ def _price_r(
 ) -> dict[str, Any] | None:
     """The position in price R (D90): the distance from the average entry in units of the
     distance from the entry to the stop at entry. The size plays no part: a partial exit changes
-    nothing."""
-    if t.first_entry_price is None or t.stop_at_entry is None:
+    nothing. With no stop at entry the first stop gives the unit (D97), and `late_sec` says how
+    long after the entry it came; one at the entry or past it bounds no risk and gives none."""
+    if t.first_entry_price is None or not t.avg_entry:
         return None
-    unit = abs(t.first_entry_price - t.stop_at_entry)
-    if unit <= EPS or not t.avg_entry:
+    late_sec = None
+    if t.stop_at_entry is not None:
+        base_stop = t.stop_at_entry
+        unit = abs(t.first_entry_price - base_stop)
+    elif t.first_stop is not None:
+        base_stop, avg, set_at = t.first_stop
+        unit = (avg - base_stop) * t.direction
+        late_sec = max(0, round((set_at - t.entry_time) / 1000))  # as the alert says it
+    else:
+        return None
+    if unit <= EPS:
         return None
 
     def r(price: float) -> float:
@@ -216,8 +226,9 @@ def _price_r(
         "unit": unit,
         "now": r(mark) if mark is not None else None,
         "stop": r(stop_price) if stop_price is not None else None,
+        "late_sec": late_sec,
         # the stop itself is further away than at entry, not only the average entry
-        "stop_moved": stop_price is not None and (t.stop_at_entry - stop_price) * t.direction > EPS,
+        "stop_moved": stop_price is not None and (base_stop - stop_price) * t.direction > EPS,
         "low": ends[0],
         "high": ends[1],
         "cuts": cuts,

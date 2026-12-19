@@ -33,6 +33,13 @@ def test_nothing_is_known_without_alerts():
     assert kept(view([trade(1, 1, T)]), None, [], 0.0, T) == []
 
 
+def test_a_fact_kept_only_in_part_is_marked():
+    day = view([trade(1, 1, T), trade(1, 2, T + MIN, stop=False)])
+    assert {k["key"]: k["missed"] for k in kept(day, [], None, 0.0, T + 5 * MIN)} == {
+        "rules": False, "stop": True,
+    }  # fmt: skip
+
+
 def test_only_facts_whose_occasion_arose():
     k = got(view([trade(1, 1, T), trade(1, 2, T + MIN, stop=False)]), [], None, 0.0, T + 5 * MIN)
     assert k == {

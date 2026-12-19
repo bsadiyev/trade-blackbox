@@ -18,6 +18,7 @@ from blackbox.dashboard import LiveView, make_server, session_page
 from blackbox.days import trading_day
 from blackbox.presses import press_path, read_presses, record_press
 from blackbox.session import (
+    _day_result,
     account_tiles,
     accounts_text,
     alert_rows,
@@ -174,7 +175,8 @@ def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
                     "severity": "pause", "message": "Entry 18 s after a loss"}]  # fmt: skip
     facts = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert facts["Trades, most on one account"] == "2 of 15"
-    assert facts["Trades by your rules"] == "2 of 3" and facts["Rule breaks today"] == "1"
+    # the entry copied on both accounts is one trade
+    assert facts["Trades by your rules"] == "1 of 2" and facts["Rule breaks today"] == "1"
     v["rules"] = {"trade_limit": None}
     facts = {f["label"] for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert "Trades, most on one account" not in facts
@@ -549,10 +551,41 @@ def test_the_adds_of_a_trade_fold_into_one_tag():
 def test_the_bar_is_in_price_r_and_keeps_a_stop_moved_away():
     moved = {"unit": 10.0, "now": 0.13, "stop": -2.23, "low": -0.61, "high": 0.4, "cuts": []}
     [row] = position_rows([position(1, risk_usd=223.0, price_r=moved)], [], set(), T)
-    assert row["bar"] == {"r": True, "has_stop": True, "stop": -2.23, "now": 0.13,
+    assert row["bar"] == {"r": True, "has_stop": True, "late_sec": None, "stop": -2.23, "now": 0.13,
                           "low": -0.61, "high": 0.4, "cuts": []}  # fmt: skip
     assert row["warn"] == "stop moved away 2.23×"
     assert row["risk"] == "$223 at stop" and not row["locked"]
+
+
+def test_the_day_in_r_says_how_many_trades_it_covers():
+    def day(*rows):
+        keys = ("closed", "net_usd", "net_r", "trades_with_r")
+        return _day_result([{"no": i + 1, "summary": dict(zip(keys, r, strict=True))}
+                            for i, r in enumerate(rows)])  # fmt: skip
+
+    assert day((2, 59.07, 0.57, 2)) == "Day result: +0.57 R · +$59.07 on account 1"
+    assert day((3, 59.57, 0.57, 2)) == "Day result: +0.57 R on 2 of 3 trades · +$59.57 on account 1"
+    assert day((1, 5.0, None, 0)) == "Day result: +$5.00 on account 1"
+    both = day((2, 10.0, 0.5, 1), (2, 12.0, 0.5, 2))
+    assert both == "Day result: +0.50 R per account on 3 of 4 trades · +$22.00 on accounts 1–2"
+
+
+def test_a_position_with_no_r_says_why():
+    p = position(1, initial_risk_usd=None, price_r=None)
+    [row] = position_rows([p], [], set(), T)
+    assert row["bar"]["why"] == "the first stop was at the entry or past it"
+    [row] = position_rows([p | {"entry_known": False}], [], set(), T)
+    assert row["bar"]["why"] == "the entry was not recorded"
+
+
+def test_day_over_shows_the_rule_figures():
+    feed = [{"time_ms": T + S, "account": 1, "trade_no": 1, "code": "size_increase",
+             "severity": "violation", "message": "Size raised 9 s after entry: 1 -> 2"},
+            {"time_ms": T + 60 * S, "account": 1, "trade_no": None, "code": "daily_limit",
+             "severity": "limit", "message": "Daily limit"}]  # fmt: skip
+    sig = signal(view_of(feed=feed, trades=[trade(1, 1, T)]), [], set(), T + 600 * S)
+    assert sig["phrase"] == "Day over."
+    assert [f["value"] for f in sig["facts"]] == ["0 of 1", "1"]
 
 
 def test_after_cuts_the_result_splits_and_a_stop_past_the_entry_locks_profit():

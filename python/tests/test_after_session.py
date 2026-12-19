@@ -138,7 +138,8 @@ def test_screen_of_a_closed_day(tmp_path):
     sig = s["signal"]
     assert s["closed_ms"] == CLOSE
     assert (sig["level"], sig["label"]) == ("ok", "Process mode · day closed")
-    assert sig["phrase"] == "Day closed" and sig["at_ms"] == CLOSE and sig["facts"] == []
+    assert sig["phrase"] == "Day closed" and sig["at_ms"] == CLOSE
+    assert [f["value"] for f in sig["facts"]] == ["1 of 1", "0"]
     assert sig["sub"] == [
         "Closed by you. New entries stop here; recording goes on.",
         "A new entry today on any account is reported as a violation.",
@@ -181,7 +182,9 @@ def test_screen_holds_an_entry_after_the_close_while_its_position_is_open(tmp_pa
     done = [*records, fill(4, 110 * S, "bx", "sell", 1.0, 100.0, "flat", 0.0), heartbeat(400 * S)]
     (tmp_path / f"presses_{DAY}.jsonl").unlink()
     write_day(tmp_path, done)
-    assert screen(tmp_path, T0 + 400 * S)["session"]["signal"]["phrase"] == "Day closed"
+    assert (
+        screen(tmp_path, T0 + 400 * S)["session"]["signal"]["phrase"] == "Day closed · 1 rule break"
+    )
 
 
 def test_a_closed_day_has_no_pause_to_wait_for(tmp_path):
@@ -191,7 +194,8 @@ def test_a_closed_day_has_no_pause_to_wait_for(tmp_path):
     start_presses(press_path(tmp_path, DAY))
     assert screen(tmp_path, T0 + 300 * S)["session"]["signal"]["level"] == "pause"
     record_press(tmp_path, "close", T0 + 290 * S, float(T0 + 290 * S))
-    assert screen(tmp_path, T0 + 300 * S)["session"]["signal"]["phrase"] == "Day closed"
+    sig = screen(tmp_path, T0 + 300 * S)["session"]["signal"]
+    assert sig["phrase"] == "Day closed · 1 rule break" and "pause" not in sig
 
 
 # --------------------------------------------------------------------------- the facts

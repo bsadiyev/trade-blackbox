@@ -2,8 +2,8 @@
 presses as the rules broken. Process only, never the result. A fact is listed only once its occasion
 arose: no pause, no "Pause kept". Copies of one entry on several accounts are one trade.
 
-Each fact is `{"key", "label", "value", "since_ms"}`: `value` is "N of M", or None with `since_ms`
-when the fact is "no entry since" a moment.
+Each fact is `{"key", "label", "value", "since_ms", "missed"}`: `value` is "N of M", or None with
+`since_ms` when the fact is "no entry since" a moment; `missed` when N is less than M (D97).
 """
 
 from __future__ import annotations
@@ -40,11 +40,14 @@ def kept(
 
     def fact(key: str, label: str, n: int, of: int) -> None:
         if of:
-            out.append({"key": key, "label": label, "value": f"{n} of {of}", "since_ms": None})
+            value = f"{n} of {of}"
+            out.append(
+                {"key": key, "label": label, "value": value, "since_ms": None, "missed": n < of}
+            )
 
     def since(key: str, label: str, ms: float) -> None:
         if not any(e > ms for e in entries):
-            out.append({"key": key, "label": label, "value": None, "since_ms": ms})
+            out.append({"key": key, "label": label, "value": None, "since_ms": ms, "missed": False})
 
     def on(g: list[dict], codes: tuple[str, ...]) -> bool:
         keys = {(t["account"], t["trade_no"]) for t in g}

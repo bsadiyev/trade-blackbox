@@ -78,7 +78,7 @@ function facts() {
   // what was kept (D91), before what was broken; a fact only once its occasion arose
   const kept = f.kept || [];
   $("keptBox").hidden = !kept.length;
-  $("kept").innerHTML = kept.map(k => row(esc(k.label), k.value != null ? `<span class="tb-cf-ok">${esc(k.value)}</span>`
+  $("kept").innerHTML = kept.map(k => row(esc(k.label), k.value != null ? `<span class="${k.missed ? "tb-cf-missed" : "tb-cf-ok"}">${esc(k.value)}</span>`
     : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("");
   const broken = !f.alerts_known ? unknown : b.times ? `${b.rules} rule${b.rules === 1 ? "" : "s"} · ${b.times} time${b.times === 1 ? "" : "s"}` : "0";
   $("facts").innerHTML = row("Trades", f.trades, esc(f.trades_on))

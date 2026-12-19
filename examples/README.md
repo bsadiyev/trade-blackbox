@@ -37,6 +37,8 @@ Column definitions: [docs/data-schema.md](../docs/data-schema.md).
 
 ## Regenerate
 
+With no `alerts.toml` in the current folder: `alerts --replay` would read it, and the sample holds the default rules.
+
 ```powershell
 python examples\make_sample.py
 python -m blackbox alerts --replay --file examples\sample\events_2026-11-16.jsonl --out examples\sample

@@ -11,8 +11,10 @@ from importlib import resources
 from pathlib import Path
 
 import pytest
+from test_rebuild import T0, fill, stop_order, tick
 
 from blackbox.dashboard import PLACEHOLDER, LiveView, LogTail, make_server, page, write_report
+from blackbox.days import trading_day
 from blackbox.rebuild import read_log
 from blackbox.view import day_view
 
@@ -260,6 +262,27 @@ def test_report_shares_the_theme_choice_and_the_header_colours():
     assert 'store.get("bb-theme")' in report and 'store.set("bb-theme", theme)' in report
     theme = root.joinpath("web/theme.css").read_text("utf-8")
     assert "--casing: #ff5f15" in theme and "--brand: #ff5f15" in report
+
+
+def _late_stop(*stops):
+    """A long from 100 at T0 with stops `(second, trigger)` placed after the entry."""
+    moves = [
+        stop_order(0, t * 1000, "s", "sell", 1.0, p, "created" if i == 0 else "updated")
+        for i, (t, p) in enumerate(stops)
+    ]
+    records = [fill(1, 0, "e", "buy", 1.0, 100.0, "long", 1.0), *moves, tick(90_000, 101.0)]
+    [pos] = day_view(records, trading_day(T0).isoformat(), pc_now_ms=T0 + 90_000)["positions"]
+    return pos
+
+
+def test_a_stop_set_after_the_entry_gives_the_r_of_the_bar_only():
+    pos = _late_stop((41, 98.0), (60, 97.0))
+    pr = pos["price_r"]
+    assert (pr["unit"], pr["late_sec"], pr["stop"], pr["now"]) == (2.0, 41.0, -1.5, 0.5)
+    assert pr["stop_moved"] and pos["initial_risk_usd"] is None  # the trade itself has no R
+    assert _late_stop((41, 100.0))["price_r"] is None  # at the entry: no risk to measure from
+    assert _late_stop((41, 100.5), (60, 98.0))["price_r"] is None
+    assert _late_stop((0, 98.0))["price_r"]["late_sec"] is None
 
 
 def test_open_position_in_price_r_matches_the_trade_excursions():
