@@ -216,6 +216,8 @@ def _price_r(
         "unit": unit,
         "now": r(mark) if mark is not None else None,
         "stop": r(stop_price) if stop_price is not None else None,
+        # the stop itself is further away than at entry, not only the average entry
+        "stop_moved": stop_price is not None and (t.stop_at_entry - stop_price) * t.direction > EPS,
         "low": ends[0],
         "high": ends[1],
         "cuts": cuts,

@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — The large signal while a rule break is still open (D94)
+- Session screen: an open trade that broke a rule holds the signal until it is closed: "This trade broke your rules."
+  with what was broken, the size and the risk at the stop now. It used to turn to "In order" a minute after the alert.
+- Session screen: an entry after a limit, after the session deadline or, with a limit reached, after "End the day" is
+  the signal while its position is open and for at least a minute. "Day over." and "Day closed" then count the entries
+  made after that and give the time of the last one.
+- Alert list: two alerts of one rule on one account within 5 seconds are two lines. Only copies on several accounts
+  are one line.
+- Open positions: the distance to the stop and the size are named apart, "stop moved away 1.15× · size ×7.0", in place
+  of one ratio of the risk. When only the average entry moved, the line says so.
+
 ### 2026-12-19 — One session across midnight (D93)
 - Alerts: a session that runs past New York midnight keeps its start and its deadline: started at 23:30 with 120
   minutes, it ends at 01:30. A new session starts with the first entry 4 hours or more after the last trade closed; an

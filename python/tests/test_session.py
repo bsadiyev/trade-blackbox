@@ -210,6 +210,95 @@ def test_limit_holds_for_the_rest_of_the_day():
     assert sig["label"] == "Limit · daily limit" and "violation" in sig["sub"][1]
 
 
+def alert(t, code, severity="violation", account=1, trade_no=1, message=None, **data):
+    return {"time_ms": t, "account": account, "code": code, "severity": severity,
+            "message": message or code, "trade_no": trade_no, "data": data}  # fmt: skip
+
+
+def raised(t, before, after, account=1):
+    return alert(t, "size_increase", account=account, size_before=before, size_after=after,
+                 message=f"Size raised: {before} -> {after}", after_sec=24.0)  # fmt: skip
+
+
+def test_an_open_trade_that_broke_a_rule_is_not_in_order():
+    """D94: 60 s after the last alert the screen said "In order" over a position of 7 times the
+    size."""
+    feed = [raised(T, 1.0, 2.0), raised(T + 3 * S, 2.0, 7.0)]
+    v = view_of([position(1, size=7.0)], feed) | {"rules": {"base_risk_usd": 50.0}}
+    assert signal(v, [], set(), T + 30 * S)["level"] == "violation"  # its first minute
+    sig = signal(v, [], set(), T + 3600 * S)
+    assert (sig["level"], sig["phrase"]) == ("pause", "This trade broke your rules.")
+    assert sig["sub"] == [
+        "Size raised ×2: 1 → 7.", "Size now 7, $100 at stop, base risk $50.",
+        "This stays until the trade is closed.",
+    ]  # fmt: skip
+    [tile] = account_tiles(v, sig, set(), T + 3600 * S)
+    assert (tile["level"], tile["state"]) == ("pause", "Rule break")
+    sig = signal(v, [], set(), T + 3600 * S, closed_ms=T + 60 * S)  # "End the day" does not hide it
+    assert sig["level"] == "pause" and any("You closed the day" in x for x in sig["sub"])
+    assert signal(view_of((), feed), [], set(), T + 3600 * S)["phrase"] == "In order"  # closed
+
+
+def test_signals_of_the_day_and_other_trades_break_no_open_trade():
+    feed = [alert(T, "risk_zone", "info"), alert(T, "fast_reentry", "pause", trade_no=9)]
+    sig = signal(view_of([position(1)], feed), [], set(), T + 3600 * S)
+    assert sig["phrase"] == "In order"
+
+
+def test_several_open_trades_that_broke_rules():
+    feed = [raised(T, 1.0, 2.0), alert(T, "fast_reentry", "pause", trade_no=2, message="Entry 9 s")]
+    v = view_of([position(1), position(1, 2, entry=T + 60 * S, symbol="ABC")], feed)
+    sig = signal(v, [], set(), T + 3600 * S)
+    assert sig["phrase"] == "2 open trades broke your rules."
+    assert "ABC long: Entry 9 s." in sig["sub"]
+
+
+def test_an_entry_after_a_limit_is_the_signal_while_it_is_open():
+    """D94: "Day over." hid the entries made after the trader closed the day."""
+    feed = [
+        alert(T, "session_deadline", "limit", trade_no=None),
+        alert(T + 600 * S, "entry_after_close", message="Entry after you closed the day"),
+        alert(T + 600 * S, "entry_after_deadline", message="Entry 10 min after the deadline"),
+    ]
+    opened = trade(1, 1, T + 600 * S, open_=True)
+    v = view_of([position(1, entry=T + 600 * S)], feed, accounts=(1, 2), trades=[opened])
+    sig = signal(v, [], set(), T + 1800 * S, closed_ms=T + 60 * S)
+    assert sig["level"] == "violation" and sig["phrase"] == "Entry after you closed the day."
+    assert sig["sub"][2].startswith("1 entry after that, at ")
+    states = {t["no"]: t["state"] for t in account_tiles(v, sig, set(), T + 1800 * S, True)}
+    assert states == {1: "Entry after the limit", 2: "Day over"}
+    done = [trade(1, 1, T + 600 * S), trade(2, 1, T + 600 * S), trade(1, 2, T + 900 * S)]
+    sig = signal(view_of((), feed, (1, 2), done), [], set(), T + 1800 * S, closed_ms=T + 60 * S)
+    assert sig["phrase"] == "Day over."  # copies on two accounts are one entry
+    assert sig["sub"][1].startswith("2 entries after that · last at ")
+
+
+def test_a_closed_day_counts_the_entries_after_it():
+    v = view_of(trades=[trade(1, 1, T), trade(1, 2, T + 600 * S)])
+    sig = signal(v, [], set(), T + 3600 * S, closed_ms=T + 300 * S)
+    assert sig["phrase"] == "Day closed" and sig["sub"][1].startswith("1 entry after that, at ")
+
+
+def test_two_alerts_on_one_account_are_two_rows():
+    """D94: two adds 3.6 s apart were one line, so five of six were listed."""
+    feed = [raised(T, 4.0, 5.0), raised(T + 3600, 5.0, 6.0)]
+    assert len(alert_rows(feed)) == 2
+    copies = [raised(T, 4.0, 5.0), raised(T + 300, 4.0, 5.0, account=2), *feed[1:]]
+    rows = alert_rows(copies)
+    assert [r["accounts"] for r in rows] == ["Account 1", "Accounts 1–2"]
+
+
+def test_the_stop_and_the_size_are_named_apart():
+    """D94: "risk 8.0×" came from the size (7×), not from the stop (1.15×)."""
+    bar = {"unit": 8.42, "now": 1.0, "stop": -1.15, "low": -1.0, "high": 1.3, "cuts": []}
+    p = position(1, size=7.0, risk_usd=69.28, initial_risk_usd=8.61, price_r=bar)
+    [row] = position_rows([p], [trade(1, 1, T, open_=True)], set(), T)
+    assert row["warn"] == "stop moved away 1.15× · size ×7.0"
+    p["price_r"] = bar | {"stop_moved": False}
+    [row] = position_rows([p], [trade(1, 1, T, open_=True)], set(), T)
+    assert row["warn"] == "average entry off the stop 1.15× · size ×7.0"
+
+
 def test_pause_countdown_then_waiting_for_the_press():
     feed = [streak(T)]
     v = view_of(feed=feed, accounts=(1, 2, 3))
@@ -462,7 +551,7 @@ def test_the_bar_is_in_price_r_and_keeps_a_stop_moved_away():
     [row] = position_rows([position(1, risk_usd=223.0, price_r=moved)], [], set(), T)
     assert row["bar"] == {"r": True, "has_stop": True, "stop": -2.23, "now": 0.13,
                           "low": -0.61, "high": 0.4, "cuts": []}  # fmt: skip
-    assert row["warn"] == "stop moved away · risk 2.2× the entry risk"
+    assert row["warn"] == "stop moved away 2.23×"
     assert row["risk"] == "$223 at stop" and not row["locked"]
 
 

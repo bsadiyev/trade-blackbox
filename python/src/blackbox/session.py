@@ -8,7 +8,9 @@ The large signal shows the most pressing state across all accounts, in this orde
 
 1. violation, ongoing: an open position without a stop that a stop rule has already reported
    (`no_stop`, `stop_late`). It is the one state the trader can still act on, so it comes first;
-2. limit: a `limit` alert today ("Day over."), for the rest of the trading day;
+2. an entry after a limit, the session deadline or, on a day with a limit, the trader's close:
+   while its position is open, at least `HOLD_MS`. Then the limit again, with the count of entries;
+   limit: a `limit` alert today ("Day over."), for the rest of the trading day;
 3. entry after the close (stage 10c): a new entry, or an add, after the trader closed the day; while
    its position is open, at least `HOLD_MS`;
 4. pause: a losing streak's countdown, and after it the wait for "I'm back". The screen holds the
@@ -18,7 +20,8 @@ The large signal shows the most pressing state across all accounts, in this orde
    held for `HOLD_MS` after it fired;
 6. the deadline of a session that began the day before (D93): "Session over." with the time a new
    session can start, then "Ready for a new session." It does not hold the day, as a limit does;
-7. calm: "In order", or "Day closed" from the trader's close on.
+7. an open trade that broke a rule (D94), until it is closed: "In order" would deny it;
+8. calm: "In order", or "Day closed" from the trader's close on.
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
+LATE_CODES = ("entry_over_limit", "entry_after_deadline")  # entries after a limit of the day
 MARKED_CODES = (MARKED_CODE,)  # an entry on the day after a day of violations (stage 10c part B)
 PAUSE_CODES = ("loss_streak", "scheduled_break")  # alerts that hold the pause screen
 LIMIT_REASON = {
@@ -324,8 +328,13 @@ def position_rows(
             and pr["stop"] < -1.05
             and first.get("initial_risk_usd")
         ):
-            ratio = (first.get("risk_usd") or 0.0) / first["initial_risk_usd"]
-            warn = f"stop moved away · risk {ratio:.1f}× the entry risk"
+            # the risk grew by the distance to the stop and by the size: each named by itself
+            away = -pr["stop"]
+            size = (first.get("risk_usd") or 0.0) / first["initial_risk_usd"] / away
+            moved = (
+                "stop moved away" if pr.get("stop_moved", True) else "average entry off the stop"
+            )
+            warn = f"{moved} {away:.2f}×" + (f" · size ×{size:.1f}" if size >= 1.05 else "")
         tags = []
         for p in g:
             if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None:
@@ -426,13 +435,18 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
 
 
 def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
-    """The day's alerts, newest first; the same alert on several accounts within 5 s is one line."""
+    """The day's alerts, newest first; the same alert on several accounts within 5 s is one line.
+    Two alerts on one account are two lines, however close."""
     groups: list[list[dict]] = []
     for a in feed or []:
         if a.get("time_ms") is None:
             continue
         for g in groups:
-            if g[0]["code"] == a["code"] and 0 <= a["time_ms"] - g[0]["time_ms"] <= COPY_MS:
+            if (
+                g[0]["code"] == a["code"]
+                and 0 <= a["time_ms"] - g[0]["time_ms"] <= COPY_MS
+                and all(x.get("account") != a.get("account") for x in g)
+            ):
                 g.append(a)
                 break
         else:
@@ -583,13 +597,34 @@ def signal(
         a for a in feed
         if a.get("severity") == "limit" and a.get("time_ms") is not None and not _carried(a)
     ]  # fmt: skip
+    late_codes = LATE_CODES + (CLOSE_CODES if limits and closed_ms is not None else ())
+    after = _held_entries(feed, positions, now, late_codes)
+    if after:
+        a = after[0]
+        facts = _entry_facts(after, view)
+        if closed_ms is not None:
+            facts.append(f"you closed the day at {fmt_time(closed_ms)}")
+        sub = [" · ".join(x for x in facts if x), resume_text(a.get("data") or {})]
+        if limits:
+            sub.append(_entries_after(view, limits[0]["time_ms"]))
+        elif (a.get("data") or {}).get("carried") and positions:
+            sub.append(_REST_OPEN)
+        return base | {
+            "level": "violation",
+            "label": f"Violation · {'entry' if a['code'] != 'add_after_close' else 'add'} "
+            f"after the {'limit' if limits else 'session'}",
+            "phrase": f"{a.get('message')}.",
+            "sub": sub,
+            "since_ms": a["time_ms"],
+            "after": sorted({x["account"] for x in after}),
+            "over": "Day over" if limits else None,
+        }
     if limits:
         a = limits[0]
         sub = [f"{a.get('message') or 'Limit reached'}."]
         if a.get("account") is not None:
             sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
-        if FOLLOW_UP.get(a.get("code")):
-            sub.append(FOLLOW_UP[a["code"]])
+        sub.append(_entries_after(view, a["time_ms"]) or FOLLOW_UP.get(a.get("code")) or "")
         if a.get("code") == "session_deadline":
             sub.append(_next_session(view, a))
         return base | {
@@ -703,6 +738,10 @@ def signal(
             "facts": [],
         }
 
+    broken_now = _broken_open(view, feed, closed_ms)
+    if broken_now is not None:
+        return base | broken_now
+
     groups = len(_group_copies(positions))
     if closed_ms is not None:
         reported = (view.get("rules") or {}).get("day_closed")
@@ -720,7 +759,10 @@ def signal(
                 " before the daily limit" if any(c["label"] == "Daily limit" for c in plan) else ""
             )
             lines = [f"Closed by you{early}. New entries stop here; recording goes on."]
-            if reported:
+            entered = _entries_after(view, closed_ms)
+            if entered:
+                lines.append(entered)
+            elif reported:
                 lines.append("A new entry today on any account is reported as a violation.")
     elif positions:
         naked_now = [p for p in positions if not p["has_stop"]]
@@ -804,6 +846,63 @@ def signal(
         "phrase": "In order",
         "sub": lines,
         "facts": facts,
+    }
+
+
+def _entries_after(view: dict, ms: float) -> str:
+    """How many entries followed a limit or the trader's close; "" for none. Copies are one."""
+    trades = [t for t in view["trades"] if not t.get("carried") and t["entry_ms"] is not None]
+    late = [g[0]["entry_ms"] for g in _group_copies(trades) if g[0]["entry_ms"] > ms]
+    if not late:
+        return ""
+    if len(late) == 1:
+        return f"1 entry after that, at {fmt_time(late[0])}."
+    return f"{len(late)} entries after that · last at {fmt_time(max(late))}."
+
+
+def _broken_open(view: dict, feed: list[dict], closed_ms: float | None) -> dict[str, Any] | None:
+    """The state of open trades that broke a rule: what was broken, the size and the risk now. It
+    stays until they are closed, also when the size was cut back: the rule was broken."""
+    keys = {x for touched in rule_breaks(feed) for x in touched}
+    groups = [
+        g for g in _group_copies(view["positions"])
+        if any((p["account"], p["trade_no"]) in keys for p in g)
+    ]  # fmt: skip
+    if not groups:
+        return None
+    base_risk = (view.get("rules") or {}).get("base_risk_usd")
+    lines, accounts = [], set()
+    for g in groups:
+        p = next(p for p in g if (p["account"], p["trade_no"]) in keys)
+        accounts |= {x["account"] for x in g if (x["account"], x["trade_no"]) in keys}
+        key = (p["account"], p["trade_no"])
+        mine = [a for a in feed if is_break(a) and (a.get("account"), a.get("trade_no")) == key]
+        said: dict[str, str] = {}
+        for a in fold_adds(mine):  # one rule, one line, however often it fired
+            text = (a.get("message") or "").replace(" -> ", " → ")
+            said[a["code"]] = text.partition(", ")[0] if a["code"] == "size_increase" else text
+        if len(groups) > 1:
+            lines.append(f"{p['symbol']} {p['side']}: {' · '.join(said.values())}.")
+            continue
+        lines.append(" · ".join(said.values()) + ".")
+        if p["risk_usd"] is not None and p["risk_usd"] > 0 and p["has_stop"]:
+            each = " on each account" if len(g) > 1 else ""
+            own = f", base risk {fmt_usd(base_risk).removesuffix('.00')}" if base_risk else ""
+            lines.append(
+                f"Size now {fmt_size(p['size'])}, {fmt_usd(p['risk_usd'])} at stop{each}{own}."
+            )
+    one = len(groups) == 1
+    if closed_ms is not None:
+        lines.append(f"You closed the day at {fmt_time(closed_ms)}.")
+    lines.append(f"This stays until the {'trade is' if one else 'trades are'} closed.")
+    return {
+        "level": "pause",
+        "label": f"Rule break · trade{'' if one else 's'} still open",
+        "phrase": "This trade broke your rules."
+        if one
+        else f"{len(groups)} open trades broke your rules.",
+        "sub": lines,
+        "broken": sorted(accounts),
     }
 
 
@@ -993,7 +1092,9 @@ def account_tiles(
         ]  # fmt: skip
         if naked:
             level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
-        elif sig["level"] == "limit":
+        elif no in sig.get("after", ()):
+            level, state = "violation", "Entry after the limit" if sig["over"] else "Too early"
+        elif sig["level"] == "limit" or sig.get("over"):
             level, state = "limit", "Session over" if "resume_ms" in sig else "Day over"
         elif no in after_close:
             level = "violation"
@@ -1005,6 +1106,8 @@ def account_tiles(
         elif recent:
             a = recent[-1]
             level, state = a["severity"], a.get("message") or ""
+        elif no in sig.get("broken", ()):
+            level, state = "pause", "Rule break"
         elif no in on_marked:
             level, state = "violation", "Marked day"
         lines = (
