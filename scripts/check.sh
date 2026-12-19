@@ -12,7 +12,8 @@ if [ -z "$py" ]; then echo "check.sh: no Python 3.12 or newer; name one with PYT
 if ! "$py" -c 'import httpx, websockets, starlette, nacl, argon2, segno, pytest, ruff' 2>/dev/null; then
   "$py" -m venv .venv || exit 1
   if [ -x .venv/bin/python ]; then py=$root/.venv/bin/python; else py=$root/.venv/Scripts/python.exe; fi
-  "$py" -m pip install -q -e "python[dev,server]" || exit 1
+  "$py" -m pip install -q --require-hashes -r python/requirements/setup.txt -r python/requirements/dev.txt || exit 1
+  "$py" -m pip install -q --no-deps --no-build-isolation -e python || exit 1
 fi
 
 failed=

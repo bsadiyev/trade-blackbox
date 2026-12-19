@@ -2,6 +2,7 @@
 *
 !python/pyproject.toml
 !python/README.md
+!python/requirements/
 !python/src/
 !alerts.example.toml
 !docker/entrypoint.sh

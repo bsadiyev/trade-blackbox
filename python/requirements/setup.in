@@ -1,0 +1,2 @@
+# The build backend of pyproject.toml, locked in setup.txt.
+setuptools>=77

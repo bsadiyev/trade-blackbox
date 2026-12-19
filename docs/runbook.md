@@ -40,7 +40,8 @@ On Windows, from the repository root, in a separate virtual environment (PyInsta
 py -m venv .venv-build
 .\.venv-build\Scripts\Activate.ps1
 cd python
-pip install -e . -r packaging\requirements-build.txt
+pip install --require-hashes -r requirements\setup.txt -r requirements\windows.txt
+pip install --no-deps --no-build-isolation -e .
 python packaging\build.py
 ```
 It writes `python\dist\TradeBlackbox\` (the program), the zip and its `.sha256`, after running the program's
@@ -48,6 +49,21 @@ self-test. Your own build has another hash than the release: only the release bu
 build also compiles PyInstaller's bootloader from source (D50); a local build uses the prebuilt one.
 The icon is drawn by `python packaging\icon.py` (writes `icon.svg` and `blackbox.ico`; the pages carry the same
 drawing as their favicon, and a test checks they agree).
+
+### Locked versions
+
+CI, the release build and the servers install exact versions from `python/requirements/`, each file checked against its
+SHA-256 (D106); `pyproject.toml` keeps the ranges. The files are written by a script, not by hand:
+
+```powershell
+pip install uv
+python scripts\lock.py             # after a change of the dependencies in pyproject.toml
+python scripts\lock.py --upgrade   # before a release, as a pull request of its own
+```
+
+A version is taken once it has been public for a week. A security fix that cannot wait: name a shorter time in `AGE`
+of the script for that run. `test_requirements.py` fails when the files and `pyproject.toml` disagree. GitHub actions
+are pinned to a commit with the version in a comment; change both together.
 
 ## One-time setup (from source, with Python)
 

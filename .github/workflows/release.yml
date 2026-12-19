@@ -16,6 +16,7 @@ on:
       - "python/packaging/**"
       - "python/src/**"
       - "python/pyproject.toml"
+      - "python/requirements/**"
       - ".github/workflows/release.yml"
 
 permissions:
@@ -35,15 +36,16 @@ jobs:
     outputs:
       zip: ${{ steps.build.outputs.zip }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - name: Install
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install . -r packaging/requirements-build.txt
-      - name: PyInstaller with a bootloader compiled here (D50)
+          # locked versions, each file checked against its hash (D106); PyInstaller in the next step
+          python -m pip install --require-hashes -r requirements/setup.txt
+          python -m pip install --no-deps --no-build-isolation .
+      - name: Packages, PyInstaller with a bootloader compiled here (D50)
         # The prebuilt bootloader in the PyInstaller wheel is shared by many unrelated programs,
         # malware among them, so antivirus heuristics match it. Compiling it from the pinned
         # source distribution with the runner's MSVC gives this program its own bootloader.
@@ -51,9 +53,9 @@ jobs:
         env:
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
         run: |
-          python -m pip uninstall -y pyinstaller
-          python -m pip install -v --no-cache-dir --no-binary pyinstaller \
-            "$(grep -E '^pyinstaller==' packaging/requirements-build.txt)" 2>&1 | tee pip-bootloader.log
+          python -m pip install -v --no-cache-dir --no-binary pyinstaller --no-build-isolation \
+            --require-hashes -r requirements/windows.txt 2>&1 | tee pip-bootloader.log
+          python -m pip check
           if ! grep -q "'install_release' finished successfully" pip-bootloader.log; then
             echo "the bootloader was not compiled from source"; exit 1
           fi
@@ -81,10 +83,10 @@ jobs:
           cat dist/*.sha256 >> "$GITHUB_STEP_SUMMARY"
       - name: Build provenance
         if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: python/dist/*.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-program
           path: |
@@ -100,10 +102,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: .github/release-notes
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows-program
       - name: Draft release

@@ -36,7 +36,11 @@ RUN groupadd --system --gid 10001 blackbox \
 # The code goes into one folder, /opt/release, named by its version and a hash of its files: the release (D82).
 COPY python /src/python
 COPY docker/release.py /opt/release-tools/release.py
-RUN pip install --no-compile --target /opt/release "/src/python[server]" && rm -rf /src \
+# The packages are the locked versions, each file checked against its hash (D106).
+RUN pip install --require-hashes -r /src/python/requirements/setup.txt \
+    && pip install --no-compile --target /opt/release --require-hashes -r /src/python/requirements/server.txt \
+    && pip install --no-compile --target /opt/release --no-deps --no-build-isolation /src/python \
+    && pip uninstall -y setuptools && rm -rf /src \
     && printf '#!/bin/sh\nexec python -m blackbox "$@"\n' > /usr/local/bin/blackbox && chmod 0755 /usr/local/bin/blackbox \
     && python /opt/release-tools/release.py name /opt/release \
     && python -m compileall -q --invalidation-mode unchecked-hash /opt/release \

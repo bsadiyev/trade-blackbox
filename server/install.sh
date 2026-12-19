@@ -59,8 +59,11 @@ fi
 
 echo "== program"
 [[ -x "$APP/venv/bin/python" ]] || python3 -m venv "$APP/venv"
-"$APP/venv/bin/pip" install --quiet --upgrade pip
-"$APP/venv/bin/pip" install --quiet "$SRC/python[server]"  # the website's packages too
+# the locked versions, each file checked against its hash (D106); the website's packages too
+"$APP/venv/bin/pip" install --quiet --require-hashes -r "$SRC/python/requirements/setup.txt" \
+    -r "$SRC/python/requirements/server.txt"
+"$APP/venv/bin/pip" install --quiet --no-deps --no-build-isolation "$SRC/python"
+"$APP/venv/bin/pip" check
 "$APP/venv/bin/blackbox" self-test
 
 echo "== service"
