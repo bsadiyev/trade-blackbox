@@ -9,7 +9,7 @@ orders.
 
 ### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
-> **Status: a working product on the MyFundedPerps API, v0.4.6 (2026-12-19).** A Windows program: unzip, double-click,
+> **Status: a working product on the MyFundedPerps API, v0.4.7 (2026-12-19).** A Windows program: unzip, double-click,
 > paste a read-only key. The first prototype ran in Quantower; the port to the MyFundedPerps API is done and has been
 > released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
 >

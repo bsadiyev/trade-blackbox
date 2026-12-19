@@ -98,6 +98,9 @@ was broken, with one rule break on every page (D91), folded "Size raised" tags (
 its ceiling.
 v0.4.6 released 2026-12-19: one session across New York midnight with a rest of 4 hours before the next (D92, D93),
 and the large signal held while a trade that broke a rule is open (D94).
+v0.4.7 released 2026-12-19: prices of markets with two names (D95), a closed day that shows its rule breaks (D97), the
+stop and the risk watched through the whole trade (D98), a limit on rule breaks that closes the day (D99) and one count
+of rule breaks on every page (D100).
 
 **Next step (2026-12-12).** An update to the Builders Program with screenshots of the new screens: 10a–10e are
 released. The author's beta (stage 10) goes on with this release.
