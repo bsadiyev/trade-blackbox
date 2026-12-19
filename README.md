@@ -9,7 +9,7 @@ orders.
 
 ### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
-> **Status: a working product on the MyFundedPerps API, v0.4.7 (2026-12-19).** A Windows program: unzip, double-click,
+> **Status: a working product on the MyFundedPerps API, v0.4.8 (2026-12-20).** A Windows program: unzip, double-click,
 > paste a read-only key. The first prototype ran in Quantower; the port to the MyFundedPerps API is done and has been
 > released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
 >
@@ -19,10 +19,10 @@ orders.
 > **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
 > the same session screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 
-![Session screen: a pause after two losses in a row, with a countdown and the line "Pause. Step away from the desk", beside the position size card](docs/images/session-pause.png)
+![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
 
-*The session screen on the website, 2026-12-15: a recorded MyFundedPerps sandbox day replayed in the
-[demo](https://traderbox.norm.kz/demo/dashboard/), at the pause after two losses in a row.*
+*Adding to a losing position. The screen says so while the trade is still open and the choice is still yours, and
+counts it: 2 rule breaks of the 3 you allow yourself a day.*
 
 ## What problem it solves
 
@@ -35,41 +35,51 @@ execute.
 
 ## One session with it
 
-**1. Before: the day plan.** Your limits for today. Each value can equal your rules or be stricter.
-Looser works only with the settings lock turned off, and then the day's record shows it.
+The pictures follow one invented day: a good start, two losses, and the habits that usually come next.
 
-![Day plan: base risk, daily loss limit, trade limit, pause and session length, each with its ceiling from the settings](docs/images/screen-day-plan.png)
+**1. Before: the day plan.** Your limits for today, set while you are calm. Each value can equal your rules or be
+stricter. Looser works only with the settings lock turned off, and then the day's record shows it.
 
-**2. During: one large signal.** Fast re-entry after a loss, a losing streak, no stop, size added after the entry, your
-daily limits. On the screen (picture above), by sound and in Telegram with your own bot.
+![Day plan: base risk, daily loss limit, trade limit, rule breaks, pause and session length, each with its ceiling from the settings](docs/images/screen-day-plan.png)
 
-**3. After: the check-out.** The facts of the day from the recording, and two optional answers.
+**2. During: one large signal.** Fast re-entry after a loss, a losing streak, no stop, a stop moved away, size added
+after the entry, your daily limits. On the screen, by sound and in Telegram with your own bot.
 
-![Check-out: trades, rules broken, entries during a pause and time without a stop, from the recording](docs/images/screen-check-out.png)
+*Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
+before that is recorded as an entry during a pause.
 
-**4. The day report.** The day minute by minute: the peak, the first sign of trouble, the last entry.
+![Session screen: a pause after two losses in a row, a countdown at 3:41 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
 
-![Day report: the closed result over time with the peak, the first rule break and the last entry numbered](docs/images/screen-day-report.png)
+*Not stopping on a bad day:* at the number of rule breaks you chose, the day is over. The program cannot block an order;
+every new entry that day is reported as a violation.
+
+![Session screen: "Day over.", the daily limit of 3 rule breaks reached at 10:41:02](docs/images/session-day-over.png)
+
+**3. After: the check-out.** What you kept and what you broke, from the recording and not from memory, and two optional
+answers.
+
+![Check-out: what was kept, and what was counted: 5 trades, 3 rule breaks, one entry during a pause](docs/images/screen-check-out.png)
+
+**4. The day report.** Where the day turned: the peak, the first rule break, the last entry, the limit.
+
+![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
 
 **Your rules stay where you set them.** A change that tightens a rule applies at the next start of recording; one that
-loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad session. Every change is
-logged and shown in the day report.
+loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad session. The lock is
+yours to turn off, from the next trading day. Every change is logged and shown in the day report.
 
-![Rules: a list of limits and rules, each with its switch](docs/images/screen-rules.png)
+## On the website and on a phone
 
-*All pictures here: v0.2.5 with made-up settings and the synthetic session in [examples/](examples/README.md).*
+<img src="docs/images/session-phone.png" width="300" align="right" alt="The session screen on a phone: the signal, then the open position with its scale in R, then the position size">
 
-## On the website
-
-The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/): the
+The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/), on a phone too. The
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the closed beta of recording on
 the server, the same pages work on the trader's own recording. A bar under the casing leads to every page.
 
-![The session screen on the website: the demo day at a size increase after the entry, with the bar of pages under the casing](docs/images/site-session.png)
+*All pictures: v0.4.8, taken on 2026-12-20. The day, the prices and the account are synthetic: no real account is
+shown.*
 
-![The account page with a connected key: the recording first, then the demo and the key](docs/images/site-account.png)
-
-*Website pictures: 2026-12-15, a local copy of the site with a test account; the demo day is a recorded sandbox day.*
+<br clear="right">
 
 ## Built on the MyFundedPerps API
 
