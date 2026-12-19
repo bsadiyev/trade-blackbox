@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.8] — 2026-12-20
+
+A session screen in two columns, a day report that says what was at stake, a pause after too much risk, and the settings
+lock as your own choice.
+
+### 2026-12-20 — Release 0.4.8
+- Package version 0.4.8. Release text in `.github/release-notes/v0.4.8.md`; README, roadmap, runbook, server and
+  Docker update examples updated.
+
+### 2026-12-20 — New pictures in the README
+- Seven pictures of one synthetic day, from the plan to the report, the last on a phone, with the habit each is about.
+  The picture for links to the repository shows the new session screen.
+
 ### 2026-12-20 — The hosted design names the stage of each part
 - `docs/hosted.md` says which parts come with a later stage: Telegram (H4 part D); the download, deletion, backups, the
   disk quota and the partner key (H4 part E). A mail about a new sign-in goes by browser and system.
@@ -1277,7 +1290,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.7...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.8...HEAD
+[0.4.8]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.8
 [0.4.7]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.7
 [0.4.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.6
 [0.4.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.5

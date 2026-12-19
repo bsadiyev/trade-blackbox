@@ -101,6 +101,9 @@ and the large signal held while a trade that broke a rule is open (D94).
 v0.4.7 released 2026-12-19: prices of markets with two names (D95), a closed day that shows its rule breaks (D97), the
 stop and the risk watched through the whole trade (D98), a limit on rule breaks that closes the day (D99) and one count
 of rule breaks on every page (D100).
+v0.4.8 released 2026-12-20: limits of the website per visitor, address and trader (D101), the session screen in two
+columns (D102), a day report that says what was at stake (D103), a pause after a trade above the base risk (D104), the
+settings lock as the trader's option (D105) and locked versions of every package (D106). New pictures in the README.
 
 **Next step (2026-12-12).** An update to the Builders Program with screenshots of the new screens: 10a–10e are
 released. The author's beta (stage 10) goes on with this release.
