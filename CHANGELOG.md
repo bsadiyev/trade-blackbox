@@ -9,6 +9,7 @@ Every entry carries the date the change was made.
 ### 2026-12-20 — Docs brought up to date
 - The roadmap in the README and `docs/roadmap.md` say what works now and what is next. The later stages (daily review,
   behavior profile, AI coach) have names and no version numbers (D107).
+- Stage H2 (recording around the clock on a server) is done: midnights and restarts checked on the server.
 - `docs/architecture.md` describes the hosted version beside the PC program. Outdated lines corrected in the hosted
   design, the server guide, the data schema, the API notes and the runbook.
 
