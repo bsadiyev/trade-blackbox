@@ -294,6 +294,7 @@ class SessionDeadline(Rule):
     )
     codes = ("session_deadline", "entry_after_deadline")
     builtin = True
+    day_timer = True
     default_severity = "limit"
     params = (
         Param("minutes", "int", 120, "Minutes from the session start.", 10, 1440, tighter="lower"),
@@ -746,6 +747,7 @@ class ScheduledBreak(Rule):
     )
     codes = ("scheduled_break", "entry_in_break")
     builtin = True
+    day_timer = True
     default_enabled = False  # a break is the trader's own schedule: they turn it on
     params = (
         Param(
