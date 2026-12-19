@@ -141,6 +141,10 @@
     <h2 id="todayTitle">Today</h2>
     <dl class="kv" id="todayList"></dl>
   </section>
+  <section class="tb-card" id="earlierCard" hidden aria-labelledby="earlierTitle">
+    <h2 id="earlierTitle"></h2>
+    <p>Its check-out is not filled in yet. <a id="earlierLink">Fill in</a></p>
+  </section>
   <section class="tb-card">
     <h2>Day plan and session screen</h2>
     <p id="planLine"></p>
@@ -721,9 +725,10 @@ function showKeyLine(k) {
 }
 
 // the trading day at a glance (D88): it runs to midnight in New York, so the check-out of today is still today's
+const dayMonth = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});  // 17 Dec
 function drawToday(t) {
   $("todayCard").hidden = !t;
-  if (!t) return;
+  if (!t) { $("earlierCard").hidden = true; return; }
   $("todayTitle").textContent = `Today · ${t.weekday} ${t.day}`;
   const list = $("todayList");
   list.replaceChildren();
@@ -745,9 +750,11 @@ function drawToday(t) {
   if (t.checkout_ms != null) line("Check-out", "Saved at ", at(t.checkout_ms), " · ", link("open", "checkout/"));
   else if (ss.closed) line("Check-out", link("Fill in", "checkout/"));
   else line("Check-out", "Opens with “End the day”; the trading day runs to 00:00 New York");
-  if (t.open_checkout) {
-    const o = t.open_checkout;
-    line(`${o.weekday} ${o.day}`, "Check-out not filled · ", link("fill in", `checkout/?day=${o.day}`));
+  const o = t.open_checkout;  // in a card of its own: it is not about today (D102)
+  $("earlierCard").hidden = !o;
+  if (o) {
+    $("earlierTitle").textContent = `Earlier day · ${o.weekday.slice(0, 3)} ${dayMonth(o.day)}`;
+    $("earlierLink").href = `checkout/?day=${o.day}`;
   }
 }
 

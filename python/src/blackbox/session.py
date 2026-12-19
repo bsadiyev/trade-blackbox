@@ -26,6 +26,7 @@ The large signal shows the most pressing state across all accounts, in this orde
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -62,6 +63,26 @@ EPS = 1e-9
 # thousands split with a space, R after the number, the sign before the dollar sign.
 
 
+TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three words
+    "fast_reentry": "Fast re-entry",
+    "entry_in_countdown": "Entry in a pause",
+    "entry_in_break": "Entry in a break",
+    "stop_widened": "Stop moved away",
+    "size_increase": "Size raised",
+    "size_vs_base": "Risk above base",
+    "tilt_burst": "Burst of entries",
+    "same_side_chain": "Same side again",
+    "add_to_loser": "Added to a loss",
+    "outside_hours": "Outside hours",
+    "cross_account": "Other account",
+    "warmup": "Warm-up entry",
+}
+FLAG_TEXT = {  # why a trade's MAE and MFE cannot be fully trusted (`incomplete`)
+    "tick_gap": "some prices missed · MAE and MFE may be low",
+    "no_ticks": "no prices · no MAE and MFE",
+}
+
+
 def _group(text: str) -> str:
     whole, _, frac = text.partition(".")
     out = ""
@@ -94,17 +115,26 @@ def fmt_size(x: float) -> str:
     return text or "0"
 
 
+def say(text: str | None) -> str:
+    """An alert's message as the screen shows it: "→" and "1.12×". The alert file and Telegram keep
+    the plain characters."""
+    return re.sub(r"(?<=\d)x(?= )", "×", (text or "").replace(" -> ", " → "))
+
+
 def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One trade's alerts with its "Size raised" alerts as one: "Size raised ×10: 22.4 -> 33,
-    37-246 s after entry". The alert file keeps each one; only the trade's tags are folded."""
+    """One trade's alerts with its "Size raised" alerts as one: "10 adds: 22.4 → 33 (×1.5),
+    37–246 s after entry". The alert file keeps each one; only the trade's tags are folded."""
     adds = [a for a in rows if a.get("code") == "size_increase"]
     if len(adds) < 2:
         return rows
     first, last = adds[0], adds[-1]
     d0, d1 = first.get("data") or {}, last.get("data") or {}
-    text = f"Size raised ×{len(adds)}"
-    if d0.get("size_before") is not None and d1.get("size_after") is not None:
-        text += f": {fmt_size(d0['size_before'])} -> {fmt_size(d1['size_after'])}"
+    text = f"{len(adds)} adds"
+    before, after = d0.get("size_before"), d1.get("size_after")
+    if before is not None and after is not None:
+        text += f": {fmt_size(before)} → {fmt_size(after)}"
+        if before > 0:
+            text += f" (×{after / before:.1f})"
     secs = [
         a["data"]["after_sec"] for a in adds if (a.get("data") or {}).get("after_sec") is not None
     ]
@@ -112,7 +142,7 @@ def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         span = (
             f"{min(secs):.0f}"
             if round(min(secs)) == round(max(secs))
-            else f"{min(secs):.0f}-{max(secs):.0f}"
+            else f"{min(secs):.0f}–{max(secs):.0f}"
         )
         text += f", {span} s after entry"
     folded = {**first, "message": text}
@@ -262,10 +292,7 @@ def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
 
 
 def _share(left: float) -> str:
-    """What is left of the largest size after a partial exit: ½, ¼, ¾, ⅓, ⅔ or a percent."""
-    for value, glyph in ((0.5, "½"), (0.25, "¼"), (0.75, "¾"), (1 / 3, "⅓"), (2 / 3, "⅔")):
-        if abs(left - value) < 0.02:
-            return glyph
+    """What is left of the largest size after a partial exit, in percent."""
     return f"{left * 100:.0f}%"
 
 
@@ -352,6 +379,7 @@ def position_rows(
         rows.append(
             {
                 "symbol": first["symbol"],
+                "market_id": first.get("market_id"),
                 "title": (
                     f"{first['symbol']} · {_side(first['side'])} · "
                     f"{accounts_text(nos, capital=len(g) == 1)}"
@@ -410,7 +438,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                     for b in by_trade.get((x["account"], x["trade_no"]), [])
                 )]  # fmt: skip
                 prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
-                tags.append({"level": a["severity"], "text": prefix + (a.get("message") or "")})
+                tags.append({"level": a["severity"], "text": prefix + say(a.get("message"))})
         if any(t.get("pause_entry") for t in g):
             on = [t["account"] for t in g if t.get("pause_entry")]
             prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
@@ -421,7 +449,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
             )
             tags.append({"level": "pause", "text": prefix + during})
         flags = sorted({f for t in g for f in t["incomplete"]})
-        tags += [{"level": "data", "text": f"data: {f}"} for f in flags]
+        tags += [{"level": "data", "text": FLAG_TEXT.get(f, f"data: {f}")} for f in flags]
         reasons = {(t["exit_reason"] or "").lower().replace("_", " ") for t in closed}
         rows.append(
             {
@@ -464,7 +492,7 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
         rows.append(
             {
                 "time_ms": g[0]["time_ms"],
-                "text": g[0].get("message") or "",
+                "text": say(g[0].get("message")),
                 "accounts": accounts_text(nos) if nos else "",
                 "level": g[0].get("severity") or "info",
             }
@@ -718,7 +746,7 @@ def signal(
                 "label": (
                     f"{a['severity'].capitalize()} · {(a.get('code') or '').replace('_', ' ')}"
                 ),
-                "phrase": a.get("message") or "",
+                "phrase": say(a.get("message")),
                 "sub": [
                     " · ".join(x for x in (where, trade) if x),
                     resume_text(a.get("data") or {}),
@@ -803,8 +831,40 @@ def signal(
                     f"{ended} A new one can start from {ny_time(s['free_ms'])} NY, {REST_HOURS} "
                     "hours after your last trade closed; an entry before that is a violation."
                 )
+    facts = _day_facts(view, now, sessions)
+    if closed_ms is not None:
+        phrase = "Day closed"
+        if positions:
+            phrase += f" · {groups} position{'s' * (groups != 1)} open"
+        elif breaks:
+            phrase += f" · {breaks} rule break{'s' * (breaks != 1)}"
+        # a day with rule breaks does not close in the calm state's green (D97)
+        return base | {
+            "level": "pause" if breaks else "ok",
+            "day_closed": True,
+            "label": "Process mode · day closed",
+            "phrase": phrase,
+            "at_ms": None if positions or breaks else closed_ms,
+            "sub": lines,
+            "facts": facts if positions else _rule_figures(view),
+        }
+    return base | {
+        "level": "ok",
+        "label": "Process mode · calm",
+        "phrase": "In order",
+        "sub": lines,
+        "facts": facts,
+    }
+
+
+def _day_facts(
+    view: dict, now: float | None, sessions: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """The day in figures: the open risk, the session, the trades and the rule breaks."""
+    if sessions is None:
+        sessions = carried_sessions(view) if now is not None else []
+    positions, trades = view["positions"], view["trades"]
     risks = [p["risk_usd"] for p in positions if p["has_stop"] and p["risk_usd"] is not None]
-    trades = view["trades"]
     losses = [t["exit_ms"] for t in trades if t.get("outcome") == "loss" and t["exit_ms"]]
     facts = []
     if positions:
@@ -832,29 +892,7 @@ def signal(
     facts += _rule_figures(view)
     if losses and now is not None:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
-    if closed_ms is not None:
-        phrase = "Day closed"
-        if positions:
-            phrase += f" · {groups} position{'s' * (groups != 1)} open"
-        elif breaks:
-            phrase += f" · {breaks} rule break{'s' * (breaks != 1)}"
-        # a day with rule breaks does not close in the calm state's green (D97)
-        return base | {
-            "level": "pause" if breaks else "ok",
-            "day_closed": True,
-            "label": "Process mode · day closed",
-            "phrase": phrase,
-            "at_ms": None if positions or breaks else closed_ms,
-            "sub": lines,
-            "facts": facts if positions else _rule_figures(view),
-        }
-    return base | {
-        "level": "ok",
-        "label": "Process mode · calm",
-        "phrase": "In order",
-        "sub": lines,
-        "facts": facts,
-    }
+    return facts
 
 
 def _entries_after(view: dict, ms: float) -> str:
@@ -893,7 +931,7 @@ def _broken_open(
         mine = [a for a in feed if is_break(a) and (a.get("account"), a.get("trade_no")) == key]
         said: dict[str, str] = {}
         for a in fold_adds(mine):  # one rule, one line, however often it fired
-            text = (a.get("message") or "").replace(" -> ", " → ")
+            text = say(a.get("message"))
             said[a["code"]] = text.partition(", ")[0] if a["code"] == "size_increase" else text
         if len(groups) > 1:
             lines.append(f"{p['symbol']} {p['side']}: {' · '.join(said.values())}.")
@@ -1122,7 +1160,7 @@ def account_tiles(
             state = "Break" if sig["pause"].get("kind") == "break" else "Pause"
         elif recent:
             a = recent[-1]
-            level, state = a["severity"], a.get("message") or ""
+            level, state = a["severity"], TILE_TEXT.get(a.get("code")) or say(a.get("message"))
         elif no in sig.get("broken", ()):
             level, state = "pause", "Rule break"
         elif no in on_marked:
@@ -1161,7 +1199,8 @@ def market_specs(body: Any) -> dict[str, dict[str, Any]]:
             continue
         if spec["size_step"] <= 0:
             continue
-        out[m["market_id"]] = spec | {"coin": m.get("coin") or m["market_id"]}
+        coin = m.get("coin") or m["market_id"]  # the stream name; `symbol` is the short one
+        out[m["market_id"]] = spec | {"coin": coin, "name": m.get("symbol") or coin}
     return out
 
 
@@ -1203,11 +1242,12 @@ def session_view(
     closed_by = (press.get("by") or "you") if press is not None else None
     sig = signal(view, pause_list, naked_alerted, now, closed_ms, closed_by)
     calm = sig["level"] == "ok" or sig.get("day_closed", False)
-    if calm:  # what was kept today (D91), under the day's figures
-        from .kept import kept
+    from .kept import kept
 
-        day = kept(view, view["alerts"], presses, offset, now, closed_ms, closed_by)
-        sig["kept"] = [k for k in day if k["key"] != "rules"]
+    # how the day goes, apart from the signal and the same in every state (D102)
+    day = kept(view, view["alerts"], presses, offset, now, closed_ms, closed_by)
+    facts = sig["facts"] if "facts" in sig else _day_facts(view, now)
+    today = {"facts": facts, "kept": [k for k in day if k["key"] != "rules"]}
     if not process_mode and calm:
         sig["label"] = "Calm" if closed_ms is None else "Day closed"
     tiles = account_tiles(view, sig, naked_alerted, now, closed_ms is not None)
@@ -1226,6 +1266,7 @@ def session_view(
     return {
         "process_mode": process_mode,
         "signal": sig,
+        "today": today,
         "accounts": tiles,
         "attention": attention,
         "positions": position_rows(view["positions"], view["trades"], naked_alerted, now),

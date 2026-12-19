@@ -367,75 +367,76 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
 
 /* ---- The large signal (process mode): one per screen ---- */
-.tb-signal { border-radius: var(--radius-signal); padding: 28px var(--space-signal); display: flex; flex-direction: column; gap: 14px; }
-.tb-signal .tb-head { display: flex; align-items: flex-start; gap: 20px; }
-.tb-signal .tb-copy { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
-.tb-signal .tb-label { text-transform: uppercase; }
+.tb-signal { border-radius: var(--radius-signal); padding: 24px var(--space-signal); display: flex; align-items: center; gap: 22px; }
+.tb-signal > .tb-shape { flex: none; }
+.tb-signal .tb-copy { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.tb-signal .tb-label { text-transform: uppercase; margin-bottom: 2px; }
 .tb-signal .tb-phrase { color: var(--text); }
-.tb-signal .tb-day { font: 13px/1.4 var(--font-mono); }
-.tb-signal .tb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.tb-signal .tb-at { font-size: 13px; }
+.tb-signal .tb-when { align-self: flex-start; text-align: right; white-space: nowrap; font-size: 13px; }
 .tb-signal.is-ok { background: var(--surface); box-shadow: inset 0 0 0 1px var(--ok-frame); }
 .tb-signal.is-ok .tb-label { color: var(--ok); }
 .tb-signal.is-ok .tb-sub { color: var(--text-soft); font-size: 17px; }
-.tb-signal.is-ok .tb-day { color: var(--text-2); }
-.tb-signal.is-ok .tb-facts { display: flex; gap: 40px; }
-.tb-signal.is-ok .tb-facts span { display: block; font-size: 13px; color: var(--text-2); }
-/* kept today (D91): the rules followed, in the calm state's green, as quiet as the facts */
-.tb-kept-h { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-soft); margin-bottom: 8px; }
-.tb-kept-l { display: flex; flex-wrap: wrap; gap: 8px; }
-.tb-kept-c { display: inline-flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 5px 12px; border-radius: 999px;
-             box-shadow: inset 0 0 0 1px var(--ok-frame); color: var(--text-2); }
-.tb-kept-c b { font: 600 13px var(--font-mono); color: var(--ok); }
-.tb-kept-c.is-missed { box-shadow: inset 0 0 0 1px var(--pause); }
-.tb-kept-c.is-missed b { color: var(--pause-ink); }
 /* a closed day with rule breaks (D97): the calm layout, not in its green */
 .tb-signal.is-ok.is-broken { background: var(--pause-wash); box-shadow: inset 0 0 0 2px var(--pause); }
 .tb-signal.is-ok.is-broken .tb-label { color: var(--pause-ink); }
-.tb-signal.is-ok.is-broken :is(.tb-sub, .tb-day, .tb-facts span, .tb-kept-h) { color: var(--pause-sub); }
-.tb-signal.is-limit .tb-facts { display: flex; gap: 40px; }
-.tb-signal.is-limit .tb-facts span { display: block; font-size: 13px; color: var(--limit-sub); }
-.tb-signal.is-pause { background: var(--pause-wash); box-shadow: inset 0 0 0 2px var(--pause); flex-direction: row; align-items: center; gap: 32px; }
+.tb-signal.is-ok.is-broken .tb-sub { color: var(--pause-sub); }
+.tb-signal.is-pause { background: var(--pause-wash); box-shadow: inset 0 0 0 2px var(--pause); }
 .tb-signal.is-pause .tb-label { color: var(--pause-ink); }
-.tb-signal.is-pause .tb-sub, .tb-signal.is-pause .tb-day, .tb-signal.is-pause .tb-note { color: var(--pause-sub); }
+.tb-signal.is-pause :is(.tb-sub, .tb-note, .tb-when) { color: var(--pause-sub); }
 .tb-signal.is-pause .tb-note { font-size: 13px; }
-.tb-signal.is-pause .tb-act { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+.tb-signal.is-pause .tb-act { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
 .tb-signal.is-violation { background: var(--violation-wash); box-shadow: inset 0 0 0 2px var(--violation), var(--glow-violation); }
-.tb-signal.is-violation .tb-label, .tb-signal.is-violation .tb-timer { color: var(--violation); }
-.tb-signal.is-violation .tb-sub, .tb-signal.is-violation .tb-day, .tb-signal.is-violation .tb-foot { color: var(--violation-sub); }
+.tb-signal.is-violation :is(.tb-label, .tb-timer) { color: var(--violation); }
+.tb-signal.is-violation :is(.tb-sub, .tb-when) { color: var(--violation-sub); }
 .tb-signal.is-violation .tb-sub { font-size: 16px; }
-.tb-signal.is-violation .tb-clockbox { text-align: right; }
-.tb-signal.is-violation .tb-clockbox span { display: block; margin-top: 6px; font-size: 13px; color: var(--violation-sub); }
 .tb-signal.is-limit { background: var(--limit-wash); box-shadow: inset 0 0 0 2px var(--limit); }
 .tb-signal.is-limit .tb-label { color: var(--limit); }
-.tb-signal.is-limit .tb-sub, .tb-signal.is-limit .tb-day, .tb-signal.is-limit .tb-foot { color: var(--limit-sub); }
-.tb-signal.is-limit .tb-sub { font-size: 17px; }
-.tb-signal .tb-shape.is-xl { margin-top: 8px; }
+.tb-signal.is-limit .tb-sub { color: var(--limit-sub); font-size: 17px; }
+@media (max-width: 640px) {
+  .tb-signal { flex-wrap: wrap; gap: 14px; padding: 20px 18px; }
+  .tb-signal .tb-copy { flex-basis: calc(100% - 60px); }
+  .tb-signal.is-ring .tb-copy, .tb-signal .tb-when { flex-basis: 100%; }
+  .tb-signal .tb-when { text-align: left; }
+  .tb-signal.is-pause .tb-act { flex-wrap: wrap; }
+  .tb-signal .tb-phrase { font-size: 34px; line-height: 1.15; }  /* an alert in full, with the position still on the screen */
+}
 
 /* The countdown ring of a pause (wa-progress-ring) */
 wa-progress-ring.tb-ring { --size: 168px; --track-width: 10px; --indicator-width: 10px;
                            --indicator-color: var(--pause); --track-color: var(--pause-chip); flex: none; }
 wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pause-ink); }
 
-/* ---- Plan chips: what the trader set before the session ---- */
-.tb-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: 13px; }
-.tb-plan > span:first-child { font-size: 12px; margin-right: 4px; }
+/* ---- Today (D102): the day's figures, what was kept (D91), the result and the plan ---- */
+.tb-today-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+.tb-today-h .tb-sec { margin: 0; }
+.tb-today .tb-day { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
+.tb-today .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); margin-top: 10px; }
+.tb-today .tb-facts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 36px; margin-top: 10px; }
+.tb-today .tb-facts > div > span:first-child { font-size: 13px; color: var(--text-2); }
+.tb-today .fact { display: block; margin-top: 4px; color: var(--text); }
+.tb-today .fact.is-pause { color: var(--pause-ink); }
+.tb-today .fact.is-limit { color: var(--limit); }
+.tb-kept-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-kept-c { display: inline-flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 5px 12px; border-radius: 999px;
+             box-shadow: inset 0 0 0 1px var(--ok-frame); color: var(--text-2); }
+.tb-kept-c b { font: 600 13px var(--font-mono); color: var(--ok); }
+.tb-kept-c.is-missed { box-shadow: inset 0 0 0 1px var(--pause); }
+.tb-kept-c.is-missed b { color: var(--pause-ink); }
+.tb-plan-h { display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 14px;
+             border-top: 1px solid var(--divider); font-size: 13px; color: var(--text-2); }
+.tb-plan-h a, .tb-more { color: var(--value); text-decoration: underline; text-underline-offset: 3px; }
+.tb-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: 10px; font-size: 13px; color: var(--text-soft); }
 .tb-plan .chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: var(--radius-pill);
                  box-shadow: inset 0 0 0 1px var(--line); }
 .tb-plan .chip b { font-family: var(--font-mono); font-weight: 600; color: var(--value); }
-.is-ok .tb-plan, .tb-plan.is-ok { color: var(--text-soft); }
-.is-pause .tb-plan .chip { box-shadow: inset 0 0 0 1px var(--pause-line); }
-.is-pause .tb-plan .chip b { color: var(--pause-plan); }
-.is-violation .tb-plan .chip { box-shadow: inset 0 0 0 1px var(--violation-line); }
-.is-violation .tb-plan .chip b { color: var(--violation-plan); }
-.is-limit .tb-plan .chip { box-shadow: inset 0 0 0 1px var(--limit-line); }
-.is-limit .tb-plan .chip b { color: var(--limit-ink); }
 
 /* ---- Cards and list rows ---- */
 .tb-card { background: var(--surface); border-radius: var(--radius-card); padding: 20px var(--space-card); display: flex; flex-direction: column; }
 .tb-sec { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .tb-text { font-size: 15px; color: var(--text-soft); margin-top: 6px; }
 .tb-row { display: flex; align-items: center; gap: var(--space-m); padding: 11px 0; border-top: 1px solid var(--divider); }
-.tb-sec + .tb-row { border-top: 0; }
+.tb-sec + .tb-row, #posList > .tb-row:first-child { border-top: 0; }
 .tb-row.is-top { align-items: flex-start; }
 .tb-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text);
          display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
@@ -451,8 +452,8 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-mark.is-open { color: var(--text-2); }
 .tb-v { color: var(--value); }
 
-/* ---- Accounts: every account visible at once, 8 per row, attention first ---- */
-.tb-accounts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-s); }
+/* ---- Accounts: every account visible at once, two per row in the column, attention first ---- */
+.tb-accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-s); }
 .tb-acc { background: var(--surface); border-radius: var(--radius-tile); padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .tb-acc.is-violation { box-shadow: inset 0 0 0 1.5px var(--violation); }
 .tb-acc.is-pause { box-shadow: inset 0 0 0 1.5px var(--pause); }
@@ -463,7 +464,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-acc-head .is-limit { color: var(--limit); }
 
 /* ---- Range bar: where the position stands between the stop and the best price ---- */
-.tb-range { display: block; width: 100%; max-width: 600px; height: auto; overflow: visible; }
+.tb-range { display: block; overflow: visible; }
 .tb-range text { font: 11px var(--font-sans); }
 .tb-range .mono { font-family: var(--font-mono); }
 .tb-range .track { stroke: var(--surface-3); stroke-width: 6; stroke-linecap: round; }
@@ -472,18 +473,24 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-range .stop-t { fill: var(--value); }
 .tb-range .entry { stroke: var(--text-2); stroke-width: 2; }
 .tb-range .entry-t, .tb-range .end-t { fill: var(--text-2); }
-.tb-range .end-t { font-size: 10px; }
 .tb-range .now { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
 .tb-range .now-t { fill: var(--text); }
 .tb-range .hz { fill: var(--violation); }
 .tb-range .tick { stroke: var(--text-soft); stroke-width: 1; }
-.tb-range .band-t { fill: var(--text-2); font-size: 10px; }
-.tb-range .cut { fill: var(--text-2); }
-.tb-range .cut-t { fill: var(--text-2); font-size: 10px; }
+.tb-range .band-t { fill: var(--text-2); }
+.tb-range .cut, .tb-range .cut-t { fill: var(--value); }
 /* the money beside a position (D90): profit locked at the stop in value blue, a stop moved away in red */
 .tb-end .is-locked { color: var(--value); }
 .tb-end .is-warn { color: var(--violation); }
 .tb-legend { margin: 6px 0 0; font-size: 12px; color: var(--text-soft); }
+.tb-card[hidden], .tb-legend[hidden], .tb-q[hidden], .tb-more[hidden] { display: none; }
+#positions { position: relative; }
+.tb-q { position: absolute; top: 14px; right: 16px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+        background: var(--surface-2); color: var(--text-2); font: 600 13px var(--font-mono); }
+.tb-q:hover { color: var(--text); }
+.tb-q[aria-expanded="true"] { color: var(--value); box-shadow: inset 0 0 0 1.5px var(--value); }
+.tb-more { align-self: flex-start; margin: 10px 0 0; padding: 6px 0; border: 0; background: none; font: 13px var(--font-sans); cursor: pointer; }
+.tb-q:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .tb-range .nostop-t { fill: var(--violation); }
 
 /* ---- Side cards: size hint and the urge button ---- */
@@ -493,10 +500,8 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-hint .tb-lock svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .tb-urge { flex-direction: row; align-items: center; gap: 16px; }
 
-/* Additions of the product: a limit frame on an account tile, the day result large when process mode
-   is off, a disabled button's note. */
+/* Additions of the product: a limit frame on an account tile. */
 .tb-acc.is-limit { box-shadow: inset 0 0 0 1.5px var(--limit); }
-.tb-signal .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
 
 /* ---- Day plan (stage 10b, D55): the plan screen, from the design system's 10b mock-ups ---- */
 .tb-dayplan { display: flex; flex-direction: column; gap: var(--space-l); padding: 28px var(--space-page) 40px; }

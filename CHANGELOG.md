@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — The session screen in two columns (D102)
+- Two independent columns: the signal, the open positions, the day and the trades on the left; the position size, the
+  buttons, the accounts and the alerts on the right. On a phone the position size comes right after the positions.
+- The signal says only what is now, why, and what to do. The day's figures, what was kept and the plan are in the new card
+  "Today", in the same place in every state. Rule breaks are in the colour of a pause, at their limit in the limit's.
+- "Open positions" is hidden while there are none. The R scale has the card's full width, its labels no longer overlap,
+  a partial exit says what was left ("50% left"), and the explanation opens with "?".
+- "Alerts today" shows the latest 4 when there are more than 5, with "Show all".
+- "Position size" starts on the market of the open position and says "BTC · Binance"; on a day that is over the fields are
+  hidden.
+- Texts: "4 adds: 0.6625 → 4.3121 (×6.5), 102–405 s after entry" in place of "Size raised ×4: ...", "some prices missed ·
+  MAE and MFE may be low" in place of "data: tick_gap", and a short name of the alert on an account's tile.
+- Overview: an empty check-out of an earlier day has a card of its own, with the day's date. The check-out page says when it
+  is open for an earlier day.
+
 ### 2026-12-19 — A clearer name for the limit on rule breaks
 - The own rule "Max rule breaks per day" is now "Close the day after N rule breaks", the day plan's line and the session
   screen's chip "Close the day after": the name says what the limit does. The rule itself and its name in `alerts.toml`,

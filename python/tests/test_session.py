@@ -31,6 +31,8 @@ from blackbox.session import (
     pauses,
     position_rows,
     rule_breaks,
+    say,
+    session_view,
     signal,
     size_hint,
     trade_rows,
@@ -232,7 +234,7 @@ def test_an_open_trade_that_broke_a_rule_is_not_in_order():
     sig = signal(v, [], set(), T + 3600 * S)
     assert (sig["level"], sig["phrase"]) == ("pause", "This trade broke your rules.")
     assert sig["sub"] == [
-        "Size raised ×2: 1 → 7.", "Size now 7, $100 at stop, base risk $50.",
+        "2 adds: 1 → 7 (×7.0).", "Size now 7, $100 at stop, base risk $50.",
         "This stays until the trade is closed.",
     ]  # fmt: skip
     [tile] = account_tiles(v, sig, set(), T + 3600 * S)
@@ -497,7 +499,7 @@ def test_market_specs_read_the_sandbox_answer():
     }  # fmt: skip
     assert specs["binance|BTCUSDT"] == {
         "size_step": 0.001, "min_size": 0.001, "min_notional": 10, "contract_size": 1,
-        "size_decimals": 3, "coin": "BTCUSDT",
+        "size_decimals": 3, "coin": "BTCUSDT", "name": "BTC",
     }  # fmt: skip
     odd = {"data": [{"market_id": "x|Y", "size_step": 0}, {"market_id": "a|B"}, "junk"]}
     assert market_specs(odd) == {} and market_specs(None) == {}
@@ -551,7 +553,7 @@ def test_the_adds_of_a_trade_fold_into_one_tag():
     rows = [add(22.4, 23.46, 37.2), stop, add(23.46, 24.51, 90.0), add(24.51, 32.97, 246.4)]
     folded = fold_adds(rows)
     assert [a["code"] for a in folded] == ["size_increase", "no_stop"]
-    assert folded[0]["message"] == "Size raised ×3: 22.4 -> 32.97, 37-246 s after entry"
+    assert folded[0]["message"] == "3 adds: 22.4 → 32.97 (×1.5), 37–246 s after entry"
     assert fold_adds(rows[:2]) == rows[:2]
 
 
@@ -607,7 +609,7 @@ def test_after_cuts_the_result_splits_and_a_stop_past_the_entry_locks_profit():
     assert row["result"] == "+$905"
     assert row["split"] == "taken +$787 · open +$118"
     assert row["risk"] == "+$13.06 locked at stop" and row["locked"]
-    assert [c["left"] for c in row["bar"]["cuts"]] == ["½", "¼"]
+    assert [c["left"] for c in row["bar"]["cuts"]] == ["50%", "25%"]
     assert row["warn"] == ""
 
 
@@ -615,6 +617,56 @@ def test_a_trade_without_a_stop_at_entry_says_so_beside_its_dollars():
     t = trade(1, 1, T) | {"result_r": None, "result_usd_net": 44.34, "outcome": "win"}
     [row] = trade_rows([t], [])
     assert (row["result"], row["result_r"]) == ("+$44.34", "no stop at entry")
+
+
+def test_texts_of_the_screen():
+    """An alert as the screen says it, and short on the tile; a flag in words, not its name."""
+    assert say("Size raised 9 s after entry: 1 -> 2") == "Size raised 9 s after entry: 1 → 2"
+    moved = "Stop moved away 7 s after entry: 1.12x the first distance"
+    assert say(moved).endswith("1.12× the first distance")
+    feed = [
+        {
+            "time_ms": T + 5 * S,
+            "account": 1,
+            "trade_no": 1,
+            "code": "size_increase",
+            "severity": "violation",
+            "message": "Size raised 9 s after entry: 1 -> 2",
+        }
+    ]
+    v = view_of(feed=feed, trades=[trade(1, 1, T) | {"incomplete": ["gap", "tick_gap"]}])
+    out = session_view(v | {"now_ms": T + 10 * S}, [], None, 0.0, True)
+    assert out["signal"]["phrase"] == "Size raised 9 s after entry: 1 → 2"
+    assert out["accounts"][0]["state"] == "Size raised"
+    assert out["alerts"][0]["text"] == "Size raised 9 s after entry: 1 → 2"
+    tags = [t["text"] for t in out["trades"][0]["tags"]]
+    assert tags[1:] == ["data: gap", "some prices missed · MAE and MFE may be low"]
+
+
+def test_today_is_there_in_every_state():
+    """The day's figures stand beside a violation as beside the calm state (D102)."""
+    feed = [
+        {
+            "time_ms": T + 5 * S,
+            "account": 1,
+            "trade_no": 1,
+            "code": "size_increase",
+            "severity": "violation",
+            "message": "Size raised 9 s after entry: 1 -> 2",
+        }
+    ]
+    v = view_of(feed=feed, trades=[trade(1, 1, T)])
+
+    def today(now):
+        out = session_view(v | {"now_ms": now}, [], None, 0.0, True)
+        return out["signal"]["level"], out["today"]
+
+    level, hot = today(T + 10 * S)
+    calm_level, calm = today(T + 600 * S)
+    assert (level, calm_level) == ("violation", "ok")
+    assert hot["facts"] == calm["facts"]
+    values = {f["label"]: f.get("value") for f in hot["facts"]}
+    assert (values["Trades by your rules"], values["Rule breaks today"]) == ("0 of 1", "1")
 
 
 def test_one_rule_in_one_trade_is_one_break():

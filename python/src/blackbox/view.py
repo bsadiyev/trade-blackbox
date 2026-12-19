@@ -350,7 +350,7 @@ def view_of(
         trades.append(_trade_dict(trade_row(t), account_no, t, outcome))
         key = open_keys.get(id(t))
         if key is not None and t.size > EPS:
-            pos = _position(builder, key, t, now, account_no)
+            pos = _position(builder, key, t, now, account_no) | {"market_id": t.market_id}
             positions.append(pos)
             trades[-1]["no_stop_sec"] = pos["no_stop_sec"]  # includes the stretch still running
             if now is not None:
