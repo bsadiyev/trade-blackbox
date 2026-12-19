@@ -1106,6 +1106,17 @@ def exit_reason(trade: Trade) -> str | None:
     return "MANUAL" if trade.stop_at_exit else "MANUAL_NO_STOP"
 
 
+RISK_GREW = 1.05  # less than that is rounding or slippage, as for a moved stop (D98)
+
+
+def risk_grew(at_entry: float | None, largest: float | None) -> float | None:
+    """How many times the trade's largest risk at the stop was the risk at its entry, when it grew;
+    else None. Its R is still of the entry risk, so it does not say how much was at stake (D103)."""
+    if not at_entry or not largest or at_entry <= EPS or largest <= at_entry * RISK_GREW:
+        return None
+    return largest / at_entry
+
+
 def trade_row(t: Trade) -> dict[str, str]:
     net = t.gross - t.fees
     avg_exit = t.exit_value / t.exit_qty if t.exit_qty > EPS else None

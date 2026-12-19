@@ -19,7 +19,7 @@ from typing import Any
 
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META, describe_change
-from .rebuild import EPS, _Builder, _risk, trade_row
+from .rebuild import EPS, _Builder, _risk, risk_grew, trade_row
 from .session import mark_pause_entries, market_specs, pauses, session_view, size_hint
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
@@ -153,6 +153,7 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     for key in TRADE_FIELDS:
         value = row[key]
         out[key] = value if key in ("symbol", "side", "exit_reason") else _f(value)
+    out["risk_grew"] = risk_grew(out["initial_risk_usd"], out["risk_usd_max"])
     out["trade_no"] = t.no
     out["entry_ms"] = t.entry_time
     out["exit_ms"] = t.exit_time
@@ -278,6 +279,7 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
     closed = [t for t in trades if not t["open"]]
     nets = [t["result_usd_net"] or 0.0 for t in closed]
     with_r = [t["result_r"] for t in closed if t["result_r"] is not None]
+    grew = [t["risk_grew"] for t in closed if t["result_r"] is not None and t["risk_grew"]]
     worst = None
     for t in trades:
         if t["mae_usd"] and (worst is None or t["mae_usd"] > worst["mae_usd"]):
@@ -294,6 +296,7 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
         "net_usd": sum(nets),
         "net_r": sum(with_r) if with_r else None,
         "trades_with_r": len(with_r),
+        "risk_grew": max(grew) if grew else None,  # dollars first then (D103)
         "worst_mae_usd": worst["mae_usd"] if worst else None,
         "worst_mae_r": worst["mae_r"] if worst else None,
         "worst_mae_trade": worst["trade_no"] if worst else None,

@@ -407,7 +407,8 @@ function trades() {
     const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
     return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
       <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div>${tags}</div>
-      <div class="tb-end"><div class="m tb-t">${esc(t.result)}</div>${t.result_r ? `<div class="tb-s${t.result_r.includes("R") ? " m" : ""}">${esc(t.result_r)}</div>` : ""}</div></div>`;
+      <div class="tb-end"><div class="m tb-t">${esc(t.result)}</div>${
+        t.result_r ? t.result_r.split(" · ").map(x => `<div class="tb-s${x.endsWith("R") ? " m" : ""}">${esc(x)}</div>`).join("") : ""}</div></div>`;
   }).join("") : '<div class="tb-text">No trades yet today.</div>');
 }
 

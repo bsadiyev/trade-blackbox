@@ -16,6 +16,7 @@ from test_rebuild import T0, fill, stop_order, tick
 from blackbox.dashboard import PLACEHOLDER, LiveView, LogTail, make_server, page, write_report
 from blackbox.days import trading_day
 from blackbox.rebuild import read_log
+from blackbox.reports import report_names, with_days
 from blackbox.view import day_view
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,6 +60,44 @@ def test_sample_view_matches_the_trades_csv():
     assert (s["worst_mae_usd"], s["worst_mae_trade"]) == (pytest.approx(73.2), 2)
     assert s["no_stop_trades"] == 3 and s["no_stop_sec"] == pytest.approx(168, abs=1)
     assert view["positions"] == [] and view["status"]["mode"] == "report"
+
+
+def test_view_says_when_the_risk_grew():
+    def view(*more):
+        records = [
+            stop_order(1, 0, "s1", "sell", 1.0, 99.0),
+            fill(2, 0, "f1", "buy", 1.0, 100.0, "long", 1.0),
+            *more,
+        ]
+        return day_view(records, DAY)
+
+    add = [
+        stop_order(3, 20_000, "s2", "sell", 3.0, 99.0),
+        fill(4, 20_000, "f2", "buy", 3.0, 100.0, "long", 4.0),
+    ]
+    out = [fill(5, 60_000, "f3", "sell", 4.0, 101.0, None, 0.0, pnl=4.0)]
+    grown = view(*add, *out)
+    assert grown["trades"][0]["risk_grew"] == pytest.approx(4.0)
+    assert grown["accounts"][0]["summary"]["risk_grew"] == pytest.approx(4.0)
+    same = view(fill(5, 60_000, "f3", "sell", 1.0, 101.0, None, 0.0, pnl=1.0))
+    assert same["trades"][0]["risk_grew"] is None
+    assert same["accounts"][0]["summary"]["risk_grew"] is None
+
+
+def test_served_report_links_the_days_beside_it(tmp_path):
+    names = [f"report_2026-12-{d}.html" for d in ("16", "17", "20")]
+    for name in (*names, "report_x.html", "trades_2026-12-18.csv"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    assert report_names(tmp_path) == names[::-1]
+    assert report_names(tmp_path / "nothing") == []
+    html = page({"day": "2026-12-17"})
+    mid = with_days(html, names[1], names)
+    assert f'href="{names[0]}"' in mid and "← Wed 16 Dec" in mid
+    assert f'href="{names[2]}"' in mid and "Sun 20 Dec →" in mid
+    assert 'href="../#reports"' in mid and "Other days" not in html
+    first = with_days(html, names[0], names)
+    assert "←" not in first and "Thu 17 Dec →" in first
+    assert with_days("<p>other</p>", names[0], names) == "<p>other</p>"
 
 
 def test_view_has_no_ids():

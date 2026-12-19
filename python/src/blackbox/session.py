@@ -175,6 +175,11 @@ def accounts_text(nos: list[int], capital: bool = True) -> str:
     return f"{'A' if capital else 'a'}ccounts {', '.join(runs)}"
 
 
+def fmt_times(x: float) -> str:
+    """×8, ×1.5: how many times something grew."""
+    return "×" + f"{x:.1f}".removesuffix(".0")
+
+
 def _span(values: list[float], fmt) -> str:
     lo, hi = min(values), max(values)
     return fmt(lo) if abs(hi - lo) < EPS else f"{fmt(lo)} to {fmt(hi)}"
@@ -423,6 +428,9 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 result += " in all"
             rs = [t["result_r"] for t in g if t["result_r"] is not None]
             result_r = _span(rs, fmt_r) if len(rs) == len(g) else "" if rs else "no stop at entry"
+            grew = [t["risk_grew"] for t in g if t.get("risk_grew")]
+            if rs and result_r and grew:
+                result_r += f" · risk grew {fmt_times(max(grew))}"
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
         tags, seen = [], set()
         for t in g:
@@ -521,7 +529,8 @@ def close_row(
 
 def _day_result(accounts: list[dict]) -> str:
     """The day in R and dollars. R covers the trades with a stop at entry; when some had none, the
-    line says how many it covers (D97)."""
+    line says how many it covers (D97). When the risk of a trade grew after its entry, the dollars
+    come first: R is of the entry risk, less than what was at stake (D103)."""
     sums = [a["summary"] for a in accounts if a["summary"]["closed"]]
     if not sums:
         return "Day result: no closed trades"
@@ -533,6 +542,12 @@ def _day_result(accounts: list[dict]) -> str:
         each = " per account" if len(sums) > 1 else ""
         with_r, closed = (sum(s[k] for s in sums) for k in ("trades_with_r", "closed"))
         cover = f" on {with_r} of {closed} trades" if with_r < closed else ""
+        grew = [s["risk_grew"] for s in sums if s.get("risk_grew")]
+        if grew:
+            return (
+                f"Day result: {usd} on {where} · {_span(rs, fmt_r)} of the entry risk{each}{cover}"
+                f" · risk grew {fmt_times(max(grew))}"
+            )
         return f"Day result: {_span(rs, fmt_r)}{each}{cover} · {usd} on {where}"
     return f"Day result: {usd} on {where}"
 

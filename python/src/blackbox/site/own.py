@@ -46,9 +46,9 @@ from ..inbox import (
 )
 from ..logfiles import log_file
 from ..presses import KINDS, press_path, read_presses
+from ..reports import REPORT_NAME, report_names, with_days
 from .demo import DemoError
 
-REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 VIEW_FRESH_MS = 10_000  # an older view means the worker is not writing it
 APPLY_WAIT_S = 3.0  # an answer waits this long for the worker to apply an input
@@ -249,11 +249,7 @@ class Own:
         return True
 
     def reports(self) -> list[str]:
-        try:
-            names = [p.name for p in self.folder.iterdir() if REPORT_NAME.fullmatch(p.name)]
-        except OSError:
-            return []
-        return sorted(names, reverse=True)[:REPORTS_SHOWN]
+        return report_names(self.folder)[:REPORTS_SHOWN]
 
     def state(self) -> dict[str, Any]:
         """The app page's state, in the shape the PC sends, with `site` for what differs."""
@@ -594,6 +590,7 @@ class Own:
         if not REPORT_NAME.fullmatch(name):
             return None
         try:
-            return (self.folder / name).read_text("utf-8")
+            html = (self.folder / name).read_text("utf-8")
         except OSError:
             return None
+        return with_days(html, name, report_names(self.folder))
