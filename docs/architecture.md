@@ -2,7 +2,8 @@
 
 ## Overview
 
-One Python process on the trader's machine. Read-only.
+Read-only, and the same code in two places: one Python process on the trader's PC (below), or one worker per trader on
+a server behind a website ("Hosted version", at the end of "Components").
 
 ```
  MyFundedPerps                                   Trader's PC
@@ -19,7 +20,7 @@ One Python process on the trader's machine. Read-only.
                                                  └──► trade events ──► alert engine ──► alerts_<day>.jsonl
                                                                        (alerts.toml)    console, sound, dashboard, Telegram
 
-                                            dashboard (v0.2) ──► browser, 127.0.0.1 only
+                                            session screen, app page ──► browser, 127.0.0.1 only
 ```
 
 The alert engine inside `record` skips price ticks: no rule reads them, and recording can run for days.
@@ -43,8 +44,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   Risk snapshots stop at two thirds of the firm's hourly limit; fills pages may use the rest, and a page refused
   with `429` is read again after the pause.
 - Opens the market data socket with the same key (`Authorization: Bearer`, required since 2026-12-01, D22)
-  and subscribes to `ticks`. A refused key stops only this socket; recording goes on. Stage 1: the markets given with
-  `record --market` (D19). Later: only symbols with an open position, unsubscribing when flat.
+  and subscribes to `ticks`. A refused key stops only this socket; recording goes on. On the PC: the markets given with
+  `record --market` or picked on the app page (D19). On the server: the markets of the session and of every open position,
+  each subscribed and dropped on its own (`prices.py`, D76).
 - After every new stream (start-up, or a gap the server could not replay) reads the first page of
   `GET /v1/fills` per account again, so fills missed during an outage reach the log (stage 3, D26).
   `rebuild` uses them to close trades flagged `gap`.
@@ -92,11 +94,11 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   recorder and stream state. Accounts are numbered; no account, order or fill ids (D29).
 - The view also carries the day's alert feed and two of the trader's own settings (trade limit, stop deadline)
   from `alerts_<day>.jsonl`, and each closed trade's outcome (win / loss / scratch) with the file's bands.
-- The page is the glass cockpit (D35): an orange casing with hazard stripes; five figures (the largest risk at
+- The page of the report is the glass cockpit (D35): an orange casing with hazard stripes; five figures (the largest risk at
   the stop, or the open risk when a position is left; time without a stop, day result, clean trades, trades against
   the limit); open positions as a tape in R;
-  the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Dark by default
-  live, light for the report, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
+  the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Light by
+  default, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
 - `rebuild` embeds the view into `report_<day>.html`, a self-contained page. `reports.py` adds the links to the days
   beside it when the app or the website serves the page (D103); the file on the disk has none.
 - `chronology.py` (stage 10d, D58) adds two parts to the report's view, computed each time and never stored:
@@ -105,7 +107,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   recorded day up to this one ended, from `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. The facts
   of pauses are the check-out's (`checkout.py`), the rule breaks those of `breaks.py`.
 - The report's colours are copied from `theme.css` (D52), because the page loads nothing: change both.
-- `dashboard` serves the same page on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
+- `dashboard` serves the session screen (below) on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
   The page polls every 2 s and makes no other requests.
 
@@ -212,12 +214,12 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `alerts.toml` names them, any number of times with different settings.
 - Settings (`settings.py`, `params.py`): every parameter is declared once with its type, default and limits.
   The same declaration validates `alerts.toml` (all errors reported at once, with the setting's path), fills in
-  defaults, prints `alerts --list-rules`, and will build the settings form of stage 9. Every rule also has
+  defaults, prints `alerts --list-rules`, and builds the form of the Rules tab (`editor.py`, D45). Every rule also has
   `enabled`, `severity` and `channels`. `params_id` tags each alert with the version of its rule's settings.
 - **Adding a rule**: write a `Rule` subclass in `rules.py` with `@register`, its `params` and hooks; add its codes
   to `docs/data-schema.md` and a test. Nothing else changes.
 - Planned on this base: the session deadline extension earned by the day's closed result (the context already
-  holds it in USD and R); rules-aware thresholds from the account (v0.4).
+  holds it in USD and R); rules-aware thresholds from the account (roadmap, "Behavior profile").
 
 ### live alerts (v0.2, stage 7, `alerts/live.py`, `alerts/sound.py`, D34)
 - `RawLog.listener` receives every record right after its line is written; `LiveAlerts.on_record` feeds it to
@@ -263,6 +265,24 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   back before it replaces the file; a hand-edited file is kept as `.bak`), `lock_preview` (`apply_lock` against
   the day's last `alert_settings` record, reading only those lines of the log).
 
+### Hosted version (stages H2 to H4, `site/`, `companion.py`, `inbox.py`)
+
+```text
+browser ── HTTPS ── Caddy or nginx ── website ──(local socket)── supervisor ──┬── worker, trader 1 ── MyFundedPerps
+                                        │  ▲                                  └── worker, trader 2 ── ...
+                     inputs/<id>/ ◄─────┘  └───── traders/<id>/ (read only) ◄── written by the trader's worker
+```
+
+- Website (`site/web.py`, `blackbox site`): accounts, the demo (`site/demo.py`) and the pages of the PC app on the
+  trader's own recording (`site/own.py`, D75). It reads a trader's folder and never writes there.
+- Supervisor (`site/supervisor.py`, `site/workers.py`): the one process that opens the stored keys (`site/keys.py`,
+  D70). It starts, restarts and stops a worker per key, each under its trader's own user (`site/isolation.py`, D81), and
+  in Docker moves them to a new release while no position is open (`site/releases.py`, D82).
+- Worker (`blackbox worker`): `record --unattended` with `companion.py` beside it, which applies what the trader did on the
+  website (`inbox.py`), decides which prices to record (`prices.py`, `session_markets.py`, D76) and writes the session
+  screen's view, `view.json`.
+- Design, threats and stages: [hosted.md](hosted.md). Install: [docker.md](docker.md), [server.md](server.md).
+
 ## Pricing policy for excursions
 
 - All venues: the `mark` price from the `ticks` channel (D23, supersedes D5). The channel sends no `mid`
@@ -272,5 +292,6 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 ## Runtime
 
 - Python 3.12+, `asyncio`, `websockets` for both sockets, `httpx` for REST and the Telegram Bot API.
+- The website and the supervisor need the extra `server`: `starlette`, `uvicorn`, `PyNaCl`, `argon2-cffi`, `segno`.
 - Configuration from environment / `.env` (`python/src/blackbox/config.py`).
 - Data directory default: `Documents/TradeBlackbox` in the user's home; override with `FP_DATA_DIR`.

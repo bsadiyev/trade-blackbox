@@ -11,7 +11,7 @@ website with an email address and sees the program at work at once, on demo data
 key gets recording around the clock, alerts in the browser and, when linked, in Telegram (H4 part D). The Windows program stays
 for traders who keep the key on their own PC.
 
-Not in this version: payments, a mobile app, other firms, the review layers of v0.3 onwards.
+Not in this version: payments, a mobile app, other firms, the review layers ([roadmap.md](roadmap.md)).
 
 ## Registration and the demo
 
@@ -104,7 +104,7 @@ status lines and go to the supervisor's log with the trader's number.
 | Supervisor stops | Every worker gets SIGTERM and 15 s to close its log |
 
 A worker records the account stream and the reads of `record`, with the trader's rules (the defaults until the
-trader saves some). Prices come with "Start session" in part C3 (section "Recording around the clock").
+trader saves some). Prices are recorded during a session and while a position is open (D76, section "Recording around the clock").
 
 Every worker runs isolated from the others and from the keys at the level of the operating system (D81): under a user
 and group of its trader's own, id 300000 + the trader's number, with no capability and no other group. Its folder
@@ -174,7 +174,7 @@ browser ── web ──reads──────────── traders/<id>/
 - **Second factor, optional and recommended**: a code from an authenticator app (TOTP, RFC 6238), with ten one-time
   recovery codes. Required before a live key can be connected.
 - **Mail** goes through a transactional mail service over SMTP, from the site's own domain with SPF and DKIM. The
-  service is chosen with the domain in H3. Mail carries links and notices only, never a key or trade data.
+  service is a setting of the server. Mail carries links and notices only, never a key or trade data.
 - **Telegram is optional** (H4 part D): linked from the settings with a one-time link to the bot, for alerts and the day summary.
   Without it, the browser and mail do the same.
 - **Second recipient** (D38, H4 part D): the trader enters the person's address or sends a one-time Telegram link. The other
@@ -324,7 +324,7 @@ depends on one provider; the formats are JSONL and SQLite, the installs systemd 
 | H0 | This design | Merged |
 | H1 | `GET` requests within the hourly limit (D60) | Done: PR #54 |
 | H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Installed; one New York midnight closed the day by itself and a restart closed the log cleanly (D69, was seven days). The same log gives the same trades on the server and in the Windows program |
-| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Anyone can register and run the demo on the website over HTTPS (D69); the owner's own session in the browser comes with the keys of H4 |
+| H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Done: anyone can register and run the demo on the website over HTTPS (D69); the owner's own session in the browser comes with the keys of H4 |
 | H4 | Keys for every trader: the notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; a security review passed |
 | H5 | Ready for many users | The privacy page, the terms of use with the key notice, the plan for a leak |
 
@@ -334,7 +334,4 @@ The author's beta on the Windows program goes on beside H2 and H3; what it finds
 
 | Question | Who | Needed by |
 |---|---|---|
-| Server: provider, country, monthly price. About 2 CPU cores, 4 GB of memory, 80 GB of disk to start | owner chooses and pays, Claude compares | H2 |
-| Does the firm's API answer from that server's address | checked on the server ([server.md](server.md), section 2) | H2, before paying for a long term |
-| A domain name, without the firm's name in it, and a mail service on it | owner | H3 |
 | Law on personal data | owner, with a specialist | H5 |

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — Docs brought up to date
+- The roadmap in the README and `docs/roadmap.md` say what works now and what is next. The later stages (daily review,
+  behavior profile, AI coach) have names and no version numbers (D107).
+- `docs/architecture.md` describes the hosted version beside the PC program. Outdated lines corrected in the hosted
+  design, the server guide, the data schema, the API notes and the runbook.
+
 ## [0.4.8] — 2026-12-20
 
 A session screen in two columns, a day report that says what was at stake, a pause after too much risk, and the settings
