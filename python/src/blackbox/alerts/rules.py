@@ -107,7 +107,7 @@ class LossStreak(Rule):
                     streak=ctx.loss_streak,
                     countdown_sec=self.p["countdown_sec"],
                 )
-        elif ev.kind == "entry" and self.until and ev.time < self.until:  # reversals too, as in C#
+        elif ev.kind == "entry" and _in_pause(self, ev, ctx):  # reversals too, as in C#
             left = (self.until - ev.time) / 1000
             self.alert(
                 ctx,
@@ -441,6 +441,15 @@ class SessionDeadline(Rule):
 # Stage 7b (D37): habits the ported patterns miss, on any side of the day.
 
 
+def _in_pause(rule: LossStreak | SizeVsBase, ev: TradeEvent, ctx: Context) -> bool:
+    """An entry inside the rule's countdown that is this rule's to report: of two pauses that
+    overlap on an account, the one that ends later reports it, so it is told once (D104)."""
+    if rule.until is None or ev.time >= rule.until:
+        return False
+    until, name = ctx.shared.pauses.get(ctx.account, (0.0, rule.name))
+    return name == rule.name or until < rule.until
+
+
 @register
 class SizeVsBase(Rule):
     template = "size_vs_base"
@@ -450,9 +459,10 @@ class SizeVsBase(Rule):
         "The risk of a trade at its stop is above base_usd x k, whatever the day's result. "
         "Checked whenever the risk grows: at the entry, at the first stop, after an add and when "
         "the stop moves away. Reported once per trade; a trade that never has a stop is left to "
-        "no_stop. base_usd = 0 keeps the rule silent."
+        "no_stop. base_usd = 0 keeps the rule silent. When such a trade closes, a pause of "
+        "pause_sec starts; an entry inside it is reported."
     )
-    codes = ("size_vs_base",)
+    codes = ("size_vs_base", "risk_pause", "entry_in_countdown")
     builtin = True
     params = (
         Param(
@@ -474,22 +484,47 @@ class SizeVsBase(Rule):
             100,
             tighter="lower",
         ),
+        Param(
+            "pause_sec",
+            "int",
+            120,
+            "Length of the pause after such a trade closes; 0 = no pause.",
+            0,
+            900,
+            tighter="higher",
+            off=0,
+        ),
     )
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.fired: set[int] = set()
+        self.fired: dict[int, tuple[float, float]] = {}  # trade -> (largest risk, base then)
+        self.until: float | None = None
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         trade = ev.trade
-        if self.p["base_usd"] <= 0 or ev.kind == "exit" or trade.no in self.fired:
+        if ev.kind == "exit":
+            self._closed(ev, ctx)
             return
+        if ev.kind == "entry" and _in_pause(self, ev, ctx):
+            left = (self.until - ev.time) / 1000
+            self.alert(
+                ctx, ev.time, "entry_in_countdown",
+                f"Entry during the pause, {left:.0f} s before it ended", trade,
+                severity="pause", left_sec=left,
+            )  # fmt: skip
         risk, before = trade.risk_now, trade.risk_before
+        if trade.no in self.fired:
+            most, base = self.fired[trade.no]
+            self.fired[trade.no] = (max(most, risk or 0.0), base)
+            return
+        if self.p["base_usd"] <= 0:
+            return
         if risk is None or (before is not None and risk <= before + EPS):
             return  # no stop, or the risk did not grow: a cut or a tighter stop is no news
         limit = self.p["base_usd"] * self.p["k"]
         if risk > limit:
-            self.fired.add(trade.no)
+            self.fired[trade.no] = (risk, self.p["base_usd"])
             ratio = risk / self.p["base_usd"]
             self.alert(
                 ctx, ev.time, "size_vs_base",
@@ -498,6 +533,17 @@ class SizeVsBase(Rule):
                 at_entry=ev.kind == "entry", day_net_usd=ctx.closed_net_usd,
                 below_peak_usd=ctx.peak_net_usd - ctx.closed_net_usd,
             )  # fmt: skip
+
+    def _closed(self, ev: TradeEvent, ctx: Context) -> None:
+        """The pause runs from the close: from the alert on it would pass in the trade (D104)."""
+        over, sec = self.fired.get(ev.trade.no), self.p["pause_sec"]
+        if over is None or not sec or self.p["severity"] == "info":
+            return
+        self.until = ev.time + sec * 1000
+        self.alert(
+            ctx, ev.time, "risk_pause", f"Risk was above the base. Pause {sec} s", ev.trade,
+            severity="pause", countdown_sec=sec, risk_usd=over[0], base_usd=over[1],
+        )  # fmt: skip
 
 
 @register

@@ -229,7 +229,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 |---|---|---|
 | `fast_reentry` | `fast_reentry` | entry `min_sec`…`window_sec` after a losing trade closed; never for a reversal in one order |
 | `loss_streak` | `loss_streak` | the `losses`-th loss in a row (and every loss after it); starts a countdown |
-| `entry_in_countdown` | `loss_streak` | entry before the countdown ended |
+| `entry_in_countdown` | `loss_streak`, `size_vs_base` | entry before the countdown ended; with a pause of each on one account, only the rule whose pause ends later reports it (D104) |
 | `no_stop` | `no_stop` | position without a stop for `alert_sec` |
 | `no_stop_short` | `no_stop` | (info) a stretch without a stop that ended after `quiet_sec` but before `alert_sec` |
 | `stop_widened` | `stop_widened` | the stop is further from the entry than the trade's first one by more than `tolerance_pct` of its distance (once per trade, D98). Moves within `window_sec` of the entry still set the first stop. Of several stops the farthest counts. `data`: `first_stop`, `stop`, `times` (the distance against the first), `after_sec` |
@@ -243,6 +243,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `add_to_loser` | template `no_add_to_loser` | an add (not a fill of the entry order) worse than the average entry |
 | `outside_hours` | template `trading_hours` | entry outside `start`…`end` |
 | `size_vs_base` | `size_vs_base` | risk at the stop above `base_usd` × `k`, checked whenever the risk grows: at the entry, at the first stop, after an add, when the stop moves away (once per trade, D98; silent while `base_usd` = 0) |
+| `risk_pause` | `size_vs_base` | a trade with a `size_vs_base` alert closed, won or lost: a countdown of `pause_sec` starts (D104; level `pause`; none with `pause_sec` = 0 or the rule's level set to `info`). `data`: `countdown_sec`, `risk_usd` (the largest at the stop), `base_usd`. A trade closed on a later trading day than its alert starts none |
 | `peak_giveback` | `peak_giveback` | the day's closed result `giveback_pct` or more below its peak, once the peak reached `min_peak` (once a day) |
 | `tilt_burst` | `tilt_burst` | `entries` entries or a loss of `loss_r` R within `window_min` (once per burst) |
 | `same_side_chain` | `same_side_chain` | the `reentries`-th re-entry after a loss on the same symbol and side, each at a worse price, each within `window_min` of the previous exit |
@@ -256,7 +257,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
 
 One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
-(`loss_streak`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
+(`loss_streak`, `risk_pause`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
 state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`, `base_usd`, `ratio`, `at_entry`
 (false: above it only later, by a late stop, an add or a moved stop), `day_net_usd`, `below_peak_usd`; `peak_giveback` — `unit`, `peak`,
 `result`, `giveback_pct`; `tilt_burst` — `kind` (`entries` or `loss_r`), `entries`, `loss_r`, `window_min`;
@@ -352,8 +353,8 @@ rebuilt from it. One JSON object per line, appended; the day is the New York tra
 Readers skip lines that do not parse or have an unknown `kind`. When `server_ms` is `null`, the offset of the
 newest frame in the raw log maps `recv_ms` to server time; the alert rule for a closed day takes `recv_ms` as it is.
 
-A pause from `loss_streak` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
-from the end). An entry from the end of the countdown to that press gets `pause_entry` in the report view: `"streak"`
+A pause from `loss_streak`, `risk_pause` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
+from the end). An entry from the end of the countdown to that press gets `pause_entry` in the report view: `"streak"` or `"risk"`
 ("Entry during a pause, before I'm back") or `"break"` ("Entry during a break, before I'm back"), else `false`. The live session screen creates the file, empty, at the first
 pause of the day, so a pause waits for the press even when nothing was pressed before it. With no presses file for
 the day (recorded before stage 10a, or the live screen was not open) no entry is tagged: the countdown alone ends

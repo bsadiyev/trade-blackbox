@@ -291,7 +291,7 @@ const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
 // signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
-const STATE = new Set(["loss_streak", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break"]);
+const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break"]);
 const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
 const ICON = {
   info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.2M8 4.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',

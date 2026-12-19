@@ -73,13 +73,13 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         n, times = counts.get(text, (0, 0))
         counts[text] = (n + 1, times + b["times"])
 
-    def entries(code: str, kind: str) -> list[float]:
+    def entries(code: str, *kinds: str) -> list[float]:
         """Entries inside the countdown (the rule's alert) or before "I'm back" (the tag)."""
         hit = {(a.get("account"), a.get("trade_no")) for a in feed or [] if a.get("code") == code}
         return [
             g[0]["entry_ms"]
             for g in groups
-            if any(t.get("pause_entry") == kind or (t["account"], t["trade_no"]) in hit for t in g)
+            if any(t.get("pause_entry") in kinds or (t["account"], t["trade_no"]) in hit for t in g)
         ]
 
     limits = [a for a in feed or [] if a.get("code") == "daily_limit" and a.get("time_ms")]
@@ -97,7 +97,7 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
                 for text, (n, times) in counts.items()
             ],
         },
-        "pause_entries": entries("entry_in_countdown", "streak"),
+        "pause_entries": entries("entry_in_countdown", "streak", "risk"),
         "break_entries": entries("entry_in_break", "break"),
         "urges": sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "urge"),
         "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in groups),

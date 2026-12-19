@@ -315,6 +315,49 @@ def test_pause_countdown_then_waiting_for_the_press():
     assert signal(v, released, set(), T + 600 * S)["level"] == "ok"
 
 
+def risk_pause(t: float, sec: int = 120, no: int = 2) -> dict:
+    return {
+        "time_ms": t, "account": 1, "code": "risk_pause", "severity": "pause",
+        "message": f"Risk was above the base. Pause {sec} s", "trade_no": no,
+        "data": {"countdown_sec": sec, "risk_usd": 495.0, "base_usd": 50.0},
+    }  # fmt: skip
+
+
+def test_the_pause_after_a_trade_above_the_base():
+    """D104: the same screen as after a losing streak, held until the press."""
+    feed = [risk_pause(T)]
+    waiting = pauses(feed, [], 0)
+    for at in (60, 600):
+        sig = signal(view_of(feed=feed), waiting, set(), T + at * S)
+        assert sig["label"] == "Pause · risk above the base"
+        assert sig["sub"] == ["The trade risked $495 at the stop, your base risk is $50."]
+        assert sig["pause"]["end_ms"] == T + 120 * S and sig["pause"]["kind"] == "risk"
+    trades = [{"entry_ms": T + 150 * S}]
+    mark_pause_entries(trades, waiting, presses_known=True)
+    assert trades[0]["pause_entry"] == "risk"
+    released = pauses(feed, [back(T + 130 * S)], 0)
+    assert signal(view_of(feed=feed), released, set(), T + 140 * S)["level"] == "ok"
+    assert rule_breaks(feed) == []  # the risk was the break, the pause after it is not a second
+
+
+def test_one_trade_that_starts_two_pauses_is_one_pause():
+    feed = [risk_pause(T, 300), streak(T)]
+    [p] = pauses(feed, [], 0)
+    assert p["kind"] == "streak" and p["end_ms"] == T + 300 * S
+    sig = signal(view_of(feed=feed), [p], set(), T + 200 * S)
+    assert sig["label"] == "Pause · loss 2 in a row"
+    assert sig["sub"][0].startswith("Loss 2 in a row. The trade risked $495 at the stop")
+
+
+def test_of_two_pauses_the_later_end_holds_the_screen():
+    feed = [risk_pause(T, 900), streak(T + 60 * S) | {"trade_no": 3}]
+    both = pauses(feed, [], 0)
+    assert len(both) == 2
+    assert signal(view_of(feed=feed), both, set(), T + 90 * S)["pause"]["end_ms"] == T + 900 * S
+    both = pauses(feed, [back(T + 901 * S)], 0)  # one press releases both
+    assert signal(view_of(feed=feed), both, set(), T + 902 * S)["level"] == "ok"
+
+
 def test_an_alert_without_a_lasting_condition_holds_for_a_minute():
     fast = {"time_ms": T, "account": 2, "code": "fast_reentry", "severity": "pause",
             "message": "Entry 18 s after a loss", "trade_no": 5, "data": {}}  # fmt: skip

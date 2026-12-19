@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — A pause after a trade above the base risk (D104)
+- When a trade whose risk went above `base_usd` x `k` closes, won or lost, the session screen shows a pause with a
+  countdown, held until "I'm back", as after a losing streak. Before, the signal went away with the trade.
+- New setting `pause_sec` of the rule "Risk above the base": 120 s by default, up to 900, 0 = no pause. A longer pause is
+  stricter. Nothing changes while `base_usd` is 0.
+- An entry during the countdown, on any account, is reported; one after it and before "I'm back" is tagged in the report.
+  The pause itself does not count as a second rule break.
+- Of several pauses at once the one that ends last holds the screen, one press ends them all, and an entry is reported
+  once.
+
 ### 2026-12-20 — Day report: what was at stake, and the days beside it (D103)
 - When the risk of a trade grew after its entry by more than 5%, the dollars come first: "+$29.42 · +3.42 R of the entry
   risk · risk grew ×8". The same on the session screen, in the check-out, the report and the day summary. R itself, the

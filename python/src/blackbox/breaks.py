@@ -8,11 +8,13 @@ from typing import Any
 
 COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
 
-# signals that tell the state of the day, not something the trader did: a loss streak, a limit
-# or the session's end reached, profit given back, a break. An entry during one of them is a break.
+# signals that tell the state of the day, not something the trader did: a loss streak, the pause
+# after a trade above the base risk (the risk itself was the break), a limit or the session's end
+# reached, profit given back, a break. An entry during one of them is a break.
 STATE_CODES = frozenset(
     {
         "loss_streak",
+        "risk_pause",
         "daily_limit",
         "session_deadline",
         "state_limit",

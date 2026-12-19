@@ -19,6 +19,10 @@ def only(alerts, rule):
     return [a for a in alerts if a.rule == rule]
 
 
+def coded(alerts, code):
+    return [a for a in alerts if a.code == code]
+
+
 def stopped(trade, start, oid, trigger=99.0, size=1.0):
     """A trade with a stop placed at its entry."""
     entry, exit_ = trade
@@ -35,7 +39,7 @@ def on_account(records, account_id):
 def test_size_vs_base_at_entry():
     # size 3, entry 100, stop 99: risk 3 USD = 3x a base of 1
     trade = stopped(long_trade(0, "a", 5 * S, size=3.0), 0, "a", size=3.0)
-    (a,) = only(run(trade, {"size_vs_base": {"base_usd": 1.0}}), "size_vs_base")
+    (a,) = coded(run(trade, {"size_vs_base": {"base_usd": 1.0}}), "size_vs_base")
     assert a.trade_no == 1 and a.time == T0 and a.severity == "pause"
     assert a.data["risk_usd"] == pytest.approx(3.0) and a.data["ratio"] == pytest.approx(3.0)
     assert a.data["at_entry"] is True
@@ -48,6 +52,38 @@ def test_size_vs_base_on_a_stop_placed_later_and_once_per_trade():
     recs = [entry, with_stop(10 * S, "a", size=3.0), with_stop(20 * S, "b", 98.0, size=3.0)]
     (a,) = only(run(recs, {"size_vs_base": {"base_usd": 1.0}}), "size_vs_base")
     assert a.time == T0 + 10 * S and a.data["at_entry"] is False
+
+
+def test_a_trade_above_the_base_starts_a_pause_when_it_closes():
+    """The countdown runs from the close, won or lost: from the alert it would pass in the trade."""
+    big = stopped(long_trade(0, "a", 200 * S, size=3.0, exit_price=101.0), 0, "a", size=3.0)
+    inside = long_trade(290 * S, "b", S)
+    rules = {"size_vs_base": {"base_usd": 1.0}}
+    alerts = run([*big, *inside], rules)
+    (p,) = coded(alerts, "risk_pause")
+    assert p.time == T0 + 200 * S and p.trade_no == 1 and p.severity == "pause"
+    assert p.data == {"countdown_sec": 120, "risk_usd": 3.0, "base_usd": 1.0}
+    (e,) = coded(alerts, "entry_in_countdown")
+    assert e.trade_no == 2 and e.data["left_sec"] == 30
+    later = [*big, *long_trade(321 * S, "b", S)]
+    assert coded(run(later, rules), "entry_in_countdown") == []
+    for off in ({"pause_sec": 0}, {"severity": "info"}, {"base_usd": 5.0}):
+        alerts = run([*big, *inside], {"size_vs_base": {"base_usd": 1.0} | off})
+        assert coded(alerts, "risk_pause") == coded(alerts, "entry_in_countdown") == []
+
+
+@pytest.mark.parametrize("pause_sec, left", [(60, 60), (120, 60), (300, 240)])
+def test_an_entry_in_two_pauses_is_reported_once(pause_sec, left):
+    # the second loss in a row was also above the base: 120 s by the streak, pause_sec by the risk
+    second = stopped(
+        long_trade(100 * S, "b", 5 * S, exit_price=99.0, size=3.0), 100 * S, "b", size=3.0
+    )
+    recs = [*loss(0, "a"), *second, *long_trade(165 * S, "c", S)]
+    rules = {"size_vs_base": {"base_usd": 1.0, "pause_sec": pause_sec}}
+    alerts = run(recs, rules)
+    assert coded(alerts, "loss_streak") and len(coded(alerts, "risk_pause")) == 1
+    (e,) = coded(alerts, "entry_in_countdown")
+    assert e.data["left_sec"] == left
 
 
 def test_size_vs_base_is_silent_when_the_risk_shrinks():
@@ -71,7 +107,7 @@ def test_size_vs_base_is_silent_when_the_risk_shrinks():
 
 def test_size_vs_base_on_the_profit_side_of_the_day():
     big = stopped(long_trade(60 * S, "b", 5 * S, size=3.0), 60 * S, "b", size=3.0)
-    (a,) = only(run([*win(0, "a"), *big], {"size_vs_base": {"base_usd": 1.0}}), "size_vs_base")
+    (a,) = coded(run([*win(0, "a"), *big], {"size_vs_base": {"base_usd": 1.0}}), "size_vs_base")
     assert a.trade_no == 2 and a.data["day_net_usd"] == pytest.approx(0.8)
 
 
