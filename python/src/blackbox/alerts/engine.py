@@ -229,6 +229,7 @@ class Rule:
     builtin: ClassVar[bool] = False
     default_severity: ClassVar[str] = "violation"
     default_enabled: ClassVar[bool] = True
+    day_timer: ClassVar[bool] = False  # counted from the session start: ends at midnight (D92)
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
         self.name = name
@@ -390,7 +391,9 @@ class Engine:
             self._drain(day, rule)
 
     def advance(self, now: float) -> None:
-        """Move the clock to `now`, running every due timer in time order."""
+        """Move the clock to `now`, running every due timer in time order. An account keeps its
+        last day until it trades again; a timer of that day's session ends at New York midnight
+        (D92), while one of a position (no stop) runs on with the position."""
         if now <= self.now:
             return
         while True:
@@ -398,8 +401,11 @@ class Engine:
             for day in self.days.values():
                 for rule in day.rules:
                     due = rule.next_due(day.ctx)
-                    if due is not None and due <= now and (best is None or due < best[0]):
-                        best = (due, day, rule)
+                    if due is None or due > now or (best is not None and due >= best[0]):
+                        continue
+                    if rule.day_timer and trading_day(int(due)).isoformat() > day.ctx.day:
+                        continue
+                    best = (due, day, rule)
             if best is None:
                 break
             due, day, rule = best

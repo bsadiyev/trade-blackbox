@@ -251,6 +251,68 @@ def test_live_alerts_past_midnight_number_trades_as_the_table_does(tmp_path):
     assert {a["trade_no"] for a in found} <= {2, 3}
 
 
+def late_session() -> list[dict]:
+    """A trade 34 min before midnight, nothing until 12:30 the next day, then two entries."""
+    m = 60 * S
+    return [
+        fill(1, NIGHT - 34 * m, "a1", "buy", 1.0, 100.0, "long", 1.0),
+        fill(2, NIGHT - 33 * m, "a2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        *(heartbeat(NIGHT + i * m) for i in (-1, 1, 86, 100)),
+        fill(3, NIGHT + 750 * m, "b1", "buy", 1.0, 100.0, "long", 1.0),
+        fill(4, NIGHT + 751 * m, "b2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        heartbeat(NIGHT + 871 * m),
+        fill(5, NIGHT + 875 * m, "c1", "buy", 1.0, 100.0, "long", 1.0),
+        fill(6, NIGHT + 876 * m, "c2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        heartbeat(NIGHT + 877 * m),
+    ]
+
+
+def minutes_of(alerts, *codes: str) -> list[tuple[str, float]]:
+    return [(a.code, (a.time - T0 - NIGHT) / 60_000) for a in alerts if a.code in codes]
+
+
+def test_session_deadline_ends_at_midnight():
+    """TB-06: yesterday's deadline closed the new day at 01:26, before its first trade (D92)."""
+    settings = parse({"rules": {"session_deadline": {"minutes": 120}}})
+    found = minutes_of(replay(late_session(), settings), "session_deadline", "entry_after_deadline")
+    assert found == [("session_deadline", 870.0), ("entry_after_deadline", 875.0)]
+    # due before midnight: still reported on its own day
+    settings = parse({"rules": {"session_deadline": {"minutes": 30}}})
+    found = minutes_of(replay(late_session(), settings), "session_deadline")
+    assert found == [("session_deadline", -4.0), ("session_deadline", 780.0)]
+
+
+def test_scheduled_break_ends_at_midnight():
+    settings = parse({"rules": {"scheduled_break": {"enabled": True, "after_min": 60}}})
+    found = minutes_of(replay(late_session(), settings), "scheduled_break")
+    assert found == [("scheduled_break", 810.0)]
+
+
+def test_position_without_a_stop_is_still_reported_after_midnight():
+    """The timer belongs to the open position, not to the day's session."""
+    records = [
+        fill(1, NIGHT - 30 * S, "a1", "buy", 1.0, 100.0, "long", 1.0),
+        heartbeat(NIGHT - 1 * S),
+        heartbeat(NIGHT + 120 * S),
+    ]
+    settings = parse({"rules": {"no_stop": {"alert_sec": 60}}})
+    assert minutes_of(replay(records, settings), "no_stop") == [("no_stop", 0.5)]
+
+
+def test_live_alerts_start_the_new_day_without_yesterdays_deadline(tmp_path):
+    settings = parse({"rules": {"session_deadline": {"minutes": 120}}})
+    write(tmp_path, *late_session())
+    live = LiveAlerts(settings, tmp_path / "live", status=print, clock=lambda: T0)
+    for day in (DAY1, DAY2):
+        for rec in read_log(log_file(tmp_path, day)):
+            live.on_record(rec)
+    live.close()
+    assert not live.failed
+    lines = (tmp_path / "live" / f"alerts_{DAY2}.jsonl").read_text("utf-8").splitlines()
+    rows_ = [json.loads(line) for line in lines]
+    assert [r["code"] for r in rows_ if r.get("code") == "session_deadline"] == ["session_deadline"]
+
+
 def test_rebuild_of_the_old_day_keeps_its_trades(tmp_path):
     """The closing `rotate` line of a log must not empty that day's tables."""
     write(tmp_path, *overnight())

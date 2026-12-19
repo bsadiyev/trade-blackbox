@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — The session deadline ends at midnight (D92)
+- Alerts: a session deadline or a scheduled break counted from a session of the day before no longer fires after New
+  York midnight. It used to show the new day as "Day over" before its first trade, and the day got a second deadline
+  later. The new day counts from its own first fill or start time. A position without a stop is still reported across
+  midnight.
+
 ## [0.4.5] — 2026-12-18
 
 The session screen in price R and dollars, and what was kept today beside what was broken.

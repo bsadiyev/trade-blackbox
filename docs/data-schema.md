@@ -228,7 +228,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `no_stop_short` | `no_stop` | (info) a stretch without a stop that ended after `quiet_sec` but before `alert_sec` |
 | `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry; one alert per order, at its first fill (D89) |
 | `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
-| `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time) |
+| `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time). Not after that day's New York midnight (D92) |
 | `entry_after_deadline` | `session_deadline` | entry after the deadline |
 | `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss or R loss reached (once) |
 | `entry_over_limit` | template `daily_limit` | entry after the limit was reached |
@@ -242,7 +242,7 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
 | `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
-| `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day; off by default) |
+| `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, not after that day's New York midnight, D92; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 | `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press) |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close (once per order; not the rest of the entry order) |
