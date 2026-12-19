@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — Limits of the website (D101)
+- Sign-in: wrong passwords are counted per visitor and account, 10 in 15 minutes, so a visitor's mistakes do not close the
+  account to its owner. Over all visitors an account takes 100 tries in 15 minutes.
+- Mail: an address gets at most 5 confirmation links an hour and one note an hour that it already has an account. The
+  website's answer stays the same, and the link sent last still works.
+- The check-out page of a trader's own recording: at most 30 requests a minute for each trader.
+- A visitor with an IPv6 address is counted by the /64 network in every limit per visitor.
+
 ## [0.4.7] — 2026-12-19
 
 The stop and the risk watched through the whole trade, a limit on rule breaks that closes the day, and one count of them.
