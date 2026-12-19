@@ -96,6 +96,8 @@ website the overview as home for a trader with a key, with Settings in place of 
 v0.4.5 released 2026-12-18: the session screen in price R and dollars first (D90), what was kept today beside what
 was broken, with one rule break on every page (D91), folded "Size raised" tags (D89), and the day plan offering
 its ceiling.
+v0.4.6 released 2026-12-19: one session across New York midnight with a rest of 4 hours before the next (D92, D93),
+and the large signal held while a trade that broke a rule is open (D94).
 
 **Next step (2026-12-12).** An update to the Builders Program with screenshots of the new screens: 10a–10e are
 released. The author's beta (stage 10) goes on with this release.
