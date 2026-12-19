@@ -227,7 +227,7 @@ def _price_r(
 def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[str, Any]:
     stops = b._active_stops(key, t.direction)
     risk, covered, stop_price = _risk(t.direction, t.size, t.avg_entry, stops)
-    ticks = b.ticks.get((t.provider, t.symbol))
+    ticks = b.ticks.get(t.price_key)
     mark = ticks.last if ticks is not None else None
     no_stop = t.no_stop_ms
     if not t.last_has_stop and now is not None and t.last_t is not None and now > t.last_t:
@@ -332,6 +332,7 @@ def view_of(
 
     numbers: dict[str, int] = {}
     trades, positions = [], []
+    waits: list[float] = []  # seconds without a price, by open position
     for t in result.trades:
         account_no = numbers.setdefault(t.account_id, len(numbers) + 1)
         trades.append(_trade_dict(trade_row(t), account_no, t, outcome))
@@ -340,6 +341,10 @@ def view_of(
             pos = _position(builder, key, t, now, account_no)
             positions.append(pos)
             trades[-1]["no_stop_sec"] = pos["no_stop_sec"]  # includes the stretch still running
+            if now is not None:
+                ticks = builder.ticks.get(t.price_key)
+                since = max(t.entry_time, ticks.times[-1] if ticks else t.entry_time)
+                waits.append(max(0.0, now - since) / 1000)
 
     feed = alerts["feed"] if alerts else None
     offset = status.offset()
@@ -353,7 +358,10 @@ def view_of(
     view = {
         "day": day,
         "now_ms": now,
-        "status": status.as_dict(pc_now_ms),
+        # `price_age_sec`: how long an open position has been without a price, from its entry at the
+        # earliest: a market is subscribed only after the entry when no session runs (D95)
+        "status": status.as_dict(pc_now_ms)
+        | {"price_age_sec": max(waits) if waits and pc_now_ms is not None else None},
         "accounts": accounts,
         "trades": trades,
         "positions": positions,

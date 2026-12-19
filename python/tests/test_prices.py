@@ -36,6 +36,7 @@ from blackbox.session_markets import (
     write_markets,
 )
 from blackbox.view import _Status as RecorderStatus
+from blackbox.view import day_view
 
 S = 1000
 BTC, XYZ = Market("binance", "BTCUSDT"), Market("composite", "XYZ100")
@@ -366,3 +367,66 @@ def rebuild_windows(_lines):
     for r in read_log(FIXTURE):  # frames parsed, as `rebuild` reads a log
         builder.feed(r)
     return builder.windows
+
+
+# ---- a market with two names (D95): the fill says BTC, the prices say BTCUSDT
+
+
+BTC_FIXTURE = Path(__file__).parent / "fixtures" / "btc_2026-12-19.jsonl.gz"
+
+
+def btc_lines():
+    return [json.loads(x) for x in gzip.decompress(BTC_FIXTURE.read_bytes()).splitlines()]
+
+
+def test_the_prices_of_a_market_with_two_names_reach_its_trade():
+    (trade,) = rebuild(btc_lines()).trades
+    assert (trade.symbol, trade.price_key) == ("BTC", ("binance", "BTCUSDT"))
+    row = trade_row(trade)
+    assert row["incomplete"] == ""
+    assert float(row["mae_usd"]) == pytest.approx(4.7399)
+    assert float(row["mfe_usd"]) == pytest.approx(85.3182)
+
+
+def test_the_open_position_of_a_market_with_two_names_has_a_price():
+    lines = btc_lines()
+    entry = next(r["recv_ms"] for r in lines if r["frame"].get("type") == "fill")
+    now = entry + 30_000
+    view = day_view([r for r in lines if r["recv_ms"] <= now], "2026-12-19", pc_now_ms=now)
+    (position,) = view["positions"]
+    assert position["mark"] == pytest.approx(47122, abs=100)
+    assert view["status"]["price_age_sec"] < 5
+
+
+def test_a_position_without_a_market_list_is_subscribed_by_the_name_of_its_prices(tmp_path):
+    prices = Prices(tmp_path, MarketStream(FAKE_KEY, "wss://x", lambda *a: None, []), status=print)
+    prices.start()
+    for r in btc_lines():
+        if r["src"] == "account":
+            prices.on_record(r)
+            if r["frame"].get("type") == "position":
+                break
+    prices.builder.flush()
+    assert prices.wanted(now_ms()) == {Market("binance", "BTCUSDT"): "position"}
+
+
+# ---- how long an open position has been without a price (D95)
+
+
+def waiting(upto):
+    entry = fill(1, 200_000, "o1", "buy", 1.0, 100.0, "long", 1.0) | {"recv_ms": T0 + 200_000}
+    lines = [tick(0, 100.0), sub_meta("unsubscribe", 100, until_ms=T0), entry]
+    return day_view(lines, today(), pc_now_ms=lines[-1]["recv_ms"] + upto)["status"]
+
+
+def test_the_wait_for_a_price_starts_at_the_entry():
+    status = waiting(2_000)
+    assert status["tick_age_sec"] > 190  # the prices ended with the session, long before the entry
+    assert status["price_age_sec"] < 5
+    assert waiting(60_000)["price_age_sec"] >= 55  # still nothing after a minute: worth telling
+
+
+def test_no_wait_for_a_price_without_a_position():
+    assert (
+        day_view([tick(0, 1.0)], today(), pc_now_ms=T0 + 90_000)["status"]["price_age_sec"] is None
+    )

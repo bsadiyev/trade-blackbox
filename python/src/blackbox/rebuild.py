@@ -204,6 +204,13 @@ class Trade:
     carried: bool = False  # opened before the New York midnight that starts this day's log
 
     @property
+    def price_key(self) -> tuple[str | None, str | None]:
+        """Where this trade's prices are: ticks carry the stream name of a market (`BTCUSDT`), a
+        fill its short name (`BTC`); `market_id` is `provider|stream name` (D95)."""
+        provider, _, coin = (self.market_id or "").partition("|")
+        return (provider, coin) if provider and coin else (self.provider, self.symbol)
+
+    @property
     def open(self) -> bool:
         return self.exit_time is None
 
@@ -408,7 +415,7 @@ class _Builder:
         first: dict[tuple[str, str], float] = {}  # earliest entry still open, by market
         for trade in self.open.values():
             trade.carried = True
-            key = (trade.provider, trade.symbol)
+            key = trade.price_key
             first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
         self.waiting = {id(t) for t in self.open.values()}
         self.ticks = {k: v.since(first[k]) for k, v in self.ticks.items() if k in first}
@@ -441,7 +448,7 @@ class _Builder:
         if self.market_down and self.last_tick is not None:
             self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
         for trade in self.trades:
-            _excursions(trade, self.ticks.get((trade.provider, trade.symbol)))
+            _excursions(trade, self.ticks.get(trade.price_key))
             if trade.entry_order_id is not None and (
                 _overlaps(trade, self.tick_gaps) or self._outside_windows(trade)
             ):
@@ -484,7 +491,7 @@ class _Builder:
 
     def _outside_windows(self, trade: Trade) -> bool:
         """True for a trade on a market subscribed while recording that no window covers whole."""
-        windows = self.windows.get((trade.provider, trade.symbol))
+        windows = self.windows.get(trade.price_key)
         if windows is None:
             return False
         end = trade.exit_time if trade.exit_time is not None else trade.gap_from
