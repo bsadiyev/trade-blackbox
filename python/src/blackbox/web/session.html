@@ -206,7 +206,9 @@ const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub
 
 function signal() {
   const s = view.session, sig = s.signal, el = $("signal");
-  el.className = `tb-signal is-${sig.level}`;
+  // a closed day with rule breaks (D97): the calm layout in the colours of a pause
+  const closedBroken = sig.day_closed && sig.level === "pause";
+  el.className = `tb-signal is-${closedBroken ? "ok is-broken" : sig.level}`;
   const label = `<div class="signal-label tb-label">${esc(sig.label)}</div>`;
   const foot = `<div class="tb-foot">${plan(sig.plan)}${dayLine(sig, s)}</div>`;
   if (sig.level === "pause" && sig.pause) {
@@ -235,33 +237,35 @@ function signal() {
       <div class="tb-copy">${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${zone(sig)}</div></div>${timer}</div>${foot}`;
     return;
   }
+  const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
+    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+  const factRow = facts ? `<div class="tb-facts">${facts}</div>` : "";
   if (sig.level === "limit") {
     const next = sig.resume_ms == null ? "" : `<div class="tb-sub"><b>A new session can start from <span class="m">${
       clockAt(sig.resume_ms).slice(0, 5)}</span> NY, in <span class="m" data-until="${sig.resume_ms}">${dur(Math.max(0, (sig.resume_ms - nowMs()) / 1000))}</span></b></div>`;
     const at = sig.at_ms != null ? `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>` : "";
     el.innerHTML = `<div class="tb-head">${shape("limit", true)}<div class="tb-copy">${label}
-      <div class="signal-xl tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${next}${subs(sig)}${at}</div></div>${foot}`;
+      <div class="signal-xl tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${next}${subs(sig)}${at}${factRow}</div></div>${foot}`;
     return;
   }
-  if (sig.level === "pause") {  // a pause alert with no countdown, held for a minute
+  if (sig.level === "pause" && !closedBroken) {  // a pause alert with no countdown, held for a minute
     const at = sig.since_ms != null ? `<div class="tb-sub tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></div>` : "";
     el.innerHTML = `<div style="display:flex;align-items:flex-start;gap:20px">${shape("pause", true)}<div class="tb-copy">${label}
       <div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}${zone(sig)}
       <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div></div>`;
     return;
   }
-  const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
-    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
   const at = sig.at_ms != null ? ` · <span class="m">${clockAt(sig.at_ms)}</span>` : "";
-  el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape("ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
+  el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape(closedBroken ? "pause" : "ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
       <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}${at}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
-    ${facts ? `<div class="tb-facts">${facts}</div>` : ""}${keptRow(sig.kept)}${foot}`;
+    ${factRow}${keptRow(sig.kept)}${foot}`;
 }
 
-// what was kept today (D91): process facts in the calm state, only once their occasion arose
+// what was kept today (D91): process facts in the calm state, only once their occasion arose;
+// one missed at least once is in the colour of a pause (D97)
 function keptRow(list) {
   if (!list || !list.length) return "";
-  const chips = list.map(k => `<span class="tb-kept-c">${esc(k.label)} <b>${k.value != null ? esc(k.value)
+  const chips = list.map(k => `<span class="tb-kept-c${k.missed ? " is-missed" : ""}">${esc(k.label)} <b>${k.value != null ? esc(k.value)
     : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b></span>`).join("");
   return `<div class="tb-kept"><div class="tb-kept-h">Kept today</div><div class="tb-kept-l">${chips}</div></div>`;
 }
@@ -319,10 +323,10 @@ function rangeBar(b, row, i) {
   const now = b.now_usd;
   const nowText = now == null ? "now —" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
   const cx = now != null && now < 0 ? 290 : 310;
-  if (b.has_stop) {  // a stop came after the entry: no R for this trade
-    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No R: no stop at the entry"><line class="track" x1="20" y1="24" x2="580" y2="24"/>
+  if (b.has_stop) {  // nothing to measure R from: the reason comes with the view
+    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No R: ${esc(b.why)}"><line class="track" x1="20" y1="24" x2="580" y2="24"/>
       <line class="entry" x1="300" y1="14" x2="300" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text>
-      <text class="entry-t" x="20" y="46">no R · no stop at the entry</text></svg>`;
+      <text class="entry-t" x="20" y="46">no R · ${esc(b.why)}</text></svg>`;
   }
   const id = `hz${i}`;
   return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No stop: the loss side has no floor">
@@ -345,8 +349,8 @@ function positions() {
     return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
       <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
       <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div>${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
-      <div class="bar-wrap">${rangeBar(r.bar, r, i)}</div></div>`;
-  }).join("") + (rows.some(r => r.bar && r.bar.r) ? '<p class="tb-s tb-legend">Price in R: the distance from the entry, in units of the distance to the stop at entry. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.</p>' : "")
+      <div class="bar-wrap">${rangeBar(r.bar, r, i)}${r.bar.late_sec != null ? `<div class="tb-s">R from the first stop, set <span class="m">${dur(r.bar.late_sec)}</span> after the entry</div>` : ""}</div></div>`;
+  }).join("") + (rows.some(r => r.bar && r.bar.r) ? '<p class="tb-s tb-legend">Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.</p>' : "")
     : '<div class="tb-text">No open positions.</div>');
 }
 

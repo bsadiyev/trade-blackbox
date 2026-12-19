@@ -12,11 +12,16 @@ CLOSE = T0 + 120 * S
 
 
 def covered(start: int, oid: str, exit_after: int, seq: int) -> list[dict]:
-    """A trade with its stop placed before the entry and cancelled after the exit."""
+    """A winning trade, its stop placed before the entry and cancelled after the exit. A loss
+    would bring breaks of its own: a fast re-entry, an entry during a pause."""
     gone = stop_order(
         0, start + exit_after + 1, f"{oid}s", "sell", 1.0, 99.0, "cancelled", "cancelled"
     )
-    return [with_stop(start - 1, oid), *long_trade(start, oid, exit_after, seq=seq), gone]
+    return [
+        with_stop(start - 1, oid),
+        *long_trade(start, oid, exit_after, exit_price=101.0, seq=seq),
+        gone,
+    ]
 
 
 CLEAN = covered(0, "a", 20 * S, 0)
@@ -24,7 +29,7 @@ RAISED = [  # the size raised 10 s after the entry
     with_stop(40 * S, "b", size=2.0),
     fill(3, 41 * S, "be", "buy", 1.0, 100.0, "long", 1.0),
     fill(4, 51 * S, "ba", "buy", 1.0, 100.0, "long", 2.0),
-    fill(5, 61 * S, "bx", "sell", 2.0, 100.0, "flat", 0.0),
+    fill(5, 61 * S, "bx", "sell", 2.0, 101.0, "flat", 0.0, pnl=2.0),
     stop_order(0, 61 * S + 1, "bs", "sell", 2.0, 99.0, "cancelled", "cancelled"),
 ]
 

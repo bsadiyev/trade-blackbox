@@ -187,6 +187,8 @@ class Trade:
     # stops and risk
     initial_pending: bool = True
     stop_at_entry: float | None = None
+    # the first stop, at the entry or later: (price, average entry then, time)
+    first_stop: tuple[float, float, float] | None = None
     initial_risk: float | None = None
     risk_max: float | None = None
     size_at_max_risk: float | None = None
@@ -229,6 +231,8 @@ class Trade:
             if risk is not None:
                 self.initial_risk = risk
                 self.stop_at_entry = weighted
+        if self.first_stop is None and weighted is not None:
+            self.first_stop = (weighted, self.avg_entry, t)
         if risk is not None and (self.risk_max is None or risk > self.risk_max + EPS):
             self.risk_max = risk
             self.size_at_max_risk = self.size

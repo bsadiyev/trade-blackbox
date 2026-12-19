@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — A closed day shows its rule breaks (D97)
+- Session screen: after "End the day" a day with rule breaks is no longer green: "Day closed · 2 rule breaks". "Trades by
+  your rules" and "Rule breaks today" stay on a closed day, and are also on "Day over.", "Session over." and "Ready for a
+  new session".
+- "Kept": a rule missed at least once ("Stop at entry 2 of 3") has its own colour, also in the check-out and the report.
+- Day result: one trade without a stop at entry no longer hides the R of the others: "+0.57 R on 2 of 3 trades".
+- Open position with a stop set after the entry: the bar is in R of the first stop and says when it came. The R of the
+  trade still counts from the stop at entry.
+
 ### 2026-12-19 — Rules of the repository as checks (D96)
 - `scripts/check.sh` runs every check of a pull request: ruff, pytest and `scripts/check_pr.py` (a changelog entry with
   the date of its commits, older dates unchanged, a new dependency with its decision). CI runs the pull request rules as
