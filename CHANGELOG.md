@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — Prices of markets with two names (D95)
+- MAE, MFE and the price now work for markets whose short name differs from the name of their prices (`BTC` /
+  `BTCUSDT`): such trades were flagged `no_ticks`. The raw logs hold the prices, so earlier days are right after a rebuild.
+- Session screen: "Market data down" counts from the entry of the open position at the earliest. It used to appear for a
+  few seconds after an entry without a session, with the time since the previous prices.
+- Test fixture: a sandbox trade on `binance|BTCUSDT`.
+
 ## [0.4.6] — 2026-12-19
 
 One session across New York midnight, and a signal that holds while a rule break is still open.

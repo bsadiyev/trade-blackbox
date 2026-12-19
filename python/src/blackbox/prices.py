@@ -98,7 +98,7 @@ class Prices:
             for text in markets:
                 out[parse_market(text)] = "session"
         for trade in list(self.builder.open.values()) if self.builder is not None else []:
-            provider, symbol = trade.provider, trade.symbol
+            provider, symbol = trade.price_key
             if not (isinstance(provider, str) and isinstance(symbol, str)):
                 continue
             try:

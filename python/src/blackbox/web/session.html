@@ -160,9 +160,10 @@ function casing() {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     title = `Account stream silent · <span class="m">${dur(age)}</span>`;
     text = "No frame from the firm for this long: the recorder is reconnecting. Fills made meanwhile come back with the new snapshot.";
-  } else if (st.market_down || (st.tick_age_sec != null && st.tick_age_sec + elapsed() >= 30 && view.positions.length)) {
+  } else if (st.market_down || (st.price_age_sec != null && st.price_age_sec + elapsed() >= 30)) {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
-    title = st.tick_age_sec == null ? "Market data down" : `Market data down · <span class="m">${dur(st.tick_age_sec + elapsed())}</span>`;
+    const quiet = st.price_age_sec ?? st.tick_age_sec;  // an open position's own market first
+    title = quiet == null ? "Market data down" : `Market data down · <span class="m">${dur(quiet + elapsed())}</span>`;
     text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap get the tick_gap flag.";
   } else if (view.own && view.prices && !view.prices.on && !view.prices.closed) {
     // the website's own recording: prices start with the session (stage H4 part C3)

@@ -449,10 +449,9 @@ The recorder therefore logs an `unsubscribe` when it sends it (D76): there is no
     2026-12-06: after ~41 s also `resumed: false`, but with a complete replay (`window_exceeded: false`).
     `resumed: true` was never seen; with Wi-Fi off the socket drops at once, so the server may not hold the
     stream. Practical answer: outages up to ~1 min lose no account events; longer ones are covered by D26.
-15. Fills on a market whose `symbol` differs from its `coin` (`binance` `BTC` / `BTCUSDT`): which of the two the fill's
-    `symbol` carries is not recorded yet (every recorded fill is on `composite|XYZ100`, where both are `XYZ100`).
-    Prices are matched to a trade by the fill's `symbol` and the tick's `symbol` (the coin); the market of an open
-    position is subscribed with the coin found by either name (D76). Record a trade on such a market to settle it.
+15. Answered 2026-12-19 (sandbox): on a market whose `symbol` differs from its `coin`, the fill carries both, `symbol`
+    `BTC` and `coin` `BTCUSDT`, with `market_id` `binance|BTCUSDT`; orders and positions too. Ticks carry `BTCUSDT` as
+    `symbol`. Prices are matched by `market_id` (D95). Fixture: `btc_2026-12-19.jsonl.gz`.
 14. Size units (2026-12-11): fills and positions carry `size` in the asset and `notional` in USD; markets list
     `size_step`, `size_decimals`, `min_size`, `min_notional` and `contract_size`. Not yet seen: the values of
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint
