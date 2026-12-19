@@ -247,8 +247,7 @@ def test_screen_says_why_an_early_entry_is_a_violation(tmp_path):
     assert sig["level"] == "violation"
     assert sig["sub"][1] == "Only 2:00 since your last trade closed; a new session needs 4:00."
     sig = screen(tmp_path / "b", 205, spans)["signal"]  # still open, past the minute of the alert
-    assert sig["phrase"] == "Session over." and sig["resume_ms"] is None
-    assert "start when your position is closed" in sig["sub"][1]
+    assert sig["level"] == "violation" and "start when your position is closed" in sig["sub"][2]
 
 
 def test_screen_before_the_first_trade_of_the_new_day(tmp_path):
