@@ -191,6 +191,12 @@ class Trade:
     first_stop: tuple[float, float, float] | None = None
     initial_risk: float | None = None
     risk_max: float | None = None
+    # now and at the observation before: the risk, and the stop farthest from the entry (the last
+    # one known, when there is none now)
+    risk_now: float | None = None
+    risk_before: float | None = None
+    stop_far: float | None = None
+    stop_far_before: float | None = None
     size_at_max_risk: float | None = None
     max_uncovered: float = 0.0
     no_stop_ms: float = 0.0
@@ -231,6 +237,10 @@ class Trade:
             if risk is not None:
                 self.initial_risk = risk
                 self.stop_at_entry = weighted
+        self.risk_before, self.risk_now = self.risk_now, risk
+        self.stop_far_before = self.stop_far
+        if risk is not None:
+            self.stop_far = (min if self.direction > 0 else max)(s[0] for s in stops)
         if self.first_stop is None and weighted is not None:
             self.first_stop = (weighted, self.avg_entry, t)
         if risk is not None and (self.risk_max is None or risk > self.risk_max + EPS):

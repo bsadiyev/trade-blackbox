@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — The stop and the risk through the whole trade (D98)
+- New rule `stop_widened`, on by default: a violation when the stop is moved further from the entry than the trade's first
+  one, by more than 5% of its distance and later than 5 seconds after the entry. Once per trade.
+- `size_vs_base` is checked again after every add and when the stop moves away, not only at the entry. Once per trade.
+- "Kept": "Stop within 1:00" counts by the trader's own time for a stop, so a stop placed before it is kept, and a trade
+  closed earlier without a stop is not counted. "Risk within $300" (the base × k) replaces "Size within base".
+- Alerts of past days change only when they are replayed (`alerts --replay`).
+
 ### 2026-12-19 — A closed day shows its rule breaks (D97)
 - Session screen: after "End the day" a day with rule breaks is no longer green: "Day closed · 2 rule breaks". "Trades by
   your rules" and "Rule breaks today" stay on a closed day, and are also on "Day over.", "Session over." and "Ready for a

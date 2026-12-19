@@ -8,7 +8,11 @@ import json
 
 import pytest
 from test_alerts import S, long_trade, loss, run, win, with_stop
-from test_rebuild import T0, fill
+from test_rebuild import T0, fill, heartbeat
+
+from blackbox.alerts import parse
+from blackbox.alerts.engine import AlertSession
+from blackbox.days import trading_day
 
 
 def only(alerts, rule):
@@ -44,6 +48,25 @@ def test_size_vs_base_on_a_stop_placed_later_and_once_per_trade():
     recs = [entry, with_stop(10 * S, "a", size=3.0), with_stop(20 * S, "b", 98.0, size=3.0)]
     (a,) = only(run(recs, {"size_vs_base": {"base_usd": 1.0}}), "size_vs_base")
     assert a.time == T0 + 10 * S and a.data["at_entry"] is False
+
+
+def test_size_vs_base_is_silent_when_the_risk_shrinks():
+    # the base is set during the day (a day plan): a cut of an open trade is not a new risk
+    records = [
+        with_stop(-1, "a", size=3.0),
+        fill(1, 0, "a", "buy", 3.0, 100.0, "long", 3.0),
+        fill(2, 30 * S, "c", "sell", 1.0, 100.0, "long", 2.0),
+    ]
+    loose = parse({})
+    session = AlertSession(loose.outcome, loose.rules)
+    for r in records[:2]:
+        session.feed(r)
+    session.feed(heartbeat(10 * S))
+    strict = parse({"rules": {"size_vs_base": {"base_usd": 1.0}}})
+    session.engine.apply_plan(trading_day(T0).isoformat(), strict.rules)
+    for r in [records[2], heartbeat(60 * S)]:
+        session.feed(r)
+    assert only(session.engine.alerts, "size_vs_base") == []
 
 
 def test_size_vs_base_on_the_profit_side_of_the_day():

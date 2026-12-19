@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .session import _group_copies, pauses, press_time, rule_breaks
+from .session import _group_copies, fmt_usd, pauses, press_time, rule_breaks
 
 URGE_WINDOW_MS = 10 * 60_000  # an entry this soon after an urge press follows it (D58)
 
@@ -59,10 +59,18 @@ def kept(
     clean = sum(1 for g in groups if not any((t["account"], t["trade_no"]) in broken for t in g))
     fact("rules", "Trades by your rules", clean, len(groups))
 
-    within = rules.get("stop_within_sec")
-    if within:  # a trade still inside its window is not counted yet
-        due = [g for g in groups if g[0]["entry_ms"] + within * 1000 <= now or not g[0]["open"]]
-        ok = sum(1 for g in due if not on(g, ("stop_late", "no_stop", "no_stop_short")))
+    # the trader's own deadline for a stop: `stop_within`, else when `no_stop` reports (D98)
+    within = rules.get("stop_within_sec") or rules.get("no_stop_alert_sec")
+    if within:
+        # not counted: a trade still inside its time, one closed inside it that never had a stop
+        late = ("stop_late", "no_stop")
+        due = [
+            g for g in groups
+            if on(g, late)
+            or (g[0]["entry_ms"] + within * 1000 <= now if g[0]["open"]
+                else all(t.get("risk_usd_max") is not None for t in g))
+        ]  # fmt: skip
+        ok = sum(1 for g in due if not on(g, late))
         fact("stop", f"Stop within {_clock(within)}", ok, len(due))
     else:
         ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
@@ -79,9 +87,10 @@ def kept(
     calm = sum(1 for u in passed if not any(u < e <= u + URGE_WINDOW_MS for e in entries))
     fact("urge", "Urge passed", calm, len(passed))
 
-    if rules.get("base_risk_usd"):
-        fact("size", "Size within base", sum(1 for g in groups if not on(g, ("size_vs_base",))),
-             len(groups))  # fmt: skip
+    most = rules.get("risk_limit_usd")
+    if most:
+        ok = sum(1 for g in groups if not on(g, ("size_vs_base",)))
+        fact("size", f"Risk within {fmt_usd(most).removesuffix('.00')}", ok, len(groups))
 
     limits = [a["time_ms"] for a in feed if a.get("code") == "daily_limit" and a.get("time_ms")]
     if limits:

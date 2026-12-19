@@ -12,7 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ..days import trading_day
-from ..rebuild import TradeEvent
+from ..rebuild import EPS, Trade, TradeEvent
 from ..sessions import Session, next_session, ny_time
 from .engine import Alert, Context, Rule, register
 from .params import Param
@@ -179,6 +179,70 @@ class NoStop(Rule):
 
 
 @register
+class StopWidened(Rule):
+    template = "stop_widened"
+    title = "Stop moved away"
+    description = (
+        "A stop further from the entry than the trade's first one, by more than tolerance_pct of "
+        "its distance. Moves within window_sec after the entry still set the first stop. The "
+        "price of the stop counts, not the risk: an add alone is not a move, and a stop that "
+        "goes back to the first one is not either. Reported once per trade."
+    )
+    codes = ("stop_widened",)
+    builtin = True
+    params = (
+        Param(
+            "window_sec", "float", 5.0, "The first stop is set within this time.", 0, 600,
+            tighter="lower",
+        ),
+        Param(
+            "tolerance_pct", "float", 5.0, "Moves up to this share of the distance are ignored.",
+            0, 100, tighter="lower",
+        ),
+    )  # fmt: skip
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.first: dict[int, tuple[float, float]] = {}  # trade no -> first stop, distance
+        self.fired: set[int] = set()
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        trade, stop = ev.trade, ev.trade.stop_far
+        if ev.kind == "exit":
+            self.first.pop(trade.no, None)
+            return
+        if trade.no in self.fired or not ev.has_stop or stop is None or not trade.avg_entry:
+            return
+        after_sec = (ev.time - trade.entry_time) / 1000
+        settling = after_sec <= self.p["window_sec"]
+        first = self.first.get(trade.no)
+        if first is None and not settling:  # a trade held over midnight had its stop before
+            first = self._first(trade, trade.stop_far_before)
+        if first is None or (settling and (first[0] - stop) * trade.direction > 0):
+            first = self._first(trade, stop)
+        if first is None:
+            return  # at the entry or past it: no distance to compare with
+        self.first[trade.no] = first
+        moved = (first[0] - stop) * trade.direction
+        if settling or moved <= first[1] * self.p["tolerance_pct"] / 100 + EPS:
+            return
+        self.fired.add(trade.no)
+        times = (first[1] + moved) / first[1]
+        self.alert(
+            ctx, ev.time, "stop_widened",
+            f"Stop moved away {after_sec:.0f} s after entry: {times:.2f}x the first distance",
+            trade, first_stop=first[0], stop=stop, times=times, after_sec=after_sec,
+        )  # fmt: skip
+
+    @staticmethod
+    def _first(trade: Trade, stop: float | None) -> tuple[float, float] | None:
+        if stop is None:
+            return None
+        distance = (trade.avg_entry - stop) * trade.direction
+        return (stop, distance) if distance > EPS else None
+
+
+@register
 class SizeIncrease(Rule):
     template = "size_increase"
     title = "Size increase after the entry window"
@@ -253,6 +317,7 @@ class StateCounter(Rule):
                 "no_stop",
                 "no_stop_short",
                 "size_increase",
+                "stop_widened",
                 "stop_late",
                 "add_to_loser",
                 "outside_hours",
@@ -381,9 +446,10 @@ class SizeVsBase(Rule):
     default_severity = "pause"
     title = "Risk above the base"
     description = (
-        "The risk of a trade at its first known stop is above base_usd x k, whatever the day's "
-        "result. Checked once per trade, at the entry or when the first stop appears; a trade "
-        "that never has a stop is left to no_stop. base_usd = 0 keeps the rule silent."
+        "The risk of a trade at its stop is above base_usd x k, whatever the day's result. "
+        "Checked whenever the risk grows: at the entry, at the first stop, after an add and when "
+        "the stop moves away. Reported once per trade; a trade that never has a stop is left to "
+        "no_stop. base_usd = 0 keeps the rule silent."
     )
     codes = ("size_vs_base",)
     builtin = True
@@ -411,24 +477,24 @@ class SizeVsBase(Rule):
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.checked: set[int] = set()
+        self.fired: set[int] = set()
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         trade = ev.trade
-        if self.p["base_usd"] <= 0 or ev.kind == "exit" or trade.no in self.checked:
+        if self.p["base_usd"] <= 0 or ev.kind == "exit" or trade.no in self.fired:
             return
-        risk = trade.initial_risk if trade.initial_risk is not None else trade.risk_max
-        if risk is None:
-            return  # no stop yet
-        self.checked.add(trade.no)
+        risk, before = trade.risk_now, trade.risk_before
+        if risk is None or (before is not None and risk <= before + EPS):
+            return  # no stop, or the risk did not grow: a cut or a tighter stop is no news
         limit = self.p["base_usd"] * self.p["k"]
         if risk > limit:
+            self.fired.add(trade.no)
             ratio = risk / self.p["base_usd"]
             self.alert(
                 ctx, ev.time, "size_vs_base",
                 f"Risk {risk:.0f} USD = {ratio:.1f}x the base of {self.p['base_usd']:g} USD",
                 trade, risk_usd=risk, base_usd=self.p["base_usd"], ratio=ratio,
-                at_entry=trade.initial_risk is not None, day_net_usd=ctx.closed_net_usd,
+                at_entry=ev.kind == "entry", day_net_usd=ctx.closed_net_usd,
                 below_peak_usd=ctx.peak_net_usd - ctx.closed_net_usd,
             )  # fmt: skip
 

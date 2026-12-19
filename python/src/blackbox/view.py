@@ -27,7 +27,7 @@ ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (a
 TRADE_FIELDS = (
     "trade_no", "symbol", "side", "entry_size", "max_size", "adds", "avg_entry", "avg_exit",
     "duration_sec", "result_usd_net", "result_r", "mae_usd", "mae_r", "mfe_usd", "mfe_r",
-    "initial_risk_usd", "no_stop_sec", "exit_reason",
+    "initial_risk_usd", "risk_usd_max", "no_stop_sec", "exit_reason",
 )  # fmt: skip
 
 
@@ -386,7 +386,9 @@ def view_of(
         "rules": {
             "trade_limit": alerts["trade_limit"] if alerts else None,
             "stop_within_sec": alerts["stop_within_sec"] if alerts else None,
+            "no_stop_alert_sec": alerts.get("no_stop_alert_sec") if alerts else None,
             "base_risk_usd": alerts.get("base_risk_usd") if alerts else None,
+            "risk_limit_usd": alerts.get("risk_limit_usd") if alerts else None,
             "day_closed": bool(alerts and alerts.get("day_closed")),
             "marked": alerts.get("marked") if alerts else None,
             "session_minutes": alerts.get("session_minutes") if alerts else None,

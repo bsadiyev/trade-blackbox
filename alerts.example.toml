@@ -31,6 +31,10 @@ countdown_sec = 120
 quiet_sec = 15          # shorter stretches are ignored
 alert_sec = 60          # stretches ending between quiet_sec and alert_sec give an info alert
 
+[rules.stop_widened]    # the stop moved further from the entry than the trade's first one
+window_sec = 5          # moves this soon after the entry still set the first stop
+tolerance_pct = 5       # moves up to this share of the stop's distance are ignored
+
 [rules.size_increase]   # size raised after the entry window
 entry_window_sec = 5
 
@@ -43,7 +47,7 @@ minutes = 120
 
 # ---------------------------------------------------------------- beyond the loss branch (D37)
 
-[rules.size_vs_base]    # risk at the first known stop above base_usd x k, on any side of the day
+[rules.size_vs_base]    # risk at the stop above base_usd x k, also after an add or a stop moved away
 base_usd = 0.0          # your base risk per trade in USD; 0 keeps the rule silent
 k = 1.5
 

@@ -249,15 +249,56 @@ def test_trading_hours():
     assert [a.code for a in run(win(0, "a"), rules) if a.rule == "h"] == ["outside_hours"]
 
 
+# --------------------------------------------------------------------------- stop_widened
+
+
+def widened(*records, **params):
+    alerts = run([*records, heartbeat(900 * S)], {"stop_widened": params} if params else None)
+    return [a for a in alerts if a.rule == "stop_widened"]
+
+
+def test_a_stop_moved_away_names_the_distance():
+    entry = fill(1, 0, "e", "sell", 1.0, 100.0, "short", 1.0)  # a short: away is up
+    first = stop_order(0, 2 * S, "s", "buy", 1.0, 101.0)
+    far = stop_order(0, 60 * S, "s", "buy", 1.0, 103.0, "updated")
+    (a,) = widened(entry, first, far)
+    assert a.message == "Stop moved away 60 s after entry: 3.00x the first distance"
+    assert (a.data["first_stop"], a.data["stop"], a.data["times"]) == (101.0, 103.0, 3.0)
+    assert widened(entry, first, far, tolerance_pct=100) != []
+    near = stop_order(0, 60 * S, "s", "buy", 1.0, 101.04, "updated")
+    assert widened(entry, first, near) == []  # within 5% of the distance
+    assert widened(entry, first, far, window_sec=60) == []
+
+
+def test_a_stop_cancelled_and_placed_further_away_is_moved_away():
+    entry = fill(1, 0, "e", "buy", 1.0, 100.0, "long", 1.0)
+    gone = stop_order(0, 30 * S, "as", "sell", 1.0, 99.0, "canceled", "canceled")
+    (a,) = widened(with_stop(-1, "a"), entry, gone, with_stop(40 * S, "b", 98.0))
+    assert a.time == T0 + 40 * S
+
+
+def test_the_first_stop_may_come_late_and_one_of_two_stops_may_fill():
+    entry = fill(1, 0, "e", "buy", 2.0, 100.0, "long", 2.0)
+    late = [entry, with_stop(40 * S, "a", 98.0, size=2.0)]
+    assert widened(*late) == []  # it is the first one
+    (a,) = widened(*late, with_stop(50 * S, "b", 97.0, size=2.0))
+    assert a.data["first_stop"] == 98.0
+    two = [with_stop(-2, "a", 99.0), with_stop(-1, "b", 98.0), entry]
+    out = fill(2, 20 * S, "as", "sell", 1.0, 99.0, "long", 1.0)
+    filled = stop_order(0, 20 * S, "as", "sell", 1.0, 99.0, "filled", "filled")
+    assert widened(*two, out, filled) == []  # the farther one was there from the start
+
+
 # --------------------------------------------------------------------------- settings
 
 
 def test_defaults_run_every_behavior_pattern_and_no_own_rule():
     s = parse({})
     assert [r.name for r in s.rules] == [
-        "fast_reentry", "loss_streak", "no_stop", "size_increase", "state_counter",
-        "session_deadline", "size_vs_base", "peak_giveback", "tilt_burst", "same_side_chain",
-        "warmup", "cross_account", "risk_zone", "scheduled_break", "day_closed", "after_violations",
+        "fast_reentry", "loss_streak", "no_stop", "stop_widened", "size_increase",
+        "state_counter", "session_deadline", "size_vs_base", "peak_giveback", "tilt_burst",
+        "same_side_chain", "warmup", "cross_account", "risk_zone", "scheduled_break",
+        "day_closed", "after_violations",
     ]  # fmt: skip
     assert s.outcome == DEFAULT_OUTCOME
 
