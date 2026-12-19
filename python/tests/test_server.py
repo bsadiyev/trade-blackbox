@@ -176,4 +176,4 @@ def test_install_keeps_the_site_and_never_overwrites_a_foreign_caddyfile():
     text = (SERVER / "install.sh").read_text(encoding="utf-8")
     assert '-e "$ETC/site.env" ]] && SITE=1' in text  # installed once: kept on every run
     assert 'head -n1 /etc/caddy/Caddyfile | grep -qF "$marker"' in text
-    assert 'install --quiet "$SRC/python[server]"' in text
+    assert '-r "$SRC/python/requirements/server.txt"' in text
