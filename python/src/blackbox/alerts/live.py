@@ -26,7 +26,7 @@ from ..days import trading_day, trading_day_start_ms
 from ..marked import CODE as MARKED_CODE
 from ..marked import RULE as MARK_RULE
 from ..marked import consequence, mark, reason
-from ..presses import close_time, press_path, read_presses
+from ..presses import close_time, day_close, press_path, read_presses, record_press
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
@@ -154,6 +154,20 @@ class LiveAlerts:
         self.session.engine.close_day(day, at)
         if self.notify_from is not None:
             self.status("day closed by you: a new entry today is reported as a violation")
+
+    def _close_by_limit(self, alert: Alert, day: str) -> None:
+        """The limit on rule breaks closes the day (D99): the line a press would write."""
+        try:
+            if day_close(read_presses(press_path(self.data_dir, day))) is not None:
+                return  # closed already, or the day is read again after a restart
+            recv = int(alert.time) + (self.offset or 0)
+            if trading_day(recv).isoformat() != day:  # at midnight the clocks may name two days
+                recv = int(alert.time)
+            record_press(self.data_dir, "close", recv, alert.time, by="limit")
+        except OSError as exc:  # the rules go on: the entries after the limit are still reported
+            self.status(f"alerts: the close of the day not written ({type(exc).__name__})")
+            return
+        self.status("day closed by your limit on rule breaks")
 
     # ---- the day after a day of violations (stage 10c part B, D57)
 
@@ -379,6 +393,8 @@ class LiveAlerts:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()
         self.count += 1
+        if alert.code == "daily_limit" and alert.data.get("count") == "breaks":
+            self._close_by_limit(alert, row["trading_day"])
         first_marked = alert.code == MARKED_CODE and row["trading_day"] not in self.marks_told
         if first_marked:
             self.marks_told.add(row["trading_day"])  # also when found in the log after a restart
@@ -494,7 +510,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
     limits = {
         k: [p["max"] for p in by_template.get("daily_limit", [])
             if p.get("count") == k and isinstance(p.get("max"), nums)]
-        for k in ("loss_r", "loss_usd", "trades", "losses")
+        for k in ("loss_r", "loss_usd", "trades", "losses", "breaks")
     }  # fmt: skip
     for v in limits["loss_r"]:
         out.append({"label": "Daily limit", "value": f"{_amount(v)} R"})
@@ -554,6 +570,8 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         out.append({"label": "Trade limit", "value": _amount(v)})
     for v in limits["losses"]:
         out.append({"label": "Losing-trade limit", "value": _amount(v)})
+    for v in limits["breaks"]:
+        out.append({"label": "Rule-break limit", "value": _amount(v)})
     return out
 
 
@@ -584,13 +602,15 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         config = {**config, "rules": rules}
     limits, stops = [], []
     base, risk_limit, closing, minutes = None, None, False, None
-    naked = []
+    naked, breaks = [], []
     for r in (config.get("rules") or {}).values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
             continue
         if r.get("template") == "daily_limit" and params.get("count") == "trades":
             limits.append(params.get("max"))
+        elif r.get("template") == "daily_limit" and params.get("count") == "breaks":
+            breaks.append(params.get("max"))
         elif r.get("template") == "day_closed":
             closing = True
         elif r.get("template") == "session_deadline" and params.get("mode") == "first_fill":
@@ -609,10 +629,12 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     limits = [x for x in limits if isinstance(x, nums)]
     stops = [x for x in stops if isinstance(x, nums)]
     naked = [x for x in naked if isinstance(x, nums)]
+    breaks = [x for x in breaks if isinstance(x, nums)]
     return {
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
+        "break_limit": min(breaks) if breaks else None,  # rule breaks per day (D99)
         "no_stop_alert_sec": min(naked) if naked else None,
         "base_risk_usd": base,
         "risk_limit_usd": risk_limit,  # base_usd x k: above it the trade is reported

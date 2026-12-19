@@ -386,6 +386,7 @@ def view_of(
         "rules": {
             "trade_limit": alerts["trade_limit"] if alerts else None,
             "stop_within_sec": alerts["stop_within_sec"] if alerts else None,
+            "break_limit": alerts.get("break_limit") if alerts else None,
             "no_stop_alert_sec": alerts.get("no_stop_alert_sec") if alerts else None,
             "base_risk_usd": alerts.get("base_risk_usd") if alerts else None,
             "risk_limit_usd": alerts.get("risk_limit_usd") if alerts else None,

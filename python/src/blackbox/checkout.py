@@ -136,6 +136,7 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in groups),
         "no_stop_on": f"in all, {where}" if len(nos) > 1 else "",
         "closed_ms": (view.get("session") or {}).get("closed_ms"),
+        "closed_by": (view.get("session") or {}).get("closed_by"),
         "limit_ms": min(a["time_ms"] for a in limits) if limits else None,
         "result": _day_result(view["accounts"]),
     }

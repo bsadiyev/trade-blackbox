@@ -103,13 +103,19 @@ action = "reminder"     # "reminder" (the day plan says so), "alert" (every entr
 [rules.max_trades]
 template = "daily_limit"
 enabled = false
-count = "trades"        # "trades", "losses", "loss_usd" or "loss_r"
+count = "trades"        # "trades", "losses", "loss_usd", "loss_r" or "breaks"
 max = 5
 
 [rules.max_loss_r]
 template = "daily_limit"
 enabled = false
 count = "loss_r"
+max = 3
+
+[rules.max_rule_breaks] # counted over all accounts, as "Rule breaks today" on the session screen
+template = "daily_limit"
+enabled = false
+count = "breaks"
 max = 3
 
 [rules.stop_within]

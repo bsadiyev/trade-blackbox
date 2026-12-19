@@ -32,10 +32,13 @@ SLOTS = (
     ("max_losses", "daily_limit", "Max losing trades per day", {"count": "losses"}),
     ("max_loss_usd", "daily_limit", "Max loss per day, USD", {"count": "loss_usd"}),
     ("max_loss_r", "daily_limit", "Max loss per day, R", {"count": "loss_r"}),
+    ("max_rule_breaks", "daily_limit", "Max rule breaks per day", {"count": "breaks"}),
     ("stop_within", "stop_within", "Stop within N seconds of the entry", {}),
     ("no_add_to_loser", "no_add_to_loser", "No adding to a losing position", {}),
     ("trading_hours", "trading_hours", "Trading hours", {}),
 )
+# What a line starts with when it is not the template's default
+SLOT_START = {"max_rule_breaks": {"max": 3}}
 
 
 def _param(p: Param) -> dict[str, Any]:
@@ -59,7 +62,13 @@ def form_schema() -> dict[str, Any]:
         "sound": [_param(p) for p in SOUND_PARAMS],
         "telegram": [_param(p) for p in TELEGRAM_PARAMS],
         "slots": [
-            {"name": name, "template": template, "title": title, "fixed": fixed}
+            {
+                "name": name,
+                "template": template,
+                "title": title,
+                "fixed": fixed,
+                "start": SLOT_START.get(name, {}),
+            }
             for name, template, title, fixed in SLOTS
         ],
         "templates": [

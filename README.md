@@ -159,7 +159,7 @@ Quantower version (fast re-entry after
 a loss, losing streak, no stop, size increase, state counter, session deadline). On top of them, habits on any side of
 the day: a stop moved away from the entry, risk above your base, giveback from the day's peak, bursts of entries or losses, re-entries on the same
 side at worse prices, a warm-up window (off by default) and an entry on one account during a pause or after a limit
-on another. Your own rules are daily limits, stop within N seconds, no adding to a loser and trading hours. Settings: `alerts.toml`, template
+on another. Your own rules are daily limits (trades, losses, rule breaks), stop within N seconds, no adding to a loser and trading hours. Settings: `alerts.toml`, template
 [alerts.example.toml](alerts.example.toml). `python -m blackbox alerts --replay --day YYYY-MM-DD` runs the same rules
 over a recorded day.
 

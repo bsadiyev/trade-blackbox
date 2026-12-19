@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .checkout import BROKEN_TEXT, facts, violations
-from .session import COPY_MS, _group_copies, pauses
+from .session import COPY_MS, _group_copies, closed_text, pauses
 
 SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is the earliest of these
 URGE_WINDOW_MIN = 10  # an entry this soon after an urge press counts as following it
@@ -180,7 +180,8 @@ def chronology(
     if closed_ms is not None:
         n = len(entries_after(groups, closed_ms))
         tail = "no entry after it" if not n else f"{n} {'entry' if n == 1 else 'entries'} after it"
-        event(closed_ms, "close", "flat", "Day closed by you", tail)
+        by = (view.get("session") or {}).get("closed_by")
+        event(closed_ms, "close", "flat", closed_text(by), tail)
 
     day = facts({**view, "alerts": feed}, presses, offset)
     urges = None
