@@ -16,10 +16,10 @@ pytest.importorskip("nacl")
 from starlette.testclient import TestClient  # noqa: E402
 
 from blackbox.site import totp  # noqa: E402
-from blackbox.site.accounts import Accounts, MailQueue  # noqa: E402
+from blackbox.site.accounts import AccountError, Accounts, MailQueue  # noqa: E402
 from blackbox.site.box import Box, load_key  # noqa: E402
 from blackbox.site.config import load_site_config  # noqa: E402
-from blackbox.site.limits import Limited, Limits  # noqa: E402
+from blackbox.site.limits import Limited, Limits, visitor  # noqa: E402
 from blackbox.site.mail import SmtpMailer  # noqa: E402
 from blackbox.site.passwords import Hasher, PasswordError, check_new  # noqa: E402
 from blackbox.site.store import Store  # noqa: E402
@@ -213,7 +213,7 @@ def test_weak_passwords_and_bad_addresses_are_refused(env):
      "a" * 65 + "@x.com"],
 )  # fmt: skip
 def test_an_address_a_mail_header_could_split_is_refused(email):
-    from blackbox.site.accounts import AccountError, normal_email
+    from blackbox.site.accounts import normal_email
 
     with pytest.raises(AccountError):
         normal_email(email)
@@ -236,6 +236,36 @@ def test_resend_is_limited(env):
     clock.t += 46
     assert post(c, "resend", {"email": "r@example.com"}).status_code == 200
     assert len(box.to("r@example.com")) == 3
+
+
+def test_an_address_with_an_account_gets_one_note_an_hour(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    before = len(box.to("t@example.com"))
+    for n in range(20):
+        accounts.register("t@example.com", "orchard velvet compass", f"192.0.2.{n}")
+    assert len(box.to("t@example.com")) == before + 1
+    clock.t += 3601
+    accounts.register("t@example.com", "orchard velvet compass", "192.0.2.1")
+    assert len(box.to("t@example.com")) == before + 2
+
+
+def test_confirmation_mails_are_limited_however_they_are_asked_for(env):
+    accounts, box, clock, app = env
+    for n in range(4):
+        accounts.register("n@example.com", PW, f"192.0.2.{n}")
+    accounts.resend("n@example.com", "192.0.2.50")
+    assert len(box.to("n@example.com")) == 5
+    clock.t += 46
+    accounts.resend("n@example.com", "192.0.2.51")  # the same answer, no mail
+    accounts.register("n@example.com", PW2, "192.0.2.52")
+    with pytest.raises(AccountError) as err:
+        accounts.sign_in("n@example.com", PW2, False, UA_PC, "192.0.2.53")
+    assert err.value.status == 403 and "our last message" in err.value.message
+    assert len(box.to("n@example.com")) == 5
+    # the link sent last still works, with the password of the latest sign-up (D84)
+    token = box.token("n@example.com", "confirm")
+    assert accounts.confirm(token, UA_PC, password=PW2) is not None
 
 
 # ---- sign-in and sessions
@@ -263,6 +293,33 @@ def test_sign_in_is_limited_per_address(env):
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
     clock.t += 901
     assert post(c, "signin", {"email": "t@example.com", "password": PW}).status_code == 200
+
+
+def test_wrong_passwords_of_one_visitor_do_not_lock_the_owner_out(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    for _ in range(10):
+        with pytest.raises(AccountError):
+            accounts.sign_in("t@example.com", "nope nope nope", False, UA_PC, "203.0.113.7")
+    with pytest.raises(AccountError) as err:  # that visitor is over the limit, whatever is typed
+        accounts.sign_in("t@example.com", PW, False, UA_PC, "203.0.113.7")
+    assert err.value.status == 429
+    kind, _ = accounts.sign_in("t@example.com", PW, False, UA_PC, "198.51.100.20")
+    assert kind == "session"
+
+
+def test_sign_in_is_limited_per_account_over_all_visitors(env):
+    accounts, box, clock, app = env
+    register_and_confirm(client(app), box, "t@example.com")
+    for n in range(100):
+        with pytest.raises(AccountError) as err:
+            accounts.sign_in("t@example.com", "nope nope nope", False, UA_PC, f"192.0.2.{n}")
+        assert err.value.status == 401
+    with pytest.raises(AccountError) as err:
+        accounts.sign_in("t@example.com", "nope nope nope", False, UA_PC, "198.51.100.20")
+    assert err.value.status == 429
+    clock.t += 901
+    assert accounts.sign_in("t@example.com", PW, False, UA_PC, "198.51.100.20")[0] == "session"
 
 
 def test_keep_me_signed_in_sets_a_lasting_cookie(env):
@@ -576,6 +633,32 @@ def test_limits_window():
     limits.hit("k", 2, 60)
 
 
+@pytest.mark.parametrize(
+    ("host", "counted"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("fe80::1%eth0", "fe80::/64"),
+        ("unknown", "unknown"),
+    ],
+)
+def test_a_visitor_is_counted_by_address_or_ipv6_network(host, counted):
+    assert visitor(host) == counted
+
+
+def test_the_website_counts_an_ipv6_network_as_one_visitor(env):
+    accounts, box, clock, app = env
+    codes = []
+    for n in range(11):
+        c = TestClient(app, base_url=SITE, client=(f"2001:db8::{n + 1:x}", 50000))
+        body = {"email": f"a{n}@example.com", "password": PW}
+        codes.append(post(c, "register", body).status_code)
+    assert codes == [200] * 10 + [429]
+
+
 def test_key_file_is_made_once(tmp_path):
     key = load_key(tmp_path / "k" / "secret.key")
     assert len(key) == 32 and load_key(tmp_path / "k" / "secret.key") == key
@@ -701,7 +784,7 @@ def test_schema_is_versioned(tmp_path):
 
 
 def test_sign_in_and_reset_still_look_up_an_address_made_under_the_earlier_rule():
-    from blackbox.site.accounts import AccountError, normal_email
+    from blackbox.site.accounts import normal_email
 
     with pytest.raises(AccountError):
         normal_email("a,b@x.com")

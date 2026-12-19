@@ -150,14 +150,15 @@ browser ── web ──reads──────────── traders/<id>/
 | The website is broken into | It cannot open stored keys: they are sealed for the supervisor, which has no address reachable from outside |
 | The whole server is taken over | Less to attack: SSH by key only, two open ports, automatic security updates, `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5) |
 | One trader sees another's data | The trader comes from the web session only, never from an address or a form; every route has a test with a second user |
-| Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per account and per address; an optional second factor; a sign-in from a new device is told by mail |
+| Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per visitor and account, per visitor and per account (D101); an optional second factor; a sign-in from a new device is told by mail |
 | Someone signs up first with another person's address | Until the address is confirmed the latest sign-up sets the password, and the link works only with it (D84) |
 | Finding out who is registered | Registration, sign-in and reset answer the same way whether the address exists or not; the details go by mail |
+| Unwanted mail to someone's address | Confirmation links and notes limited per address, however they are asked for (D101) |
 | Mass registration by bots | The address is confirmed before anything runs; registrations limited per address; a demo runs only while its page is open, with a cap on demos at a time and per address |
 | A stolen web session | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Lax`; "sign out everywhere"; the key is write-only on the page |
 | A foreign site sends requests | The checks of D43 stay: JSON body, own header, `Origin`; the strict CSP stays |
 | A key that can trade is connected | See "Read-only cannot be verified" |
-| One trader uses up the server | One key and at most three markets each, a memory limit per worker, a disk quota |
+| One trader uses up the server | One key and at most three markets each, a memory limit per worker, a disk quota; pages that read a day's log limited per trader (D101) |
 | The operator reads a trader's log | Possible by design, and the privacy page says so. No one opens a trader's data without that trader's request |
 
 ## Sign-in

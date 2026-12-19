@@ -266,7 +266,7 @@ class Accounts:
                     (pw_hash, user["id"]),
                 )
             self._send_confirm(user["id"], email)
-        else:
+        elif self.limits.allow(f"mail-known:{email}", 1, 3600):  # the answer stays the same
             self.mail.send(
                 email,
                 "Someone tried to create an account with your address",
@@ -285,7 +285,11 @@ class Accounts:
         if user is not None and user["confirmed_ms"] is None:
             self._send_confirm(user["id"], email)
 
-    def _send_confirm(self, user_id: int, email: str) -> None:
+    def _send_confirm(self, user_id: int, email: str) -> bool:
+        """False when the address got enough of these mails in the last hour, however they were
+        asked for; the link sent last still works."""
+        if not self.limits.allow(f"mail-confirm:{email}", 5, 3600):
+            return False
         token = self._link(user_id, "confirm", CONFIRM_MS)
         self.mail.send(
             email,
@@ -295,6 +299,7 @@ class Accounts:
             "If you did not create an account, ignore this message: nothing happens without the "
             "link.",
         )
+        return True
 
     def confirm(
         self, token: str, user_agent: str, keep: bool = False, password: str = ""
@@ -352,15 +357,18 @@ class Accounts:
         """("session", (token, Session)) or ("code", ticket) when the second step is on."""
         email = normal_email(email_text, new=False)
         self._limit(f"signin-ip:{ip}", 50, 900)
-        self._limit(f"signin:{email}", 10, 900)
+        # per visitor and account; the limit over all visitors is wider, so that one visitor's wrong
+        # passwords do not close the account to its owner (D101)
+        self._limit(f"signin:{email}:{ip}", 10, 900)
+        self._limit(f"signin-all:{email}", 100, 900)
         user = self.store.one("SELECT * FROM users WHERE email = ?", email)
         if not self.hasher.verify(user["pw_hash"] if user else None, password):
             raise AccountError(WRONG, 401)
         if user["confirmed_ms"] is None:
-            self._send_confirm(user["id"], email)
+            sent = self._send_confirm(user["id"], email)
+            link = "we sent the link again" if sent else "use the link in our last message"
             raise AccountError(
-                "Confirm your address first: we sent the link again. Until then, the demo is open.",
-                403,
+                f"Confirm your address first: {link}. Until then, the demo is open.", 403
             )
         if self.hasher.needs_rehash(user["pw_hash"]):
             with self.store.tx() as db:
@@ -382,7 +390,7 @@ class Accounts:
                     (digest(ticket), user["id"], int(keep), device, self.now() + TICKET_MS),
                 )
             return "code", ticket
-        self.limits.clear(f"signin:{email}")
+        self.limits.clear(f"signin:{email}:{ip}")
         return "session", self._new_session(user, keep, device)
 
     def second_step(self, ticket: str, code: str, ip: str) -> tuple[str, Session]:
@@ -401,7 +409,7 @@ class Accounts:
             raise AccountError("That code does not work. Try the next one from the app.", 401)
         with self.store.tx() as db:
             db.execute("DELETE FROM tickets WHERE token_hash = ?", (row["token_hash"],))
-        self.limits.clear(f"signin:{user['email']}")
+        self.limits.clear(f"signin:{user['email']}:{ip}")
         return self._new_session(user, bool(row["keep"]), row["device"])
 
     def _second_factor_ok(self, user: Any, code: str) -> bool:

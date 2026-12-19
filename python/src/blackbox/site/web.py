@@ -44,6 +44,7 @@ from .accounts import AccountError, Accounts, Session
 from .connect import KeyService
 from .demo import Demo, DemoError, Demos
 from .keys import NOTICE_VERSION
+from .limits import Limited, visitor
 
 COOKIE = "__Host-tb"
 DEMO_COOKIE = "__Host-tbdemo"
@@ -222,7 +223,7 @@ class Site:
     # ---- helpers
 
     def _ip(self, request: Request) -> str:
-        return request.client.host if request.client else "unknown"
+        return visitor(request.client.host) if request.client else "unknown"
 
     def _session(self, request: Request) -> Session | None:
         return self.accounts.session(request.cookies.get(COOKIE))
@@ -505,6 +506,13 @@ class Site:
         def run() -> Response:
             own = self._own(request)
             status = 200
+            if name == "checkout":  # reads the day's log, unlike the others
+                try:
+                    self.accounts.limits.hit(f"checkout:{own.user_id}", 30, 60)
+                except Limited as exc:
+                    raise DemoError(
+                        "Too many requests. Try again in a minute.", 429, exc.retry_after
+                    ) from None
             if name == "view":
                 data: Any = own.view()
             elif name == "state":

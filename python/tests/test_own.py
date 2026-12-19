@@ -449,6 +449,19 @@ def test_plan_rules_display_and_checkout_of_each_trader_stay_apart(own):
     assert a.get("/my/api/checkout", params={"day": "../../x"}).status_code == 404
 
 
+def test_the_check_out_is_limited_per_trader(own):
+    a, folder_a = recording(own, "a@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    for folder in (folder_a, folder_b):
+        (folder / f"events_{today()}.jsonl").write_text("", encoding="utf-8")
+    assert [a.get("/my/api/checkout").status_code for _ in range(30)] == [200] * 30
+    r = a.get("/my/api/checkout")
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+    assert r.json()["message"] == "Too many requests. Try again in a minute."
+    assert b.get("/my/api/checkout").status_code == 200  # the other trader has a limit of their own
+    assert a.get("/my/api/state").status_code == 200
+
+
 def test_reports_of_each_trader_stay_apart(own):
     a, folder_a = recording(own, "a@example.com")
     b, _ = recording(own, "b@example.com")
