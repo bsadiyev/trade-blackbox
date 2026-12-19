@@ -6,7 +6,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src" / "blackbox"
 
 FORBIDDEN = [
-    re.compile(r"\.(post|put|patch|delete)\("),
+    re.compile(r"(?<!_queue)\.(post|put|patch|delete)\("),  # `_queue.put` is a thread's queue
     re.compile(r"cancel-all|close-all"),
     re.compile(r"[\"']/orders"),
     re.compile(r"method\s*=\s*[\"'](POST|PUT|PATCH|DELETE)", re.I),
@@ -20,7 +20,7 @@ TELEGRAM = "telegram.py"
 
 def test_no_write_calls_in_source():
     offenders = []
-    for path in sorted([*SRC.glob("*.py"), *SRC.glob("site/*.py")]):  # with the website
+    for path in sorted(SRC.rglob("*.py")):  # with the alerts and the website
         if path.name == TELEGRAM:
             continue
         text = path.read_text(encoding="utf-8")

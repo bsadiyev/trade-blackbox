@@ -37,6 +37,23 @@ jobs:
       - name: Test
         run: pytest
 
+  rules:
+    name: pull request rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Changelog and decisions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/check_pr.py "$BASE" "$HEAD"
+
   secrets:
     name: secret scan
     runs-on: ubuntu-latest

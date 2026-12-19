@@ -6,8 +6,59 @@
       "Read(./.env.*.local)",
       "Edit(./.env)",
       "Edit(./.env.local)",
-      "Edit(./.env.*.local)"
+      "Edit(./.env.*.local)",
+      "Read(.env)",
+      "Read(.env.local)",
+      "Edit(.env)",
+      "Edit(.env.local)",
+      "Bash(git reset --hard*)",
+      "PowerShell(git reset --hard*)",
+      "Bash(git clean *)",
+      "PowerShell(git clean *)",
+      "Bash(git checkout -- *)",
+      "PowerShell(git checkout -- *)",
+      "Bash(git restore *)",
+      "PowerShell(git restore *)",
+      "Bash(git stash drop*)",
+      "PowerShell(git stash drop*)",
+      "Bash(git stash clear*)",
+      "PowerShell(git stash clear*)",
+      "Bash(git push *--force*)",
+      "PowerShell(git push *--force*)",
+      "Bash(git push -f*)",
+      "PowerShell(git push -f*)",
+      "Bash(gh pr merge*)",
+      "PowerShell(gh pr merge*)",
+      "Bash(gh api *merge*)",
+      "PowerShell(gh api *merge*)",
+      "Bash(gh release edit *--draft=false*)",
+      "PowerShell(gh release edit *--draft=false*)",
+      "Bash(gh release delete*)",
+      "PowerShell(gh release delete*)",
+      "Bash(gh repo delete*)",
+      "PowerShell(gh repo delete*)"
+    ],
+    "ask": [
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/scripts/**)"
     ],
     "defaultMode": "default"
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/on-stop.sh"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

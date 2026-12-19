@@ -25,6 +25,15 @@ def _tracked_files() -> list[Path]:
     return [REPO_ROOT / name for name in out.decode("utf-8").split("\0") if name]
 
 
+def test_raw_logs_only_as_fixtures_and_samples():
+    """Raw logs and CSV output stay out of the repository: only anonymized fixtures, the demo's
+    copy of one and the synthetic sample."""
+    allowed = ("python/tests/fixtures/", "python/src/blackbox/demo/", "examples/sample/")
+    names = [p.relative_to(REPO_ROOT).as_posix() for p in _tracked_files()]
+    logs = [n for n in names if n.endswith((".jsonl", ".jsonl.gz", ".csv"))]
+    assert logs and [n for n in logs if not n.startswith(allowed)] == []
+
+
 def test_no_api_keys_in_tracked_files():
     offenders = []
     for path in _tracked_files():

@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — Rules of the repository as checks (D96)
+- `scripts/check.sh` runs every check of a pull request: ruff, pytest and `scripts/check_pr.py` (a changelog entry with
+  the date of its commits, older dates unchanged, a new dependency with its decision). CI runs the pull request rules as
+  a job of their own.
+- Tests: raw logs and CSV output only as fixtures and samples; the read-only guard reads every module of the package.
+- `CLAUDE.md` is shorter and gives the reason of a rule; `REVIEW.md` says what a review looks for; the `verify` skill
+  starts the website on recorded sandbox data. `.claude/settings.json` refuses commands that cannot be undone.
+
 ### 2026-12-19 — Prices of markets with two names (D95)
 - MAE, MFE and the price now work for markets whose short name differs from the name of their prices (`BTC` /
   `BTCUSDT`): such trades were flagged `no_ticks`. The raw logs hold the prices, so earlier days are right after a rebuild.
