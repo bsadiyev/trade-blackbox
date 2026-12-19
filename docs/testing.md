@@ -2,6 +2,8 @@
 
 ## Automated tests
 
+Every check of a pull request in one command, from the repository's root: `bash scripts/check.sh` (D96).
+
 ```
 cd python
 pytest
