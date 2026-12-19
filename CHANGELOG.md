@@ -14,7 +14,7 @@ Every entry carries the date the change was made.
 - Session screen: "Session over." in place of "Day over." for such a session, with the New York time from which a new
   session can start and a countdown to it, then "Ready for a new session". An early entry says how long the rest was and
   how long it has to be. After a deadline of today's own session the screen says when the next session can start.
-- Telegram: the deadline of such a session says from when a new one can start. The rule's description and the day plan
+- Telegram: the message of a session deadline says from when the next session can start. The rule's description and the day plan
   say the 4 hours too.
 - A restart and `alerts --replay` read the session from the log of the day before.
 

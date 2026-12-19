@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from ..days import trading_day
 from ..rebuild import TradeEvent
-from ..sessions import Session, ny_time
+from ..sessions import Session, next_session, ny_time
 from .engine import Alert, Context, Rule, register
 from .params import Param
 
@@ -347,6 +347,7 @@ class SessionDeadline(Rule):
                 data["new_session_ms"] = ctx.session.free_at
         elif self.p["mode"] == "first_fill":
             since = "first fill"
+            data = {"next_session_ms": next_session(t, ctx.session)}
         self.alert(
             ctx, t, "session_deadline",
             f"{self.p['minutes']} min since the {since}: session deadline",

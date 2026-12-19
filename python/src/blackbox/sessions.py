@@ -99,8 +99,28 @@ def sessions_before(folder: Path, day: str) -> dict[str, Session]:
     return found
 
 
+def next_session(deadline: float, session: Session | None) -> float | None:
+    """After a deadline of the day's own session: when the next one can start, the coming midnight
+    or the end of the rest, whichever is later. None while a position is open."""
+    free = session.free_at if session is not None else None
+    day = trading_day(int(deadline)) + timedelta(days=1)
+    return None if free is None else max(free, float(trading_day_start_ms(day)))
+
+
 def resume_text(data: dict[str, Any]) -> str:
-    """What an alert of a session past midnight says about the next session; "" for any other."""
+    """What the alert of a session deadline, or of an entry after one that passed the day before,
+    says about the next session; "" for any other alert."""
+    if "next_session_ms" in data:
+        at = data["next_session_ms"]
+        if at is None:
+            return (
+                f"The next session can start after midnight NY, {REST_HOURS} hours after your "
+                "position is closed at the earliest."
+            )
+        return (
+            f"The next session can start from {ny_time(at)} NY if you open no more trades. "
+            f"It needs {REST_HOURS} hours after your last trade closes, also across midnight."
+        )
     if not data.get("carried"):
         return ""
     need = f"{REST_HOURS}:00"

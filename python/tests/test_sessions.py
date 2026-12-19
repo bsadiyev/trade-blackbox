@@ -96,6 +96,23 @@ def test_no_trade_after_midnight_tells_no_deadline_but_the_rest_still_counts():
     assert minutes_of(rested, *CODES) == []
 
 
+def test_an_evening_deadline_says_in_advance_when_the_next_session_can_start(tmp_path):
+    """21:00 to 23:00, last trade closed 22:50: an entry at 00:10 is early, and was announced."""
+    evening = (-180, -70)
+    found = alerts_of(timeline(trades(evening, (10, 11)), beats(20)))
+    assert minutes_of(found, *CODES) == [
+        ("session_deadline", -60.0),
+        ("entry_after_deadline", 10.0),
+    ]
+    told = next(alert_text(a) for a in found if a.code == "session_deadline")
+    assert "The next session can start from 02:50 NY if you open no more trades." in told
+    sig = screen(tmp_path, 5, [evening])["signal"]  # before that entry
+    assert "ended at 23:00 NY. A new one can start from 02:50 NY" in sig["sub"][1]
+    held = alerts_of(timeline(trades((-180, 30)), beats(40)))
+    told = next(alert_text(a) for a in held if a.code == "session_deadline")
+    assert "4 hours after your position is closed at the earliest." in told
+
+
 def test_an_open_position_holds_the_rest():
     held = timeline(trades((-30, 400), (410, 411)), beats(420))
     assert minutes_of(alerts_of(held), *CODES) == [("entry_after_deadline", 410.0)]
