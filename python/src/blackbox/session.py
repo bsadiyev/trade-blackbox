@@ -473,13 +473,19 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
     return rows
 
 
-def close_row(closed_ms: float, accounts: list[int], open_now: int) -> dict[str, Any]:
-    """The trader's close in the list of alerts: a fact from the presses, not from a rule."""
+def closed_text(by: str | None) -> str:
+    return f"Day closed by {'your limit on rule breaks' if by == 'limit' else 'you'}"
+
+
+def close_row(
+    closed_ms: float, accounts: list[int], open_now: int, by: str | None = None
+) -> dict[str, Any]:
+    """The close of the day in the list of alerts: a fact from the presses, not from a rule."""
     n = len(accounts)
     where = f"Covers all {n} accounts" if n > 1 else "Covers every account"
     if open_now:
         where += f" · {open_now} position{'s' * (open_now != 1)} open"
-    return {"time_ms": closed_ms, "text": "Day closed by you", "accounts": where, "level": "info"}
+    return {"time_ms": closed_ms, "text": closed_text(by), "accounts": where, "level": "info"}
 
 
 # --------------------------------------------------------------------------- the large signal
@@ -548,8 +554,11 @@ def signal(
     naked_alerted: set,
     now: float | None,
     closed_ms: float | None = None,
+    closed_by: str | None = None,
 ) -> dict[str, Any]:
     feed = view["alerts"] or []
+    by_limit = closed_by == "limit"  # the limit on rule breaks closed the day (D99)
+    who = "your limit on rule breaks" if by_limit else "you"
     plan = view.get("plan") or []
     marked = (view.get("rules") or {}).get("marked") or {}
     positions = view["positions"]
@@ -585,7 +594,7 @@ def signal(
         a = after[0]
         facts = _entry_facts(after, view)
         if closed_ms is not None:
-            facts.append(f"you closed the day at {fmt_time(closed_ms)}")
+            facts.append(f"{_closed_by(who)} at {fmt_time(closed_ms)}")
         sub = [" · ".join(x for x in facts if x), resume_text(a.get("data") or {})]
         if limits:
             sub.append(_entries_after(view, limits[0]["time_ms"]))
@@ -610,6 +619,15 @@ def signal(
         sub.append(_entries_after(view, a["time_ms"]) or FOLLOW_UP.get(a.get("code")) or "")
         if everywhere:
             sub[1] = sub[1].replace("A new entry today is", "A new entry today on any account is")
+            if by_limit:
+                sub[0] += " The day is closed."
+            if by_limit and positions:
+                one = len(_group_copies(positions)) == 1
+                sub.append(
+                    f"The open position{'' if one else 's'} can be managed and closed."
+                    + " Adding is reported as a violation."
+                    * bool((view.get("rules") or {}).get("day_closed"))
+                )
         if a.get("code") == "session_deadline":
             sub.append(_next_session(view, a))
         return base | {
@@ -624,12 +642,13 @@ def signal(
     late = _held_entries(feed, positions, now, CLOSE_CODES) if closed_ms is not None else []
     if late:
         a = late[0]
-        facts = [*_entry_facts(late, view), f"you closed the day at {fmt_time(closed_ms)}"]
+        facts = [*_entry_facts(late, view), f"{_closed_by(who)} at {fmt_time(closed_ms)}"]
         cover = f"The rule covers all {len(accounts)} accounts. " if len(accounts) > 1 else ""
         added = a.get("code") == "add_after_close"
         return base | {
             "level": "violation",
-            "label": f"Violation · {'add' if added else 'entry'} after you closed the day",
+            "label": f"Violation · {'add' if added else 'entry'} after "
+            f"{'the day was closed' if by_limit else 'you closed the day'}",
             "phrase": f"{a.get('message')}.",
             "sub": [" · ".join(x for x in facts if x), f"{cover}Recording goes on."],
         }
@@ -725,7 +744,7 @@ def signal(
             "facts": _rule_figures(view),
         }
 
-    broken_now = _broken_open(view, feed, closed_ms)
+    broken_now = _broken_open(view, feed, closed_ms, who)
     if broken_now is not None:
         return base | broken_now
 
@@ -737,7 +756,7 @@ def signal(
             where = accounts_text([p["account"] for p in positions], capital=False)
             it = "The position" if groups == 1 else "The positions"
             lines = [
-                f"Closed by you at {fmt_time(closed_ms)}. "
+                f"Closed by {who} at {fmt_time(closed_ms)}. "
                 f"{it} on {where} can be managed and closed."
             ]
             if reported:
@@ -747,7 +766,7 @@ def signal(
                 " before the daily limit" if any(c["label"] == "Daily limit" for c in plan) else ""
             )
             when = f" at {fmt_time(closed_ms)}" if breaks else ""  # else beside the phrase
-            lines = [f"Closed by you{when}{early}. New entries stop here; recording goes on."]
+            lines = [f"Closed by {who}{when}{early}. New entries stop here; recording goes on."]
             entered = _entries_after(view, closed_ms)
             if entered:
                 lines.append(entered)
@@ -849,7 +868,13 @@ def _entries_after(view: dict, ms: float) -> str:
     return f"{len(late)} entries after that · last at {fmt_time(max(late))}."
 
 
-def _broken_open(view: dict, feed: list[dict], closed_ms: float | None) -> dict[str, Any] | None:
+def _closed_by(who: str) -> str:
+    return "you closed the day" if who == "you" else f"the day was closed by {who}"
+
+
+def _broken_open(
+    view: dict, feed: list[dict], closed_ms: float | None, who: str = "you"
+) -> dict[str, Any] | None:
     """The state of open trades that broke a rule: what was broken, the size and the risk now. It
     stays until they are closed, also when the size was cut back: the rule was broken."""
     keys = {x for touched in rule_breaks(feed) for x in touched}
@@ -882,7 +907,8 @@ def _broken_open(view: dict, feed: list[dict], closed_ms: float | None) -> dict[
             )
     one = len(groups) == 1
     if closed_ms is not None:
-        lines.append(f"You closed the day at {fmt_time(closed_ms)}.")
+        said = _closed_by(who)
+        lines.append(f"{said[0].upper()}{said[1:]} at {fmt_time(closed_ms)}.")
     lines.append(f"This stays until the {'trade is' if one else 'trades are'} closed.")
     return {
         "level": "pause",
@@ -1082,7 +1108,9 @@ def account_tiles(
         if naked:
             level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
         elif no in sig.get("after", ()):
-            level, state = "violation", "Entry after the limit" if sig["over"] else "Too early"
+            added = after_close.get(no) == "add_after_close"
+            over = "Added after the limit" if added else "Entry after the limit"
+            level, state = "violation", over if sig["over"] else "Too early"
         elif sig["level"] == "limit" or sig.get("over"):
             level, state = "limit", "Session over" if "resume_ms" in sig else "Day over"
         elif no in after_close:
@@ -1172,12 +1200,13 @@ def session_view(
     }
     press = day_close(presses)
     closed_ms = press_time(press, offset) if press is not None else None
-    sig = signal(view, pause_list, naked_alerted, now, closed_ms)
+    closed_by = (press.get("by") or "you") if press is not None else None
+    sig = signal(view, pause_list, naked_alerted, now, closed_ms, closed_by)
     calm = sig["level"] == "ok" or sig.get("day_closed", False)
     if calm:  # what was kept today (D91), under the day's figures
         from .kept import kept
 
-        day = kept(view, view["alerts"], presses, offset, now, closed_ms)
+        day = kept(view, view["alerts"], presses, offset, now, closed_ms, closed_by)
         sig["kept"] = [k for k in day if k["key"] != "rules"]
     if not process_mode and calm:
         sig["label"] = "Calm" if closed_ms is None else "Day closed"
@@ -1190,7 +1219,7 @@ def session_view(
             if t["entry_ms"] < closed_ms and (t["exit_ms"] is None or t["exit_ms"] > closed_ms)
         ]  # fmt: skip
         nos = [a["no"] for a in view["accounts"]]
-        alerts.append(close_row(closed_ms, nos, len(_group_copies(open_then))))
+        alerts.append(close_row(closed_ms, nos, len(_group_copies(open_then)), closed_by))
         alerts.sort(key=lambda a: -a["time_ms"])
     urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
     attention = sum(1 for t in tiles if t["level"] in ("violation", "pause", "limit"))
@@ -1204,5 +1233,6 @@ def session_view(
         "alerts": alerts,
         "urges": {"count": len(urges), "last_ms": max(urges) if urges else None},
         "closed_ms": closed_ms,
+        "closed_by": closed_by,
         "hint": hint or size_hint([], {}, {}, None),
     }

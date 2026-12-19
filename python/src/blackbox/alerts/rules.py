@@ -11,6 +11,7 @@ from datetime import UTC, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ..breaks import COPY_MS
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent
 from ..sessions import Session, next_session, ny_time
@@ -908,7 +909,7 @@ class DayClosed(Rule):
     description = (
         'After "Close the day" on the session screen every new entry that trading day, on any '
         "account, is reported, and so is every order that adds to an open position. Managing and "
-        "closing a position is not."
+        "closing a position is not. The limit on rule breaks closes the day too."
     )
     codes = ("entry_after_close", "add_after_close")
     builtin = True
@@ -922,7 +923,10 @@ class DayClosed(Rule):
         if closed is None or ev.time < closed:
             return
         after = (ev.time - closed) / 1000
+        by_limit = ctx.shared.closed_by_limit
         if ev.kind == "entry":
+            if by_limit:
+                return  # the limit itself reports it: one entry, one violation
             self.alert(
                 ctx, ev.time, "entry_after_close", "Entry after you closed the day", ev.trade,
                 after_sec=after,
@@ -932,8 +936,11 @@ class DayClosed(Rule):
             if order == ev.trade.entry_order_id or order in self.orders:
                 return  # the rest of an entry order sent before, or more fills of one add
             self.orders.add(order)
+            if by_limit and ev.time - closed <= COPY_MS:
+                return  # the add that reached the limit, or its copy on another account
+            who = "the day was closed" if by_limit else "you closed the day"
             self.alert(
-                ctx, ev.time, "add_after_close", "Added to a position after you closed the day",
+                ctx, ev.time, "add_after_close", f"Added to a position after {who}",
                 ev.trade, after_sec=after,
             )  # fmt: skip
 
@@ -989,7 +996,8 @@ class DailyLimit(Rule):
     description = (
         "A limit per trading day on trades, losses, net loss in USD, loss in R or rule breaks. "
         "Reaching it is reported once; every entry after that is reported too. Rule breaks are "
-        'counted over all accounts, as "Rule breaks today" on the session screen.'
+        'counted over all accounts, as "Rule breaks today" on the session screen; their limit also '
+        'closes the day, as "End the day" does.'
     )
     codes = ("daily_limit", "entry_over_limit")
     default_severity = "limit"
@@ -1038,6 +1046,8 @@ class DailyLimit(Rule):
             ctx, t, "daily_limit", f"Daily limit reached: {self._text()}", ctx.open.get(trade_no),
             value=float(shared.breaks), max=float(self.p["max"]), count="breaks",
         )  # fmt: skip
+        if shared.closed_at is None:  # as "End the day" does
+            shared.closed_at, shared.closed_by_limit = t, True
 
     def _entry_after_breaks(self, ev: TradeEvent, ctx: Context) -> bool:
         over = ctx.shared.breaks_over.get(self.name)

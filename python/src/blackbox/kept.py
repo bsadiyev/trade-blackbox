@@ -27,6 +27,7 @@ def kept(
     offset: float,
     now: float | None,
     closed_ms: float | None = None,
+    closed_by: str | None = None,
 ) -> list[dict[str, Any]]:
     """The day's kept rules, in a fixed order. `feed` None: alerts did not run, nothing is known
     about rules; `presses` None: no presses file, the pause ends with its countdown."""
@@ -93,9 +94,13 @@ def kept(
         fact("size", f"Risk within {fmt_usd(most).removesuffix('.00')}", ok, len(groups))
 
     limits = [a["time_ms"] for a in feed if a.get("code") == "daily_limit" and a.get("time_ms")]
-    if limits:
+    if closed_ms is None:
+        session = view.get("session") or {}
+        closed_ms, closed_by = session.get("closed_ms"), session.get("closed_by")
+    # a limit that closed the day (D99) holds for adds too
+    added = closed_by == "limit" and any(a.get("code") == "add_after_close" for a in feed)
+    if limits and not added:
         since("limit", "Limit kept", min(limits))
-    closed = closed_ms if closed_ms is not None else (view.get("session") or {}).get("closed_ms")
-    if closed is not None:
-        since("closed", "Day ended", closed)
+    if closed_ms is not None and not (closed_by == "limit" and limits):  # one fact, not two
+        since("closed", "Day ended", closed_ms)
     return out

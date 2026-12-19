@@ -89,7 +89,7 @@ function facts() {
     + row("Without a stop", dur(f.no_stop_sec), esc(f.no_stop_on));
   const lines = [];
   if (f.limit_ms != null) lines.push(`Daily limit reached at <span class="m">${clockAt(f.limit_ms)}</span>.`);
-  if (f.closed_ms != null) lines.push(`Day closed by you at <span class="m">${clockAt(f.closed_ms)}</span>.`);
+  if (f.closed_ms != null) lines.push(`Day closed by ${f.closed_by === "limit" ? "your limit on rule breaks" : "you"} at <span class="m">${clockAt(f.closed_ms)}</span>.`);
   $("end").innerHTML = lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div>`
     + (f.limit_ms != null ? '<div style="margin-top:10px">Review tomorrow.</div>' : "");
 }

@@ -249,8 +249,8 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
 | `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, counted across New York midnight like the deadline, D93; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
-| `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press) |
-| `add_after_close` | `day_closed` | an order that adds to a position after the close (once per order; not the rest of the entry order) |
+| `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
+| `add_after_close` | `day_closed` | an order that adds to a position after the close, the trader's or the limit's (once per order; not the rest of the entry order, nor the add that reached the limit) |
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
 
 One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
@@ -343,6 +343,7 @@ rebuilt from it. One JSON object per line, appended; the day is the New York tra
 | Field | Meaning |
 |---|---|
 | `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button. `close`: "Close the day" (stage 10c, D56); the first one of a day counts, there is no undo |
+| `by` | only on a `close` line: `limit` when the limit on rule breaks closed the day (D99). Absent on a press |
 | `recv_ms` | PC time of the press, epoch ms |
 | `server_ms` | Server time the screen showed at the press (the PC time mapped by the newest frame's offset, D24); `null` if unknown |
 

@@ -26,7 +26,7 @@ from ..days import trading_day, trading_day_start_ms
 from ..marked import CODE as MARKED_CODE
 from ..marked import RULE as MARK_RULE
 from ..marked import consequence, mark, reason
-from ..presses import close_time, press_path, read_presses
+from ..presses import close_time, day_close, press_path, read_presses, record_press
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
@@ -154,6 +154,20 @@ class LiveAlerts:
         self.session.engine.close_day(day, at)
         if self.notify_from is not None:
             self.status("day closed by you: a new entry today is reported as a violation")
+
+    def _close_by_limit(self, alert: Alert, day: str) -> None:
+        """The limit on rule breaks closes the day (D99): the line a press would write."""
+        try:
+            if day_close(read_presses(press_path(self.data_dir, day))) is not None:
+                return  # closed already, or the day is read again after a restart
+            recv = int(alert.time) + (self.offset or 0)
+            if trading_day(recv).isoformat() != day:  # at midnight the clocks may name two days
+                recv = int(alert.time)
+            record_press(self.data_dir, "close", recv, alert.time, by="limit")
+        except OSError as exc:  # the rules go on: the entries after the limit are still reported
+            self.status(f"alerts: the close of the day not written ({type(exc).__name__})")
+            return
+        self.status("day closed by your limit on rule breaks")
 
     # ---- the day after a day of violations (stage 10c part B, D57)
 
@@ -379,6 +393,8 @@ class LiveAlerts:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()
         self.count += 1
+        if alert.code == "daily_limit" and alert.data.get("count") == "breaks":
+            self._close_by_limit(alert, row["trading_day"])
         first_marked = alert.code == MARKED_CODE and row["trading_day"] not in self.marks_told
         if first_marked:
             self.marks_told.add(row["trading_day"])  # also when found in the log after a restart

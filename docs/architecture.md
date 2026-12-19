@@ -144,6 +144,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   cannot be closed. `LiveAlerts` reads the file every second (with the plan) and calls `Engine.close_day`, which
   sets `DayShared.closed_at` for all accounts; the rule `day_closed` reports entries and adds after it.
   `alerts --replay` reads the same file beside the log, so a replay gives the same alerts.
+- The limit on rule breaks (D99) sets `closed_at` in the engine itself, so a replay finds the close in the log, and
+  `LiveAlerts` writes the `close` line with `by` = `limit` for the screens, the prices and the website.
 - `session.py` shows the closed day as a calm state, the violation while its position is open (at least 60 s), and
   the close itself as a row in the alerts. A closed day has no pause to wait for.
 - The check-out (`web/checkout.html`, served by the app at `/checkout/`, `?day=` for an earlier recorded day) reads

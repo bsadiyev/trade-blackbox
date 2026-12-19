@@ -133,7 +133,8 @@ class DayShared:
     limits: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (time, rule)
     # account -> (session past midnight whose deadline was reached, rule): ends with its rest (D93)
     sessions_over: dict[int, tuple[Session, str]] = field(default_factory=dict)
-    closed_at: float | None = None  # the trader closed the day (stage 10c), server time
+    closed_at: float | None = None  # the day was closed (stage 10c), server time
+    closed_by_limit: bool = False  # by the limit on rule breaks (D99), not by the trader
     marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
 
     broken: list[dict[str, Any]] = field(default_factory=list)  # the alerts that are rule breaks

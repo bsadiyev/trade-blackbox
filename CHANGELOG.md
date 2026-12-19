@@ -10,6 +10,8 @@ Every entry carries the date the change was made.
 - New own rule "Max rule breaks per day" (`daily_limit` with `count = "breaks"`), off until switched on. It counts what
   "Rule breaks today" shows, over all accounts. At the limit the session screen says "Day over.", and every entry after
   that, on any account, is a violation.
+- The limit also closes the day, as "End the day" does: adding to an open position after it is a violation, prices of the
+  session stop, and the check-out opens. The screens say "Day closed by your limit on rule breaks". There is no undo.
 - Session screen: "Rule breaks today 2 of 3" while the limit is on. The day plan can lower the limit for the day.
 
 ### 2026-12-19 — The stop and the risk through the whole trade (D98)
