@@ -433,7 +433,7 @@ def test_the_limit_on_rule_breaks_is_a_row_that_can_only_be_lowered():
     rule = {"max_rule_breaks": {"template": "daily_limit", "count": "breaks", "max": 3}}
     specs = parse({"rules": rule}).rules
     row = next(r for r in form(specs, None, None, False) if r["key"] == "limit.max_rule_breaks")
-    assert row["name"] == "Daily rule-break limit" and row["parts"] == [0, "rule breaks"]
+    assert row["name"] == "Close the day after" and row["parts"] == [0, "rule breaks"]
     assert row["ceiling_text"] == "up to 3"
     assert check(specs, {"rules": {"max_rule_breaks": {"max": 2}}}, None, False)[1] == []
     assert check(specs, {"rules": {"max_rule_breaks": {"max": 4}}}, None, False)[1] != []

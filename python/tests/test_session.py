@@ -13,6 +13,7 @@ import pytest
 from test_app import _cookie, _post, served  # noqa: F401 (pytest fixture)
 
 from blackbox.alerts import parse
+from blackbox.alerts.editor import form_schema
 from blackbox.alerts.live import plan_chips, rules_view
 from blackbox.dashboard import LiveView, make_server, session_page
 from blackbox.days import trading_day
@@ -389,6 +390,15 @@ def test_plan_chips_show_what_was_set_before_the_session():
     assert chips["Base risk"] == "$100" and chips["Stop within"] == "0:30"
     assert chips["Daily limit"] == "3 R" and chips["Pause after 2 losses"] == "2:00"
     assert rules_view([config])["plan"] == plan_chips(config["rules"])
+
+
+@pytest.mark.parametrize(("most", "said"), [(1, "1 rule break"), (3, "3 rule breaks")])
+def test_the_limit_on_rule_breaks_has_one_name_on_every_screen(most, said):
+    rule = {"max_rule_breaks": {"template": "daily_limit", "count": "breaks", "max": most}}
+    chips = plan_chips(parse({"rules": rule}).config_record()["rules"])
+    assert {"label": "Close the day after", "value": said} in chips
+    title = next(s["title"] for s in form_schema()["slots"] if s["name"] == "max_rule_breaks")
+    assert title == "Close the day after N rule breaks"
 
 
 # --------------------------------------------------------------------------- presses

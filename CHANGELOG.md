@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — A clearer name for the limit on rule breaks
+- The own rule "Max rule breaks per day" is now "Close the day after N rule breaks", the day plan's line and the session
+  screen's chip "Close the day after": the name says what the limit does. The rule itself and its name in `alerts.toml`,
+  `max_rule_breaks`, stay as they were.
+
 ### 2026-12-19 — Limits of the website (D101)
 - Sign-in: wrong passwords are counted per visitor and account, 10 in 15 minutes, so a visitor's mistakes do not close the
   account to its owner. Over all visitors an account takes 100 tries in 15 minutes.

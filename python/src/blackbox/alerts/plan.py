@@ -455,7 +455,7 @@ def form(
         elif count == "trades":
             name, inp, parts, ceil = "Daily trade limit", {}, [0, "trades"], f"up to {_num(c)}"
         elif count == "breaks":
-            name, inp, parts = "Daily rule-break limit", {}, [0, "rule breaks"]
+            name, inp, parts = "Close the day after", {}, [0, "rule breaks"]
             ceil = f"up to {_num(c)}"
         else:
             name, inp, parts = "Daily losing-trade limit", {}, [0, "losing trades"]
