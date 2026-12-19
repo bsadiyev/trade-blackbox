@@ -13,7 +13,8 @@ The large signal shows the most pressing state across all accounts, in this orde
    limit: a `limit` alert today ("Day over."), for the rest of the trading day;
 3. entry after the close (stage 10c): a new entry, or an add, after the trader closed the day; while
    its position is open, at least `HOLD_MS`;
-4. pause: a losing streak's countdown, and after it the wait for "I'm back". The screen holds the
+4. pause: the countdown after a losing streak or after a trade above the base risk (D104), and
+   after it the wait for "I'm back"; of several, the one that ends last. The screen holds the
    pause until the press; on a day without a presses file (recorded before stage 10a) the pause
    ends with its countdown. A day the trader closed has no pause to wait for;
 5. a `pause` or `violation` alert with no lasting condition (a fast re-entry, risk above the base),
@@ -44,7 +45,8 @@ STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
 LATE_CODES = ("entry_over_limit", "entry_after_deadline")  # entries after a limit of the day
 MARKED_CODES = (MARKED_CODE,)  # an entry on the day after a day of violations (stage 10c part B)
-PAUSE_CODES = ("loss_streak", "scheduled_break")  # alerts that hold the pause screen
+PAUSE_KINDS = {"loss_streak": "streak", "risk_pause": "risk", "scheduled_break": "break"}
+PAUSE_CODES = tuple(PAUSE_KINDS)  # alerts that hold the pause screen
 LIMIT_REASON = {
     "daily_limit": "daily limit",
     "session_deadline": "session deadline",
@@ -198,15 +200,24 @@ def press_time(press: dict, offset: float) -> float:
 def pauses(
     feed: list[dict] | None, presses: list[dict] | None, offset: float
 ) -> list[dict[str, Any]]:
-    """The pauses of the day, a losing streak's or a scheduled break's (stage 10b): start, end of
-    the countdown, and the "I'm back" press that released it (None while it waits). Without a
-    presses file the countdown's end releases it."""
+    """The pauses of the day, a losing streak's, a trade's above the base risk (D104) or a scheduled
+    break's (stage 10b): start, end of the countdown, and the "I'm back" press that released it
+    (None while it waits). Without a presses file the countdown's end releases it. One trade that
+    starts two pauses, by its loss and by its risk, is one pause as long as the longer."""
     backs = sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "back")
-    out = []
-    for a in feed or []:
+    started: dict[tuple, list[dict]] = {}  # alerts that started a pause, by the trade that did
+    for i, a in enumerate(feed or []):
         sec = (a.get("data") or {}).get("countdown_sec")
         if a.get("code") not in PAUSE_CODES or a.get("time_ms") is None or not sec:
             continue
+        no = a.get("trade_no")
+        key = (a.get("account"), no, a["time_ms"]) if no is not None else (i,)
+        started.setdefault(key, []).append(a)
+    out = []
+    for group in started.values():
+        a = min(group, key=lambda a: PAUSE_CODES.index(a["code"]))
+        risk = next((x["data"] for x in group if x["code"] == "risk_pause"), {})
+        sec = max(x["data"]["countdown_sec"] for x in group)
         start = float(a["time_ms"])
         end = start + float(sec) * 1000
         if presses is None:
@@ -221,7 +232,9 @@ def pauses(
                 "end_ms": end,
                 "released_ms": released,
                 "streak": (a.get("data") or {}).get("streak"),
-                "kind": "break" if a.get("code") == "scheduled_break" else "streak",
+                "kind": PAUSE_KINDS[a["code"]],
+                "risk_usd": risk.get("risk_usd"),
+                "base_usd": risk.get("base_usd"),
                 "minutes": round(float(sec) / 60),
                 "after_min": (a.get("data") or {}).get("after_min"),
                 "account": a.get("account"),
@@ -232,7 +245,7 @@ def pauses(
 
 def mark_pause_entries(trades: list[dict], pause_list: list[dict], presses_known: bool) -> None:
     """`pause_entry` on a trade entered after a pause's countdown ended but before "I'm back":
-    the kind of the pause, "streak" or "break", else False. An entry inside the countdown is
+    the kind of the pause, "streak", "risk" or "break", else False. An entry inside the countdown is
     reported by the rule itself (`entry_in_countdown`, `entry_in_break`)."""
     for t in trades:
         t["pause_entry"] = False
@@ -697,7 +710,9 @@ def signal(
         }
 
     if now is not None:
-        for p in reversed(pause_list) if closed_ms is None else ():
+        # the pause that ends last holds the screen: one press then releases every other one
+        last = sorted(pause_list, key=lambda p: -p["end_ms"])
+        for p in last if closed_ms is None else ():
             released = p["released_ms"]
             if p["start_ms"] <= now and (released is None or now < released):
                 streak = p.get("streak")
@@ -713,9 +728,13 @@ def signal(
                     phrase = "Break. Step away from the desk."
                     if len(accounts) > 1:
                         cover = f"It covers all {len(accounts)} accounts."
+                elif p.get("kind") == "risk":
+                    first, label = _over_base(p), "Pause · risk above the base"
                 else:
                     first = f"Loss {streak} in a row." if streak else "A losing streak."
                     label = f"Pause · loss {streak} in a row" if streak else "Pause · losing streak"
+                    if p.get("risk_usd") is not None:
+                        first += f" {_over_base(p)}"
                 return base | {
                     "level": "pause",
                     "label": label,
@@ -923,6 +942,14 @@ def _entries_after(view: dict, ms: float) -> str:
 
 def _closed_by(who: str) -> str:
     return "you closed the day" if who == "you" else f"the day was closed by {who}"
+
+
+def _over_base(p: dict) -> str:
+    """Why the pause after a trade above the base risk holds."""
+    if p.get("risk_usd") is None or p.get("base_usd") is None:
+        return "The trade's risk was above your base."
+    risk, base = (fmt_usd(p[k]).removesuffix(".00") for k in ("risk_usd", "base_usd"))
+    return f"The trade risked {risk} at the stop, your base risk is {base}."
 
 
 def _broken_open(

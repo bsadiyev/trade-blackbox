@@ -268,8 +268,8 @@ python -m blackbox dashboard
   pause, a stop violation, the daily limit), open positions in R ("?" explains the scale), "Today" with the day's
   figures and the plan, the trades; beside them the position size, the accounts and the alerts. It reads the raw
   log that `record` is writing and updates every 2 s.
-- After two losses in a row the pause screen counts down; "I'm back" becomes active when it ends, and the pause holds
-  until you press it. "Urge to enter" only logs the time. Both presses go to `presses_<day>.jsonl` in the data
+- After two losses in a row, or when a trade whose risk went above your base risk closes (D104), the pause screen
+  counts down; "I'm back" becomes active when it ends, and the pause holds until you press it. "Urge to enter" only logs the time. Both presses go to `presses_<day>.jsonl` in the data
   folder; they place nothing.
 - The position size card in the right column: type the stop price from the chart. It shows the distance from the
   price now (below: long, above: short), the dollar amount to enter in the terminal's size field, and the size

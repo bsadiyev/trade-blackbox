@@ -115,7 +115,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   trade that broke a rule (D94) > calm), the account tiles sorted attention first, open positions and trades with entries
   copied across accounts (same market and side within 5 s) as one row, the alerts grouped the same way, the plan
   chips from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
-  `loss_streak` and `scheduled_break` alerts and the presses. `today` holds the day's figures and what was kept, the
+  `loss_streak`, `risk_pause` (D104) and `scheduled_break` alerts and the presses; the one that ends last is shown. `today` holds the day's figures and what was kept, the
   same in every state of the signal (D102). `say` turns an alert's message into the screen's text ("→", "×"); the
   alert file and Telegram keep the plain characters.
 - The size hint (D54): `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight;
