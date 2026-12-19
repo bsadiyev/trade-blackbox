@@ -413,7 +413,9 @@ function dayCards(c, ends) {
   const sign = c.sign_to_last_sec;
   const [fig, under] = !c.alerts_known ? [UNKNOWN, "alerts did not run on this day"]
     : sign == null ? ["no sign", "no fast re-entry, size increase or risk above the base"]
-    : sign === 0 ? ["0 min", "no entry after the sign"] : [words(sign), ""];
+    : sign === 0 ? ["0 min", "no entry or add after the sign"]
+    : [words(sign), [c.after_sign.entries ? `${c.after_sign.entries} ${c.after_sign.entries === 1 ? "entry" : "entries"}` : "",
+      c.after_sign.adds ? plural(c.after_sign.adds, "add") : ""].filter(Boolean).join(", ") + " after the sign"];
   const list = c.events.map((e, i) => `<li><span class="no ${e.level}">${i + 1}</span>
     <span class="t">${clock(e.time_ms)}<span>min ${Math.max(0, Math.floor((e.time_ms - c.start_ms) / 60000))}</span></span>
     <span><b>${esc(e.title)}</b><small>${e.kind === "peak" ? `<span class="m">${usd0(c.peak)}</span> closed` : esc(e.text)}</small></span></li>`).join("");
@@ -421,7 +423,7 @@ function dayCards(c, ends) {
     c.flagged.map(f => `trade ${f.trade_no}${many ? `, account ${f.account}` : ""}`).join("; ") + "): the results here can be off.</p>" : "";
   const day = `<section class="card"><div class="card-h"><div><h2>The day, minute by minute</h2>
     <p>Closed result after fees${many ? ", all accounts, copies of one entry counted once" : ""}. Minutes count from the first entry.</p></div>
-    <div class="fig">First sign to the last entry<b>${fig}</b>${under}</div></div>
+    <div class="fig">First sign to the last entry or add<b>${fig}</b>${under}</div></div>
     <div class="split"><div>${pathChart(c)}${flagged}</div><ol class="events">${list}</ol></div></section>`;
 
   const l = c.limit, open = n => n ? `${n} still open` : "";
@@ -429,6 +431,7 @@ function dayCards(c, ends) {
     ["Reached at", clock(l.time_ms), esc(l.text ? `your limit: ${l.text}` : "")],
     ["Closed result at that moment", usd0(l.result_then)],
     ["Entries after it", l.entries_after, l.first_after_sec != null ? `the first one ${words(l.first_after_sec)} later` : ""],
+    l.adds_after ? ["Adds after it", l.adds_after, ""] : null,
     l.entries_after ? ["Result of those entries", usd0(l.result_after), open(l.open_after)] : null,
     ["Day result", c.result == null ? DASH : usd0(c.result), open(c.open)],
   ])}</section>` : "";
@@ -451,7 +454,7 @@ function dayCards(c, ends) {
 
 const ENDS = [
   ["plus", "Zero or more, limit not reached"], ["loss", "Loss, stopped before the limit"],
-  ["kept", "Limit reached, no entry after it"], ["after", "Limit reached, entries after it"],
+  ["kept", "Limit reached, no entry after it"], ["after", "Limit reached, traded on after it"],
   ["unknown", "Limit unknown: alerts did not run, or no daily limit was set"],
 ];
 function endsChart(days) {
@@ -554,9 +557,11 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
   else if (!trades.length) out.push(kpi("Clean trades", DASH, "no trades yet"));
   else {
     const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(broke));
-    const n = broken.reduce((a, t) => a + byTrade.get(t.trade_no).filter(broke).length, 0);
+    // one rule in one trade is one break (D90, as `breaks.breaks`); the list below has every alert
+    const n = broken.reduce((a, t) => a + new Set(byTrade.get(t.trade_no).filter(broke).map(x => x.code)).size, 0);
+    const other = feed.filter(a => a.trade_no == null && broke(a)).length;  // a break outside any trade
     out.push(kpi("Clean trades", `${trades.length - broken.length} / ${trades.length}`,
-      n ? `${plural(n, "rule break")} in ${plural(broken.length, "trade")}` : "no rule breaks"));
+      n + other ? plural(n + other, "rule break") + (other ? "" : ` in ${plural(broken.length, "trade")}`) : "no rule breaks"));
   }
   // trades today
   const open = trades.filter(t => t.open).length;

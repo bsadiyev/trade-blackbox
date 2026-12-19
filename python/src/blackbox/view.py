@@ -156,6 +156,7 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     out["trade_no"] = t.no
     out["entry_ms"] = t.entry_time
     out["exit_ms"] = t.exit_time
+    out["add_ms"] = sorted(t.add_orders.values())  # the first fill of every adding order
     out["open"] = t.exit_time is None
     out["incomplete"] = [x for x in row["incomplete"].split(",") if x and x != "open"]
     out["entry_known"] = t.entry_order_id is not None

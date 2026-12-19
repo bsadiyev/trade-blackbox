@@ -1,5 +1,6 @@
 """What counts as a broken rule, and how many a day has (D90, D91). One count for the session
-screen, the reports and the daily limit on rule breaks (D99), so that they never disagree."""
+screen, the check-out, the reports, the day after a day of violations and the daily limit on rule
+breaks (D99, D100), so that they never disagree."""
 
 from __future__ import annotations
 
@@ -28,29 +29,41 @@ def is_break(a: dict) -> bool:
     return a.get("severity") in ("pause", "violation", "limit") and a.get("code") not in STATE_CODES
 
 
-def rule_breaks(feed: list[dict]) -> list[set[tuple[Any, Any]]]:
-    """The day's rule breaks (D90), each as the set of (account, trade) it touched. One rule in one
-    trade is one break however often it fires; outside a trade every alert is one. An alert of
-    level pause, violation or limit counts unless it is a state signal. Copies on several accounts
-    within 5 s are one break, as in the check-out (D57)."""
-    first: dict[tuple, dict] = {}
-    for i, a in enumerate(feed):
-        if not is_break(a):
-            continue
-        no = a.get("trade_no")
-        key = (a.get("account"), no, a.get("code") if no is not None else i)
-        first.setdefault(key, a)
-    groups: list[tuple[str, float, set[tuple[Any, Any]]]] = []  # (code, first time, touched)
-    for (acc, no, _), a in sorted(first.items(), key=lambda kv: kv[1].get("time_ms") or 0):
-        t = a.get("time_ms") or 0
-        for code, at, touched in groups:
+def breaks(feed: list[dict] | None) -> list[dict[str, Any]]:
+    """The day's rule breaks (D90), by the time of their first alert. One rule in one trade is one
+    break however often it fires; outside a trade every alert is one. An alert of level pause,
+    violation or limit counts unless it is a state signal. Copies on several accounts within 5 s
+    are one break. Each is its `code`, `time_ms` (first alert), `last_ms`, `touched` (the set of
+    (account, trade)) and `times`: how often it fired, on the account where it fired most."""
+    fired: dict[tuple, list[dict]] = {}
+    for i, a in enumerate(feed or []):
+        if is_break(a):
+            no = a.get("trade_no")
+            key = (a.get("account"), no, a.get("code") if no is not None else i)
+            fired.setdefault(key, []).append(a)
+    out: list[dict[str, Any]] = []
+    for (acc, no, _), alerts in sorted(fired.items(), key=lambda kv: kv[1][0].get("time_ms") or 0):
+        code, t = alerts[0].get("code") or "", alerts[0].get("time_ms") or 0
+        last = max(a.get("time_ms") or 0 for a in alerts)
+        for b in out:
             if (
-                code == a.get("code")
-                and t - at <= COPY_MS
-                and all(x != acc for x, _ in touched)
+                b["code"] == code
+                and t - b["time_ms"] <= COPY_MS
+                and all(x != acc for x, _ in b["touched"])
             ):  # fmt: skip
-                touched.add((acc, no))
+                b["touched"].add((acc, no))
+                b["times"] = max(b["times"], len(alerts))
+                b["last_ms"] = max(b["last_ms"], last)
                 break
         else:
-            groups.append((a.get("code"), t, {(acc, no)}))
-    return [touched for _, _, touched in groups]
+            touched = {(acc, no)}
+            out.append(
+                {"code": code, "time_ms": t, "last_ms": last, "touched": touched}
+                | {"times": len(alerts)}
+            )
+    return out
+
+
+def rule_breaks(feed: list[dict] | None) -> list[set[tuple[Any, Any]]]:
+    """The day's rule breaks, each as the set of (account, trade) it touched."""
+    return [b["touched"] for b in breaks(feed)]

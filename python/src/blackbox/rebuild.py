@@ -168,7 +168,7 @@ class Trade:
     max_size: float = 0.0
     entry_size: float = 0.0
     entry_notional: float = 0.0
-    add_orders: set[str] = field(default_factory=set)
+    add_orders: dict[str, float] = field(default_factory=dict)  # order -> its first fill, ms
     reduce_orders: set[str] = field(default_factory=set)
     entry_fills: int = 0
     exit_fills: int = 0
@@ -792,7 +792,7 @@ class _Builder:
         if row.order_id == trade.entry_order_id:
             trade.entry_size += qty
         else:
-            trade.add_orders.add(row.order_id)
+            trade.add_orders.setdefault(row.order_id, row.time_ms)
         trade.path.append(
             (row.time_ms, row.price, size_before, avg_before, trade.size, trade.avg_entry)
         )

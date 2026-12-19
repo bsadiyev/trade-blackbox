@@ -13,6 +13,7 @@ from test_live_alerts import Clock, arrived, make, run_live
 from test_rebuild import T0, fill, heartbeat
 
 from blackbox.alerts import parse, replay, write_alerts
+from blackbox.breaks import breaks
 from blackbox.checkout import (
     check,
     checkout_path,
@@ -20,7 +21,6 @@ from blackbox.checkout import (
     last_note,
     read_checkout,
     save,
-    violations,
 )
 from blackbox.dashboard import LiveView
 from blackbox.days import trading_day
@@ -221,7 +221,7 @@ def test_facts_of_the_day_from_the_recording(tmp_path):
     assert f["no_stop_sec"] == pytest.approx(25)
     assert f["closed_ms"] == T0 + 400 * S and f["limit_ms"] is None
     # a burst of entries is a rule broken too (D91), not only a violation
-    assert f["broken"]["rules"] == 3 and f["broken"]["times"] == 3
+    assert f["broken"]["count"] == 3
     assert f["broken"]["text"] == [
         "entry during a pause: 1",
         "burst of entries: 1",
@@ -235,25 +235,22 @@ def test_facts_of_the_day_from_the_recording(tmp_path):
     assert f["result"].startswith("Day result: ")
 
 
-def test_copies_of_one_violation_count_once():
+def test_copies_of_one_break_count_once():
     def row(account, t, rule="day_closed", severity="violation"):
         return {"rule": rule, "code": rule, "account": account, "time_ms": t, "severity": severity}
 
-    got = violations(
+    got = breaks(
         [row(1, 0), row(2, 400), row(1, 900), row(1, 0, "other"), row(1, 50, severity="pause")]
     )
-    # accounts 1 and 2 copied one entry; the second entry on account 1 is another violation;
+    # accounts 1 and 2 copied one entry; the second entry on account 1 is another break;
     # a pause-level alert is a rule broken too (D91)
-    assert [(v["rule"], v["time_ms"], v["accounts"]) for v in got] == [
+    assert sorted((b["code"], b["time_ms"], sorted(a for a, _ in b["touched"])) for b in got) == [
         ("day_closed", 0, [1, 2]),
+        ("day_closed", 50, [1]),
         ("day_closed", 900, [1]),
         ("other", 0, [1]),
-        ("day_closed", 50, [1]),
     ]
-    # the after_violations count stays as D57 set it: violations only
-    marked = violations(got_rows := [row(1, 0), row(1, 50, severity="pause")], marked=True)
-    assert len(marked) == 1 and len(got_rows) == 2
-    assert violations(None) == []
+    assert breaks(None) == []
 
 
 # --------------------------------------------------------------------------- the answers

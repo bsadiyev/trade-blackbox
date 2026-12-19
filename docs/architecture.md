@@ -101,7 +101,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `chronology`, the day over all accounts (closed result over time, entries, pauses, events, the facts after a daily
   limit, urges against entries), from the day view, every alert of the day and the presses; `day_ends`, how each
   recorded day up to this one ended, from `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. The facts
-  of pauses and the list of violations are the check-out's (`checkout.py`).
+  of pauses are the check-out's (`checkout.py`), the rule breaks those of `breaks.py`.
 - The report's colours are copied from `theme.css` (D52), because the page loads nothing: change both.
 - `dashboard` serves the same page on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
@@ -155,7 +155,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 
 ### after a day of violations (v0.2, stage 10c, `marked.py`, D57)
 - `marked.mark(folder, day, threshold)` reads the day before's `alerts_<day>.jsonl`, counts with
-  `checkout.violations` and returns why the day is marked, or None. The engine gets it as `marks` and the rule
+  `breaks.breaks` (D100) and returns why the day is marked, or None. The engine gets it as `marks` and the rule
   `after_violations` asks for it at an entry; `record`, the day plan and `alerts --replay` use the same function.
 - `LiveAlerts` writes the `marked` line at the start, or after midnight once the server's clock is in the new day,
   and sends the one message (`Telegram.marked_day`). An entry already in the log after a restart counts as told.
