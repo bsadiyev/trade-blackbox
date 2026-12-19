@@ -571,7 +571,8 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
     for v in limits["losses"]:
         out.append({"label": "Losing-trade limit", "value": _amount(v)})
     for v in limits["breaks"]:
-        out.append({"label": "Rule-break limit", "value": _amount(v)})
+        unit = "rule break" if v == 1 else "rule breaks"
+        out.append({"label": "Close the day after", "value": f"{_amount(v)} {unit}"})
     return out
 
 

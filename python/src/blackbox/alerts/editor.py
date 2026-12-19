@@ -32,7 +32,7 @@ SLOTS = (
     ("max_losses", "daily_limit", "Max losing trades per day", {"count": "losses"}),
     ("max_loss_usd", "daily_limit", "Max loss per day, USD", {"count": "loss_usd"}),
     ("max_loss_r", "daily_limit", "Max loss per day, R", {"count": "loss_r"}),
-    ("max_rule_breaks", "daily_limit", "Max rule breaks per day", {"count": "breaks"}),
+    ("max_rule_breaks", "daily_limit", "Close the day after N rule breaks", {"count": "breaks"}),
     ("stop_within", "stop_within", "Stop within N seconds of the entry", {}),
     ("no_add_to_loser", "no_add_to_loser", "No adding to a losing position", {}),
     ("trading_hours", "trading_hours", "Trading hours", {}),
