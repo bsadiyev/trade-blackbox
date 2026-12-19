@@ -987,15 +987,16 @@ class DailyLimit(Rule):
     template = "daily_limit"
     title = "Daily limit"
     description = (
-        "A limit per trading day on trades, losses, net loss in USD or loss in R. "
-        "Reaching it is reported once; every entry after that is reported too."
+        "A limit per trading day on trades, losses, net loss in USD, loss in R or rule breaks. "
+        "Reaching it is reported once; every entry after that is reported too. Rule breaks are "
+        'counted over all accounts, as "Rule breaks today" on the session screen.'
     )
     codes = ("daily_limit", "entry_over_limit")
     default_severity = "limit"
     params = (
         Param(
             "count", "choice", "trades", "What is limited.",
-            choices=("trades", "losses", "loss_usd", "loss_r"),
+            choices=("trades", "losses", "loss_usd", "loss_r", "breaks"),
         ),
         Param("max", "float", 5, "The limit.", 0, 1e9, tighter="lower"),
     )  # fmt: skip
@@ -1010,24 +1011,57 @@ class DailyLimit(Rule):
             return ctx.entries
         if kind == "losses":
             return ctx.losses
+        if kind == "breaks":
+            return ctx.shared.breaks
         if kind == "loss_usd":
             return -ctx.closed_net_usd
         return -ctx.closed_r
 
     def _text(self) -> str:
-        unit = {"trades": "trades", "losses": "losses", "loss_usd": "USD loss", "loss_r": "R loss"}
+        unit = {
+            "trades": "trades", "losses": "losses", "loss_usd": "USD loss", "loss_r": "R loss",
+            "breaks": "rule break" if self.p["max"] == 1 else "rule breaks",
+        }  # fmt: skip
         return f"{self.p['max']:g} {unit[self.p['count']]}"
+
+    def on_alert(self, alert: Alert, ctx: Context) -> None:
+        if self.p["count"] == "breaks":
+            self._breaks(alert.time, ctx, alert.trade_no)
+
+    def _breaks(self, t: float, ctx: Context, trade_no: int | None) -> None:
+        """Rule breaks (D99): one count and one limit for all accounts together."""
+        shared = ctx.shared
+        if self.name in shared.breaks_over or shared.breaks < max(1, self.p["max"]):
+            return
+        shared.breaks_over[self.name] = (t, ctx.account, trade_no)
+        self.alert(
+            ctx, t, "daily_limit", f"Daily limit reached: {self._text()}", ctx.open.get(trade_no),
+            value=float(shared.breaks), max=float(self.p["max"]), count="breaks",
+        )  # fmt: skip
+
+    def _entry_after_breaks(self, ev: TradeEvent, ctx: Context) -> bool:
+        over = ctx.shared.breaks_over.get(self.name)
+        if over is None:  # the day plan lowered the limit to what was already there
+            self._breaks(ev.time, ctx, None)
+            return self.name in ctx.shared.breaks_over
+        at, account, trade_no = over
+        if (account, trade_no) == (ctx.account, ev.trade.no):
+            return False  # this entry was the break that reached the limit
+        return not ctx.shared.copies_entry_before(at, ev.time, ctx.account, ev.trade)
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if ev.kind == "entry":
-            over = ctx.entries > self.p["max"] if self.p["count"] == "trades" else self.reached
+            if self.p["count"] == "breaks":
+                over = self._entry_after_breaks(ev, ctx)
+            else:
+                over = ctx.entries > self.p["max"] if self.p["count"] == "trades" else self.reached
             if over:
                 self.alert(
                     ctx, ev.time, "entry_over_limit",
                     f"Entry over the daily limit of {self._text()}", ev.trade,
                     severity="violation", value=float(self._value(ctx)),
                 )  # fmt: skip
-        if self.reached:
+        if self.reached or self.p["count"] == "breaks":
             return
         hit = (
             self.p["count"] == "trades" and ev.kind == "entry" and ctx.entries >= self.p["max"]

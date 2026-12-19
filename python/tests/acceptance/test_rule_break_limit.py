@@ -105,8 +105,9 @@ def test_the_screen_shows_the_count_against_the_limit(tmp_path, most, value):
     assert (sig["phrase"] == "Day over.") == (most == 2)
     if most == 2:
         assert sig["sub"][0] == "Daily limit reached: 2 rule breaks."
+        assert sig["sub"][1].startswith("A new entry today on any account")
 
 
 def test_a_count_past_the_limit_says_so(tmp_path):
     sig = signal(tmp_path, [*TWO, *trade(10 * MIN, "c")], 30 * MIN, 2)
-    assert {f["label"]: f["value"] for f in sig["facts"]}["Rule breaks today"] == "3, limit 2"
+    assert {f["label"]: f["value"] for f in sig["facts"]}["Rule breaks today"] == "3, limit\u00a02"

@@ -306,6 +306,7 @@ def test_view_and_live_page_carry_the_feed(tmp_path):
     assert view["rules"] == {
         "trade_limit": 8,
         "stop_within_sec": 30,
+        "break_limit": None,
         "no_stop_alert_sec": None,
         "base_risk_usd": None,
         "risk_limit_usd": None,
@@ -390,6 +391,7 @@ def test_rules_view_reads_the_trader_limits():
         "marked": None,
         "session_minutes": None,
         "sessions": [],
+        "break_limit": None,
         "no_stop_alert_sec": None,
         "base_risk_usd": None,
         "risk_limit_usd": None,

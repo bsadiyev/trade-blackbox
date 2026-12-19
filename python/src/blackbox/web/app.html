@@ -946,7 +946,7 @@ function slotValues(slot, tpls) {
   if (!slotRules[slot.name]) {
     const values = {template: slot.template};
     for (const p of tpls[slot.template].params) values[p.name] = structuredClone(p.default);
-    Object.assign(values, slot.fixed, {enabled: false});
+    Object.assign(values, slot.fixed, slot.start, {enabled: false});
     slotRules[slot.name] = values;
   }
   return slotRules[slot.name];

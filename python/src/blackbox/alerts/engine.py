@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
+from ..breaks import COPY_MS, is_break, rule_breaks
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent, _Builder
 from ..sessions import Session
@@ -124,8 +125,8 @@ Marks = Callable[[str, int], "dict[str, Any] | None"]
 
 @dataclass
 class DayShared:
-    """One trading day across all accounts (D37): the `pause` and `limit` states only.
-    Every other piece of rule state stays per account."""
+    """One trading day across all accounts (D37): the `pause` and `limit` states, and the count
+    of rule breaks with its limit (D99). Every other piece of rule state stays per account."""
 
     day: str
     pauses: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (until, rule)
@@ -135,12 +136,40 @@ class DayShared:
     closed_at: float | None = None  # the trader closed the day (stage 10c), server time
     marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
 
+    broken: list[dict[str, Any]] = field(default_factory=list)  # the alerts that are rule breaks
+    breaks: int = 0  # the day's rule breaks, the number the session screen shows
+    # rule -> (time, account, trade) of the break that reached the limit on rule breaks
+    breaks_over: dict[str, tuple[float, int, int | None]] = field(default_factory=dict)
+    entries: list[tuple[float, int, str, int]] = field(default_factory=list)  # ..., side
+
+    def add_break(self, alert: Alert) -> None:
+        row = {
+            "time_ms": alert.time,
+            "account": alert.account,
+            "code": alert.code,
+            "severity": alert.severity,
+            "trade_no": alert.trade_no,
+        }
+        if is_break(row):
+            self.broken.append(row)
+            self.breaks = len(rule_breaks(self.broken))
+
+    def copies_entry_before(self, limit: float, t: float, account: int, trade: Trade) -> bool:
+        """Whether this entry copies one that another account made at or before `limit`."""
+        return any(
+            at <= limit and t - at <= COPY_MS and other != account
+            and (symbol, side) == (trade.symbol, trade.direction)
+            for at, other, symbol, side in self.entries
+        )  # fmt: skip
+
     def mark(self, threshold: int) -> dict[str, Any] | None:
         return self.marks(self.day, threshold) if self.marks is not None else None
 
     def note(self, alert: Alert, session: Session | None = None) -> None:
         if alert.template == "cross_account":
             return  # reports the state of other accounts; never a state of its own
+        if alert.code == "daily_limit" and alert.data.get("count") == "breaks":
+            return  # holds on every account by itself: `cross_account` has nothing to add
         if session is not None and alert.code == "session_deadline" and alert.data.get("carried"):
             self.sessions_over[alert.account] = (session, alert.rule)
         elif alert.severity == "limit" and alert.account not in self.limits:
@@ -189,6 +218,7 @@ class Context:
         if ev.kind == "entry":
             self.entries += 1
             self.open[trade.no] = trade
+            self.shared.entries.append((ev.time, self.account, trade.symbol, trade.direction))
         if ev.kind in ("entry", "add", "reduce", "stop"):
             self.has_stop[trade.no] = ev.has_stop
         if ev.kind == "exit":
@@ -455,6 +485,8 @@ class Engine:
             alert, origin = pending.pop(0)
             self.alerts.append(alert)
             day.ctx.shared.note(alert, day.ctx.session)
+            if "dashboard" in origin.p["channels"]:  # what the session screen shows and counts
+                day.ctx.shared.add_break(alert)
             if self.sink is not None:
                 self.sink(alert)
             for rule in day.rules:

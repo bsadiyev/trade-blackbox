@@ -494,7 +494,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
     limits = {
         k: [p["max"] for p in by_template.get("daily_limit", [])
             if p.get("count") == k and isinstance(p.get("max"), nums)]
-        for k in ("loss_r", "loss_usd", "trades", "losses")
+        for k in ("loss_r", "loss_usd", "trades", "losses", "breaks")
     }  # fmt: skip
     for v in limits["loss_r"]:
         out.append({"label": "Daily limit", "value": f"{_amount(v)} R"})
@@ -554,6 +554,8 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         out.append({"label": "Trade limit", "value": _amount(v)})
     for v in limits["losses"]:
         out.append({"label": "Losing-trade limit", "value": _amount(v)})
+    for v in limits["breaks"]:
+        out.append({"label": "Rule-break limit", "value": _amount(v)})
     return out
 
 
@@ -584,13 +586,15 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         config = {**config, "rules": rules}
     limits, stops = [], []
     base, risk_limit, closing, minutes = None, None, False, None
-    naked = []
+    naked, breaks = [], []
     for r in (config.get("rules") or {}).values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
             continue
         if r.get("template") == "daily_limit" and params.get("count") == "trades":
             limits.append(params.get("max"))
+        elif r.get("template") == "daily_limit" and params.get("count") == "breaks":
+            breaks.append(params.get("max"))
         elif r.get("template") == "day_closed":
             closing = True
         elif r.get("template") == "session_deadline" and params.get("mode") == "first_fill":
@@ -609,10 +613,12 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     limits = [x for x in limits if isinstance(x, nums)]
     stops = [x for x in stops if isinstance(x, nums)]
     naked = [x for x in naked if isinstance(x, nums)]
+    breaks = [x for x in breaks if isinstance(x, nums)]
     return {
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
         "stop_within_sec": min(stops) if stops else None,
+        "break_limit": min(breaks) if breaks else None,  # rule breaks per day (D99)
         "no_stop_alert_sec": min(naked) if naked else None,
         "base_risk_usd": base,
         "risk_limit_usd": risk_limit,  # base_usd x k: above it the trade is reported

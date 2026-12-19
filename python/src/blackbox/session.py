@@ -30,6 +30,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .breaks import COPY_MS, is_break, rule_breaks
 from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
 from .marked import reason
@@ -37,7 +38,6 @@ from .presses import day_close
 from .sessions import REST_HOURS, REST_MS, ny_time, resume_text
 
 HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal this long
-COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
@@ -485,55 +485,6 @@ def close_row(closed_ms: float, accounts: list[int], open_now: int) -> dict[str,
 # --------------------------------------------------------------------------- the large signal
 
 
-# signals that tell the state of the day, not something the trader did: a loss streak, a limit
-# or the session's end reached, profit given back, a break. An entry during one of them is a break.
-STATE_CODES = frozenset(
-    {
-        "loss_streak",
-        "daily_limit",
-        "session_deadline",
-        "state_limit",
-        "peak_giveback",
-        "scheduled_break",
-    }
-)
-
-
-def is_break(a: dict) -> bool:
-    """A broken rule (D90, D91): an alert of level pause, violation or limit that is not a signal
-    of the day's state. A fast re-entry is one; the loss streak's pause itself is not, an entry
-    during it is. The session screen, the check-out and the day report count with this."""
-    return a.get("severity") in ("pause", "violation", "limit") and a.get("code") not in STATE_CODES
-
-
-def rule_breaks(feed: list[dict]) -> list[set[tuple[Any, Any]]]:
-    """The day's rule breaks (D90), each as the set of (account, trade) it touched. One rule in one
-    trade is one break however often it fires; outside a trade every alert is one. An alert of
-    level pause, violation or limit counts unless it is a state signal. Copies on several accounts
-    within 5 s are one break, as in the check-out (D57)."""
-    first: dict[tuple, dict] = {}
-    for i, a in enumerate(feed):
-        if not is_break(a):
-            continue
-        no = a.get("trade_no")
-        key = (a.get("account"), no, a.get("code") if no is not None else i)
-        first.setdefault(key, a)
-    groups: list[tuple[str, float, set[tuple[Any, Any]]]] = []  # (code, first time, touched)
-    for (acc, no, _), a in sorted(first.items(), key=lambda kv: kv[1].get("time_ms") or 0):
-        t = a.get("time_ms") or 0
-        for code, at, touched in groups:
-            if (
-                code == a.get("code")
-                and t - at <= 5000
-                and all(x != acc for x, _ in touched)
-            ):  # fmt: skip
-                touched.add((acc, no))
-                break
-        else:
-            groups.append((a.get("code"), t, {(acc, no)}))
-    return [touched for _, _, touched in groups]
-
-
 def _day_result(accounts: list[dict]) -> str:
     """The day in R and dollars. R covers the trades with a stop at entry; when some had none, the
     line says how many it covers (D97)."""
@@ -574,7 +525,10 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
     if groups:
         out.append({"label": "Trades by your rules", "value": f"{clean} of {len(groups)}"})
     if groups or breaks:
-        out.append({"label": "Rule breaks today", "value": str(len(breaks))})
+        most, value = (view.get("rules") or {}).get("break_limit"), str(len(breaks))
+        if most:  # the daily limit on rule breaks (D99)
+            value += f" of {most:g}" if len(breaks) <= most else f", limit\u00a0{most:g}"
+        out.append({"label": "Rule breaks today", "value": value})
     return out
 
 
@@ -650,9 +604,12 @@ def signal(
     if limits:
         a = limits[0]
         sub = [f"{a.get('message') or 'Limit reached'}."]
-        if a.get("account") is not None:
+        everywhere = (a.get("data") or {}).get("count") == "breaks"  # all accounts together
+        if a.get("account") is not None and not everywhere:
             sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
         sub.append(_entries_after(view, a["time_ms"]) or FOLLOW_UP.get(a.get("code")) or "")
+        if everywhere:
+            sub[1] = sub[1].replace("A new entry today is", "A new entry today on any account is")
         if a.get("code") == "session_deadline":
             sub.append(_next_session(view, a))
         return base | {

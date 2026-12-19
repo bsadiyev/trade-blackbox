@@ -55,7 +55,7 @@ STATE = ("sleep", "pressure", "composure")
 STATE_RANGE = (1, 5)
 LOOKBACK_DAYS = 14  # how far back the form looks for the last plan to prefill from
 _START = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)")
-_LIMIT_ORDER = ("loss_r", "loss_usd", "trades", "losses")
+_LIMIT_ORDER = ("loss_r", "loss_usd", "trades", "losses", "breaks")
 _write_lock = threading.Lock()
 
 
@@ -454,6 +454,9 @@ def form(
             ceil = f"up to ${_num(c)}"
         elif count == "trades":
             name, inp, parts, ceil = "Daily trade limit", {}, [0, "trades"], f"up to {_num(c)}"
+        elif count == "breaks":
+            name, inp, parts = "Daily rule-break limit", {}, [0, "rule breaks"]
+            ceil = f"up to {_num(c)}"
         else:
             name, inp, parts = "Daily losing-trade limit", {}, [0, "losing trades"]
             ceil = f"up to {_num(c)}"

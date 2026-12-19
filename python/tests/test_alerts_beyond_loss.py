@@ -198,3 +198,42 @@ def test_entry_on_another_account_after_a_limit():
     assert a.account == 2 and a.data == {
         "other_account": 1, "state": "limit", "other_rule": "one",
     }  # fmt: skip
+
+
+# --------------------------------------------------------------------------- limit on rule breaks
+
+
+BREAKS = {"most": {"template": "daily_limit", "count": "breaks", "max": 2}}
+# every entry is a break
+BROKEN = {"hours": {"template": "trading_hours", "start": "00:00", "end": "00:01"}}
+
+
+def test_the_copy_of_the_entry_that_reached_the_limit_is_no_new_entry():
+    records = [*win(0, "a"), *win(100 * S, "b"), *on_account(win(103 * S, "c"), "acc_2")]
+    records += on_account(win(300 * S, "d"), "acc_2")
+    records.sort(key=lambda r: r["recv_ms"])
+    alerts = run(records, BREAKS | BROKEN)
+    assert [a.trade_no for a in only(alerts, "most")] == [2, 4]  # 3 is the copy
+    assert [(a.code, a.account) for a in only(alerts, "most")] == [
+        ("daily_limit", 1),
+        ("entry_over_limit", 2),
+    ]
+
+
+def test_a_plan_that_lowers_the_limit_to_the_count_makes_the_next_entry_late():
+    loose, strict = parse({"rules": BREAKS | BROKEN}), {**BREAKS["most"], "max": 1}
+    session = AlertSession(loose.outcome, loose.rules)
+    for r in [*win(0, "a"), heartbeat(60 * S)]:
+        session.feed(r)
+    assert only(session.engine.alerts, "most") == []
+    rules = parse({"rules": {"most": strict} | BROKEN}).rules
+    session.engine.apply_plan(trading_day(T0).isoformat(), rules)
+    for r in [*win(100 * S, "b"), heartbeat(300 * S)]:
+        session.feed(r)
+    codes = [a.code for a in only(session.engine.alerts, "most")]
+    assert codes == ["daily_limit", "entry_over_limit"]
+
+
+def test_a_rule_kept_off_the_dashboard_is_not_counted():
+    muted = {"hours": BROKEN["hours"] | {"channels": ["console"]}}
+    assert only(run([*win(0, "a"), *win(100 * S, "b")], BREAKS | muted), "most") == []

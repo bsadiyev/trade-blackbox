@@ -235,8 +235,8 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
 | `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time). A session past New York midnight keeps its deadline while the account trades on (D93): `data` then has `carried`, `start_ms` and, with no position open, `new_session_ms`. Any other deadline from the first fill has `next_session_ms`, when the next session can start (null with a position open) |
 | `entry_after_deadline` | `session_deadline` | entry after the deadline; in a session past midnight `data` has `carried` and, with no other position open, `since_exit_sec`, the rest since the last trade closed (a new session needs 4 hours) |
-| `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss or R loss reached (once) |
-| `entry_over_limit` | template `daily_limit` | entry after the limit was reached |
+| `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss, R loss or rule breaks reached (once). Rule breaks (`count` = `breaks`, D99) are counted over all accounts, as "Rule breaks today" on the session screen; `data` then has `count` |
+| `entry_over_limit` | template `daily_limit` | entry after the limit was reached; for rule breaks on any account, but not the entry that reached the limit, nor its copy within 5 s |
 | `stop_late` | template `stop_within` | no stop `seconds` after the entry |
 | `add_to_loser` | template `no_add_to_loser` | an add (not a fill of the entry order) worse than the average entry |
 | `outside_hours` | template `trading_hours` | entry outside `start`…`end` |
