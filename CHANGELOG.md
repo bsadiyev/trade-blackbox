@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.7] — 2026-12-19
+
+The stop and the risk watched through the whole trade, a limit on rule breaks that closes the day, and one count of them.
+
+### 2026-12-19 — Release 0.4.7
+- Package version 0.4.7. Release text in `.github/release-notes/v0.4.7.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-19 — One count of rule breaks (D100)
 - The check-out, the day report and "After a day of violations" count rule breaks as the session screen and the daily
   limit do: one rule in one trade is one break. The check-out keeps the repeats: "size increase: 1 (4 times)". At the same
@@ -1197,7 +1205,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.6...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.7...HEAD
+[0.4.7]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.7
 [0.4.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.6
 [0.4.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.5
 [0.4.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.4
