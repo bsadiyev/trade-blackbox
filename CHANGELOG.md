@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-19
+
+One session across New York midnight, and a signal that holds while a rule break is still open.
+
+### 2026-12-19 — Release 0.4.6
+- Package version 0.4.6. Release text in `.github/release-notes/v0.4.6.md`; README, roadmap, runbook, server and
+  Docker update examples and the sandbox checklist updated.
+
 ### 2026-12-19 — The large signal while a rule break is still open (D94)
 - Session screen: an open trade that broke a rule holds the signal until it is closed: "This trade broke your rules."
   with what was broken, the size and the risk at the stop now. It used to turn to "In order" a minute after the alert.
@@ -1142,7 +1150,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.6
 [0.4.5]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.5
 [0.4.4]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.4
 [0.4.3]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.3
