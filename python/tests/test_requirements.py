@@ -12,7 +12,7 @@ from packaging.utils import canonicalize_name
 
 PYTHON = Path(__file__).resolve().parent.parent
 ROOT = PYTHON.parent
-LOCKS = ("dev", "server", "windows", "setup")
+LOCKS = ("dev", "server", "windows", "setup", "bootloader")
 
 
 def locked(name: str) -> dict[str, Requirement]:
@@ -38,6 +38,7 @@ def wanted(name: str) -> list[str]:
         "windows": project["dependencies"]
         + [x for x in build.splitlines() if x and not x.startswith("#")],
         "setup": toml["build-system"]["requires"],
+        "bootloader": ["hatchling"],
     }[name]
 
 

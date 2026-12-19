@@ -24,6 +24,7 @@ LOCKS = {
     "server": ["pyproject.toml", "--extra", "server"],
     "windows": ["pyproject.toml", "packaging/requirements-build.txt"],
     "setup": ["requirements/setup.in"],
+    "bootloader": ["requirements/bootloader.in"],
 }
 
 
