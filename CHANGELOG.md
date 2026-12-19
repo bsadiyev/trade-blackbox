@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — The hosted design names the stage of each part
+- `docs/hosted.md` says which parts come with a later stage: Telegram (H4 part D); the download, deletion, backups, the
+  disk quota and the partner key (H4 part E). A mail about a new sign-in goes by browser and system.
+
 ### 2026-12-20 — The settings lock is the trader's option (D105)
 - One switch for every rule at the top of the Rules page, `[lock] enabled` in `alerts.toml`. On by default, so nothing
   changes until you turn it off. Turned on, it holds at once; turned off, it ends on the next trading day.
