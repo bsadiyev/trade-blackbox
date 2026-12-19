@@ -1,13 +1,14 @@
 # Hosted version: design
 
 Status: approved on 2026-12-13 (D61, PR #55); registration, sign-in and the demo changed the same day (D65).
+This is the design of the whole hosted version: what comes with a later stage names it, for example "(H4 part E)".
 Stages are in [roadmap.md](roadmap.md), facts about the API and the firm's terms in [api-notes.md](api-notes.md).
 
 ## What it is
 
 The same recorder, rules, alerts and reports as the Windows program, running on a server. Anyone registers on the
 website with an email address and sees the program at work at once, on demo data. A trader who connects a read-only
-key gets recording around the clock, alerts in the browser and, when linked, in Telegram. The Windows program stays
+key gets recording around the clock, alerts in the browser and, when linked, in Telegram (H4 part D). The Windows program stays
 for traders who keep the key on their own PC.
 
 Not in this version: payments, a mobile app, other firms, the review layers of v0.3 onwards.
@@ -47,7 +48,7 @@ Telegram ── webhook ──────── web
 | Part | Does | Never has |
 |---|---|---|
 | `web` | Registration, sign-in, pages, rules, plan, presses, reports, mail | The private key that opens stored API keys; write access to a trader's recording |
-| `supervisor` | Opens the keys, starts and restarts workers, checks a new key, sends to Telegram | An address reachable from outside |
+| `supervisor` | Opens the keys, starts and restarts workers, checks a new key; sends to Telegram (H4 part D) | An address reachable from outside |
 | `worker` | One per trader: `record` with the alert engine, then `rebuild` at the end of the day | Another trader's key or folder |
 | demo player | Replays a recorded day into the alert engine of one account, while its page is open | A key, or any connection out |
 
@@ -55,7 +56,7 @@ Telegram ── webhook ──────── web
   touch another, and the Windows program shares the code.
 - Data: one folder per trader with the files of [data-schema.md](data-schema.md), unchanged. `app.db` (SQLite) holds
   only what is about the service: users (email, password hash, encrypted second-factor secret), web sessions,
-  one-time mail links, confirmations of the key notice, the environment and mask of a connected key, Telegram links.
+  one-time mail links, confirmations of the key notice, the environment and mask of a connected key, Telegram links (H4 part D).
   The sealed keys themselves are kept by `supervisor` in a folder of its own (D70).
 - One Linux server, systemd units, Caddy for HTTPS. No queue or separate database server until a measurement asks
   for them. Where the system has no Python 3.12, the same parts run in Docker instead ([docker.md](docker.md), D71).
@@ -147,11 +148,11 @@ browser ── web ──reads──────────── traders/<id>/
 
 | Threat | Answer |
 |---|---|
-| The database or a backup leaks | Keys are encrypted and not in backups; backups are encrypted before they leave the server |
+| The database or a backup leaks | Keys are encrypted and not in backups; backups are encrypted before they leave the server (H4 part E) |
 | The website is broken into | It cannot open stored keys: they are sealed for the supervisor, which has no address reachable from outside |
-| The whole server is taken over | Less to attack: SSH by key only, two open ports, automatic security updates, `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5) |
+| The whole server is taken over | Less to attack: SSH by key only, two open ports, security updates of the system (set up by the server's administrator), `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5) |
 | One trader sees another's data | The trader comes from the web session only, never from an address or a form; every route has a test with a second user |
-| Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per visitor and account, per visitor and per account (D101); an optional second factor; a sign-in from a new device is told by mail |
+| Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per visitor and account, per visitor and per account (D101); an optional second factor; a sign-in from a new browser or system is told by mail |
 | Someone signs up first with another person's address | Until the address is confirmed the latest sign-up sets the password, and the link works only with it (D84) |
 | Finding out who is registered | Registration, sign-in and reset answer the same way whether the address exists or not; the details go by mail |
 | Unwanted mail to someone's address | Confirmation links and notes limited per address, however they are asked for (D101) |
@@ -159,7 +160,7 @@ browser ── web ──reads──────────── traders/<id>/
 | A stolen web session | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Lax`; "sign out everywhere"; the key is write-only on the page |
 | A foreign site sends requests | The checks of D43 stay: JSON body, own header, `Origin`; the strict CSP stays |
 | A key that can trade is connected | See "Read-only cannot be verified" |
-| One trader uses up the server | One key and at most three markets each, a memory limit per worker, a disk quota; pages that read a day's log limited per trader (D101) |
+| One trader uses up the server | One key and at most three markets each, a memory limit per worker; pages that read a day's log limited per trader (D101); a disk quota per trader (H4 part E) |
 | The operator reads a trader's log | Possible by design, and the privacy page says so. No one opens a trader's data without that trader's request |
 
 ## Sign-in
@@ -174,9 +175,9 @@ browser ── web ──reads──────────── traders/<id>/
   recovery codes. Required before a live key can be connected.
 - **Mail** goes through a transactional mail service over SMTP, from the site's own domain with SPF and DKIM. The
   service is chosen with the domain in H3. Mail carries links and notices only, never a key or trade data.
-- **Telegram is optional**: linked from the settings with a one-time link to the bot, for alerts and the day summary.
+- **Telegram is optional** (H4 part D): linked from the settings with a one-time link to the bot, for alerts and the day summary.
   Without it, the browser and mail do the same.
-- **Second recipient** (D38): the trader enters the person's address or sends a one-time Telegram link. The other
+- **Second recipient** (D38, H4 part D): the trader enters the person's address or sends a one-time Telegram link. The other
   person agrees by confirming and can leave at any time; the trader is told.
 
 One bot for all replaces the trader's own bot (D42) on the server. The Windows program keeps its own.
@@ -192,7 +193,7 @@ Start and Stop carry several meanings in the Windows program. On the server they
 | A tighter rule applies at the next Start | Applies when saved. A looser one waits for the next trading day, as now |
 | Day summary and report at Stop | At "End the day", and again after New York midnight if trades followed |
 | `--no-alerts` | Does not exist |
-| The console shows that recording broke | A message after 5 minutes without the account stream, and another when it is back: in Telegram when linked, else by mail |
+| The console shows that recording broke | A message after 5 minutes without the account stream, and another when it is back: in Telegram when linked, else by mail (H4 part D; the page shows the state of the recording now) |
 
 **Prices.** Ticks are recorded while a session is on or a position is open, not around the clock. Measured on the
 sandbox log of 2026-12-11 (one market, `composite:XYZ100`):
@@ -254,10 +255,13 @@ notice. On several machines the same rule holds per worker: the launcher starts 
 
 - One account stream and one market data socket per trader, with the trader's own key.
 - `GET`: D60 keeps each worker below the trader's own hourly limit. All workers share about 300 requests a minute for
-  the server's address: start-ups are spread out, and the partner key, sent with every `GET`, lifts that limit.
+  the server's address: start-ups are spread out. The partner key, sent with every `GET`, lifts that limit (H4 part E).
 - Whether the partner key matters for the WebSockets is not documented.
 
 ## Data and deletion
+
+The download, "Delete everything" and the backups come with H4 part E, before other traders' keys. Disconnecting a key
+works now.
 
 - Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
   sealed key (with `supervisor`). No analytics, no third-party

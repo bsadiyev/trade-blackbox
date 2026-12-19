@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — The hosted design names the stage of each part
+- `docs/hosted.md` says which parts come with a later stage: Telegram (H4 part D); the download, deletion, backups, the
+  disk quota and the partner key (H4 part E). A mail about a new sign-in goes by browser and system.
+
 ### 2026-12-20 — Locked versions of every package (D106)
 - The Windows program, the server installs and CI take exact versions of all packages from `python/requirements/` and
   check each file against its SHA-256. An install stops when a file differs. Before, each build took the newest versions
