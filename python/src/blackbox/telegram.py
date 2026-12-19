@@ -347,7 +347,7 @@ def session_notes(records: Iterable[dict]) -> list[str]:
     changed during the day, starts without alerts, a second recipient set but not reachable."""
     from .alerts.lock import LOCK_META, OFF_META
 
-    changes = waiting = off = unreachable = 0
+    changes = waiting = at_once = off = unreachable = 0
     for rec in records:
         frame = rec.get("frame")
         if rec.get("src") != "meta" or not isinstance(frame, dict):
@@ -358,6 +358,7 @@ def session_notes(records: Iterable[dict]) -> list[str]:
                 if isinstance(c, dict):
                     changes += 1
                     waiting += not c.get("applied")
+                    at_once += bool(c.get("applied")) and c.get("direction") == "looser"
         elif kind == OFF_META:
             off += 1
         elif (
@@ -369,7 +370,10 @@ def session_notes(records: Iterable[dict]) -> list[str]:
     notes = []
     if changes:
         word = "change" if changes == 1 else "changes"
-        notes.append(f"settings: {changes} {word} during the day, {waiting} looser (from tomorrow)")
+        looser = f"{waiting} looser (from tomorrow)"
+        if at_once:  # the settings lock is off (D105)
+            looser = f"{at_once} looser at once" + (f", {looser}" if waiting else "")
+        notes.append(f"settings: {changes} {word} during the day, {looser}")
     if off:
         notes.append(f"started without alerts: {off} time" + ("s" if off > 1 else ""))
     if unreachable:

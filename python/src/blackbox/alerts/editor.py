@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from .engine import OUTCOME_PARAMS, TEMPLATES
-from .lock import describe_change, in_force, last_lock
+from .lock import describe_change, in_force, last_lock, lock_records
 from .params import Param, SettingsError
-from .settings import SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
+from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
 
 HEADER = "# Written by the Trade Blackbox app"
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -61,6 +61,7 @@ def form_schema() -> dict[str, Any]:
         "outcome": [_param(p) for p in OUTCOME_PARAMS],
         "sound": [_param(p) for p in SOUND_PARAMS],
         "telegram": [_param(p) for p in TELEGRAM_PARAMS],
+        "lock": [_param(p) for p in LOCK_PARAMS],
         "slots": [
             {
                 "name": name,
@@ -91,6 +92,7 @@ def settings_data(s: Settings) -> dict[str, Any]:
         "rules": {r.name: {"template": r.template, **r.settings} for r in s.rules},
         "sound": dict(s.sound),
         "telegram": dict(s.telegram),
+        "lock": dict(s.lock),
     }
 
 
@@ -116,6 +118,7 @@ def minimal(s: Settings) -> dict[str, Any]:
         "rules": rules,
         "sound": _differs(SOUND_PARAMS, s.sound),
         "telegram": _differs(TELEGRAM_PARAMS, s.telegram),
+        "lock": _differs(LOCK_PARAMS, s.lock),
     }
 
 
@@ -152,8 +155,13 @@ def dumps(s: Settings, written: str) -> str:
     lines = [
         f"{HEADER} on {written}.",
         "# Only settings that differ from the defaults: alerts.example.toml lists them all.",
-        "# A change that loosens a rule takes effect on the next trading day (settings lock, D38).",
     ]
+    if s.locked:
+        lines.append(
+            "# The settings lock (D38): a change that loosens a rule waits for the next day."
+        )
+    if data["lock"]:
+        _table(lines, "lock", data["lock"])
     if data["outcome"]:
         _table(lines, "outcome", data["outcome"])
     for name, values in data["rules"].items():
@@ -215,26 +223,13 @@ def current(path: Path) -> tuple[Settings, str | None]:
         return parse({}, "defaults"), str(exc)
 
 
-def lock_records(log_path: Path):
-    """Only the `alert_settings` lines of a day log: a full day of ticks is large, and the page asks
-    for a preview at every click."""
-    if not log_path.is_file():
-        return
-    with open(log_path, "rb") as fh:
-        for line in fh:
-            if b'"alert_settings"' not in line:
-                continue
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(rec, dict):
-                yield rec
-
-
 def lock_preview(s: Settings, log_path: Path) -> dict[str, Any]:
     """What the settings lock does with `s` at the next start today: the same `apply_lock` that
     `record` runs through `lock_for_day`. `first`: nothing was recorded with alerts today, so
-    everything applies."""
-    _, changes, first = in_force(s, last_lock(lock_records(log_path)), log_path)
-    return {"first": first, "changes": [{**c, "text": describe_change(c)} for c in changes]}
+    everything applies. `locked`: whether the lock holds in the settings in force then (D105)."""
+    effective, changes, first = in_force(s, last_lock(lock_records(log_path)), log_path)
+    return {
+        "first": first,
+        "locked": effective.locked,
+        "changes": [{**c, "text": describe_change(c)} for c in changes],
+    }

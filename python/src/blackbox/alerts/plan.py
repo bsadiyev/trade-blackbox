@@ -82,12 +82,13 @@ def parse_start(raw: Any) -> str | None:
 
 
 def merge(
-    specs: Iterable[RuleSpec], rules: Any, start: Any = None
+    specs: Iterable[RuleSpec], rules: Any, start: Any = None, locked: bool = True
 ) -> tuple[list[RuleSpec], dict[str, dict]]:
     """The rules in force with a plan's values on top, and the values that took effect.
 
     A value that does not check, or is looser than the setting, is ignored: the settings are the
-    ceiling, whatever the file says. A start time sets the session start of the deadline, the
+    ceiling, whatever the file says. Without the settings lock (`locked` false, D105) a looser value
+    applies as well. A start time sets the session start of the deadline, the
     break and the warm-up (it has no stricter direction)."""
     rules = rules if isinstance(rules, dict) else {}
     try:
@@ -108,7 +109,8 @@ def merge(
                     value = p.check(wanted[param], f"plan.{spec.name}")
                 except SettingsError:
                     continue
-                if compare(p, spec.settings[param], value) == "tighter":
+                direction = compare(p, spec.settings[param], value)
+                if direction == "tighter" or (direction == "looser" and not locked):
                     settings[param] = value
                     applied.setdefault(spec.name, {})[param] = value
         if start is not None and spec.template in SESSION_TEMPLATES:
@@ -132,12 +134,14 @@ def check(
     body: Any,
     previous: dict[str, Any] | None,
     entered: bool,
+    locked: bool = True,
 ) -> tuple[dict[str, Any], list[str]]:
     """Check a plan posted by the page. Returns `{"rules", "start", "state"}` and the problems.
 
     Every value must be equal to or stricter than the settings; after the day's first fill
     (`entered`) also equal to or stricter than the plan in force (`previous`), and the start
-    stays as it was."""
+    stays as it was. Without the settings lock (`locked` false, D105) a value may be looser, before
+    and after the first fill: the day's record shows it."""
     errors: list[str] = []
     body = body if isinstance(body, dict) else {}
     posted = body.get("rules") if isinstance(body.get("rules"), dict) else {}
@@ -161,10 +165,10 @@ def check(
                 errors.append(f"{label}: expected {p.describe()}")
                 continue
             ceiling_value = spec.settings[param]
-            if compare(p, ceiling_value, value) == "looser":
+            if locked and compare(p, ceiling_value, value) == "looser":
                 errors.append(f"{label}: above your rule ({_show(ceiling_value)})")
                 continue
-            if entered:
+            if entered and locked:
                 now = (before.get(name) or {}).get(param, ceiling_value)
                 if compare(p, now, value) == "looser":
                     errors.append(
@@ -174,7 +178,9 @@ def check(
                     continue
             if value != ceiling_value:
                 rules.setdefault(name, {})[param] = value
-    if entered:  # a value left out goes back to the setting: looser, unless it was not tighter
+    if (
+        entered and locked
+    ):  # a value left out goes back to the setting: looser, unless it was not tighter
         for name, values in before.items():
             spec = specs.get(name)
             if spec is None or not isinstance(values, dict):
@@ -308,20 +314,38 @@ def last_plan(data_dir: Path, day: date) -> dict[str, Any] | None:
     return None
 
 
-def alert_row(version: dict[str, Any], applied: dict[str, dict]) -> dict[str, Any]:
-    """The line `alerts_<day>.jsonl` gets when a plan version takes effect: the values in force."""
+def plan_marks(
+    before: Iterable[RuleSpec], after: Iterable[RuleSpec], base: Iterable[RuleSpec], entered: bool
+) -> list[dict[str, Any]]:
+    """What a plan version made looser (D105): against the settings (`base`), and after the day's
+    first entry against the plan in force as well. Before it a plan may change within them."""
+    from .lock import loosened
+
+    after = list(after)
+    against = before if entered else base
+    return [
+        c
+        for c in loosened(against, after)
+        if (c["template"], c["param"]) in FIELDS
+        and any(
+            p["rule"] == c["rule"] and p["param"] == c["param"] for p in loosened(before, after)
+        )
+    ]
+
+
+def alert_row(
+    version: dict[str, Any], applied: dict[str, dict], marks: Iterable[dict] = ()
+) -> dict[str, Any]:
+    """The line `alerts_<day>.jsonl` gets when a plan version takes effect: the values in force,
+    and what it made looser."""
     return {
         "type": "plan",
         "recv_ms": version["recv_ms"],
         "trading_day": version["day"],
         "start": version.get("start"),
         "rules": applied,
+        "loosened": list(marks),
     }
-
-
-def alert_rows(specs: Iterable[RuleSpec], versions: Iterable[dict]) -> list[dict[str, Any]]:
-    specs = [s for s in specs if s.settings["enabled"]]
-    return [alert_row(v, merge(specs, v["rules"], v.get("start"))[1]) for v in versions]
 
 
 def first_fill_ms(log_path: Path) -> int | None:
@@ -388,15 +412,17 @@ def form(
     today: dict[str, Any] | None,
     last: dict[str, Any] | None,
     entered: bool,
+    locked: bool = True,
 ) -> list[dict[str, Any]]:
     """The rows of the plan screen, in the order of the mock-ups (A1).
 
     Each row: `name`, `parts` (text, or the index of an input), `inputs`, `ceiling_text`, `note`.
     An input's `value` is today's plan, else the last plan within today's ceiling, else the
     setting; its `ceiling` is the setting, or after the first entry the plan in force; `prev` is
-    the last plan's value, for "Stricter than yesterday's"."""
+    the last plan's value, for "Stricter than yesterday's". Without the settings lock today's plan
+    may be looser than its ceiling; the last plan is still offered within it."""
     specs = _in_force(ceiling)
-    _, now_vals = merge(specs, (today or {}).get("rules"))
+    _, now_vals = merge(specs, (today or {}).get("rules"), locked=locked)
     _, last_vals = merge(specs, (last or {}).get("rules"))
 
     def values(spec: RuleSpec, param: str) -> tuple[Any, Any, Any]:

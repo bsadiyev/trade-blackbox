@@ -25,7 +25,7 @@ SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is t
 URGE_WINDOW_MIN = 10  # an entry this soon after an urge press counts as following it
 LEVELS = ("flat", "pause", "violation", "limit")  # how an event is marked, the loudest last
 # the order within one moment
-KINDS = ("sign", "break", "limit", "last", "last_add", "peak", "close")
+KINDS = ("loosened", "sign", "break", "limit", "last", "last_add", "peak", "close")
 DAY_FILE = re.compile(r"(trades|events)_(\d{4}-\d{2}-\d{2})\.(csv|jsonl|jsonl\.gz)")
 UNSURE = {"gap", "restart"}  # flags that make a trade's result itself uncertain (D26, D30)
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -52,14 +52,12 @@ def first_limit(feed: list[dict] | None) -> dict[str, Any] | None:
 
 
 def limit_set(rows: Iterable[dict]) -> bool:
-    """Whether a daily limit was on that day (the config line of the alert file)."""
-    rules: dict = {}
-    for row in rows:
-        if row.get("type") == "config" and isinstance(row.get("rules"), dict):
-            rules = row["rules"]
+    """Whether a daily limit was on that day (the settings in the alert file)."""
     return any(
         r.get("template") == "daily_limit" and (r.get("params") or {}).get("enabled", True)
-        for r in rules.values()
+        for row in rows
+        if row.get("type") in ("config", "settings") and isinstance(row.get("rules"), dict)
+        for r in row["rules"].values()
         if isinstance(r, dict)
     )
 
@@ -169,6 +167,9 @@ def chronology(
             }
         )
 
+    for c in (view.get("settings") or {}).get("loosened") or []:  # D105
+        by = ", day plan" if c["by"] == "plan" else ""
+        event(c["time_ms"], "loosened", "flat", "Limits loosened", c["text"] + by)
     peak = max(path, key=lambda p: p["result"], default=None)  # the first moment of the maximum
     if peak and peak["result"] > 0:
         event(peak["time_ms"], "peak", "flat", "Peak of the day")

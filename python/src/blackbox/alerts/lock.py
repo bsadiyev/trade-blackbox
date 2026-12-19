@@ -12,6 +12,12 @@ on, or added, is stricter; turned off, or removed, is looser. Outcome bands have
 change waits. Sounds are not rules and always apply. In `[telegram]` (stage 8, D42) the second
 recipient is locked like a rule setting; the trader's own summary always applies.
 
+The trader may turn the lock off (`[lock]`, D105): from the next trading day on; turned on, it
+holds at once. Without it a looser rule applies at once too, but only forward: `day_versions` gives
+the settings the day ran with and since when, so what was broken before stays broken. Three things
+wait for the next trading day either way: the second recipient turned off, `after_violations` made
+looser, and the outcome bands, so that one day is measured with one measure.
+
 On a marked day (D57) `after_violations` is also held at the first start: the settings in force
 the day before apply if they mark the day and the new ones are looser.
 """
@@ -30,7 +36,7 @@ from ..marked import alerts_before, mark
 from ..rebuild import read_log
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec
 from .params import Param, SettingsError, compare
-from .settings import TELEGRAM_PARAMS, Settings, parse
+from .settings import LOCK_PARAMS, TELEGRAM_PARAMS, Settings, parse
 
 LOCK_META = "alert_settings"
 OFF_META = "alerts_off"
@@ -54,7 +60,7 @@ def _change(
         "applied": applied,
     }
     if section is not None:
-        change["section"] = section  # "telegram" (stage 8)
+        change["section"] = section  # "telegram" (stage 8) or "lock" (D105)
     return change
 
 
@@ -67,6 +73,16 @@ def _diffs(params: Iterable[Param], old: dict, new: dict) -> list[tuple[Param, A
 def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str, Any]]]:
     """Settings in force after a restart with `new` on a day locked at `locked`, and the changes."""
     changes: list[dict[str, Any]] = []
+    free = not locked.locked and not new.locked  # no lock before this change and none after it
+
+    lock = dict(new.lock)
+    for p, old, value in _diffs(LOCK_PARAMS, locked.lock, new.lock):
+        direction = compare(p, old, value)
+        if direction != "tighter":
+            lock[p.name] = old
+        changes.append(
+            _change(None, p.name, old, value, direction, direction == "tighter", section="lock")
+        )
 
     outcome = dict(new.outcome)
     out_diffs = _diffs(OUTCOME_PARAMS, locked.outcome, new.outcome)
@@ -87,10 +103,12 @@ def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str
                 changes.append(_change(name, None, None, "added", "tighter", True))
             continue
         old_on = old.settings["enabled"]
+        loose = free and name != MARK_RULE  # a looser rule applies now
         if spec is None:
             if old_on:
-                rules.append(old)
-                changes.append(_change(name, None, "present", "removed", "looser", False))
+                if not loose:
+                    rules.append(old)
+                changes.append(_change(name, None, "present", "removed", "looser", loose))
             continue
         if not old_on:
             rules.append(spec)  # from off to anything: nothing in force was loosened
@@ -98,12 +116,12 @@ def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str
                 changes.append(_change(name, "enabled", False, True, "tighter", True))
             continue
         if old.template != spec.template:
-            rules.append(old)
-            changes.append(_change(name, "template", old.template, spec.template, "looser", False))
+            rules.append(spec if loose else old)
+            changes.append(_change(name, "template", old.template, spec.template, "looser", loose))
             continue
         diffs = _diffs(TEMPLATES[spec.template].schema(), old.settings, spec.settings)
         directions = [compare(p, a, b) for p, a, b in diffs]
-        applied = all(d == "tighter" for d in directions)
+        applied = loose or all(d == "tighter" for d in directions)
         rules.append(spec if applied else old)
         for (p, a, b), d in zip(diffs, directions, strict=True):
             changes.append(_change(name, p.name, a, b, d, applied))
@@ -121,7 +139,7 @@ def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str
             telegram[p.name] = old
         changes.append(_change(None, p.name, old, value, direction, applied, section="telegram"))
 
-    effective = Settings(outcome, rules, new.source, new.sound, telegram)
+    effective = Settings(outcome, rules, new.source, new.sound, telegram, lock)
     return effective, changes
 
 
@@ -136,6 +154,8 @@ def settings_from_record(effective: dict[str, Any]) -> Settings | None:
         data = {"outcome": effective.get("outcome", {}), "rules": rules}
         if "telegram" in effective:  # records before stage 8 have none: nothing to lock there
             data["telegram"] = effective["telegram"]
+        if "lock" in effective:  # records before D105 have none: the lock was always on
+            data["lock"] = effective["lock"]
         return parse(data, "locked")
     except (SettingsError, KeyError, TypeError, AttributeError):
         return None
@@ -159,10 +179,12 @@ def _mark_lock(log_path: Path) -> Settings | None:
     day = date.fromisoformat(m.group(1)).isoformat()
     try:
         with open(alerts_before(log_path.parent, day), encoding="utf-8") as fh:
-            config = json.loads(fh.readline())  # the config line: what the alerts were made with
+            rows = [json.loads(line) for line in fh if '"rules"' in line]
     except (OSError, ValueError):
         return None
-    before = settings_from_record(config) if isinstance(config, dict) else None
+    # what the alerts were made with: the config line, or the last change during the day (D105)
+    config = next((r for r in reversed(rows) if r.get("type") in ("settings", "config")), None)
+    before = settings_from_record(config) if config else None
     if before is None:
         return None
     rule = next((s.settings for s in before.rules if s.name == MARK_RULE), None)
@@ -188,7 +210,7 @@ def in_force(
         if held.settings["action"] == "message":
             telegram["second_recipient"] = before.telegram["second_recipient"]
         rules = [held if s.name == MARK_RULE else s for s in new.rules]
-        locked = Settings(new.outcome, rules, new.source, new.sound, telegram)
+        locked = Settings(new.outcome, rules, new.source, new.sound, telegram, new.lock)
         effective, changes = apply_lock(locked, new)
         return effective, changes, not changes
     return (*apply_lock(locked, new), False)
@@ -213,9 +235,108 @@ def settings_for_new_day(new: Settings, log_path: Path) -> tuple[Settings, dict[
     return effective, {"effective": record, "first": first, "changes": changes}
 
 
+def day_versions(records: Iterable[dict]) -> list[tuple[int, Settings]]:
+    """The settings a day ran with, oldest first, each with the PC time it applies from (D105).
+
+    A change that only tightens replaces the version before it, so the whole day is judged by the
+    stricter rules. A rule loosened during the day, or the lock turned on, begins a new version;
+    after one, every later change does as well, so that the loosening stays on record."""
+    out: list[tuple[int, Settings]] = []
+    for rec in records:
+        frame = rec.get("frame")
+        if rec.get("src") != "meta" or not isinstance(frame, dict):
+            continue
+        if frame.get("type") != LOCK_META:
+            continue
+        recv, effective = rec.get("recv_ms"), frame.get("effective")
+        settings = settings_from_record(effective) if isinstance(effective, dict) else None
+        if settings is None or not isinstance(recv, int):
+            continue
+        settings.source = str(effective.get("source") or settings.source)
+        changed = [c for c in frame.get("changes") or [] if c.get("applied")]
+        begins = any(c["direction"] == "looser" or c.get("section") == "lock" for c in changed)
+        if out and not begins and len(out) == 1:
+            out[0] = (out[0][0], settings)
+        else:
+            out.append((recv, settings))
+    return out
+
+
+def loosened(before: Iterable[RuleSpec], after: Iterable[RuleSpec]) -> list[dict[str, Any]]:
+    """What became looser between two sets of rules in force: the marks of the day (D105)."""
+    now = {s.name: s for s in after if s.settings["enabled"]}
+    out = []
+    for old in before:
+        if not old.settings["enabled"]:
+            continue
+        who = {"rule": old.name, "template": old.template, "count": old.settings.get("count")}
+        new = now.get(old.name)
+        if new is None or new.template != old.template:
+            out.append({**who, "param": None, "old": True, "new": False})
+            continue
+        for p, a, b in _diffs(TEMPLATES[old.template].schema(), old.settings, new.settings):
+            if compare(p, a, b) == "looser":
+                out.append({**who, "param": p.name, "old": a, "new": b})
+    return out
+
+
+def settings_row(
+    settings: Settings, recv_ms: int, day: str, rules: Iterable[RuleSpec], marks: list[dict]
+) -> dict[str, Any]:
+    """The line `alerts_<day>.jsonl` gets when settings take effect during the day (D105). `rules`:
+    as they apply that day, with a limit already reached as it was."""
+    row = {**settings.config_record(), "type": "settings", "recv_ms": recv_ms, "trading_day": day}
+    for s in rules:
+        row["rules"][s.name] = {
+            "template": s.template,
+            "params_id": s.params_id,
+            "params": s.settings,
+        }
+    return {**row, "loosened": marks}
+
+
+def lock_records(log_path: Path):
+    """Only the `alert_settings` lines of a day log: a full day of ticks is large, and the page asks
+    for a preview at every click."""
+    if not log_path.is_file():
+        return
+    with open(log_path, "rb") as fh:
+        for line in fh:
+            if b'"alert_settings"' not in line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict):
+                yield rec
+
+
+TITLES = {  # a daily limit by what it counts; other rules by their template's title
+    "trades": "Max trades per day",
+    "losses": "Max losing trades per day",
+    "loss_usd": "Max loss per day, USD",
+    "loss_r": "Max loss per day, R",
+    "breaks": "Close the day after N rule breaks",
+}
+
+
+def loosened_text(c: dict[str, Any]) -> str:
+    """A mark of `loosened` in words: "Max trades per day: 2 → 5"."""
+    cls = TEMPLATES.get(c.get("template"))
+    title = TITLES.get(c.get("count")) or (cls.title if cls else str(c.get("rule")))
+    if c.get("param") is None:
+        return f"{title}: on → off"
+    what = "" if c["param"] == "max" else f", {str(c['param']).replace('_', ' ')}"
+    return f"{title}{what}: {_value(c.get('old'))} → {_value(c.get('new'))}"
+
+
 def describe_change(c: dict[str, Any]) -> str:
     """One line for the console and the report."""
     what = c["rule"] or c.get("section") or "outcome"
+    if what == "lock":
+        when = "now" if c["applied"] else "from the next trading day"
+        return f"settings lock {'on' if c['new'] else 'off'} ({c['direction']}): {when}"
     if c["param"]:
         what += f".{c['param']}"
     if c["param"] is None and c["rule"]:

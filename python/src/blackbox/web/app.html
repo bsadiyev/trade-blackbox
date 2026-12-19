@@ -157,8 +157,8 @@
     <wa-tab-panel name="rules">
   <section class="tb-card has-bar">
     <h2>Alert rules</h2>
-    <p class="tb-s" id="lockNote">A change that tightens a rule applies at the next start; one that loosens it waits until the next
-       trading day (settings lock). Review shows which is which.</p>
+    <wa-switch id="lockOn" hint="One switch for every rule. Turned off, it ends on the next trading day; turned on, it holds at once.">Settings lock</wa-switch>
+    <p class="tb-s" id="lockNote"></p>
     <p class="tb-s" id="rulesDay"></p>
     <div id="rulesPending" class="tb-dp-banner" hidden>
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
@@ -642,9 +642,6 @@ function renderSite(s) {
       $("dayPlanOn").textContent = "Show the day plan first each trading day";
       $("dayPlanOn").setAttribute("hint", "Until the day has a plan, a session or an entry, the session screen and this page open the plan first, once per browser tab.");
     }
-    $("lockNote").hidden = !d.own;  // the settings lock holds on the trader's own recording, as on the PC
-    if (d.own) $("lockNote").textContent = "A change that tightens a rule applies within seconds of saving; one " +
-      "that loosens it waits until the next trading day (settings lock). Review shows which is which.";
     $("siteCard").hidden = false;
     $("replayBtn").hidden = !!d.own;
     $("recTitle").textContent = d.own ? "Your recording" : "Demo session";
@@ -960,6 +957,7 @@ function slotValues(slot, tpls) {
 }
 
 function drawRules() {
+  drawLock();
   const tpls = Object.fromEntries(rules.schema.templates.map((t) => [t.template, t]));
   const pats = $("patterns"), own = $("ownRules"), others = $("otherRules"), other = $("otherSettings");
   pats.replaceChildren(); own.replaceChildren(); others.replaceChildren(); other.replaceChildren();
@@ -1006,8 +1004,20 @@ function untilText(ms) {
   return (h ? h + " h " : "") + m + " min";
 }
 
+// the settings lock (D105): what it does with a change now, by the rules in force
+function drawLock() {
+  if (!rules) return;
+  $("lockOn").checked = !!form.lock.enabled;
+  const when = rules.site ? "when the day is replayed" : rules.own ? "within seconds of saving" : "at the next start";
+  $("lockNote").textContent = rules.site ? "" : rules.locked
+    ? `The lock is on: a change that loosens a rule waits until the next trading day, one that tightens it applies ${when}. Review shows which is which.`
+    : `The lock is off: a looser rule also applies ${when}, from then on. What was broken before stays, a limit already reached holds until midnight in New York, and the change goes on the day's record. Still held until the next trading day: turning off your second recipient, the rule after a day of violations, the loss and win bands.`;
+}
+$("lockOn").addEventListener("change", () => { if (form) { form.lock.enabled = $("lockOn").checked; touched(); } });
+
 function drawDay() {
   if (!rules) return;
+  drawLock();
   if (rules.site) {
     $("rulesDay").textContent = "Demo: saved rules apply when the recorded day is replayed (Overview, Replay the day).";
     return;
@@ -1095,6 +1105,9 @@ function showPreview(r) {
       ul.append(el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + localStart(r.next_start_ms))));
     }
     box.append(ul);
+    if (pv.changes.some((c) => c.applied && c.direction === "looser")) {
+      box.append(el("p", "tb-s", "A looser rule counts from then on: what was broken before stays, a limit already reached holds for the day, and the change goes on the day's record."));
+    }
   }
   if (state && state.recording.state !== "idle") {
     box.append(el("p", "warn", "Recording is running: saved rules apply when recording starts again."));

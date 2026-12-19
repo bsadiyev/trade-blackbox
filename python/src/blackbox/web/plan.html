@@ -63,7 +63,7 @@
   <div class="tb-flags" id="marked" hidden></div>
   <section class="tb-card tb-dp-last" id="last" aria-label="From your last check-out" hidden></section>
   <section class="tb-card" aria-label="The plan">
-    <h2 class="tb-sec">The plan · each value equal to its ceiling or stricter</h2>
+    <h2 class="tb-sec" id="planHead">The plan · each value equal to its ceiling or stricter</h2>
     <div class="tb-pt" id="rows"></div>
   </section>
   <section class="tb-card" aria-label="State" id="stateCard">
@@ -160,6 +160,9 @@ function direction(inp, ref, v) {
   return (v < ref) === (inp.tighter === "lower") ? "tighter" : "looser";
 }
 
+// the settings lock (D105): without it a value may be looser than the settings or the plan in force
+const isLocked = () => plan.locked !== false;
+
 // ---- rows
 function field(inp, name) {
   const style = `style="width:${inp.width || 96}px"`;
@@ -174,7 +177,8 @@ function field(inp, name) {
 }
 
 function renderRows() {
-  const head = plan.entered ? "Ceiling · today's plan" : "Ceiling · your settings";
+  const cap = isLocked() ? "Ceiling · " : "Against ";
+  const head = cap + (plan.entered ? "today's plan" : "your settings");
   let html = `<div class="tb-pr is-head"><span>Rule</span><span>Today</span><span>${head}</span><span></span></div>`;
   if (!plan.rows.length) html += '<div class="tb-pr"><div class="tb-pr-name">No numbers to plan</div><div class="tb-pr-val">None of your rules in force has a value the plan can set.</div><div></div><div></div></div>';
   plan.rows.forEach((row, r) => {
@@ -215,14 +219,16 @@ function check() {
   plan.rows.forEach((row, r) => {
     const el = $("rows").querySelector(`[data-row="${r}"]`);
     const note = el.querySelector("[data-note]");
-    let problem = "", stricter = "";
+    let problem = "", stricter = "", looser = false;
     const over = [];  // the inputs looser than their ceiling: "Use" sets them to it
     for (const inp of row.inputs) {
       const got = parse(inp, raw(inp));
       if (got.bad) { problem = got.bad; continue; }
       values[inp.id] = got.value;
       if (inp.format === "time") continue;
-      if (direction(inp, inp.ceiling, got.value) === "looser") {
+      if (!isLocked() && direction(inp, inp.ceiling, got.value) === "looser") {
+        looser = true;
+      } else if (direction(inp, inp.ceiling, got.value) === "looser") {
         over.push(inp);
         // what today allows, and when a looser value can apply; no way around the lock is offered
         problem = plan.entered
@@ -257,8 +263,12 @@ function check() {
       note.innerHTML = `${LOCK}<span>${esc(problem)}${button}</span>`;
       return;
     }
+    if (looser) {  // allowed, and said where the day is read again
+      stricter = plan.entered ? "Looser than today's plan: it goes on the day's record. A limit already reached stays."
+        : "Looser than your settings: it goes on the day's record.";
+    }
     note.className = "tb-pr-note";
-    note.innerHTML = rowNote(row, values) || esc(stricter || row.note);
+    note.innerHTML = (looser ? "" : rowNote(row, values)) || esc(stricter || row.note);
   });
   actions(fine);
   return fine;
@@ -324,7 +334,7 @@ function actions(fine) {
     $("go").addEventListener("click", () => save(true));
     if ($("none")) $("none").addEventListener("click", noSession);
   } else {
-    const label = plan.entered ? "Save the stricter plan" : "Save the plan";
+    const label = plan.entered && isLocked() ? "Save the stricter plan" : "Save the plan";
     box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>${label}</wa-button>${back}
       <span class="tb-note">${fine ? "Saved values apply at once." : "Saving waits until every value is within the ceiling."}</span>`;
     $("go").addEventListener("click", () => save(false));
@@ -438,18 +448,21 @@ async function noSession() {
 function render() {
   $("rec").classList.toggle("is-off", !(plan.rec ?? plan.recording));
   $("day").innerHTML = `${esc(plan.weekday)} <span class="m">${esc(plan.day)}</span>`;
+  const each = isLocked() ? "Each value can equal your settings or be stricter."
+    : "The settings lock is off: a value looser than your settings goes on the day's record.";
   const sub = {
-    today: `Saved at ${clockAt(plan.saved_ms)}. Each value can equal your settings or be stricter.`,
-    yesterday: "Prefilled from yesterday's plan. Each value can equal your settings or be stricter.",
-    last: `Prefilled from the plan of ${plan.last_day}. Each value can equal your settings or be stricter.`,
-    settings: "Prefilled from your settings. Each value can equal them or be stricter.",
+    today: `Saved at ${clockAt(plan.saved_ms)}. ${each}`,
+    yesterday: `Prefilled from yesterday's plan. ${each}`,
+    last: `Prefilled from the plan of ${plan.last_day}. ${each}`,
+    settings: `Prefilled from your settings. ${each}`,
   }[plan.source];
+  $("planHead").textContent = isLocked() ? "The plan · each value equal to its ceiling or stricter" : "The plan";
   // the website's own recording opens this page first on a day with no plan (D79): say why
   const first = plan.markets && !plan.recording && plan.source !== "today" ? "No plan yet today: set it before the session. " : "";
   $("sub").textContent = plan.entered
-    ? (plan.recording ? "Opened from the session screen." : "The day already has an entry: the plan can only be tightened.")
+    ? (plan.recording ? "Opened from the session screen." : isLocked() ? "The day already has an entry: the plan can only be tightened." : "The day already has an entry.")
     : first + sub;
-  $("banner").hidden = !plan.entered;
+  $("banner").hidden = !plan.entered || !isLocked();
   $("bannerText").innerHTML = plan.entered
     ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
   const mark = plan.marked;

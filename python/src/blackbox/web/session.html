@@ -257,12 +257,17 @@ function plan(sig) {
   // the website has no Start, so its screen can open on a day with no plan yet (D79): then the link sets one
   const chips = sig.plan || [], entered = view.trades.some(t => !t.carried);
   const over = view.session.closed_ms != null || (sig.level === "limit" && !("resume_ms" in sig));
+  const locked = (view.settings || {}).locked !== false;  // without the lock the plan may also be looser (D105)
   const link = view.plan_page && !embedded && !over
-    ? `<a href="../plan/" title="${entered ? "After your first entry the plan can only be made stricter" : "Free to change until your first entry"}">${
-      !chips.length ? "Set today's plan" : entered ? "Make stricter" : "Change"}</a>` : "";
+    ? `<a href="../plan/" title="${!locked ? "The settings lock is off: a looser value is kept on the day's record" : entered ? "After your first entry the plan can only be made stricter" : "Free to change until your first entry"}">${
+      !chips.length ? "Set today's plan" : entered && locked ? "Make stricter" : "Change"}</a>` : "";
   if (!chips.length && !link) return "";
+  // a limit made looser during the day (D105): said as it is, not counted as a rule break
+  const loose = (view.settings || {}).loosened || [];
+  const marks = loose.length ? `<div class="tb-loose"><span>Limits loosened</span>${loose.map(c =>
+    `<div><span class="m">${clockAt(c.time_ms).slice(0, 5)}</span> ${esc(c.text)}${c.by === "plan" ? " · day plan" : ""}</div>`).join("")}</div>` : "";
   return `<div class="tb-plan-h"><span>Plan</span>${link}</div>${chips.length ? `<div class="tb-plan">${chips.map(c =>
-    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>` : ""}`;
+    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>` : ""}${marks}`;
 }
 
 // ---- accounts, positions, alerts, trades

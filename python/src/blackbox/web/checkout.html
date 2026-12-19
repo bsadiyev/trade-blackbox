@@ -88,7 +88,10 @@ function facts() {
     + row("Entries during a pause", f.pause_entries.length, times(f.pause_entries))
     + row("Entries during a break", f.break_entries.length, times(f.break_entries))
     + row("Urge presses", f.urges.length, times(f.urges))
-    + row("Without a stop", dur(f.no_stop_sec), esc(f.no_stop_on));
+    + row("Without a stop", dur(f.no_stop_sec), esc(f.no_stop_on))
+    // D105: a fact of the day, not a rule break; only when there was one
+    + ((f.loosened || []).length ? row("Limits loosened", f.loosened.length,
+      f.loosened.map(c => `<span class="m">${clockAt(c.time_ms).slice(0, 5)}</span> ${esc(c.text)}`).join("<br>")) : "");
   const lines = [];
   if (f.limit_ms != null) lines.push(`Daily limit reached at <span class="m">${clockAt(f.limit_ms)}</span>.`);
   if (f.closed_ms != null) lines.push(`Day closed by ${f.closed_by === "limit" ? "your limit on rule breaks" : "you"} at <span class="m">${clockAt(f.closed_ms)}</span>.`);

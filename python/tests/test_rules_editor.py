@@ -130,12 +130,13 @@ def _log_with_lock(tmp_path, locked):
 
 
 def test_lock_preview_matches_the_lock_record_runs(tmp_path):
-    assert lock_preview(parse({}), tmp_path / "missing.jsonl") == {"first": True, "changes": []}
+    missing = lock_preview(parse({}), tmp_path / "missing.jsonl")
+    assert missing == {"first": True, "locked": True, "changes": []}
     locked = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 3}}})
     log = _log_with_lock(tmp_path, locked)
 
     same = lock_preview(locked, log)
-    assert same == {"first": False, "changes": []}
+    assert same == {"first": False, "locked": True, "changes": []}
 
     new = parse(
         {

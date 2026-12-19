@@ -425,6 +425,8 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-kept-c.is-missed b { color: var(--pause-ink); }
 .tb-plan-h { display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 14px;
              border-top: 1px solid var(--divider); font-size: 13px; color: var(--text-2); }
+.tb-loose { margin-top: 12px; font-size: 13px; color: var(--text-soft); }
+.tb-loose > span { display: block; color: var(--text-2); }
 .tb-plan-h a, .tb-more { color: var(--value); text-decoration: underline; text-underline-offset: 3px; }
 .tb-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: 10px; font-size: 13px; color: var(--text-soft); }
 .tb-plan .chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: var(--radius-pill);

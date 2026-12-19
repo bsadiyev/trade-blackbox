@@ -61,18 +61,20 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
 | `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
-| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
+| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
 | `unattended` | `carried: true` on the copy after a `rotate` | `record` starts with `--unattended`; the copy is at the top of every new day file (D63) |
 | `telegram` | `trader` (TG_CHAT_ID set and a token), `summary`, `second_recipient` (the `[telegram]` settings in force), `second_reachable` (second recipient on, with a chat id and a token). Never a token or a chat id | Every `record` start (stage 8, D42) |
 | `backfill` | — | Reserved for later stages |
 
-A change in `alert_settings.changes`: `rule` (null for the outcome bands and for `[telegram]`; then `section` is
-`"telegram"`), `param` (null when a whole rule was
+A change in `alert_settings.changes`: `rule` (null for the outcome bands, `[telegram]` and `[lock]`; then
+`section` is `"telegram"` or `"lock"`), `param` (null when a whole rule was
 added or removed; `template` when an own rule changed its template), `old`, `new`, `direction` (`tighter` or
 `looser`), `applied` (true: in force from this start; false: the locked value stays until the next trading day).
-The settings lock reads the last `alert_settings` of the day's log; `alerts --replay` without `--config` uses its
-`effective` settings.
+The settings lock reads the last `alert_settings` of the day's log. `alerts --replay` without `--config` reads all of
+them (D105): the day starts with the first `effective` settings, a record that only tightens replaces them, and from the
+first record with an applied looser change on, each applies from its `recv_ms`. A record without `lock` was made
+with the lock on.
 
 ## Fills: `fills_<day>.csv`
 
@@ -175,13 +177,21 @@ The first line holds the settings the alerts were made with:
 ```json
 {"type": "config", "source": "alerts.toml", "outcome": {"r_band": 0.1, "scratch_mode": "fees", ...},
  "rules": {"fast_reentry": {"template": "fast_reentry", "params_id": "add56479", "params": {...}}, ...},
- "telegram": {"summary": true, "second_recipient": false}}
+ "telegram": {"summary": true, "second_recipient": false}, "lock": {"enabled": true}}
 ```
+
+When rules became looser during the day (D105), a `settings` line stands where they took effect: `recv_ms`,
+`trading_day`, the fields of the config line as they apply from then on (a limit already reached that day as it was),
+and `loosened`. The alerts before it were made with the settings before it.
 
 When a day plan (stage 10b, D55) takes effect, a `plan` line follows, with the values that took effect (the ones
 stricter than the settings, and with a start time the session start of `session_deadline`, `scheduled_break` and
-`warmup`), by rule name. `record` writes it when the plan applies; `alerts --replay` writes one per plan version
-after the config line. The dashboard reads the last one over the config's settings.
+`warmup`), by rule name, and `loosened`. Without the settings lock the values may also be looser (D105). `record` and
+`alerts --replay` write it where the plan applies, and again after a `settings` line. The dashboard reads the last one
+over the settings.
+
+`loosened` lists what became looser: `rule`, `template`, `count` (of a `daily_limit`, else null), `param` (null: the rule
+was turned off), `old`, `new`. For a plan: looser than the settings, or after the first entry than the plan before.
 
 On a marked day (stage 10c, D57) `record` writes one `marked` line when `after_violations` is on: `day` and `weekday`
 of the day before, `violations`, `after_limit` (an entry after a daily limit was among them), `last_ms` (the last
@@ -192,7 +202,8 @@ replay does not write it. Whether a day is marked comes from the day before's `a
 ```json
 {"type": "plan", "recv_ms": 1796977945558, "trading_day": "2026-12-11", "start": "09:30",
  "rules": {"max_trades": {"max": 3.0},
-           "session_deadline": {"mode": "time", "start": "09:30", "timezone": "America/New_York"}}}
+           "session_deadline": {"mode": "time", "start": "09:30", "timezone": "America/New_York"}},
+ "loosened": []}
 ```
 
 When a session of the day before may still go on (D93), a `session` line follows: `trading_day`, `account` (null before
@@ -381,7 +392,8 @@ rebuilt from it. Each save appends the whole plan as one line; the day is the Ne
 
 A value must be equal to or stricter than the setting in force (the settings lock's order, D38); the screen keeps
 Start off while one is looser, the server refuses it, and a reader ignores it. After the day's first fill the
-screen accepts only values equal to or stricter than the latest version, and the start stays as it was.
+screen accepts only values equal to or stricter than the latest version, and the start stays as it was. With the
+settings lock off (D105) any value in the rule's range is accepted, before and after the first fill.
 
 "No session today" is a line of its own, `{"type": "no_session", "recv_ms": ...}`: not a plan, so a later Start
 that day opens the plan again. Readers skip lines that do not parse.

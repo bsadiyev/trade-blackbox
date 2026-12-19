@@ -386,6 +386,12 @@ def view_of(
             "changes": status.settings_changes,
             "alerts_off": status.alerts_off,
             "second_unreachable": status.second_unreachable,
+            # limits made looser during the day, by the settings or the plan (D105)
+            "loosened": [
+                {"time_ms": c["recv_ms"] + offset, "by": c["by"], "text": c["text"]}
+                for c in (alerts.get("loosened") or [] if alerts else [])
+            ],
+            "locked": bool(alerts.get("locked", True)) if alerts else True,
         },
         "rules": {
             "trade_limit": alerts["trade_limit"] if alerts else None,
