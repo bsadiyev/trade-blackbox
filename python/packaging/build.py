@@ -2,7 +2,8 @@
 
 Run from `python/` on Windows, in an environment with the package and PyInstaller installed:
 
-    python -m pip install -e . -r packaging/requirements-build.txt
+    python -m pip install --require-hashes -r requirements/setup.txt -r requirements/windows.txt
+    python -m pip install --no-deps --no-build-isolation -e .
     python packaging/build.py
 
 Writes `dist/TradeBlackbox/` (the program), `dist/TradeBlackbox-<version>-windows-x64.zip` and the

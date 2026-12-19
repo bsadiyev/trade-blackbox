@@ -23,7 +23,7 @@ product, `quantower/` the original C# modules. `docs/roadmap.md` says which stag
 - `CHANGELOG.md` has an entry under `[Unreleased]` with today's date. Older entries keep their dates, because the
   dates are the project's history.
 - The docs the change touches are updated in the same PR. A choice between alternatives, and every new dependency,
-  gets a row in `docs/decisions.md`; prefer the standard library.
+  gets a row in `docs/decisions.md`; prefer the standard library. Changed dependencies: run `python scripts/lock.py`.
 - A change on a screen was looked at in a browser (the `verify` skill).
 - A Quantower module gets a new version header, with today's date, only when its code changes.
 

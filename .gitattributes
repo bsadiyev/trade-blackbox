@@ -8,5 +8,7 @@ python/src/blackbox/web/vendor/** -text
 server/** text eol=lf
 # The files of the Docker install run on Linux: LF too.
 docker/** text eol=lf
+# Written by uv on any system (scripts/lock.py): one form, so a new lock shows only real changes.
+python/requirements/** text eol=lf
 # run by bash, also from a checkout on Windows
 *.sh text eol=lf
