@@ -951,8 +951,9 @@ class AfterViolations(Rule):
     title = "After a day of violations"
     description = (
         "Marks a trading day when the day before it had an entry after a daily limit, or this many "
-        "violations. A limit you kept marks nothing. Every broken rule counts, each time; copies "
-        "of one action on several accounts count once. You choose how far it goes; off by default. "
+        'rule breaks. A limit you kept marks nothing. The count is the one of "Rule breaks today": '
+        "one rule in one trade is one break, however often it fires. You "
+        "choose how far it goes; off by default. "
         "Turning it off or down takes effect after the marked day."
     )
     codes = ("entry_on_marked_day",)
@@ -961,7 +962,7 @@ class AfterViolations(Rule):
     params = (
         Param(
             "violations", "int", 3,
-            "Violations in a day that mark the next one. An entry after a daily limit marks it by "
+            "Rule breaks in a day that mark the next one. An entry after a daily limit marks it by "
             "itself.",
             1, 50, tighter="lower",
         ),

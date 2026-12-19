@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — One count of rule breaks (D100)
+- The check-out, the day report and "After a day of violations" count rule breaks as the session screen and the daily
+  limit do: one rule in one trade is one break. The check-out keeps the repeats: "size increase: 1 (4 times)". At the same
+  number `after_violations` marks fewer days; a fast re-entry now counts there too.
+- Day report: "First sign to the last entry or add" with the number of entries and adds after the sign, the event
+  "Last add", and "Adds after it" after a daily limit. It used to say "no entry after the sign" when only adds followed.
+
 ### 2026-12-19 — A limit on rule breaks per day (D99)
 - New own rule "Max rule breaks per day" (`daily_limit` with `count = "breaks"`), off until switched on. It counts what
   "Rule breaks today" shows, over all accounts. At the limit the session screen says "Day over.", and every entry after

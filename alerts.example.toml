@@ -92,7 +92,7 @@ timezone = "local"
 
 [rules.after_violations] # the day after a day of violations
 enabled = false         # off by default; turning it off or down takes effect after the marked day
-violations = 3          # a day with this many marks the next one; so does an entry after a daily limit
+violations = 3          # a day with this many rule breaks marks the next one; so does an entry after a daily limit
 action = "reminder"     # "reminder" (the day plan says so), "alert" (every entry on the marked day is a
                         # violation), "message" (the same, plus one message to the second recipient)
 

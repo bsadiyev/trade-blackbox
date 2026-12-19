@@ -183,7 +183,7 @@ after the config line. The dashboard reads the last one over the config's settin
 
 On a marked day (stage 10c, D57) `record` writes one `marked` line when `after_violations` is on: `day` and `weekday`
 of the day before, `violations`, `after_limit` (an entry after a daily limit was among them), `last_ms` (the last
-violation), `action`, and `message` (true when the second recipient can be reached). The session screen reads it. A
+violation; `violations` is the number of rule breaks, D100), `action`, and `message` (true when the second recipient can be reached). The session screen reads it. A
 replay does not write it. Whether a day is marked comes from the day before's `alerts_<day>.jsonl`, so a replay with
 `after_violations` on needs that file beside the log to give the same alerts.
 

@@ -336,8 +336,8 @@ python -m blackbox app
   the day and takes two optional answers: irritation 0-10 and one line for the next session, shown in the next day
   plan. They are kept in `checkout_<day>.jsonl` in the data folder.
 - After a day of violations (0.2.3, D57): off until you turn on "After a day of violations" in your alert rules. The
-  next trading day is marked when a day had an entry after a daily limit, or as many violations as your number (3 by
-  default). `action` is how far it goes: `reminder` (the day plan says so, "No session today" comes first), `alert`
+  next trading day is marked when a day had an entry after a daily limit, or as many rule breaks as your number (3 by
+  default), counted as "Rule breaks today" on the session screen (D100). `action` is how far it goes: `reminder` (the day plan says so, "No session today" comes first), `alert`
   (every entry that day is a violation), `message` (the same, and your second recipient gets one message at the first
   entry). Turning it off or down takes effect after the marked day. "Your name for the message" is in the Telegram
   settings (`TG_YOUR_NAME` in `.env`); without it the message says "the trader".

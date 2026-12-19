@@ -17,13 +17,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .checkout import BROKEN_TEXT, facts, violations
+from .breaks import breaks
+from .checkout import BROKEN_TEXT, facts
 from .session import COPY_MS, _group_copies, closed_text, pauses
 
 SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is the earliest of these
 URGE_WINDOW_MIN = 10  # an entry this soon after an urge press counts as following it
 LEVELS = ("flat", "pause", "violation", "limit")  # how an event is marked, the loudest last
-KINDS = ("sign", "break", "limit", "last", "peak", "close")  # the order within one moment
+# the order within one moment
+KINDS = ("sign", "break", "limit", "last", "last_add", "peak", "close")
 DAY_FILE = re.compile(r"(trades|events)_(\d{4}-\d{2}-\d{2})\.(csv|jsonl|jsonl\.gz)")
 UNSURE = {"gap", "restart"}  # flags that make a trade's result itself uncertain (D26, D30)
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -65,6 +67,24 @@ def limit_set(rows: Iterable[dict]) -> bool:
 def entries_after(groups: list[list[dict]], ms: float) -> list[list[dict]]:
     """Entries after a moment. A copy of an entry made at or before it is not a new one."""
     return [g for g in groups if g[0]["entry_ms"] > ms]
+
+
+def adds(trades: list[dict]) -> list[float]:
+    """When every add of the day was made, oldest first. Copies of one add, in the same market and
+    direction on several accounts within 5 s, are one."""
+    out: list[tuple[float, tuple, set[int]]] = []
+    for ms, where, account in sorted(
+        (ms, (t.get("symbol"), t.get("side")), t["account"])
+        for t in trades
+        for ms in t.get("add_ms") or []
+    ):
+        for at, market, accounts in out:
+            if market == where and ms - at <= COPY_MS and account not in accounts:
+                accounts.add(account)
+                break
+        else:
+            out.append((ms, where, {account}))
+    return [ms for ms, _, _ in out]
 
 
 # --------------------------------------------------------------------------- one day
@@ -128,6 +148,8 @@ def chronology(
     offset = view["status"].get("clock_offset_ms") or 0.0
     start = groups[0][0]["entry_ms"]
     last = groups[-1][0]["entry_ms"]
+    added = adds(trades)
+    last_add = max((ms for ms in added if ms > last), default=None)  # the day ended with an add
     path, total = [], 0.0
     for t in sorted((t for t in trades if t["exit_ms"] is not None), key=lambda t: t["exit_ms"]):
         total += t["result_usd_net"] or 0.0
@@ -154,7 +176,7 @@ def chronology(
     sign = min(signs, key=lambda a: a["time_ms"]) if signs else None
     if sign:
         event(sign["time_ms"], "sign", "pause", "First sign", _sign_text(sign), True)
-    broken = violations(feed)
+    broken = breaks(feed)
     if broken:
         code = broken[0]["code"]
         text = BROKEN_TEXT.get(code, code.replace("_", " "))
@@ -176,10 +198,19 @@ def chronology(
         )
     text = f"{_words((last - limit['time_ms']) / 1000)} after the limit" if after else ""
     event(last, "last", "flat", "Last entry", text, True)
+    if last_add is not None:
+        past = (last_add - limit["time_ms"]) / 1000 if limit else 0
+        event(
+            last_add, "last_add", "flat", "Last add",
+            f"{_words(past)} after the limit" if past > 0 else "", True,
+        )  # fmt: skip
     closed_ms = (view.get("session") or {}).get("closed_ms")
     if closed_ms is not None:
         n = len(entries_after(groups, closed_ms))
-        tail = "no entry after it" if not n else f"{n} {'entry' if n == 1 else 'entries'} after it"
+        more = sum(1 for ms in added if ms > closed_ms)
+        said = [f"{n} {'entry' if n == 1 else 'entries'}"] * bool(n)
+        said += [f"{more} add{'s' * (more != 1)}"] * bool(more)
+        tail = f"{', '.join(said) or 'no entry'} after it"
         by = (view.get("session") or {}).get("closed_by")
         event(closed_ms, "close", "flat", closed_text(by), tail)
 
@@ -209,8 +240,16 @@ def chronology(
         "pauses": _bands(pauses(feed, presses, offset)),
         "events": _merge(events),
         "alerts_known": feed is not None,
-        # from the first sign to the last entry; 0 = the sign was at the last entry or after it
-        "sign_to_last_sec": max(0.0, (last - sign["time_ms"]) / 1000) if sign else None,
+        # from the first sign to the last entry or add; 0 = nothing was opened or added after it
+        "sign_to_last_sec": max(0.0, ((last_add or last) - sign["time_ms"]) / 1000)
+        if sign
+        else None,
+        "after_sign": {
+            "entries": len(entries_after(groups, sign["time_ms"])),
+            "adds": sum(1 for ms in added if ms > sign["time_ms"]),
+        }
+        if sign
+        else None,
         "rule_break": bool(broken),
         "pause_entries": day["pause_entries"] if feed is not None else None,
         "break_entries": day["break_entries"] if feed is not None else None,
@@ -226,6 +265,7 @@ def chronology(
                 if t["exit_ms"] is not None and t["exit_ms"] <= limit["time_ms"] + COPY_MS
             ),
             "entries_after": len(after),
+            "adds_after": sum(1 for ms in added if ms > limit["time_ms"]),
             "first_after_sec": (after[0][0]["entry_ms"] - limit["time_ms"]) / 1000
             if after
             else None,
@@ -285,9 +325,13 @@ def day_end(day: str, trades: list[dict], alert_rows: list[dict] | None) -> dict
     if not any(t["exit_ms"] is not None for t in trades):
         return None
     result = _net(trades)
-    limit = first_limit(feed(alert_rows, everything=True)) if alert_rows is not None else None
+    alerts = feed(alert_rows, everything=True) if alert_rows is not None else []
+    limit = first_limit(alerts)
     if limit:
-        after = entries_after(_group_copies(trades), limit["time_ms"])
+        after = entries_after(_group_copies(trades), limit["time_ms"]) or [
+            a for a in alerts  # a limit that closed the day holds for adds too (D99)
+            if a.get("code") == "add_after_close" and (a.get("time_ms") or 0) > limit["time_ms"]
+        ]  # fmt: skip
         category = "after" if after else "kept"
     elif alert_rows is None or not limit_set(alert_rows):
         category = "unknown"

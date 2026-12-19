@@ -20,12 +20,11 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from .breaks import breaks
 from .session import (
-    COPY_MS,
     _day_result,
     _group_copies,
     accounts_text,
-    is_break,
     press_time,
 )
 
@@ -53,45 +52,10 @@ BROKEN_TEXT = {  # what a violation was, in the check-out's words
     "cross_account": "entry on another account during a pause or a limit",
     "warmup": "entry during the warm-up",
 }
-# An entry inside a losing streak's pause breaks the pause, though its alert is as loud as the pause
-BREAKS = ("entry_in_countdown",)
 _write_lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- the facts
-
-
-def violations(feed: list[dict] | None, marked: bool = False) -> list[dict[str, Any]]:
-    """The rules broken in a day, oldest first (`is_break`, D91). The same rule broken by copies
-    of one action on several accounts within 5 s counts once. `marked`: the count of the
-    `after_violations` rule, which stays as D57 set it: violations and entries during a pause."""
-    groups: list[list[dict]] = []
-    for a in feed or []:
-        broken = (
-            a.get("severity") == "violation" or a.get("code") in BREAKS if marked else is_break(a)
-        )
-        if not broken or a.get("time_ms") is None:
-            continue
-        for g in groups:
-            first = g[0]
-            if (
-                (first.get("rule"), first.get("code")) == (a.get("rule"), a.get("code"))
-                and 0 <= a["time_ms"] - first["time_ms"] <= COPY_MS
-                and all(x.get("account") != a.get("account") for x in g)
-            ):
-                g.append(a)
-                break
-        else:
-            groups.append([a])
-    return [
-        {
-            "rule": g[0].get("rule"),
-            "code": g[0].get("code") or "",
-            "time_ms": g[0]["time_ms"],
-            "accounts": sorted({a["account"] for a in g if isinstance(a.get("account"), int)}),
-        }
-        for g in groups
-    ]
 
 
 def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0) -> dict[str, Any]:
@@ -102,11 +66,12 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
     everywhere = len(nos) > 1 and all(len(g) == len(nos) for g in groups)
     where = accounts_text(nos, capital=False) if nos else ""
 
-    broken = violations(feed)
-    counts: dict[str, int] = {}
-    for v in broken:
-        text = BROKEN_TEXT.get(v["code"], v["code"].replace("_", " "))
-        counts[text] = counts.get(text, 0) + 1
+    broken = breaks(feed)  # the count of the session screen (D100)
+    counts: dict[str, tuple[int, int]] = {}  # rule -> (breaks, how often it fired)
+    for b in broken:
+        text = BROKEN_TEXT.get(b["code"], b["code"].replace("_", " "))
+        n, times = counts.get(text, (0, 0))
+        counts[text] = (n + 1, times + b["times"])
 
     def entries(code: str, kind: str) -> list[float]:
         """Entries inside the countdown (the rule's alert) or before "I'm back" (the tag)."""
@@ -126,9 +91,11 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         "trades_on": f"each on {where}" if everywhere else f"on {where}" if len(nos) > 1 else "",
         "alerts_known": feed is not None,
         "broken": {
-            "rules": len({v["rule"] for v in broken}),
-            "times": len(broken),
-            "text": [f"{text}: {n}" for text, n in counts.items()],
+            "count": len(broken),
+            "text": [
+                f"{text}: {n}" + (f" ({times} times)" if times > n else "")
+                for text, (n, times) in counts.items()
+            ],
         },
         "pause_entries": entries("entry_in_countdown", "streak"),
         "break_entries": entries("entry_in_break", "break"),
