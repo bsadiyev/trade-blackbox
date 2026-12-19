@@ -59,6 +59,18 @@ def test_worst_mae_shows_r_when_known():
     assert not any(line.startswith("  no stop") for line in lines)
 
 
+def test_a_grown_risk_is_said_beside_r():
+    """R is of the entry risk: with adds it is less than what was at stake (D103)."""
+    grown = {"initial_risk_usd": "8.61", "risk_usd_max": "69.28"}
+    rows = [
+        _row(1, result_usd_net="29.42", result_r="3.42", mae_usd="65", mae_r="7.6", **grown),
+        _row(2, result_usd_net="5", result_r="0.5", initial_risk_usd="10", risk_usd_max="10.4"),
+    ]
+    lines = summary_lines("2026-12-06", rows)
+    assert lines[1].endswith("+3.92 R over 2 trades with a stop at entry, risk grew x8)")
+    assert "  worst MAE  65.00 USD, trade 1" in lines  # 7.6 R would read as a price past the stop
+
+
 def test_accounts_are_numbered_never_named():
     rows = [
         _row(1, account="acc_secret_b", result_usd_net="10"),
@@ -77,8 +89,8 @@ def test_cli_rebuild_prints_summary_of_the_fixtures(tmp_path, capsys):
     assert main(["rebuild", "--file", str(FIXTURE), "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out.splitlines()
     assert "day scenario_2026-12-02 (New York): 9 trades closed" in out
-    net = "  net        +41.14 USD  (4 won, 5 lost; +0.02 R over 5 trades with a stop at entry)"
-    assert net in out
+    net = "  net        +41.14 USD  (4 won, 5 lost; +0.02 R over 5 trades with a stop at entry"
+    assert net + ", risk grew x1.1)" in out
     assert "  worst MAE  39.52 USD, trade 2" in out
     assert "  no stop    4 trades, 2 min 10 s in total" in out
 

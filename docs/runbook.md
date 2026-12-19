@@ -287,7 +287,9 @@ python -m blackbox dashboard
   time from the first sign to the last entry, what happened after a daily limit, pauses and urges, and where your
   recorded days ended. "Unknown" means it was not recorded: alerts did not run, or no daily limit was set.
 - "Where your days end" reads the trades tables beside the raw log, up to the report's day. A day it names as missing
-  needs `python -m blackbox rebuild --day YYYY-MM-DD` once; then rebuild the report's day again.
+  needs `python -m blackbox rebuild --day YYYY-MM-DD` once; then rebuild the report's day again. Without a daily limit
+  on any day it only says so: turn one on in Rules.
+- A report keeps the look of the version that wrote it, until its day is rebuilt.
 
 ### App (setup and recording in the browser)
 

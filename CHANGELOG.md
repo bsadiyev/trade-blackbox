@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-20 — Day report: what was at stake, and the days beside it (D103)
+- When the risk of a trade grew after its entry by more than 5%, the dollars come first: "+$29.42 · +3.42 R of the entry
+  risk · risk grew ×8". The same on the session screen, in the check-out, the report and the day summary. R itself, the
+  limits in R, wins and losses and the CSV files are unchanged.
+- The report of a finished day starts with "Max risk at stop" in place of an empty "Open risk at stop"; a position still
+  open says "open at the end". The tiles no longer say "today".
+- The chart "MAE vs result, R" is gone from the day report. The trades table gives MAE and MFE in dollars for a trade
+  whose risk grew.
+- "Where your days end" names the range of each block and says which end to aim for on a losing day. With no daily limit
+  on any recorded day it says so in one line in place of a grey chart.
+- A report opened from the program or the website has links to the day before, the day after and the list of reports.
+
 ### 2026-12-20 — The session screen in two columns (D102)
 - Two independent columns: the signal, the open positions, the day and the trades on the left; the position size, the
   buttons, the accounts and the alerts on the right. On a phone the position size comes right after the positions.

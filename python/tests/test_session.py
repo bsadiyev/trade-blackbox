@@ -582,6 +582,16 @@ def test_the_day_in_r_says_how_many_trades_it_covers():
     assert both == "Day result: +0.50 R per account on 3 of 4 trades · +$22.00 on accounts 1–2"
 
 
+def test_a_grown_risk_puts_the_dollars_first():
+    """R is of the entry risk: after adds it does not say how much was at stake (D103)."""
+    day = {"closed": 1, "net_usd": 29.42, "net_r": 3.42, "trades_with_r": 1, "risk_grew": 8.046}
+    assert _day_result([{"no": 1, "summary": day}]) == (
+        "Day result: +$29.42 on account 1 · +3.42 R of the entry risk · risk grew ×8"
+    )
+    [row] = trade_rows([trade(1, 1, T, 3.42, "win") | {"risk_grew": 1.52}], [])
+    assert row["result_r"] == "+3.42 R · risk grew ×1.5"
+
+
 def test_a_position_with_no_r_says_why():
     p = position(1, initial_risk_usd=None, price_r=None)
     [row] = position_rows([p], [], set(), T)

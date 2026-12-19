@@ -48,11 +48,11 @@ from .days import trading_day_start_ms
 from .logfiles import log_file
 from .market_stream import parse_market
 from .presses import KINDS
+from .reports import REPORT_NAME, report_names, with_days
 
 APP_PORT = 8760
 PORT_TRIES = 10
 URL_FILE = "app.url"  # the running instance's start link, so a second start opens it
-REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 CONSOLE_LINES = 300
 MAX_BODY = 64 * 1024
@@ -362,10 +362,7 @@ class App:
         data_dir = s.data_path()
         reports = []
         if data_dir.is_dir():
-            names = [
-                p.name for p in data_dir.glob("report_*.html") if REPORT_NAME.fullmatch(p.name)
-            ]
-            reports = sorted(names, reverse=True)[:14]
+            reports = report_names(data_dir)[:14]
         rec = self.recorder
         return {
             "version": __version__,
@@ -904,7 +901,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 name = route[len("/reports/") :]
                 path = app.store.settings().data_path() / name
                 if REPORT_NAME.fullmatch(name) and path.is_file():
-                    return self._send(200, "text/html; charset=utf-8", path.read_bytes())
+                    html = with_days(path.read_text("utf-8"), name, report_names(path.parent))
+                    return self._send(200, "text/html; charset=utf-8", html.encode("utf-8"))
             return self._text(404, "Not found.")
 
         # ---- POST

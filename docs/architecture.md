@@ -92,11 +92,13 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   recorder and stream state. Accounts are numbered; no account, order or fill ids (D29).
 - The view also carries the day's alert feed and two of the trader's own settings (trade limit, stop deadline)
   from `alerts_<day>.jsonl`, and each closed trade's outcome (win / loss / scratch) with the file's bands.
-- The page is the glass cockpit (D35): an orange casing with hazard stripes; five figures (open risk at the stop,
-  time without a stop, day result in R, clean trades, trades against the limit); open positions as a tape in R;
+- The page is the glass cockpit (D35): an orange casing with hazard stripes; five figures (the largest risk at
+  the stop, or the open risk when a position is left; time without a stop, day result, clean trades, trades against
+  the limit); open positions as a tape in R;
   the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Dark by default
   live, light for the report, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
-- `rebuild` embeds the view into `report_<day>.html`, a self-contained page.
+- `rebuild` embeds the view into `report_<day>.html`, a self-contained page. `reports.py` adds the links to the days
+  beside it when the app or the website serves the page (D103); the file on the disk has none.
 - `chronology.py` (stage 10d, D58) adds two parts to the report's view, computed each time and never stored:
   `chronology`, the day over all accounts (closed result over time, entries, pauses, events, the facts after a daily
   limit, urges against entries), from the day view, every alert of the day and the presses; `day_ends`, how each

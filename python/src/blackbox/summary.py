@@ -9,10 +9,16 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .rebuild import risk_grew
+
 
 def _f(row: dict[str, str], key: str) -> float | None:
     text = row.get(key, "")
     return float(text) if text else None
+
+
+def _grew(row: dict[str, str]) -> float | None:
+    return risk_grew(_f(row, "initial_risk_usd"), _f(row, "risk_usd_max"))
 
 
 def _usd(x: float) -> str:
@@ -50,6 +56,9 @@ def _account_lines(rows: list[dict[str, str]]) -> list[str]:
         if with_r:
             counted = _plural(len(with_r), "trade")
             line += f"; {sum(with_r):+.2f} R over {counted} with a stop at entry"
+            grew = [x for r in closed if r["result_r"] and (x := _grew(r))]
+            if grew:  # R is of the entry risk, less than what was at stake (D103)
+                line += f", risk grew x{max(grew):.1f}".removesuffix(".0")
         lines.append(line + ")")
     worst = None
     for r in rows:
@@ -59,7 +68,7 @@ def _account_lines(rows: list[dict[str, str]]) -> list[str]:
     if worst is not None:
         mae, r = worst
         line = f"worst MAE  {mae:,.2f} USD"
-        if r["mae_r"]:
+        if r["mae_r"] and not _grew(r):
             line += f" ({_f(r, 'mae_r'):.2f} R)"
         lines.append(line + f", trade {r['trade_no']}")
     no_stop = [(_f(r, "no_stop_sec") or 0.0) for r in rows]

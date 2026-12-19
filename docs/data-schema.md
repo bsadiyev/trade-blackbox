@@ -128,6 +128,8 @@ Definitions:
 - `stop_at_entry` = size-weighted trigger of the stops present at the end of the entry batch;
   `initial_risk_usd` = covered size × distance from average entry to it. Empty if there was no stop then.
   `result_r`, `mae_r`, `mfe_r` divide by it; `result_r` uses the **net** result, like the firm's journal.
+  When `risk_usd_max` is more than 5% above `initial_risk_usd`, the screens put the dollars first and say how many times
+  the risk grew (D103); the columns stay as defined here.
 - `risk_usd_max` = maximum over the trade's life of the risk to the stops, `size_at_max_risk` its size.
   A stop moved past the entry gives negative risk.
 - `max_uncovered_size` = maximum size not covered by any stop.
