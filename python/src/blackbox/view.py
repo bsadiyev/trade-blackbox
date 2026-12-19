@@ -368,6 +368,8 @@ def view_of(
             "base_risk_usd": alerts.get("base_risk_usd") if alerts else None,
             "day_closed": bool(alerts and alerts.get("day_closed")),
             "marked": alerts.get("marked") if alerts else None,
+            "session_minutes": alerts.get("session_minutes") if alerts else None,
+            "sessions": (alerts.get("sessions") or []) if alerts else [],
         },
         "plan": (alerts.get("plan") or []) if alerts else [],
     }

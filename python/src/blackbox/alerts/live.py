@@ -29,6 +29,7 @@ from ..marked import consequence, mark, reason
 from ..presses import close_time, press_path, read_presses
 from ..rawlog import now_ms
 from ..rebuild import read_log
+from ..sessions import Session, sessions_before
 from .engine import Alert, AlertSession
 from .plan import alert_row, plan_path, read_plans
 from .settings import Settings
@@ -78,7 +79,9 @@ class LiveAlerts:
             on_plan=self._plan_applied,
             marks=self._mark,
         )
+        self.session.engine.on_session = self._session_row
         self._read_settings()
+        self.sessions_noted: set[str] = set()  # trading days whose carried sessions are written
         self.marks: dict[tuple[str, int], dict[str, Any] | None] = {}
         self.marks_noted: set[str] = set()  # trading days whose mark was looked at
         self.marks_told: set[str] = set()  # marked days that had their first entry
@@ -114,6 +117,11 @@ class LiveAlerts:
         self._load_plans(day)
         self._load_close(day)
         self._note_mark(day)
+        try:
+            self.session.engine.sessions = sessions_before(self.data_dir, day)
+        except (OSError, EOFError) as exc:  # a damaged old log must not stop today's rules
+            self.status(f"alerts: the day before not read ({type(exc).__name__})")
+        self._note_sessions(day)
         if log_path.is_file():
             for rec in read_log(log_path):
                 self.on_record(rec)
@@ -180,6 +188,32 @@ class LiveAlerts:
         fh.flush()
         self.status(f"today is marked: yesterday {reason(found)}; {consequence(self.mark_action)}")
 
+    # ---- a session that runs past midnight (D93)
+
+    def _note_sessions(self, day: str) -> None:
+        """Write the sessions of the day before that the new day began with, once a day, for the
+        session screen: before its first trade an account has no number yet."""
+        if day in self.sessions_noted:
+            return
+        self.sessions_noted.add(day)
+        begin = trading_day_start_ms(date.fromisoformat(day))
+        for s in self.session.engine.sessions.values():
+            if s.day < day and s.goes_on(begin):
+                self._session_row(day, None, s)
+
+    def _session_row(self, day: str, account: int | None, s: Session) -> None:
+        row = {
+            "type": "session",
+            "trading_day": day,
+            "account": account,
+            "start_ms": s.start,
+            "last_exit_ms": s.last_exit,
+            "open": bool(s.open),
+        }
+        fh = self._file(day)
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        fh.flush()
+
     def _plan_applied(self, version: dict, applied: dict) -> None:
         fh = self._file(version["day"])
         fh.write(json.dumps(alert_row(version, applied), ensure_ascii=False) + "\n")
@@ -223,7 +257,9 @@ class LiveAlerts:
             on_plan=self._plan_applied,
             marks=self._mark,
         )
+        self.session.engine.on_session = self._session_row
         self._read_settings()
+        self.sessions_noted = set()
         self.marks = {}
         self.marks_noted = set()
         self.marks_told = set()
@@ -282,6 +318,7 @@ class LiveAlerts:
                 if day > self.day and trading_day(int(now)).isoformat() >= day:
                     self._new_day(day)  # both clocks: the raw log has changed its file as well
                 self._note_mark(day)
+                self._note_sessions(day)
         except Exception as exc:
             self._fail(exc)
 
@@ -527,11 +564,14 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     config: dict = {}
     plan: dict = {}
     marked = None
+    sessions: list[dict] = []
     for row in rows:
         if row.get("type") == "config":
-            config, plan, marked = row, {}, None
+            config, plan, marked, sessions = row, {}, None, []
         elif row.get("type") == "marked":
             marked = {k: v for k, v in row.items() if k != "type"}
+        elif row.get("type") == "session":
+            sessions.append({k: v for k, v in row.items() if k != "type"})
         elif row.get("type") == "plan" and isinstance(row.get("rules"), dict):
             plan = row["rules"]  # the day plan in force: its values over the config's (stage 10b)
     if plan and isinstance(config.get("rules"), dict):
@@ -543,7 +583,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             rules[name] = r
         config = {**config, "rules": rules}
     limits, stops = [], []
-    base, closing = None, False
+    base, closing, minutes = None, False, None
     for r in (config.get("rules") or {}).values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
@@ -552,6 +592,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             limits.append(params.get("max"))
         elif r.get("template") == "day_closed":
             closing = True
+        elif r.get("template") == "session_deadline" and params.get("mode") == "first_fill":
+            minutes = params.get("minutes")
         elif r.get("template") == "stop_within":
             stops.append(params.get("seconds"))
         elif r.get("template") == "size_vs_base" and isinstance(
@@ -567,6 +609,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "stop_within_sec": min(stops) if stops else None,
         "base_risk_usd": base,
         "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
+        "session_minutes": minutes if isinstance(minutes, nums) else None,
+        "sessions": sessions,  # going on since the day before (D93)
         "marked": marked,  # why today is marked after yesterday (stage 10c part B)
         "plan": plan_chips(config.get("rules") or {}),
     }

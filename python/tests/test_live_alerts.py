@@ -309,6 +309,8 @@ def test_view_and_live_page_carry_the_feed(tmp_path):
         "base_risk_usd": None,
         "day_closed": False,
         "marked": None,
+        "session_minutes": None,
+        "sessions": [],
     }
     assert day_view([], "2026-12-02")["alerts"] is None
     clock = Clock(T0)
@@ -384,6 +386,8 @@ def test_rules_view_reads_the_trader_limits():
         "stop_within_sec": None,
         "day_closed": False,
         "marked": None,
+        "session_minutes": None,
+        "sessions": [],
         "base_risk_usd": None,
         "plan": [],
     }

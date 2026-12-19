@@ -8,9 +8,12 @@ decorate with `@register`. Read the shared `Context`, keep only the rule's own s
 from __future__ import annotations
 
 from datetime import UTC, datetime, time
+from typing import Any
 from zoneinfo import ZoneInfo
 
+from ..days import trading_day
 from ..rebuild import TradeEvent
+from ..sessions import Session, ny_time
 from .engine import Alert, Context, Rule, register
 from .params import Param
 
@@ -290,7 +293,8 @@ class SessionDeadline(Rule):
     title = "Session deadline"
     description = (
         "A deadline counted from the session start: the first fill of the trading day or, with "
-        'mode = "time", a fixed time of day.'
+        'mode = "time", a fixed time of day. Counted from the first fill, a session that runs past '
+        "midnight NY keeps its deadline; a new session starts 4 hours after your last trade closes."
     )
     codes = ("session_deadline", "entry_after_deadline")
     builtin = True
@@ -309,6 +313,7 @@ class SessionDeadline(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.fired = False
+        self.seen: Session | None = None  # the session `fired` is about
 
     def _deadline(self, ctx: Context) -> float | None:
         if ctx.first_fill is None:
@@ -319,29 +324,49 @@ class SessionDeadline(Rule):
     def extension_earned(self, ctx: Context) -> bool:
         return False  # extension settings come later (D33)
 
+    def _carried(self, ctx: Context) -> bool:
+        return self.p["mode"] == "first_fill" and ctx.carried_session
+
     def next_due(self, ctx: Context) -> float | None:
-        return None if self.fired else self._deadline(ctx)
+        due = self._deadline(ctx)
+        if due is not None and self.p["mode"] == "first_fill" and ctx.session is not self.seen:
+            self.seen = ctx.session
+            # a deadline passed before the account traded today is not told late (D93)
+            self.fired = ctx.carried_session and due <= ctx.began
+        return None if self.fired else due
 
     def on_due(self, t: float, ctx: Context) -> None:
         self.fired = True
-        if not self.extension_earned(ctx):
-            self.alert(
-                ctx, t, "session_deadline",
-                f"{self.p['minutes']} min since the "
-                f"{'first fill' if self.p['mode'] == 'first_fill' else 'session start'}: "
-                "session deadline",
-                minutes=self.p["minutes"],
-            )  # fmt: skip
+        if self.extension_earned(ctx) or trading_day(int(t)).isoformat() < ctx.day:
+            return
+        since, data = "session start", {}
+        if self._carried(ctx):
+            since = f"session start at {ny_time(ctx.session.start)}"
+            data = {"carried": True, "start_ms": ctx.session.start}
+            if ctx.session.free_at is not None:
+                data["new_session_ms"] = ctx.session.free_at
+        elif self.p["mode"] == "first_fill":
+            since = "first fill"
+        self.alert(
+            ctx, t, "session_deadline",
+            f"{self.p['minutes']} min since the {since}: session deadline",
+            minutes=self.p["minutes"], **data,
+        )  # fmt: skip
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         deadline = self._deadline(ctx)
         if ev.kind == "entry" and deadline is not None and ev.time >= deadline:
             if not self.extension_earned(ctx):
                 late = (ev.time - deadline) / 60_000
+                data: dict[str, Any] = {}
+                if self._carried(ctx):  # why this is not a new session
+                    data["carried"] = True
+                    if not ctx.session.open and ctx.session.last_exit is not None:
+                        data["since_exit_sec"] = (ev.time - ctx.session.last_exit) / 1000
                 self.alert(
                     ctx, ev.time, "entry_after_deadline",
                     f"Entry {late:.0f} min after the session deadline", ev.trade,
-                    severity="violation", after_min=late,
+                    severity="violation", after_min=late, **data,
                 )  # fmt: skip
 
 
@@ -607,8 +632,8 @@ def session_start(p: dict, t: float, ctx: Context) -> float | None:
     """Session start for `session_deadline`, `warmup` and `scheduled_break`: the day's first
     fill, or with mode = "time" the time `start` on the local date of `t` in `timezone`. The
     day plan's start time sets mode = "time" on all three at once (D55)."""
-    if p["mode"] == "first_fill":
-        return ctx.first_fill
+    if p["mode"] == "first_fill":  # yesterday's first fill while its session goes on (D93)
+        return ctx.session.start if ctx.session is not None else ctx.first_fill
     moment = datetime.fromtimestamp(t / 1000, UTC)
     tz = p["timezone"]
     local = moment.astimezone() if tz == "local" else moment.astimezone(ZoneInfo(tz))
@@ -641,10 +666,8 @@ class Warmup(Rule):
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if ev.kind != "entry" or ev.reversal:
             return
-        if self.p["mode"] == "first_fill" and ctx.entries <= 1:
-            return
         start = session_start(self.p, ev.time, ctx)
-        if start is None:
+        if start is None or (self.p["mode"] == "first_fill" and ev.time <= start):
             return
         after = (ev.time - start) / 60_000
         if 0 <= after < self.p["minutes"]:
@@ -675,6 +698,14 @@ class CrossAccount(Rule):
                 self.alert(
                     ctx, ev.time, "cross_account",
                     f"Entry on account {ctx.account} after a limit on account {other}",
+                    ev.trade, other_account=other, state="limit", other_rule=rule,
+                )  # fmt: skip
+                return
+        for other, (session, rule) in sorted(shared.sessions_over.items(), key=lambda x: x[0]):
+            if other != ctx.account and not session.rested(ev.time):
+                self.alert(
+                    ctx, ev.time, "cross_account",
+                    f"Entry on account {ctx.account} after the session deadline on account {other}",
                     ev.trade, other_account=other, state="limit", other_rule=rule,
                 )  # fmt: skip
                 return
@@ -766,6 +797,7 @@ class ScheduledBreak(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.fired = False
+        self.seen: Session | None = None
         self.window: tuple[float, float] | None = None  # (start, end) of the break, once due
 
     def _due(self, ctx: Context) -> float | None:
@@ -773,13 +805,15 @@ class ScheduledBreak(Rule):
         return None if start is None else start + self.p["after_min"] * 60_000
 
     def next_due(self, ctx: Context) -> float | None:
+        if self.p["mode"] == "first_fill" and ctx.session is not self.seen:
+            self.seen, self.fired, self.window = ctx.session, False, None
         return None if self.fired else self._due(ctx)
 
     def on_due(self, t: float, ctx: Context) -> None:
         self.fired = True
         end = t + self.p["minutes"] * 60_000
         self.window = (t, end)
-        if ctx.now >= end:
+        if ctx.now >= end or trading_day(int(t)).isoformat() < ctx.day:
             return  # the account's day began after this break ended: nothing to hold
         self.alert(
             ctx, t, "scheduled_break",

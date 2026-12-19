@@ -20,6 +20,7 @@ from typing import Any, ClassVar
 
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent, _Builder
+from ..sessions import Session
 from .params import Param, common_params
 
 # --------------------------------------------------------------------------- outcome
@@ -129,16 +130,20 @@ class DayShared:
     day: str
     pauses: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (until, rule)
     limits: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (time, rule)
+    # account -> (session past midnight whose deadline was reached, rule): ends with its rest (D93)
+    sessions_over: dict[int, tuple[Session, str]] = field(default_factory=dict)
     closed_at: float | None = None  # the trader closed the day (stage 10c), server time
     marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
 
     def mark(self, threshold: int) -> dict[str, Any] | None:
         return self.marks(self.day, threshold) if self.marks is not None else None
 
-    def note(self, alert: Alert) -> None:
+    def note(self, alert: Alert, session: Session | None = None) -> None:
         if alert.template == "cross_account":
             return  # reports the state of other accounts; never a state of its own
-        if alert.severity == "limit" and alert.account not in self.limits:
+        if session is not None and alert.code == "session_deadline" and alert.data.get("carried"):
+            self.sessions_over[alert.account] = (session, alert.rule)
+        elif alert.severity == "limit" and alert.account not in self.limits:
             self.limits[alert.account] = (alert.time, alert.rule)
         countdown = alert.data.get("countdown_sec")
         if alert.severity == "pause" and isinstance(countdown, (int, float)):
@@ -155,6 +160,8 @@ class Context:
     day: str
     shared: DayShared
     now: float = 0.0
+    began: float = 0.0  # the account's first judged event of the day
+    session: Session | None = None  # the session of the latest entry, maybe yesterday's (D93)
     first_fill: float | None = None
     entries: int = 0  # known entries today, reversals included
     closed: list[ClosedTrade] = field(default_factory=list)
@@ -166,6 +173,10 @@ class Context:
     peak_r: float = 0.0
     open: dict[int, Trade] = field(default_factory=dict)  # by trade no
     has_stop: dict[int, bool] = field(default_factory=dict)  # by trade no, last observed
+
+    @property
+    def carried_session(self) -> bool:
+        return self.session is not None and self.session.day < self.day
 
     @property
     def last_closed(self) -> ClosedTrade | None:
@@ -321,8 +332,12 @@ class Engine:
         specs: Iterable[RuleSpec],
         sink: Callable[[Alert], None] | None = None,
         marks: Marks | None = None,
+        sessions: dict[str, Session] | None = None,
     ) -> None:
         self.outcome = outcome
+        self.sessions = dict(sessions or {})  # by account id, kept across midnight (D93)
+        # (trading day, account number, session): an account trades on in yesterday's session
+        self.on_session: Callable[[str, int, Session], None] | None = None
         self.marks = marks
         self.specs = [s for s in specs if s.settings["enabled"]]
         self.sink = sink
@@ -361,11 +376,24 @@ class Engine:
             specs = self.day_specs.get(day, self.specs)
             rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
             shared = self.shared.setdefault(day, DayShared(day, marks=self.marks))
-            current = _Day(Context(no, day, shared, now=t), rules)
+            session = self.sessions.get(account_id)
+            current = _Day(Context(no, day, shared, now=t, began=t, session=session), rules)
             self.days[account_id] = current
+            if current.ctx.carried_session and self.on_session is not None:
+                self.on_session(day, no, session)
         return current
 
     def handle(self, ev: TradeEvent) -> None:
+        trade = ev.trade
+        known = not trade.carried and trade.entry_order_id is not None
+        session = self.sessions.get(trade.account_id)
+        if ev.kind == "entry" and known and (session is None or not session.goes_on(ev.time)):
+            self.sessions[trade.account_id] = session = Session(ev.time)
+        self._judge(ev)
+        if session is not None:
+            session.touch(ev)  # after the rules: they see the rest before this entry
+
+    def _judge(self, ev: TradeEvent) -> None:
         trade = ev.trade
         if trade.carried:  # opened on an earlier trading day: numbered, never judged
             if ev.fill is not None or ev.gap:
@@ -385,6 +413,7 @@ class Engine:
             return  # opened on an earlier trading day or before a reset
         outcome = classify(trade, self.outcome) if ev.kind == "exit" else None
         day.ctx.now = max(day.ctx.now, ev.time)
+        day.ctx.session = self.sessions.get(trade.account_id)
         day.ctx.update(ev, outcome)
         for rule in day.rules:
             rule.on_event(ev, day.ctx)
@@ -425,7 +454,7 @@ class Engine:
         while pending:
             alert, origin = pending.pop(0)
             self.alerts.append(alert)
-            day.ctx.shared.note(alert)
+            day.ctx.shared.note(alert, day.ctx.session)
             if self.sink is not None:
                 self.sink(alert)
             for rule in day.rules:
@@ -446,8 +475,9 @@ class AlertSession:
         plans: Iterable[dict] = (),
         on_plan: Callable[[dict, dict], None] | None = None,
         marks: Marks | None = None,
+        sessions: dict[str, Session] | None = None,
     ) -> None:
-        self.engine = Engine(outcome, specs, sink, marks)
+        self.engine = Engine(outcome, specs, sink, marks, sessions)
         # No rule reads a price tick. Kept, they grew by about 175 MB a day for one market.
         self.builder = _Builder(listener=self.engine.handle, keep_ticks=False)
         self.plans: list[dict] = []  # day plan versions not applied yet (`plan.read_plans`)

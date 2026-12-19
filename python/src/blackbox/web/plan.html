@@ -269,14 +269,15 @@ const hhmm = (start, minutes) => {
   const t = ((h * 60 + m + minutes) % 1440 + 1440) % 1440;
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
+const REST = "Past midnight NY it keeps its deadline; a new session starts 4 hours after your last trade closes.";
 function rowNote(row, values) {
   const start = values.start;
   if (row.key === "session") {
     const length = row.inputs[1] ? values[row.inputs[1].id] : null;
     const until = start && length != null ? `Until <span class="m">${hhmm(start, length)}</span>. ` : "";
-    if (plan.entered) return until + (start ? "The start can't move after the first entry." : "The session counts from the first entry.");
+    if (plan.entered) return until + (start ? "The start can't move after the first entry." : "The session counts from the first entry. " + REST);
     return until + (start ? "The session, its break and warm-up count from this time."
-      : "No start time: the session, its break and warm-up count from the first entry.");
+      : "No start time: the session, its break and warm-up count from the first entry. " + REST);
   }
   if (row.key === "break") {
     const after = values[row.inputs[0].id], length = values[row.inputs[1].id];

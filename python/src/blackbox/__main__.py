@@ -875,11 +875,14 @@ def _alerts(args: argparse.Namespace) -> int:
     from .alerts.plan import plan_path, read_plans
     from .marked import mark
     from .presses import close_time, press_path, read_presses
+    from .sessions import sessions_before
 
     plans = read_plans(plan_path(log_path.parent, day_text))
     closed_at = close_time(read_presses(press_path(log_path.parent, day_text)))
     closes = {day_text: closed_at} if closed_at is not None else {}
-    alerts = replay(read_log(log_path), settings, plans, closes, partial(mark, log_path.parent))
+    marks = partial(mark, log_path.parent)
+    sessions = sessions_before(log_path.parent, day_text)
+    alerts = replay(read_log(log_path), settings, plans, closes, marks, sessions)
     out_dir = Path(args.out) if args.out else data_dir
     out_path = out_dir / f"alerts_{day_text}.jsonl"
     write_alerts(out_path, settings, alerts, plans)

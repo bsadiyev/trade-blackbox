@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-19 — One session across midnight (D93)
+- Alerts: a session that runs past New York midnight keeps its start and its deadline: started at 23:30 with 120
+  minutes, it ends at 01:30. A new session starts with the first entry 4 hours or more after the last trade closed; an
+  entry before that is "after the session deadline". The scheduled break and the warm-up count from the same start.
+  A fixed start time (the day plan's) works as before, and so does one session within a trading day.
+- Session screen: "Session over." in place of "Day over." for such a session, with the New York time from which a new
+  session can start and a countdown to it, then "Ready for a new session". An early entry says how long the rest was and
+  how long it has to be. After a deadline of today's own session the screen says when the next session can start.
+- Telegram: the deadline of such a session says from when a new one can start. The rule's description and the day plan
+  say the 4 hours too.
+- A restart and `alerts --replay` read the session from the log of the day before.
+
 ### 2026-12-19 — The session deadline ends at midnight (D92)
 - Alerts: a session deadline or a scheduled break counted from a session of the day before no longer fires after New
   York midnight. It used to show the new day as "Day over" before its first trade, and the day got a second deadline

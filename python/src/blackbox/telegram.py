@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from .days import NEW_YORK
+from .sessions import resume_text
 
 if TYPE_CHECKING:
     from .alerts.engine import Alert
@@ -259,6 +260,8 @@ def alert_text(alert: Alert, *, second: bool = False) -> str:
     lines = [head, alert.message]
     if where:
         lines.append(", ".join(where))
+    if more := resume_text(alert.data):
+        lines.append(more)
     if second:
         lines.insert(0, "Trade Blackbox, as second recipient:")
     return "\n".join(lines)
