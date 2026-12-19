@@ -13,7 +13,8 @@
 <style>
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
   .tb-dayplan { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
-  .tb-dayplan[hidden] { display: none; }
+  .tb-dayplan[hidden], .tb-dp-banner[hidden] { display: none; }
+  #earlier { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--value); }
   .tb-scale .tb-steps button { padding: 0; }  /* Web Awesome pads a plain button */
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
   #stored b { color: var(--text); }
@@ -31,6 +32,7 @@
 
 <main class="tb-dayplan" id="page" hidden>
   <div class="tb-dp-head"><div><p class="tb-crumb"><a href="../#reports">Reports</a> › Check-out</p><h1 class="signal-m">Check-out</h1><p>The facts come from the recording; the two answers below them are optional, the same on every day.</p></div><div class="tb-dp-day" id="day"></div></div>
+  <div class="tb-dp-banner" id="earlier" role="note" hidden></div>
   <section class="tb-card" aria-label="Facts of the day">
     <h2 class="tb-sec">Facts of the day · from the recording</h2>
     <div id="keptBox" hidden><h3 class="tb-cf-h">Kept</h3><dl class="tb-cf" id="kept"></dl><h3 class="tb-cf-h">Counted</h3></div>
@@ -147,6 +149,11 @@ async function load() {
   if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
   if (out.site) $("stored").textContent = out.stored || "Kept with this demo replay.";
   $("day").innerHTML = `${esc(out.weekday)} <span class="m">${esc(out.day)}</span>`;
+  // the check-out of an earlier day says so (D102): today's is another one
+  const today = new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(new Date(Date.now() + skew));
+  $("earlier").hidden = !(out.day < today);
+  const dayMonth = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"});
+  $("earlier").innerHTML = `<span><b>Check-out for an earlier day: ${esc(dayMonth(out.day))}.</b> Today, ${esc(dayMonth(today))}, has its own.</span>`;
   irritation = out.saved ? out.saved.irritation : null;
   facts();
   steps();

@@ -84,8 +84,8 @@ def kept(folder: Path, records: list[dict], at: int, **rules) -> dict[str, str]:
         settings = parse({"rules": rules})
         path = folder / f"alerts_{DAY}.jsonl"
         write_alerts(path, settings, replay([*records, heartbeat(at)], settings))
-    signal = LiveView(folder, clock=lambda: T0 + at).current()["session"]["signal"]
-    return {k["label"]: k["value"] for k in signal["kept"]}
+    today = LiveView(folder, clock=lambda: T0 + at).current()["session"]["today"]
+    return {k["label"]: k["value"] for k in today["kept"]}
 
 
 def test_a_stop_before_the_trader_s_minute_is_kept(tmp_path):

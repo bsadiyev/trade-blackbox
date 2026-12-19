@@ -264,8 +264,9 @@ id or the token is missing at a start, `record` says so and the report lists it 
 ```powershell
 python -m blackbox dashboard
 ```
-- Opens `http://127.0.0.1:8750/` in the browser: the session screen (stage 10a). One large signal on top (calm,
-  pause, a stop violation, the daily limit), the accounts, open positions in R, alerts and trades. It reads the raw
+- Opens `http://127.0.0.1:8750/` in the browser: the session screen (stage 10a, D102). One large signal on top (calm,
+  pause, a stop violation, the daily limit), open positions in R ("?" explains the scale), "Today" with the day's
+  figures and the plan, the trades; beside them the position size, the accounts and the alerts. It reads the raw
   log that `record` is writing and updates every 2 s.
 - After two losses in a row the pause screen counts down; "I'm back" becomes active when it ends, and the pause holds
   until you press it. "Urge to enter" only logs the time. Both presses go to `presses_<day>.jsonl` in the data
@@ -323,7 +324,7 @@ python -m blackbox app
   rule keeps "Start with this plan" off until it is fixed. Set the session start (New York time) or leave it empty
   to count from the first entry; answer the three state scales if you like. "No session today" notes the day and
   starts nothing; a later Start opens the plan again. Until the day's first entry the plan can be changed; after it,
-  "Tighten today's plan" on the session screen opens it to tighten only, and a saved change applies within a
+  "Make stricter" in the card "Today" of the session screen opens it to tighten only, and a saved change applies within a
   second. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
   at the first Start" on the Session tab. The risk zone and the break are off until you turn them on in your
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).

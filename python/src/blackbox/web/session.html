@@ -15,22 +15,19 @@
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
   .page { max-width: 1440px; margin: 0 auto; padding: var(--space-l) var(--space-page) 40px;
           display: flex; flex-direction: column; gap: var(--space-l); }
-  .top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-l); align-items: stretch; }
-  .side { display: flex; flex-direction: column; gap: var(--space-l); }
-  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-l); align-items: start; }
+  /* two columns, each of its own height (D102): the state and the trades left; the tools, accounts and alerts right */
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-l); align-items: start; }
+  .main, .side { display: flex; flex-direction: column; gap: var(--space-l); min-width: 0; }
   .accs { display: flex; flex-direction: column; gap: var(--space-s); }
-  .tb-signal .tb-facts b { display: block; margin-top: 4px; color: var(--text); }
-  .tb-signal.is-pause .tb-copy { flex: 1; }
-  .tb-signal .tb-at { font-size: 13px; }
   .tb-ring[hidden], .tb-strip[hidden] { display: none; }
-  .bar-wrap { flex-basis: 100%; padding-left: 50px; margin-top: 6px; }
+  .bar-wrap { flex-basis: 100%; min-width: 0; margin-top: 10px; }
   .tb-urge .tb-s { line-height: 1.5; }
   .tb-hint .tb-s { font-size: 13px; color: var(--text-2); margin: 0; }
   .tb-hint .is-warn { color: var(--pause); }
   .tb-hint .tb-usd { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; margin: 2px 0 6px; }
   .tb-hint .tb-check { font-size: 14px; color: var(--text); }
   .tb-hint #hintBody { display: flex; flex-direction: column; gap: 6px; }
-  .tb-hint #hintBody[hidden] { display: none; }
+  .tb-hint #hintBody[hidden], .tb-hint .tb-usd[hidden] { display: none; }
   .tb-demo { background: var(--value-chip); color: var(--value-ink); border: 1px solid var(--value-border); font-size: 15px; flex-wrap: wrap; }
   .tb-demo[hidden] { display: none; }
   .tb-demo #demoText { flex: 1; min-width: 240px; }
@@ -38,14 +35,16 @@
   footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   @media (max-width: 1180px) {
     .page { padding: var(--space-l) 20px 40px; }
-    .top, .two { grid-template-columns: minmax(0, 1fr); }
-    .tb-accounts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .top { grid-template-columns: minmax(0, 1fr); }
+    /* one column: the size card under the positions, as it is needed before an entry; a day that is over leads
+       with its figures */
+    .main, .side { display: contents; }
+    #signal { order: 1; } #positions { order: 2; } #hint { order: 3; } .tb-urge { order: 4; } #today { order: 5; }
+    #endday { order: 6; } .accs { order: 7; } #trades { order: 8; } #alerts { order: 9; }
+    .is-over #hint { order: 6; }
   }
   @media (max-width: 640px) {
-    .tb-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tb-signal .tb-head { flex-direction: column; }
-    .tb-signal.is-pause { flex-direction: column; align-items: flex-start; }
-    .bar-wrap { padding-left: 0; }
+    #positions .tb-ic { display: none; }
   }
 </style>
 </head>
@@ -57,7 +56,17 @@
 <main class="page">
   <div class="tb-dp-banner tb-demo" id="demo" role="status" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5h.01"/></svg><span id="demoText"></span><span class="tb-act" id="demoAct"></span></div>
   <div class="top">
-    <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
+    <div class="main">
+      <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
+      <section class="tb-card" id="positions" aria-label="Open positions" hidden>
+        <h2 class="tb-sec" id="posHead">Open positions</h2>
+        <button type="button" class="tb-q" id="legendBtn" aria-label="How to read the R scale" aria-controls="legend" aria-expanded="false" hidden>?</button>
+        <div id="posList"></div>
+        <p class="tb-s tb-legend" id="legend" hidden>Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
+      </section>
+      <section class="tb-card tb-today" id="today" aria-label="Today"></section>
+      <section class="tb-card" id="trades" aria-label="Trades today"></section>
+    </div>
     <div class="side">
       <section class="tb-card tb-hint" id="hint" aria-label="Size hint">
         <div class="tb-line"><h2 class="tb-sec" style="margin:0" id="hintHead">Position size</h2><span class="tb-lock" id="hintRisk"></span></div>
@@ -65,7 +74,7 @@
         <div id="hintBody">
           <wa-number-input id="hintStop" label="Stop at" min="0" step="any" without-steppers></wa-number-input>
           <div class="tb-s" id="hintDist"></div>
-          <div class="tb-s" style="margin-top:10px">Enter in the terminal's Size, USD</div>
+          <div class="tb-s" id="hintLabel" style="margin-top:10px">Enter in the terminal's Size, USD</div>
           <div class="tb-usd" id="hintUsd">—</div>
           <div class="tb-check" id="hintCheck"></div>
         </div>
@@ -76,16 +85,15 @@
         <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
       </section>
       <section class="tb-card tb-endday" id="endday" aria-label="End the day"></section>
+      <section class="accs" aria-label="Accounts">
+        <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
+        <div class="tb-accounts" id="accounts"></div>
+      </section>
+      <section class="tb-card" id="alerts" aria-label="Alerts today">
+        <div id="alertList"></div>
+        <button type="button" class="tb-more" id="alertsMore" aria-controls="alertList" aria-expanded="false" hidden></button>
+      </section>
     </div>
-  </div>
-  <section class="accs" aria-label="Accounts">
-    <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
-    <div class="tb-accounts" id="accounts"></div>
-  </section>
-  <section class="tb-card" id="positions" aria-label="Open positions"></section>
-  <div class="two">
-    <section class="tb-card" id="alerts" aria-label="Alerts today"></section>
-    <section class="tb-card" id="trades" aria-label="Trades today"></section>
   </div>
   <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. The day report has every trade in full.</span></footer>
 </main>
@@ -164,7 +172,7 @@ function casing() {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     const quiet = st.price_age_sec ?? st.tick_age_sec;  // an open position's own market first
     title = quiet == null ? "Market data down" : `Market data down · <span class="m">${dur(quiet + elapsed())}</span>`;
-    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap get the tick_gap flag.";
+    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap are marked “some prices missed”.";
   } else if (view.own && view.prices && !view.prices.on && !view.prices.closed) {
     // the website's own recording: prices start with the session (stage H4 part C3)
     strip.innerHTML = '<b>No session started</b><span>Prices are recorded for open positions only. '
@@ -176,17 +184,7 @@ function casing() {
   strip.hidden = false;
 }
 
-// ---- the large signal
-function plan(chips) {
-  // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
-  // the website has no Start, so its screen can open on a day with no plan yet (D79): then the link sets one
-  const none = !chips || !chips.length;
-  const tighten = view.plan_page && !embedded && view.session.closed_ms == null
-    ? `<wa-button variant="brand" appearance="plain" pill size="small" href="../plan/">${none ? "Set today's plan" : "Tighten today's plan"}</wa-button>` : "";
-  if (none && !tighten) return "";
-  return `<div class="tb-plan">${none ? "" : "<span>Set before the session</span>"}${(chips || []).map(c =>
-    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}${tighten}</div>`;
-}
+// ---- the large signal: what is now, why, and what to do; how the day goes is in the card "Today" (D102)
 // the risk zone (stage 10b): once reached, a fact for the rest of the day
 const INFO = '<circle class="o" cx="6" cy="6" r="5"/><path class="o" d="M6 5.2v3.6M6 3.2v.2"/>';
 function zone(sig) {
@@ -196,78 +194,75 @@ function zone(sig) {
   const money = z.threshold != null ? ` (<span class="m">${usd(z.threshold, z.threshold < 100)}</span>)` : "";
   return `<div class="tb-zone"><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true">${INFO}</svg><span>Past your typical good day${money}${at}. Risk zone.</span></div>`;
 }
-function dayLine(sig, s) {
-  return s.process_mode ? `<div class="tb-day">${esc(sig.day)}</div>` : "";
-}
-function dayLarge(sig, s) {
-  return s.process_mode ? "" : `<div class="tb-dayl">${esc(sig.day)}</div>`;
-}
 const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${esc(x)}</div>`).join("");
 
 function signal() {
-  const s = view.session, sig = s.signal, el = $("signal");
+  const sig = view.session.signal, el = $("signal");
   // a closed day with rule breaks (D97): the calm layout in the colours of a pause
   const closedBroken = sig.day_closed && sig.level === "pause";
-  el.className = `tb-signal is-${closedBroken ? "ok is-broken" : sig.level}`;
-  const label = `<div class="signal-label tb-label">${esc(sig.label)}</div>`;
-  const foot = `<div class="tb-foot">${plan(sig.plan)}${dayLine(sig, s)}</div>`;
-  if (sig.level === "pause" && sig.pause) {
-    const left = (sig.pause.end_ms - nowMs()) / 1000;
+  const ring = sig.level === "pause" && sig.pause;
+  el.className = `tb-signal is-${closedBroken ? "ok is-broken" : sig.level}${ring ? " is-ring" : ""}`;
+  let left = shape(closedBroken ? "pause" : sig.level, true), act = "", when = "", next = "", at = "", reached = "";
+  if (ring) {
+    const rest = (sig.pause.end_ms - nowMs()) / 1000;
     const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
-    const over = left <= 0;
-    const pct = over ? 0 : Math.max(0, Math.min(100, left / total * 100));
+    const over = rest <= 0;
+    const pct = over ? 0 : Math.max(0, Math.min(100, rest / total * 100));
     const brk = sig.pause.kind === "break";
     const note = embedded ? "Demo: presses are not logged here."
       : brk ? (over ? "The countdown is over. The break holds until you press it; an entry before that is tagged “entry during a break”."
                     : "Active when the countdown ends. The break holds until you press it; an entry before that is tagged “entry during a break”.")
       : over ? "The countdown is over. An entry before this press shows in the report as an entry during a pause."
       : "Active when the countdown ends. An entry before the press shows in the report as an entry during a pause.";
-    el.innerHTML = `<wa-progress-ring class="tb-ring" value="${pct.toFixed(1)}" label="${esc(dur(left))} left"><span class="m" id="ringText">${dur(left)}</span></wa-progress-ring>
-      <div class="tb-copy">${label}<div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${zone(sig)}
-        <div class="tb-act"><wa-button id="back" variant="neutral" appearance="${over ? "accent" : "filled"}" pill size="large"${over && !embedded ? "" : " disabled"}>I'm back</wa-button><span class="tb-note">${esc(note)}</span></div>
-        <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div>`;
-    $("back").addEventListener("click", () => press("back"));
-    return;
+    left = `<wa-progress-ring class="tb-ring" value="${pct.toFixed(1)}" label="${esc(dur(rest))} left"><span class="m" id="ringText">${dur(rest)}</span></wa-progress-ring>`;
+    act = `<div class="tb-act"><wa-button id="back" variant="neutral" appearance="${over ? "accent" : "filled"}" pill size="large"${over && !embedded ? "" : " disabled"}>I'm back</wa-button><span class="tb-note">${esc(note)}</span></div>`;
+  } else if (sig.level === "violation" && sig.timer_sec != null) {
+    when = `<div class="tb-when"><div class="timer tb-timer" id="timer">${dur(sig.timer_sec + elapsed())}</div><span>${esc(sig.timer_note)}</span></div>`;
+  } else if (sig.since_ms != null) {
+    when = `<div class="tb-when"><span>at <span class="m">${clockAt(sig.since_ms)}</span></span></div>`;
   }
-  if (sig.level === "violation") {
-    const timer = sig.timer_sec != null
-      ? `<div class="tb-clockbox"><div class="timer tb-timer" id="timer">${dur(sig.timer_sec + elapsed())}</div><span>${esc(sig.timer_note)}</span></div>`
-      : sig.since_ms != null ? `<div class="tb-clockbox"><span class="tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></span></div>` : "";
-    el.innerHTML = `<div class="tb-head" style="gap:24px"><div class="tb-head" style="flex:1;min-width:0">${shape("violation", true)}
-      <div class="tb-copy">${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${zone(sig)}</div></div>${timer}</div>${foot}`;
-    return;
-  }
-  const facts = (sig.facts || []).map(f => `<div><span>${esc(f.label)}</span><b class="fact"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
-    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
-  const factRow = facts ? `<div class="tb-facts">${facts}</div>` : "";
   if (sig.level === "limit") {
-    const next = sig.resume_ms == null ? "" : `<div class="tb-sub"><b>A new session can start from <span class="m">${
+    if (sig.resume_ms != null) next = `<div class="tb-sub"><b>A new session can start from <span class="m">${
       clockAt(sig.resume_ms).slice(0, 5)}</span> NY, in <span class="m" data-until="${sig.resume_ms}">${dur(Math.max(0, (sig.resume_ms - nowMs()) / 1000))}</span></b></div>`;
-    const at = sig.at_ms != null ? `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>` : "";
-    el.innerHTML = `<div class="tb-head">${shape("limit", true)}<div class="tb-copy">${label}
-      <div class="signal-xl tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${next}${subs(sig)}${at}${factRow}</div></div>${foot}`;
-    return;
-  }
-  if (sig.level === "pause" && !closedBroken) {  // a pause alert with no countdown, held for a minute
-    const at = sig.since_ms != null ? `<div class="tb-sub tb-at">at <span class="m">${clockAt(sig.since_ms)}</span></div>` : "";
-    el.innerHTML = `<div style="display:flex;align-items:flex-start;gap:20px">${shape("pause", true)}<div class="tb-copy">${label}
-      <div class="signal-m tb-phrase">${esc(sig.phrase)}</div>${dayLarge(sig, s)}${subs(sig)}${at}${zone(sig)}
-      <div style="margin-top:8px">${plan(sig.plan)}</div>${dayLine(sig, s)}</div></div>`;
-    return;
-  }
-  const at = sig.at_ms != null ? ` · <span class="m">${clockAt(sig.at_ms)}</span>` : "";
-  el.innerHTML = `<div class="tb-head" style="align-items:center;gap:18px">${shape(closedBroken ? "pause" : "ok", true).replace('class="tb-shape', 'style="margin-top:0" class="tb-shape')}
-      <div>${label}<div class="signal-l tb-phrase">${esc(sig.phrase)}${at}</div></div></div>${zone(sig)}${dayLarge(sig, s)}${subs(sig)}
-    ${factRow}${keptRow(sig.kept)}${foot}`;
+    if (sig.at_ms != null) reached = `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>`;
+  } else if (sig.at_ms != null) at = ` · <span class="m">${clockAt(sig.at_ms)}</span>`;
+  const size = sig.level === "limit" ? "signal-xl" : sig.level === "pause" && !closedBroken ? "signal-m" : "signal-l";
+  el.innerHTML = `${left}<div class="tb-copy"><div class="signal-label tb-label">${esc(sig.label)}</div>
+    <div class="${size} tb-phrase">${esc(sig.phrase)}${at}</div>${next}${subs(sig)}${reached}${sig.level === "limit" ? "" : zone(sig)}${act}</div>${when}`;
+  if (ring) $("back").addEventListener("click", () => press("back"));
 }
 
-// what was kept today (D91): process facts in the calm state, only once their occasion arose;
-// one missed at least once is in the colour of a pause (D97)
-function keptRow(list) {
-  if (!list || !list.length) return "";
-  const chips = list.map(k => `<span class="tb-kept-c${k.missed ? " is-missed" : ""}">${esc(k.label)} <b>${k.value != null ? esc(k.value)
+// ---- today (D102): how the day goes, in the same place in every state
+function today() {
+  const s = view.session, sig = s.signal;
+  const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
+  // rule breaks (D97, D99): in the colour of a pause, at the limit in the limit's
+  const tone = f => {
+    if (!String(f.label).startsWith("Rule breaks") || f.value == null) return "";
+    const n = parseInt(f.value, 10), most = /(?:of|limit)\s(\d+)/.exec(f.value);
+    return !n ? "" : most && n >= Number(most[1]) ? " is-limit" : " is-pause";
+  };
+  const facts = t.facts.map(f => `<div><span>${esc(f.label)}</span><b class="fact${tone(f)}"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
+    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+  // what was kept (D91): process facts, only once their occasion arose
+  const kept = t.kept.map(k => `<span class="tb-kept-c${k.missed ? " is-missed" : ""}">${esc(k.label)} <b>${k.value != null ? esc(k.value)
     : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b></span>`).join("");
-  return `<div class="tb-kept"><div class="tb-kept-h">Kept today</div><div class="tb-kept-l">${chips}</div></div>`;
+  const day = s.process_mode ? `<span class="tb-day">${esc(sig.day)}</span>` : "";
+  const large = s.process_mode ? "" : `<div class="tb-dayl">${esc(sig.day)}</div>`;
+  $("today").innerHTML = `<div class="tb-today-h"><h2 class="tb-sec">Today</h2>${day}</div>${large}${
+    facts || kept ? `<div class="tb-facts">${facts}${kept ? `<div class="tb-kept-l">${kept}</div>` : ""}</div>` : ""}${plan(sig)}`;
+}
+function plan(sig) {
+  // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
+  // the website has no Start, so its screen can open on a day with no plan yet (D79): then the link sets one
+  const chips = sig.plan || [], entered = view.trades.some(t => !t.carried);
+  const over = view.session.closed_ms != null || (sig.level === "limit" && !("resume_ms" in sig));
+  const link = view.plan_page && !embedded && !over
+    ? `<a href="../plan/" title="${entered ? "After your first entry the plan can only be made stricter" : "Free to change until your first entry"}">${
+      !chips.length ? "Set today's plan" : entered ? "Make stricter" : "Change"}</a>` : "";
+  if (!chips.length && !link) return "";
+  return `<div class="tb-plan-h"><span>Plan</span>${link}</div>${chips.length ? `<div class="tb-plan">${chips.map(c =>
+    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>` : ""}`;
 }
 
 // ---- accounts, positions, alerts, trades
@@ -291,49 +286,70 @@ function accounts() {
   }).join("") : `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`;
 }
 
-function rangeBar(b, row, i) {
-  const sign = (x, d = 2) => (x < 0 ? "−" : x > 0 ? "+" : "") + Math.abs(x).toFixed(d);
-  if (b.r) {  // price R (D90): the scale grows to hold the stop, the price range and the price; a tick on every whole R
-    const pts = [-1, 1, b.stop, b.low, b.high, b.now].filter(x => x != null);
-    const lo = Math.min(...pts) - 0.25, hi = Math.max(...pts) + 0.25, L = 20, R = 580;
-    const X = r => L + (r - lo) / (hi - lo) * (R - L), f = x => X(x).toFixed(1);
-    let o = `<line class="track" x1="${L}" y1="30" x2="${R}" y2="30"/>`;
-    const row = [], busy = [X(0)];
-    if (b.low != null && b.high != null) {
-      o += `<rect class="band" x="${f(b.low)}" y="27" width="${Math.max(2, X(b.high) - X(b.low)).toFixed(1)}" height="6" rx="3"/>`;
-      row.push([X(b.low), `low ${sign(b.low)}`, "band-t"], [X(b.high), `high ${sign(b.high)}`, "band-t"]);
-      busy.push(X(b.low), X(b.high));
-    }
-    if (b.stop != null) busy.push(X(b.stop));
-    for (let k = Math.ceil(lo); k <= Math.floor(hi); k++) {
-      if (k === 0) continue;
-      o += `<line class="tick" x1="${f(k)}" y1="35" x2="${f(k)}" y2="39"/>`;
-      if (busy.every(x => Math.abs(x - X(k)) > 44)) row.push([X(k), `${k > 0 ? "+" : "−"}${Math.abs(k)} R`, "end-t"]);
-    }
-    for (const [x, t, c] of row) o += `<text class="${c} mono" x="${x.toFixed(1)}" y="50" text-anchor="middle">${t}</text>`;
-    for (const c of b.cuts || []) o += `<path class="cut" d="M${(X(c.r) - 4).toFixed(1)} 16 L${(X(c.r) + 4).toFixed(1)} 16 L${f(c.r)} 22 Z"/><text class="cut-t" x="${f(c.r)}" y="12" text-anchor="middle">${esc(c.left)}</text>`;
-    // entry and stop on the bottom row, pushed apart when they are close
-    const near = b.stop != null && Math.abs(X(b.stop) - X(0)) < 80, side = b.stop != null && b.stop < 0 ? -1 : 1;
-    o += `<line class="entry" x1="${f(0)}" y1="22" x2="${f(0)}" y2="38"/><text class="entry-t" x="${(X(0) - (near ? side * 6 : 0)).toFixed(1)}" y="64" text-anchor="${near ? (side < 0 ? "start" : "end") : "middle"}">entry</text>`;
-    if (b.stop != null) o += `<line class="stop" x1="${f(b.stop)}" y1="20" x2="${f(b.stop)}" y2="40"/><text class="stop-t mono" x="${(X(b.stop) + (near ? side * 6 : 0)).toFixed(1)}" y="64" text-anchor="${near ? (side < 0 ? "end" : "start") : "middle"}">stop ${sign(b.stop)} R</text>`;
-    if (b.now != null) o += `<circle class="now" cx="${f(b.now)}" cy="30" r="7"/><text class="now-t mono" x="${f(b.now)}" y="12" text-anchor="middle">now ${sign(b.now)} R</text>`;
-    const label = `In price R: stop ${b.stop != null ? sign(b.stop) : "none"}, now ${b.now != null ? sign(b.now) : "unknown"}`;
-    return `<svg class="tb-range" viewBox="0 -2 600 72" role="img" aria-label="${esc(label)}">${o}</svg>`;
+// Price R (D90): the scale grows to hold the stop, the price range, the exits and the price, with a tick on every
+// whole R. It is drawn at the width it has, and its texts keep clear of each other: from the top the partial
+// exits, "now", the bar, the range and the ticks, the entry and the stop.
+const signed = x => { const v = Math.abs(x).toFixed(2); return v === "0.00" ? v : (x < 0 ? "−" : "+") + v; };
+const barWidth = () => Math.max(260, $("posList").clientWidth || 600);
+function rScale(b) {
+  const W = barWidth(), L = 12, R = W - 12, T = 46;
+  const cuts = [...(b.cuts || [])], pts = [-1, 1, b.stop, b.low, b.high, b.now, ...cuts.map(c => c.r)].filter(x => x != null);
+  const lo = Math.min(...pts) - 0.15, hi = Math.max(...pts) + 0.15;
+  const X = r => L + (r - lo) / (hi - lo) * (R - L), f = x => X(x).toFixed(1), wide = t => t.length * 6.8;
+  const put = (cls, x, y, text, anchor = "middle") => {
+    if (anchor === "middle") x = Math.min(Math.max(x, wide(text) / 2), W - wide(text) / 2);  // inside the card
+    return `<text class="${cls} mono" x="${x.toFixed(1)}" y="${y}" text-anchor="${anchor}">${esc(text)}</text>`;
+  };
+  let o = `<line class="track" x1="${L}" y1="${T}" x2="${R}" y2="${T}"/>`;
+  const taken = [];  // the spans of the row under the bar
+  if (b.low != null && b.high != null) {
+    o += `<rect class="band" x="${f(b.low)}" y="${T - 3}" width="${Math.max(2, X(b.high) - X(b.low)).toFixed(1)}" height="6" rx="3"/>`;
+    const low = `low ${signed(b.low)}`, high = `high ${signed(b.high)}`;
+    const mark = (x, text) => { o += put("band-t", x, T + 22, text); taken.push([x - wide(text) / 2, x + wide(text) / 2]); };
+    if (X(b.high) - X(b.low) >= (wide(low) + wide(high)) / 2 + 10) { mark(X(b.low), low); mark(X(b.high), high); }
+    else if (b.high - b.low >= 0.005) mark((X(b.low) + X(b.high)) / 2, `range ${signed(b.low)} … ${signed(b.high)}`);
   }
-  const now = b.now_usd;
+  const step = Math.max(1, Math.ceil(44 / (X(1) - X(0))));  // far from the entry not every tick has its number
+  for (let k = Math.ceil(lo); k <= Math.floor(hi); k++) {
+    if (!k) continue;
+    o += `<line class="tick" x1="${f(k)}" y1="${T + 5}" x2="${f(k)}" y2="${T + 9}"/>`;
+    if (k % step === 0 && taken.every(([a, z]) => X(k) + 18 < a || X(k) - 18 > z)) o += put("end-t", X(k), T + 22, `${k > 0 ? "+" : "−"}${Math.abs(k)} R`);
+  }
+  // partial exits; close ones share one label, in the order they were made
+  const groups = [];
+  for (const c of [...cuts].sort((x, y) => x.r - y.r)) {
+    o += `<path class="cut" d="M${(X(c.r) - 5).toFixed(1)} ${T - 32} h10 l-5 7 Z"/>`;
+    const g = groups[groups.length - 1];
+    if (g && X(c.r) - X(g[g.length - 1].r) < 70) g.push(c); else groups.push([c]);
+  }
+  for (const g of groups) o += put("cut-t", g.reduce((a, c) => a + X(c.r), 0) / g.length, 10,
+    `${cuts.filter(c => g.includes(c)).map(c => c.left).join(" → ")} left`);
+  // entry and stop on the bottom row, pushed apart when they are close
+  const near = b.stop != null && Math.abs(X(b.stop) - X(0)) < 90, side = b.stop != null && b.stop < 0 ? -1 : 1;
+  o += `<line class="entry" x1="${f(0)}" y1="${T - 8}" x2="${f(0)}" y2="${T + 8}"/>`
+    + put("entry-t", X(0) - (near ? side * 6 : 0), T + 38, "entry", near ? (side < 0 ? "start" : "end") : "middle");
+  if (b.stop != null) o += `<line class="stop" x1="${f(b.stop)}" y1="${T - 10}" x2="${f(b.stop)}" y2="${T + 10}"/>`
+    + put("stop-t", X(b.stop) + (near ? side * 6 : 0), T + 38, `stop ${signed(b.stop)} R`, near ? (side < 0 ? "end" : "start") : "middle");
+  o += b.now != null ? `<circle class="now" cx="${f(b.now)}" cy="${T}" r="7"/>` + put("now-t", X(b.now), T - 12, `now ${signed(b.now)} R`)
+    : put("entry-t", X(0), T - 12, "waiting for the first price");
+  const label = `In price R: stop ${b.stop != null ? signed(b.stop) : "none"}, now ${b.now != null ? signed(b.now) : "unknown"}`;
+  return `<svg class="tb-range" width="${W}" height="${T + 44}" viewBox="0 0 ${W} ${T + 44}" role="img" aria-label="${esc(label)}">${o}</svg>`;
+}
+
+function rangeBar(b, row, i) {
+  if (b.r) return rScale(b);
+  const now = b.now_usd, W = barWidth(), mid = W / 2;
   const nowText = now == null ? "now —" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
-  const cx = now != null && now < 0 ? 290 : 310;
+  const cx = now != null && now < 0 ? mid - 10 : mid + 10;
+  const svg = (label, o) => `<svg class="tb-range" width="${W}" height="50" viewBox="0 0 ${W} 50" role="img" aria-label="${esc(label)}">${o}
+      <line class="entry" x1="${mid}" y1="14" x2="${mid}" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text></svg>`;
   if (b.has_stop) {  // nothing to measure R from: the reason comes with the view
-    return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No R: ${esc(b.why)}"><line class="track" x1="20" y1="24" x2="580" y2="24"/>
-      <line class="entry" x1="300" y1="14" x2="300" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text>
-      <text class="entry-t" x="20" y="46">no R · ${esc(b.why)}</text></svg>`;
+    return svg(`No R: ${b.why}`, `<line class="track" x1="12" y1="24" x2="${W - 12}" y2="24"/><text class="entry-t" x="12" y="46">no R · ${esc(b.why)}</text>`);
   }
   const id = `hz${i}`;
-  return `<svg class="tb-range" viewBox="0 0 600 50" role="img" aria-label="No stop: the loss side has no floor">
-    <defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hz" width="4" height="8"/></pattern></defs>
-    <line class="track" x1="300" y1="24" x2="580" y2="24"/><rect x="20" y="21" width="280" height="6" fill="url(#${id})"/>
-    <text class="nostop-t" x="20" y="46">no stop · the loss side has no floor</text><line class="entry" x1="300" y1="14" x2="300" y2="34"/>
-    <circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text></svg>`;
+  return svg("No stop: the loss side has no floor", `<defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hz" width="4" height="8"/></pattern></defs>
+    <line class="track" x1="${mid}" y1="24" x2="${W - 12}" y2="24"/><rect x="12" y="21" width="${mid - 12}" height="6" fill="url(#${id})"/>
+    <text class="nostop-t" x="12" y="46">no stop · the loss side has no floor</text>`);
 }
 
 function positions() {
@@ -342,7 +358,13 @@ function positions() {
   const head = rows.length
     ? `Open positions · ${rows.length} entr${rows.length === 1 ? "y" : "ies"} on ${accs} account${accs === 1 ? "" : "s"}`
     : "Open positions";
-  $("positions").innerHTML = `<h2 class="tb-sec">${head}</h2>` + (rows.length ? rows.map((r, i) => {
+  $("positions").hidden = !rows.length;  // no card for no positions: the accounts say it
+  $("posHead").textContent = head;
+  const scale = rows.some(r => r.bar && r.bar.r);
+  $("legendBtn").hidden = !scale;
+  $("legend").hidden = !scale || $("legendBtn").getAttribute("aria-expanded") !== "true";
+  $("legendCuts").hidden = !rows.some(r => (r.bar.cuts || []).length);
+  $("posList").innerHTML = rows.map((r, i) => {
     const open = nowMs() != null ? ` · open <span class="m">${dur((nowMs() - r.entry_ms) / 1000)}</span>` : "";
     const tags = r.tags.map(t => tag(t.level, t.since_sec != null ? `${t.text} ${dur(t.since_sec + elapsed())}` : t.text)).join("");
     const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
@@ -350,21 +372,33 @@ function positions() {
       <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
       <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div>${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
       <div class="bar-wrap">${rangeBar(r.bar, r, i)}${r.bar.late_sec != null ? `<div class="tb-s">R from the first stop, set <span class="m">${dur(r.bar.late_sec)}</span> after the entry</div>` : ""}</div></div>`;
-  }).join("") + (rows.some(r => r.bar && r.bar.r) ? '<p class="tb-s tb-legend">Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.</p>' : "")
-    : '<div class="tb-text">No open positions.</div>');
+  }).join("");
 }
+$("legendBtn").addEventListener("click", () => {
+  const open = $("legendBtn").getAttribute("aria-expanded") !== "true";
+  $("legendBtn").setAttribute("aria-expanded", open);
+  $("legend").hidden = !open;
+});
+window.addEventListener("resize", () => { if (view && view.session) positions(); });  // the scale has the card's width
 
+// the latest alerts; the whole list on a press, so that a long day does not stretch the column (D102)
+const ALERTS_SHORT = 4;
+let allAlerts = false;
 function alerts() {
-  const rows = view.session.alerts;
+  const rows = view.session.alerts, long = rows.length > ALERTS_SHORT + 1, more = $("alertsMore");
+  more.hidden = view.alerts == null || !long;
   if (view.alerts == null) {
-    $("alerts").innerHTML = '<h2 class="tb-sec">Alerts today</h2><div class="tb-text">Alerts are off for this day.</div>';
+    $("alertList").innerHTML = '<h2 class="tb-sec">Alerts today</h2><div class="tb-text">Alerts are off for this day.</div>';
     return;
   }
-  $("alerts").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(a =>
+  more.textContent = allAlerts ? `Show the latest ${ALERTS_SHORT}` : `Show all ${rows.length}`;
+  more.setAttribute("aria-expanded", allAlerts);
+  $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
     `<div class="tb-row"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${esc(a.text)}</div>` +
     `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, LEVEL_WORD[a.level] || "Info")}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
 }
+$("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });
 
 function trades() {
   const rows = view.session.trades;
@@ -415,7 +449,9 @@ function endDay() {
 const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
 const usd = (x, cents) => "$" + (cents ? x.toFixed(2) : Math.floor(x).toString()).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 const stops = {};  // the stop typed per market, kept across polls
-let hintIds = "", hintPick = null;
+let hintIds = "", hintPick = null, hintChosen = false;
+const nameOf = m => m.name || m.coin;  // BTC, not the stream's BTCUSDT
+const venueOf = m => { const v = m.market_id.split("|")[0]; return v.charAt(0).toUpperCase() + v.slice(1); };
 
 function hintMarkets() {
   const h = view.session.hint;
@@ -425,12 +461,18 @@ function hintMarkets() {
     if (!h.markets.some(m => m.market_id === hintPick)) hintPick = h.markets.length ? h.markets[0].market_id : null;
     // a picker only for two markets or more: one market needs no choice (and no icons to load)
     $("hintPick").innerHTML = h.markets.length < 2 ? "" : `<wa-select id="hintMarket" label="Market" size="small">${
-      h.markets.map(m => `<wa-option value="${esc(m.market_id)}">${esc(m.coin)} · ${esc(m.market_id.split("|")[0])}</wa-option>`).join("")}</wa-select>`;
+      h.markets.map(m => `<wa-option value="${esc(m.market_id)}">${esc(nameOf(m))} · ${esc(venueOf(m))}</wa-option>`).join("")}</wa-select>`;
     const sel = $("hintMarket");
     if (sel) {
       sel.value = hintPick || "";
-      sel.addEventListener("change", () => { hintPick = sel.value; $("hintStop").value = stops[hintPick] ?? ""; hint(); });
+      sel.addEventListener("change", () => { hintPick = sel.value; hintChosen = true; $("hintStop").value = stops[hintPick] ?? ""; hint(); });
     }
+  }
+  // the market of the open position, unless the trader chose one or is typing a stop
+  const open = view.session.positions.map(p => p.market_id).filter(id => h.markets.some(m => m.market_id === id));
+  if (open.length && !open.includes(hintPick) && !hintChosen && !stops[hintPick] && document.activeElement !== $("hintStop")) {
+    hintPick = open[0];
+    if ($("hintMarket")) $("hintMarket").value = hintPick;
   }
   return h.markets.find(m => m.market_id === hintPick) || null;
 }
@@ -445,10 +487,14 @@ function hint() {
   const h = view.session.hint, note = $("hintNote");
   $("hintRisk").innerHTML = h.risk_usd ? `${LOCK}risk <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
   const m = hintMarkets();
-  $("hintHead").textContent = m ? `Position size · ${m.coin}` : "Position size";
+  $("hintHead").textContent = m ? `Position size · ${nameOf(m)}` : "Position size";
   const say = (text, warn) => { note.textContent = text || ""; note.className = "tb-s" + (warn ? " is-warn" : ""); };
   const only = text => { $("hintBody").hidden = true; say(text); };  // a message in place of the card
   $("hintBody").hidden = false;
+  const over = view.session.closed_ms != null || view.session.signal.level === "limit";
+  document.body.classList.toggle("is-over", over);
+  $("hintPick").hidden = over;  // nothing to size on a day that is over
+  $("hintUsd").hidden = $("hintLabel").hidden = true;  // the amount comes with a stop
   $("hintUsd").textContent = "—"; $("hintCheck").textContent = ""; $("hintDist").textContent = "";
   say("");
   if (view.session.signal.level === "limit") return only("resume_ms" in view.session.signal
@@ -457,14 +503,15 @@ function hint() {
   if (!h.risk_usd) return only("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
   if (!h.loaded) return only("Market sizes not loaded yet: the recorder reads them at start.");
   if (!m) return only("No market to size: record a market or open a trade.");
-  if (m.contract_size !== 1) return only(`Contract size on ${m.coin} is ${m.contract_size}, not 1: no hint.`);
-  if (m.price == null) return only(`No price for ${m.coin} yet: the hint needs a tick.`);
+  if (m.contract_size !== 1) return only(`Contract size on ${nameOf(m)} is ${m.contract_size}, not 1: no hint.`);
+  if (m.price == null) return only(`No price for ${nameOf(m)} yet: the hint needs a tick.`);
   const input = $("hintStop");
   if (document.activeElement !== input && String(input.value ?? "") !== String(stops[m.market_id] ?? "")) input.value = stops[m.market_id] ?? "";
   const stop = Number(String(stops[m.market_id] ?? "").replace(",", "."));  // a comma from a local keyboard
   if (!(stop > 0)) return $("hintDist").textContent = `Type the stop price from the chart. Price now ${price(m.price)}.`;
   const dist = Math.abs(m.price - stop);
   if (dist === 0) return $("hintDist").textContent = `The stop is at the price now, ${price(m.price)}.`;
+  $("hintUsd").hidden = $("hintLabel").hidden = false;
   const side = stop < m.price ? "below the price, long" : "above the price, short";
   $("hintDist").textContent = `${price(dist)} from the price ${price(m.price)} · ${side}`;
   const steps = Math.floor(h.risk_usd / dist / m.size_step + 1e-9);
@@ -473,7 +520,7 @@ function hint() {
   if (steps < 1 || size < m.min_size - 1e-12)
     return say(`Below the market minimum (size ${m.min_size}): this stop is too far for a ${usd(h.risk_usd, h.risk_usd < 100)} risk.`, true);
   $("hintUsd").textContent = usd(notional, notional < 100);
-  $("hintCheck").textContent = `${size.toFixed(Math.max(0, m.size_decimals))} ${m.coin} · if the stop is hit: \u2212${usd(size * dist, true)}`;
+  $("hintCheck").textContent = `${size.toFixed(Math.max(0, m.size_decimals))} ${nameOf(m)} · if the stop is hit: \u2212${usd(size * dist, true)}`;
   if (notional < m.min_notional) say(`Below the market minimum of ${usd(m.min_notional, true)}: this stop is too far for this risk.`, true);
 }
 $("hintStop").addEventListener("input", () => {
@@ -527,7 +574,7 @@ async function replay() {
 
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
+  casing(); signal(); today(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
     : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Live from events_${view.day}.jsonl`;
 }

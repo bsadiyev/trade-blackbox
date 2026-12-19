@@ -113,7 +113,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   trade that broke a rule (D94) > calm), the account tiles sorted attention first, open positions and trades with entries
   copied across accounts (same market and side within 5 s) as one row, the alerts grouped the same way, the plan
   chips from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
-  `loss_streak` and `scheduled_break` alerts and the presses.
+  `loss_streak` and `scheduled_break` alerts and the presses. `today` holds the day's figures and what was kept, the
+  same in every state of the signal (D102). `say` turns an alert's message into the screen's text ("→", "×"); the
+  alert file and Telegram keep the plain characters.
 - The size hint (D54): `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight;
   `session.market_specs` reads the newest list, `session.size_hint` gives the page the markets (open position
   first), their steps, minimums and newest price, and the base risk of `size_vs_base`. The page does the
@@ -122,6 +124,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `web/session.html` is the live page of `blackbox dashboard` and of the app's `/dashboard/`, built with Web
   Awesome and `theme.css`. It polls `api/view` every 2 s, moves its clocks every second, and posts presses to
   `api/press` (same host and origin, JSON with `X-Blackbox`). Process mode comes from the app settings.
+  Two columns of their own height, one on a narrow screen, where `order` places the cards (D102). The R scale is drawn
+  for the width of its card and again when the window changes. The page also reads a view without `today`: a worker
+  keeps its version while a position is open.
 - The GitHub Pages demo is the same page with the view embedded and the assets copied beside it; its buttons are
   off.
 
@@ -133,7 +138,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `plan.check` refuses a value looser than the ceiling, or after the first fill looser than the plan in force or a
   moved start; `plan.save` appends the version to `plan_<day>.jsonl`. `/api/record/start` answers `need_plan` on
   the first start of a trading day while the switch is on, and the app page opens `/plan/`. The session screen
-  links back to it ("Tighten today's plan") when the app serves it.
+  links back to it (the link of "Plan" in the card "Today": "Set today's plan", "Change", after the first entry "Make
+  stricter") when the app serves it.
 - `AlertSession` takes plan versions and applies each from its `recv_ms` (`plan.merge` keeps only stricter values
   and turns the start time into `mode = "time"` of the deadline, the break and the warm-up;
   `Engine.apply_plan` sets them for that trading day, also on rules already running). `LiveAlerts` reads the file
