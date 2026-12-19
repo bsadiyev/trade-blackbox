@@ -64,8 +64,8 @@ answers.
 
 ![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
 
-**Your rules stay where you set them.** A change that tightens a rule applies at the next start of recording; one that
-loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad session. The lock is
+**Your rules stay where you set them.** A change that tightens a rule applies at the next start of recording, on the
+website at once; one that loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad session. The lock is
 yours to turn off, from the next trading day. Every change is logged and shown in the day report.
 
 ## On the website and on a phone
@@ -168,7 +168,7 @@ file, no key in it and no network.
 `alerts_<day>.jsonl` keeps every alert. The behavior patterns are ported from the
 Quantower version (fast re-entry after
 a loss, losing streak, no stop, size increase, state counter, session deadline). On top of them, habits on any side of
-the day: a stop moved away from the entry, risk above your base, giveback from the day's peak, bursts of entries or losses, re-entries on the same
+the day: a stop moved away from the entry, risk above your base and a pause after such a trade, giveback from the day's peak, bursts of entries or losses, re-entries on the same
 side at worse prices, a warm-up window (off by default) and an entry on one account during a pause or after a limit
 on another. Your own rules are daily limits (trades, losses, rule breaks), stop within N seconds, no adding to a loser and trading hours. Settings: `alerts.toml`, template
 [alerts.example.toml](alerts.example.toml). `python -m blackbox alerts --replay --day YYYY-MM-DD` runs the same rules
@@ -194,14 +194,18 @@ plan, reviews every change and runs it on the sandbox. The working rules are in 
 
 ## Roadmap
 
-Now: the author's own beta on v0.2.x, with fixes as they come up. Next, in this order:
+**Working now.** The Windows program: recording, live alerts, the day plan, the check-out and the day report. The website
+with the demo, open to everyone; recording with a connected key on the server, in a closed beta.
 
-1. **Hosted version.** Connect a read-only key on a website and set the rules in the browser: nothing to install,
-   recording around the clock. The Windows program stays for those who keep the key on their own PC.
-2. **Daily review** (v0.3). The result of trades that broke a rule against clean ones, history over all days.
-3. **Behavior profile** (v0.4). Patterns over weeks, personal thresholds, and thresholds that follow the account's own
-   risk rules from the API.
-4. **AI coach** (v0.5, opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
+**Next, the hosted version for every trader:** alerts in Telegram through one shared bot, a download of your data, "Delete
+everything", encrypted backups, then a privacy page and terms of use.
+
+**After that, the review of many days:**
+
+1. **Daily review.** The result of trades that broke a rule against clean ones, history over all days.
+2. **Behavior profile.** Patterns over weeks, personal thresholds, and thresholds that follow the account's own risk rules
+   from the API.
+3. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
 
 Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -218,6 +222,7 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
 | [docs/testing.md](docs/testing.md) | Sandbox test scenario and fixtures policy |
 | [docs/quantower.md](docs/quantower.md) | The Quantower modules: TradeLogger and BehaviorAlerter |
 | [docs/runbook.md](docs/runbook.md) | Setup and running on Windows |
+| [docs/server.md](docs/server.md), [docs/docker.md](docs/docker.md) | Running it on a Linux server, the website included: with Python 3.12, or in Docker |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, by date and version |
 
 ## Privacy

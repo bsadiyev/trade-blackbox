@@ -5,13 +5,14 @@ Status values: `done`, `in progress`, `next`, `planned`.
 ## Direction (2026-12-08)
 
 Three layers: **record** what happened (v0.1), **warn** while a habit repeats (v0.2), and **review** what it cost
-and whether it is fading over weeks (v0.3 onwards). The aim is practice with feedback: a trader sees which
+and whether it is fading over weeks (the stages after the hosted version). The aim is practice with feedback: a trader sees which
 habits cost what, in USD and R, and works on one at a time. No trade ideas, no promise of better results or
 of passing an evaluation. Everything is built and proven on one firm's data (MyFundedPerps) first. Reasons: D31.
 
 Delivery (2026-12-10, D49): the Windows program comes first, to work out the bugs and the interface in a beta.
 The hosted version follows right after the beta, so a trader sets everything up in the browser with nothing to
-install; the review layers (v0.3 onwards) are built on top of it.
+install; the review layers are built on top of it. They carry names and no version numbers (D107): v0.3 and v0.4 became
+releases of the hosted version.
 
 ## Foundation — done (2026-11-24)
 
@@ -105,8 +106,8 @@ v0.4.8 released 2026-12-20: limits of the website per visitor, address and trade
 columns (D102), a day report that says what was at stake (D103), a pause after a trade above the base risk (D104), the
 settings lock as the trader's option (D105) and locked versions of every package (D106). New pictures in the README.
 
-**Next step (2026-12-12).** An update to the Builders Program with screenshots of the new screens: 10a–10e are
-released. The author's beta (stage 10) goes on with this release.
+**Next step (2026-12-20).** H4 part D, the shared bot and its messages, and part E, download, deletion, backups, the disk
+quota and the partner key. The author's beta (stage 10) goes on beside them.
 
 An external beta with other traders comes after the Builders Program, if it brings testers: a channel for feedback
 and a short survey after two weeks, as first planned (D51).
@@ -123,9 +124,9 @@ Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta; what the
 |---|---|---|---|
 | H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages | Claude, owner approves | done (2026-12-13, PR #55): `docs/hosted.md`; registration and sign-in by email, the demo (2026-12-13, D65) |
 | H1. Request limit | `GET` requests within the firm's hourly limit (D60) | Claude | done (2026-12-13, PR #54) |
-| H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | in progress (done when installed and one New York midnight and a restart passed, D69). Part A (2026-12-13, D62): compressed logs, trades across midnight. Part B (2026-12-13, D63): `record --unattended` closes the day by itself after midnight and tells by Telegram when recording breaks. Part C (2026-12-13, D64): install, service and updates on a Linux server ([server.md](server.md)). Next: install on a server, then seven days of recording |
-| H3. Website | HTTPS, open registration and sign-in by email, the demo, the four tabs, the session screen and reports | Claude builds, owner tests | in progress. Part A (2026-12-13, D66): accounts: registration, address confirmed by mail, sign-in, the second step, password reset, devices (`blackbox site`). Part B (2026-12-13, D67): the demo, a recorded sandbox day replayed on the session screen (`/demo/`). Part C1 (2026-12-13, D68): the four tabs of the app on the demo: rules, day plan, check-out, report, phone width. Part D (2026-12-13, D69): the website on the server, behind Caddy with HTTPS ([server.md](server.md), section 9). The screens on the trader's own recording come with H4's workers (D69). Docker install for servers without Python 3.12 (2026-12-13, D71, [docker.md](docker.md)) |
-| H4. Keys for every trader | The notice before a key, a worker per trader, one bot, deletion and download, backups, the partner key | Claude builds | in progress. Parts: A keys and the supervisor, B a worker per trader, C the screens on the trader's own recording, D the shared bot and messages, E download, deletion, backups, the disk quota, the partner key. Part A (2026-12-13, D70): the notice, the key sealed for the supervisor and checked with the firm, `BLACKBOX_KEYS` on the server ([server.md](server.md), section 10). Part B (2026-12-14, D73): a worker per stored key, started, restarted and stopped by the supervisor; the key page shows the recording. Part C1 (2026-12-15, D75): the pages of the app under `/my/` on the trader's own recording, presses, day plan, check-out, rules and reports, the website reading the trader's folder and the worker applying the inputs. Part C3 (2026-12-15, D76): "Start session" with up to three markets; prices recorded during the session and while a position is open, each market subscribed and dropped on its own. The session screen's view computed step by step (2026-12-15, D77), so a long session with prices stays small in memory. The day plan on the website (2026-12-15, D78, D79) and Docker updates without root (D80), released in `v0.3.2`. The server runs `v0.3.2`. Each worker under its trader's own user, isolated from the other workers and from the keys (2026-12-15, D81). Updates that do not stop the recording of open positions (2026-12-15, D82); both released in `v0.4.0`. The trader folders keep their set-group-id bit on every file system (2026-12-15, D83), released in `v0.4.1`. Security review fixes (2026-12-15, D84), released in `v0.4.2`. Recording status after midnight and hardening (2026-12-17, D85), released in `v0.4.3`. One casing, faster pages on days with prices, the overview as home (2026-12-17, D86–D88), released in `v0.4.4`. The session screen's figures and what was kept (2026-12-18, D89–D91), released in `v0.4.5`. Next: the server update to `v0.4.5` ([docker.md](docker.md) section 5), then parts D and E |
+| H2. Server for one | Linux, recording around the clock for the owner's sandbox key, compressed logs, trades across midnight | Claude builds, owner chooses the server | done (2026-12-20, the criterion of D69): checked on the server with the sandbox key. Five New York midnights in a row closed the day by themselves at 00:03 with tables, report and a compressed log, and after each of three restarts on 2026-12-19 the recording went on in the same file within 4 seconds. Part A (2026-12-13, D62): compressed logs, trades across midnight. Part B (2026-12-13, D63): `record --unattended` closes the day by itself after midnight and tells by Telegram when recording breaks. Part C (2026-12-13, D64): install, service and updates on a Linux server ([server.md](server.md)). The server runs it in Docker, as the workers of H4 part B |
+| H3. Website | HTTPS, open registration and sign-in by email, the demo, the four tabs, the session screen and reports | Claude builds, owner tests | done: [traderbox.norm.kz](https://traderbox.norm.kz/) is open, with registration and the demo (the criterion of D69). Part A (2026-12-13, D66): accounts: registration, address confirmed by mail, sign-in, the second step, password reset, devices (`blackbox site`). Part B (2026-12-13, D67): the demo, a recorded sandbox day replayed on the session screen (`/demo/`). Part C1 (2026-12-13, D68): the four tabs of the app on the demo: rules, day plan, check-out, report, phone width. Part D (2026-12-13, D69): the website on the server, behind Caddy with HTTPS ([server.md](server.md), section 9). The screens on the trader's own recording come with H4's workers (D69). Docker install for servers without Python 3.12 (2026-12-13, D71, [docker.md](docker.md)) |
+| H4. Keys for every trader | The notice before a key, a worker per trader, one bot, deletion and download, backups, the partner key | Claude builds | in progress. Parts: A keys and the supervisor, B a worker per trader, C the screens on the trader's own recording, D the shared bot and messages, E download, deletion, backups, the disk quota, the partner key. Part A (2026-12-13, D70): the notice, the key sealed for the supervisor and checked with the firm, `BLACKBOX_KEYS` on the server ([server.md](server.md), section 10). Part B (2026-12-14, D73): a worker per stored key, started, restarted and stopped by the supervisor; the key page shows the recording. Part C1 (2026-12-15, D75): the pages of the app under `/my/` on the trader's own recording, presses, day plan, check-out, rules and reports, the website reading the trader's folder and the worker applying the inputs. Part C3 (2026-12-15, D76): "Start session" with up to three markets; prices recorded during the session and while a position is open, each market subscribed and dropped on its own. The session screen's view computed step by step (2026-12-15, D77), so a long session with prices stays small in memory. The day plan on the website (2026-12-15, D78, D79) and Docker updates without root (D80), released in `v0.3.2`. Each worker under its trader's own user, isolated from the other workers and from the keys (2026-12-15, D81). Updates that do not stop the recording of open positions (2026-12-15, D82); both released in `v0.4.0`. The trader folders keep their set-group-id bit on every file system (2026-12-15, D83), released in `v0.4.1`. Security review fixes (2026-12-15, D84), released in `v0.4.2`. Recording status after midnight and hardening (2026-12-17, D85), released in `v0.4.3`. One casing, faster pages on days with prices, the overview as home (2026-12-17, D86–D88), released in `v0.4.4`. The session screen's figures and what was kept (2026-12-18, D89–D91), released in `v0.4.5`. One session across New York midnight (2026-12-19, D92–D94), released in `v0.4.6`. One count of rule breaks and a limit on them (2026-12-19, D95–D100), released in `v0.4.7`. Limits of the website, the session screen in two columns, the settings lock as an option (2026-12-20, D101–D106), released in `v0.4.8`. Next: parts D and E |
 | H5. Ready for many users | Privacy page, terms of use, the plan for a leak | owner | planned |
 
 - Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the app page
@@ -136,7 +137,7 @@ Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta; what the
   firm's terms on keys are the trader's to keep, how to revoke the key.
 - The Windows program stays for traders who keep the key on their own PC.
 
-## v0.3 — Daily review
+## Daily review (planned as v0.3)
 
 - **Condition builder** (D46): the trader writes new rules from parts, without code: "if <measure> <compare>
   <value> within <window> [and ...] then an alert of <level>". Measures from what the streams already give:
@@ -172,7 +173,7 @@ Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta; what the
 - Honest statistics: every pattern is shown with its sample size, and no conclusion is drawn below a minimum
   number of trades.
 
-## v0.4 — Behavior profile and weekly review
+## Behavior profile and weekly review (planned as v0.4)
 
 - Patterns over weeks: result by time of day, behavior after a loss, losers held longer than winners,
   size after a win and after a loss, MAE against the stop.
@@ -180,14 +181,14 @@ Design: [hosted.md](hosted.md). H2 and H3 run beside the author's beta; what the
 - Minute of the first rule break since the session start, over all days; a personal break reminder set before it.
 - Path after the intraday peak: what follows it and how many minutes pass until the first rule break.
   The day after a day that ended at a limit, as its own category.
-- Rules-aware thresholds (was v0.3): `risk.daily_loss_room`, `risk.max_drawdown_room`, `requirements.*` from
+- Rules-aware thresholds: `risk.daily_loss_room`, `risk.max_drawdown_room`, `requirements.*` from
   `GET /v1/accounts/{id}` and the effective trading policy. Risk expressed as a share of the remaining daily room.
 - Payout zone: a warning when the distance to the payout threshold is smaller than the trader's typical good day,
   once the threshold is confirmed in recorded frames (`api-notes.md`). Until then the risk zone of stage 10b uses
   a threshold the trader enters.
 - Weekly report: one goal for the week and progress on it.
 
-## v0.5 — AI coach (opt-in)
+## AI coach, opt-in (planned as v0.5)
 
 Off by default. Before the first request the trader sees exactly what will be sent (aggregates only:
 no keys, no account, order or fill ids), gives consent, and can withdraw it at any time.

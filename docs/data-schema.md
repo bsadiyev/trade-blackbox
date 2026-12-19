@@ -11,6 +11,9 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
 | `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
+| `presses_<day>.jsonl` | the session screen: "I'm back", "Urge to enter", "Close the day" | implemented (stage 10a, D53) |
+| `plan_<day>.jsonl` | the day plan | implemented (stage 10b, D55) |
+| `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
 | `display.json` | the app's screen settings `process_mode` and `day_plan` (D79), on the website | implemented (stage H3 part C, D68; H4 part C1) |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |

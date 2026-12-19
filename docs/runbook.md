@@ -426,9 +426,11 @@ claude
 The project settings live in `.claude/settings.json` (committed):
 - **Key files are off limits.** Claude Code's Read and Edit tools are denied access to `.env`, `.env.local`
   and `.env.*.local`. `.env.example` stays readable and editable, so it can document new settings.
-- **Every action asks first** (`"defaultMode": "default"`): file edits and shell commands need your approval.
-  The deny list covers the built-in file tools only. A shell command such as `type .env` is not blocked by it,
-  so read each command before approving it.
+- **Commands that lose work or publish are off limits**: `git reset --hard`, `git clean`, `git restore`, dropping a stash,
+  a forced push, merging a pull request, publishing or deleting a release, deleting the repository.
+- **Every action asks first** (`"defaultMode": "default"`): file edits and shell commands need your approval; changes to
+  these settings, the workflows and `scripts/` always ask. The rules for the key files cover the built-in file tools
+  only. A shell command such as `type .env` is not blocked by them, so read each command before approving it.
 
 Personal overrides (extra allowed commands, another mode) go into `.claude/settings.local.json`.
 It is ignored by git. Do not use it to lift the `.env` deny rules.
