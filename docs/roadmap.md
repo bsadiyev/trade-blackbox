@@ -115,6 +115,18 @@ has passed after parts D and E.
 | 0.4.0–0.4.2 | 2026-12-15 | Isolated workers, updates without stopping recording, security review fixes |
 | 0.4.3–0.4.9 | 2026-12-17 – 12-21 | Fixes and changes from the author's tests (D85–D110): one session across New York midnight, one count of rule breaks, limits of the website, the session screen in two columns, the user guide |
 
+## Rules from a questionnaire — planned
+
+Setting up the rules is the longest step for a new trader. A short questionnaire makes it simpler.
+
+- The trader answers questions about their trading and habits: markets, account size and the firm's daily loss limit,
+  usual risk per trade, session hours, and what usually goes wrong (re-entries after a loss, adding to a loser, moving
+  the stop, giving back a good day, trading too long).
+- The answers give a suggested set of rules with their numbers, each with one line saying which answer it comes from.
+  The trader reviews the set, changes any number and accepts it; nothing is saved without that.
+- The accepted set is an ordinary `alerts.toml`: the settings lock and every later change work as for rules set by hand.
+- The questionnaire can be taken again later; a new set is offered as a change, not applied by itself.
+
 ## Daily review — planned
 
 - **Condition builder** (D46): the trader writes new rules from parts, without code: "if <measure> <compare>
@@ -156,6 +168,10 @@ has passed after parts D and E.
   once the threshold is confirmed in recorded frames (`api-notes.md`). Until then the risk zone of stage 10b uses
   a threshold the trader enters.
 - Weekly report: one goal for the week and progress on it.
+- **Recommendations from the trader's own behavior**: a rule or a number suggested from the patterns above, such as a
+  pause after the second loss when re-entries after it lose most, or trading hours that leave out the worst time of
+  day. Each recommendation names the data behind it and its sample size, and none is made below a minimum number of
+  trades. The trader accepts or declines it; nothing changes by itself, and an accepted one follows the settings lock.
 
 ## AI coach, opt-in — planned
 
@@ -172,6 +188,21 @@ Provider and model are decided at that stage.
 - A pause protocol after a losing streak or a rule break.
 - Limits: this is not therapy and does not replace a professional. When answers show strong distress,
   the coach suggests professional help.
+
+## Account lockout, opt-in — planned
+
+Alerts warn; the trader still decides. A lockout acts directly: after a daily limit or a day closed for rule breaks,
+the account stops accepting new trades. The firm offers it as Trader Lockout (`POST /v1/trader-lockout`, the same as
+Settings > Trading on its website). It is documented by the firm and not yet seen in recorded frames.
+
+- **A step without leaving read-only**: at "Day over" a link to the firm's own lockout setting, so the trader turns it
+  on in one click; the tool reads whether the account is locked and until when.
+- **The lockout by the tool**: a lockout needs a key with trading permission, so it leaves the read-only boundary of
+  the project. It is decided at that stage, with a row in `decisions.md`, and the README, the notice before a key and
+  the repository rules change with it. Read-only stays the default; the lockout is opt-in, with its own key.
+- The tool never places, changes or cancels orders, also with such a key: the lockout is the only call that writes.
+- A lockout cannot be lifted early, neither by the trader nor by the firm's support. The trader chooses in advance,
+  outside a session, when it applies and for how long, and the choice follows the settings lock.
 
 ## Later
 

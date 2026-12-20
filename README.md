@@ -203,12 +203,16 @@ with the demo, open to everyone; recording with a connected key on the server, i
 "Delete everything", encrypted backups, then a privacy page and terms of use. That opens a beta with a wide circle of
 traders.
 
-**After that, the review of many days:**
+**After that:**
 
-1. **Daily review.** The result of trades that broke a rule against clean ones, history over all days.
-2. **Behavior profile.** Patterns over weeks, personal thresholds, and thresholds that follow the account's own risk rules
-   from the API.
-3. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
+1. **Rules from a questionnaire.** A few questions about your trading give a suggested set of rules; you review
+   and accept it.
+2. **Daily review.** The result of trades that broke a rule against clean ones, history over all days.
+3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
+   from the API, and recommended rules from your own behavior, each accepted by you.
+4. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
+5. **Account lockout** (opt-in). After a limit, the firm's lockout of the account, with a key of its own. Read-only stays
+   the default, and the tool places no orders.
 
 Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
