@@ -7,7 +7,7 @@
 rebuilds each trade, and speaks up while a bad habit is happening. Read-only: it never places, changes or cancels
 orders.
 
-### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest)
+### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
 > **Status: a working product on the MyFundedPerps API, v0.4.8 (2026-12-20).** A Windows program: unzip, double-click,
 > paste a read-only key. The first prototype ran in Quantower; the port to the MyFundedPerps API is done and has been
@@ -213,6 +213,7 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
 
 | Document | What's inside |
 |---|---|
+| [docs/guide.md](docs/guide.md) | User guide: ways to start, a trading day step by step, questions |
 | [docs/roadmap.md](docs/roadmap.md) | Stages and current status |
 | [docs/architecture.md](docs/architecture.md) | Components and data flow |
 | [docs/hosted.md](docs/hosted.md) | Design of the hosted version |

@@ -325,8 +325,8 @@ python -m blackbox app
 ```
 - The console prints `page: http://127.0.0.1:8760/?t=...` and opens it. Keep the console window open while you
   trade. The link works for this run only; a second start opens the running instance.
-- The page has four tabs: Session (start, stop, day plan), Rules, Reports, Settings (Connection, Notifications, This
-  PC; each card has its own Save). "Light" / "Dark" in the header of any screen switches the theme of all of them.
+- The page has five tabs: Session (start, stop, day plan), Rules, Reports, Settings (Connection, Notifications, This
+  PC; each card has its own Save), Guide (a trading day in six steps; the full one is [guide.md](guide.md)). "Light" / "Dark" in the header of any screen switches the theme of all of them.
 - First start: only the connection is shown. Choose sandbox or live, paste the read-only API key, add the markets you trade
   (NAS100 on Composite is `composite:XYZ100`, see `api-notes.md`), check the data folder, save. With a saved key,
   "Pick from the MyFundedPerps list" loads the firm's market list: search, tick the markets you trade (several are

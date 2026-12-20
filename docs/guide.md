@@ -1,0 +1,184 @@
+# User guide
+
+Trade Blackbox records every fill of your MyFundedPerps account and warns you while a bad habit is happening: a
+re-entry right after a loss, a position without a stop, size added to a loser, a day past its own limit. It only
+reads: it never places, changes or cancels an order.
+
+This guide is for traders. Setup details and troubleshooting for the Windows program are in
+[runbook.md](runbook.md). Everything here is for version 0.4.9. The same day in
+six short steps is on the **Guide** tab of the program and the website.
+
+## Three ways to start
+
+| Way | What you get now | Good for |
+|---|---|---|
+| [Demo](https://traderbox.norm.kz/demo/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
+| [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. Recording your own account on the server is in a closed beta | Trying your own rules before you install anything |
+| [Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) | Everything: recording your account, live alerts, the day plan, the check-out and the report | Trading with it every day; the key stays on your PC |
+
+The screens are in English; the names of buttons below are as they appear on them.
+
+### The demo
+
+1. Open [traderbox.norm.kz/demo](https://traderbox.norm.kz/demo/), or press **Try the demo** on the start page.
+2. Watch the recorded day play: trades, alerts, pauses and the day plan as they happen.
+3. Change a rule on **Rules**, then press **Replay the day** on **Overview** to see what it would have said.
+
+If the website is down, the same screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
+
+### An account on the website
+
+1. On [traderbox.norm.kz](https://traderbox.norm.kz/) press **Create account**: an email address and a password of
+   at least 10 characters.
+2. Open the confirmation link in the email. It works once, for 24 hours. For now the email may land in spam.
+3. Enter the same password and press **Confirm and sign in**.
+4. On the account page press **Open the session screen**: the demo day, with your rules kept in your account.
+5. Optional: turn on **Second step at sign-in**, a code from an authenticator app. Save the recovery codes; they are
+   shown once. A live key will need this step.
+
+### The Windows program
+
+You need Windows 10 or 11 and a MyFundedPerps API key with the access level **Read Only** (at the firm: Settings →
+API Keys). A sandbox key or a live key both work.
+
+1. Download `TradeBlackbox-<version>-windows-x64.zip` from
+   [Releases](https://github.com/bsadiyev/trade-blackbox/releases/latest) and unzip it, for example into
+   `Documents`. Not into `Documents\TradeBlackbox`: that is where your recordings go.
+2. Double-click `TradeBlackbox.exe`. If Windows says "Windows protected your PC", choose **More info → Run anyway**:
+   the program is not code-signed yet.
+3. A console window opens, and the app page opens in the browser. Choose **Sandbox** or **Live**, paste the key, tick
+   your markets with **Pick from the MyFundedPerps list**, press **Save connection**.
+4. Press **Check the saved key** to see that the firm accepts it.
+5. Set your limits on **Rules** and, if you like, Telegram in **Settings → Notifications**.
+
+Keep the console window open while you trade: closing it stops the recording. To update, close the program, unzip
+the new version beside the old one, start it and delete the old folder. Settings, the key, the rules and the recorded
+days stay.
+
+## A trading day, step by step
+
+The program has five tabs: **Session**, **Rules**, **Reports**, **Settings**, **Guide**. The website has the same pages
+in a bar under the header: **Session screen · Overview · Plan · Rules · Reports · Settings · Guide**.
+
+All times are New York time. The trading day changes at midnight in New York, when the firm resets its daily loss.
+
+### Once: your rules
+
+1. Open **Rules**.
+2. Under **Your limits and rules**, switch on the limits you want: trades per day, losing trades, the daily loss in
+   USD or R, the number of rule breaks that closes the day, a stop within N seconds, no adding to a losing position,
+   trading hours. A limit does nothing until it is switched on.
+3. Under **Behavior patterns**, each habit has its switch, how loud it is and where its alerts go: the screen and, in
+   the program, also sound and Telegram.
+4. Open **Risk above the base** there and set your **Base risk (USD)** per trade. The position size on the session
+   screen counts from it; at 0 both stay off.
+5. Press **Review changes** to see what applies now and what waits for the next trading day, then **Save rules**.
+
+Your rules are protected by the **Settings lock**. A stricter rule applies at once: in the program at the next
+**Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
+lifted in the middle of a bad session. The switch at the top of **Rules** turns the lock off, from the next trading
+day. Without the lock a looser rule applies at once, but a limit already reached holds until midnight in New York.
+
+### 1. Before: the day plan
+
+![Day plan: base risk, daily loss limit, trade limit, rule breaks, pause and session length, each with its ceiling from the settings](images/screen-day-plan.png)
+
+1. In the program, press **Start recording** on **Session**: the first start of a trading day opens **Today's plan**.
+   On the website recording runs by itself; open **Plan**.
+2. Check today's limits. With the settings lock on, each one can equal your rule or be stricter, not looser.
+3. If you like, answer the three state scales, before you open the chart.
+4. Press **Start with this plan** in the program. On the website choose the markets and press **Start session**: prices
+   are recorded from then on. If you will not trade, press **No session today**.
+
+Until the first entry the plan can be changed, from the card **Today** on the session screen. After it the plan can only
+be made stricter, unless the settings lock is off.
+
+### 2. During: the session screen
+
+![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](images/session-violation.png)
+
+Open it with **Open the live dashboard** in the program, or **Session screen** on the website. Trade as usual in the
+firm's terminal.
+
+- **The signal on top:** what is happening now, why, and what to do: calm, a pause after two losses in a row or after
+  a trade above your base risk, a stop violation, a daily limit.
+- **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
+  stop. **?** explains the scale.
+- **Today:** the day's result, what was kept, the rule breaks and the plan.
+- **Position size:** type the stop price from the chart; it shows the amount for the terminal's Size field at your
+  base risk. It places nothing.
+- **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
+  a pause.
+- **Urge to enter:** one press, logged with the time. Nothing else happens.
+- **Alerts today:** every alert of the day.
+
+At the number of rule breaks you chose, the screen says **Day over**. The program cannot block an order: every new
+entry that day is reported as a violation.
+
+### 3. After: close the day and the check-out
+
+![Check-out: what was kept, and what was counted: 5 trades, 3 rule breaks, one entry during a pause](images/screen-check-out.png)
+
+1. To end the day early, press **End the day**, then **Close the day**. There is no undo that day. Recording goes on,
+   an open position stays yours to manage, and a new entry is reported as a violation.
+2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
+   summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
+   after midnight in New York.
+3. Open the **Check-out**, from the closed day or beside the day's report: the facts from the recording and two
+   optional answers, your irritation from 0 to 10 and one line for the next session. That line shows in tomorrow's
+   plan.
+
+### 4. The day report
+
+![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](images/screen-day-report.png)
+
+Open a day on **Reports**. It shows the result over time with its moments numbered: the peak, the first rule break,
+the last entry, the limit. Below are every trade and every alert, and links to the day before and after.
+
+On the PC the report is one file, `report_<day>.html`, in the data folder. It has no account ids, but look it over
+before you send it to anyone.
+
+## Questions
+
+**Can it close a trade or block an entry?** No. It works with a read-only key and only records and warns. You decide,
+and the firm's terminal keeps accepting orders.
+
+**Where is my key?** In the Windows program, on your PC only, encrypted by Windows for your Windows user; on a new PC
+enter it again. On the website it is stored encrypted, and you can revoke it at the firm (API Key Settings) at any
+time.
+
+**The confirmation email did not come.** Check the spam folder, then press **Send the link again**. A forgotten
+password: **Forgot password?** on the sign-in page. A new password signs out every device.
+
+**Why can't I loosen a rule right now?** That is the settings lock: a looser rule applies from the next trading day.
+You can turn the lock off at the top of **Rules**. The report lists every change of the day under **Settings changed**,
+and a limit that was made looser during the day under **Limits loosened** as well.
+
+**Which market code do I enter?** Pick it from the list with **Pick from the MyFundedPerps list**. The code is the
+API's, not the terminal's name: NAS100 on Composite is `composite:XYZ100`, BTC on Binance is `binance:BTCUSDT`.
+Without a market there are no prices for MAE and MFE.
+
+**My antivirus removed TradeBlackbox.exe.** A common false alarm on programs without a signature. Check the SHA-256
+and the VirusTotal scan in the release notes, then restore the file and allow the folder.
+
+**The program's window closes at once.** Open a console in the program's folder and run `TradeBlackbox.exe self-test`:
+its `FAIL` line says why.
+
+**A trade says `incomplete` or `tick_gap`.** Part of the trade fell into a lost connection or a restart. The program
+does not guess what it missed; it marks the trade. Its MAE and MFE may miss the extreme.
+
+**How do I set up Telegram?** In the program: create a bot with @BotFather (`/newbot`), paste its token in
+**Settings → Notifications**, send `/start` to the bot, press **Find chats**, then **Send a test message**. Keep the
+token to yourself. A second recipient, such as a mentor, gets only limit alerts and the day summary.
+
+**How do I remove the program?** Close it and delete its folder. To remove the settings and the key too, delete
+`%APPDATA%\TradeBlackbox`. Recorded days stay in `Documents\TradeBlackbox` until you delete them.
+
+## Limits
+
+- Only for MyFundedPerps accounts. An independent project, not made, endorsed or supported by the firm.
+- The program is for Windows 10 and 11 and is not code-signed yet.
+- On the website, recording your own account is in a closed beta. Telegram, a download of your data and deleting the
+  account there come with a later stage.
+- No trading advice and no promise of results. Check the numbers against the firm's statements.
+- The recording files (`events_*.jsonl`, `trades_*.csv`) contain your account ids. Do not share them as they are.

@@ -535,7 +535,14 @@ def test_every_own_page_carries_the_navigation(own):
         assert f"Sandbox key · v{__version__}</span>" in casing and 'id="signout"' in casing
         assert "/assets/casing.js" in html and 'id="envText"' not in casing
         nav = html.split('class="tb-sitenav"')[1].split("</nav>")[0]
-        for href in ("/my/dashboard/", "/my/plan/", "/my/#rules", "/my/#reports", "/app"):
+        for href in (
+            "/my/dashboard/",
+            "/my/plan/",
+            "/my/#rules",
+            "/my/#reports",
+            "/app",
+            "/my/#guide",
+        ):
             assert f'href="{href}"' in nav
         assert ">Account</a>" not in nav  # the account is the Settings tab (D88)
         assert "/demo/" not in html.split('class="tb-sitenav"')[1].split("</nav>")[0]
@@ -598,6 +605,23 @@ def test_the_demo_navigation_stays_in_the_demo():
     nav = html.split('class="tb-sitenav"')[1].split("</nav>")[0]
     assert 'href="/demo/#rules"' in nav and 'href="/demo/dashboard/"' in nav
     assert "/my/" not in nav
+
+
+def test_the_guide_tab_has_steps_for_every_place():
+    """The quick start (D109) is the last tab, and each place of the app has its own texts."""
+    from importlib import resources
+
+    html = resources.files("blackbox").joinpath("web/app.html").read_text("utf-8")
+    guide = html.split('<wa-tab-panel name="guide">')[1].split("</wa-tab-panel>")[0]
+    assert guide.count("<li><b>") == 6
+    kinds = [guide.count(f'class="for-{place}"') for place in ("pc", "own", "demo")]
+    assert kinds == [3, 3, 3]
+    for target in ("#settings", "#rules", "#reports", "plan/", "dashboard/"):
+        assert f'href="{target}"' in guide
+    assert 'href="#guide"' in html.split('id="welcome"')[1].split("</section>")[0]
+    demo, _ = screen("", DEMO)
+    nav = demo.split('class="tb-sitenav"')[1].split("</nav>")[0]
+    assert nav.rstrip("</a>").endswith('href="/demo/#guide">Guide')
 
 
 def test_the_pc_pages_have_no_website_navigation():

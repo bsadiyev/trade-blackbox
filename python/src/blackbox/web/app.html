@@ -90,6 +90,18 @@
   .app .tb-card.has-bar { padding-bottom: 0; }
   #rulesPreview { max-height: 34vh; overflow: auto; }
   #rulesPreview:empty { display: none; }
+  /* the quick start: one text per place, the PC program, the trader's own recording on the website, the demo */
+  .guide ol { margin: 8px 0 12px; padding: 0; list-style: none; counter-reset: step; }
+  .guide ol li { position: relative; margin: 0; padding: 12px 0 12px 44px; border-top: 1px solid var(--divider); counter-increment: step; }
+  .guide ol li:first-child { border-top: 0; }
+  .guide ol li::before { content: counter(step); position: absolute; left: 0; top: 12px; width: 28px; height: 28px; border-radius: 50%;
+                         background: var(--surface-2); color: var(--text); font: 600 14px/28px var(--font-mono); text-align: center; }
+  .guide ol b { display: block; font-size: 15px; }
+  .guide ol span { font-size: 15px; line-height: 1.5; color: var(--text-soft); }
+  .guide .signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 24px; margin: 6px 0 16px; padding: 0;
+                  list-style: none; font-size: 15px; color: var(--text-soft); }
+  .guide .signs li { display: flex; margin: 0; align-items: center; gap: 10px; }
+  body:not([data-where="pc"]) .for-pc, body:not([data-where="own"]) .for-own, body:not([data-where="demo"]) .for-demo { display: none; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
     .tb-casing { padding: 11px 16px; }
@@ -114,6 +126,7 @@
        It is read-only: it never places, changes or cancels orders. A read-only API key is enough.</p>
     <p class="tb-s">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
        and never shown again in full.</p>
+    <p>New here? <a href="#guide">Quick start: a trading day in six steps</a></p>
   </section>
 
   <wa-tab-group id="tabs" active="session">
@@ -121,6 +134,7 @@
     <wa-tab panel="rules">Rules<span id="rulesDirty" role="img" aria-label="unsaved changes" hidden></span></wa-tab>
     <wa-tab panel="reports">Reports</wa-tab>
     <wa-tab panel="settings">Settings</wa-tab>
+    <wa-tab panel="guide">Guide</wa-tab>
 
     <wa-tab-panel name="session"><div class="stack">
   <section class="tb-card">
@@ -298,6 +312,42 @@
     <div class="row"><wa-button id="quitBtn" variant="neutral" appearance="filled" pill>Close the app</wa-button></div>
   </section>
     </div></wa-tab-panel>
+
+    <wa-tab-panel name="guide"><div class="stack">
+  <section class="tb-card guide" aria-labelledby="guideTitle">
+    <h2 id="guideTitle">Quick start</h2>
+    <p class="tb-s">A trading day in six steps.</p>
+    <ol>
+      <li><b>Connect</b>
+        <span class="for-pc">Save a read-only key and pick your markets in <a href="#settings">Settings</a>.</span>
+        <span class="for-own">Your read-only key is connected, and recording runs on the server. <a href="#session">Overview</a> shows its state.</span>
+        <span class="for-demo">The demo needs no key: it plays a recorded day. With an account your rules are kept, see <a href="#settings">Settings</a>.</span></li>
+      <li><b>Set your rules</b>
+        <span>On <a href="#rules">Rules</a>: your base risk, the daily limits, the time for a stop. Then Review changes and Save rules.</span></li>
+      <li><b>Plan the day</b>
+        <span class="for-pc">Before the first entry press Start recording on <a href="#session">Session</a>. The first start of a day opens the plan.</span>
+        <span class="for-own">Before the first entry open <a href="plan/">Plan</a>, choose the markets and press Start session.</span>
+        <span class="for-demo">Open <a href="plan/">Plan</a> to see the limits of the day and three questions about your state.</span></li>
+      <li><b>Trade with the screen beside you</b>
+        <span>Trade as usual in the firm's terminal and keep the <a href="dashboard/" id="guideScreen">session screen</a> open next to it.</span></li>
+      <li><b>Follow the signal</b>
+        <span>On a pause, step away and press "I'm back" after the countdown. At "Day over", stop for the day.</span></li>
+      <li><b>Close the day</b>
+        <span class="for-pc">Press End the day on the session screen, then Stop on Session. The check-out and the report are on <a href="#reports">Reports</a>.</span>
+        <span class="for-own">Press End the day on the session screen and fill in the check-out. The report is on <a href="#reports">Reports</a> a few minutes after midnight in New York.</span>
+        <span class="for-demo">When the recorded day is over, its check-out and its report are on <a href="#reports">Reports</a>.</span></li>
+    </ol>
+    <h3 class="tb-sec">What the colors mean</h3>
+    <ul class="signs">
+      <li><svg class="tb-shape is-ok" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>Green: in order</li>
+      <li><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg>Amber: a pause, or a trade that broke a rule</li>
+      <li><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg>Red: a violation now</li>
+      <li><svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>Magenta: a limit, the day is over</li>
+    </ul>
+    <p class="tb-s">It never places, changes or cancels orders: what to do is always your decision.
+      <a href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">Full guide</a></p>
+  </section>
+    </div></wa-tab-panel>
   </wa-tab-group>
 
   <p class="foot">Read-only: never places, changes or cancels orders<span id="envText"></span></p>
@@ -346,12 +396,12 @@ const FILL = {
 let toFill = new Set(Object.keys(FILL));
 
 // ---------------------------------------------------------------- tabs: each has its own address (#rules)
-const TABS = ["session", "rules", "reports", "settings"];
+const TABS = ["session", "rules", "reports", "settings", "guide"];
 let configured = null;
 
 function showTab() {
   const name = location.hash.slice(1);
-  $("tabs").active = !configured ? "settings" : TABS.includes(name) ? name : "session";
+  $("tabs").active = !configured ? (name === "guide" ? "guide" : "settings") : TABS.includes(name) ? name : "session";
 }
 
 function layout(ready) {
@@ -374,7 +424,11 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
   // the website's bar of links over this page (the PC has none): the tab shown is the current link
   for (const a of document.querySelectorAll(".tb-sitenav a")) {
     const tab = a.hash ? a.hash.slice(1) : a.pathname === location.pathname ? "session" : "";
-    if (tab === e.detail.name) a.setAttribute("aria-current", "page");
+    if (tab === e.detail.name) {
+      a.setAttribute("aria-current", "page");
+      const bar = a.parentElement;  // on a phone the bar scrolls: the open page's link is brought into it
+      bar.scrollLeft += a.getBoundingClientRect().right - bar.getBoundingClientRect().right + 16;
+    }
     else a.removeAttribute("aria-current");
   }
 });
@@ -386,6 +440,8 @@ function render(s) {
   $("dayPlanOn").checked = s.settings.day_plan !== false;
   state = s;
   layout(s.configured);
+  document.body.dataset.where = "pc";
+  $("guideScreen").target = "_blank";  // as "Open the live dashboard": this page stays open
   for (const block of toFill) FILL[block](s);
   toFill.clear();
   const rec = s.recording.state;
@@ -637,6 +693,7 @@ function renderSite(s) {
     for (const id of ["startBtn", "stopBtn", "connCard", "notifyCard", "pcCard", "rulesFileLine"]) $(id).hidden = true;
     // no Start on the website: the plan comes first when a page of the day is opened (D79); the demo keeps none
     $("dayPlanOn").hidden = !d.own;
+    document.body.dataset.where = d.own ? "own" : "demo";
     if (d.own) {
       $("dayPlanOn").textContent = "Show the day plan first each trading day";
       $("dayPlanOn").setAttribute("hint", "Until the day has a plan, a session or an entry, the session screen and this page open the plan first, once per browser tab.");

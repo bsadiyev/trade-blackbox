@@ -190,7 +190,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 
 - The app page (`web/app.html`, stage 10e, D59), the day plan and the check-out are served by `app.styled_page`, which
   puts the asset prefix into the page. An empty field of the kit has the value null: read it through `typed(id)`.
-- The app page has four tabs; the address after `#` names the open one. Connection, Notifications and This PC each
+- The app page has five tabs; the address after `#` names the open one. Guide holds one text per place (PC, the
+  trader's own recording, the demo), chosen by `data-where` on the body. Connection, Notifications and This PC each
   send only their own fields to `POST /api/setup`. Rules and Notifications edit two parts of one `alerts.toml`
   (`NOTIFY` in the script): each saves the whole file with the other part as last read.
 - `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is

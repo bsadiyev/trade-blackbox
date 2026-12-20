@@ -615,7 +615,7 @@ def test_app_page_tabs_and_the_notification_parts(served):
     app, client, _, _ = served
     page = client.get("/", headers=_cookie(app)).text
     tabs = re.findall(r'<wa-tab panel="(\w+)"', page)
-    assert tabs == ["session", "rules", "reports", "settings"]
+    assert tabs == ["session", "rules", "reports", "settings", "guide"]
     assert tabs == re.findall(r'<wa-tab-panel name="(\w+)"', page)
     # what exists only because the program runs on this PC sits in one card (D59)
     card = page[page.index('id="pcCard"') : page.index("</wa-tab-group>")]
