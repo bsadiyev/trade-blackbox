@@ -105,6 +105,8 @@ of rule breaks on every page (D100).
 v0.4.8 released 2026-12-20: limits of the website per visitor, address and trader (D101), the session screen in two
 columns (D102), a day report that says what was at stake (D103), a pause after a trade above the base risk (D104), the
 settings lock as the trader's option (D105) and locked versions of every package (D106). New pictures in the README.
+v0.4.9 released 2026-12-21: plain words on the screens and the open risk kept at "Day over" (D108), a user guide and a
+Guide tab (D109) and a new start page of the website (D110).
 
 **Next step (2026-12-20).** H4 part D, the shared bot and its messages, and part E, download, deletion, backups, the disk
 quota and the partner key. The author's beta (stage 10) goes on beside them.

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.9] — 2026-12-21
+
+### 2026-12-21 — New pictures
+- The pictures of the README, the guide and the start page show 0.4.9, on the same synthetic day. The picture for links to
+  the repository says "Works with a read-only key".
+
 ### 2026-12-21 — The server install names a busy port instead of waiting
 - `server/install.sh --domain` checks ports 80 and 443 before it installs anything and names the program that holds
   them, as the Docker install does. Before, Caddy refused its settings and the install waited without end.
@@ -1335,7 +1341,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.8...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.9...HEAD
+[0.4.9]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.9
 [0.4.8]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.8
 [0.4.7]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.7
 [0.4.6]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.6
