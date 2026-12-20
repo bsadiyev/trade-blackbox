@@ -19,10 +19,10 @@ from blackbox.alerts.lock import (
     day_versions,
     describe_change,
     lock_for_day,
-    loosened_text,
     settings_for_new_day,
 )
 from blackbox.alerts.plan import check, form, save
+from blackbox.alerts.words import loosened_text
 from blackbox.checkout import facts
 from blackbox.chronology import chronology
 from blackbox.days import trading_day

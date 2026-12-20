@@ -160,6 +160,9 @@ def screen(name: str, base: str = DEMO) -> tuple[str, str]:
     else:
         page = resources.files("blackbox").joinpath(f"web/{SCREENS[name]}").read_text("utf-8")
         html = page.replace(ASSETS, assets.PREFIX)
+        # "the app page" is what the PC calls it; here the bar names it
+        html = html.replace("Back to the app page", "Back to Overview")
+        html = html.replace("from the app page", "from Overview")
     html = with_nav(html, base, PARENT.get(name, name))
     return html, one_script(html)
 

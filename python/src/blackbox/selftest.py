@@ -24,6 +24,7 @@ MODULES = (
     "blackbox.alerts.rules",
     "blackbox.alerts.settings",
     "blackbox.alerts.sound",
+    "blackbox.alerts.words",
     "blackbox.anonymize",
     "blackbox.marked",
     "blackbox.app",

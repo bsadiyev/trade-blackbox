@@ -297,8 +297,9 @@ function accounts() {
 const signed = x => { const v = Math.abs(x).toFixed(2); return v === "0.00" ? v : (x < 0 ? "−" : "+") + v; };
 const barWidth = () => Math.max(260, $("posList").clientWidth || 600);
 function rScale(b) {
-  const W = barWidth(), L = 12, R = W - 12, T = 46;
-  const cuts = [...(b.cuts || [])], pts = [-1, 1, b.stop, b.low, b.high, b.now, ...cuts.map(c => c.r)].filter(x => x != null);
+  const W = barWidth(), L = 12, R = W - 12, cuts = [...(b.cuts || [])];
+  const T = cuts.length ? 46 : 28,  // the row of the partial exits only when there are some
+    pts = [-1, 1, b.stop, b.low, b.high, b.now, ...cuts.map(c => c.r)].filter(x => x != null);
   const lo = Math.min(...pts) - 0.15, hi = Math.max(...pts) + 0.15;
   const X = r => L + (r - lo) / (hi - lo) * (R - L), f = x => X(x).toFixed(1), wide = t => t.length * 6.8;
   const put = (cls, x, y, text, anchor = "middle") => {
@@ -375,7 +376,7 @@ function positions() {
     const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
     return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
       <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
-      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div>${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
+      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div>${r.fees ? `<div class="tb-s">${esc(r.fees)}</div>` : ""}${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
       <div class="bar-wrap">${rangeBar(r.bar, r, i)}${r.bar.late_sec != null ? `<div class="tb-s">R from the first stop, set <span class="m">${dur(r.bar.late_sec)}</span> after the entry</div>` : ""}</div></div>`;
   }).join("");
 }
@@ -399,7 +400,7 @@ function alerts() {
   more.textContent = allAlerts ? `Show the latest ${ALERTS_SHORT}` : `Show all ${rows.length}`;
   more.setAttribute("aria-expanded", allAlerts);
   $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
-    `<div class="tb-row"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${esc(a.text)}</div>` +
+    `<div class="tb-row tb-alert is-${LEVEL_WORD[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${esc(a.text)}</div>` +
     `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, LEVEL_WORD[a.level] || "Info")}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
 }
@@ -491,7 +492,7 @@ function price(x) {  // 26 015.00, 0.123456: two decimals from 1 up, six signifi
 
 function hint() {
   const h = view.session.hint, note = $("hintNote");
-  $("hintRisk").innerHTML = h.risk_usd ? `${LOCK}risk <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
+  $("hintRisk").innerHTML = h.risk_usd ? `${(view.settings || {}).locked !== false ? LOCK : ""}risk <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
   const m = hintMarkets();
   $("hintHead").textContent = m ? `Position size · ${nameOf(m)}` : "Position size";
   const say = (text, warn) => { note.textContent = text || ""; note.className = "tb-s" + (warn ? " is-warn" : ""); };
@@ -506,7 +507,7 @@ function hint() {
   if (view.session.signal.level === "limit") return only("resume_ms" in view.session.signal
     ? "The session is over. The hint comes back with a new session." : "The day is over. The hint comes back on the next trading day.");
   if (view.session.closed_ms != null) return only("The day is closed. The hint comes back on the next trading day.");
-  if (!h.risk_usd) return only("Set the base risk (base_usd in the size_vs_base rule) to get a hint.");
+  if (!h.risk_usd) return only("Set your base risk in Rules, under “Risk above the base”, to get a hint.");
   if (!h.loaded) return only("Market sizes not loaded yet: the recorder reads them at start.");
   if (!m) return only("No market to size: record a market or open a trade.");
   if (m.contract_size !== 1) return only(`Contract size on ${nameOf(m)} is ${m.contract_size}, not 1: no hint.`);

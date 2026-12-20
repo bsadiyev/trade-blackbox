@@ -6,6 +6,22 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — Plain words on the screens, and the open risk stays at "Day over" (D108)
+- "Today" on the session screen keeps the open risk at the stop and the number of trades when a limit ends the day with a
+  position still open. Before, both figures left the screen until the next entry.
+- An alert about a broken rule says so and names the rule: "Rule break · risk above the base" in place of "Pause · size vs
+  base". The alert reads "Risk $450, 3.0x your base of $150", also in the alert file and in Telegram.
+- "Day closed" stands above the alerts of the same second that led to it.
+- The result of an open position names the fees in it ("after $2.20 fees"): the dollars are net, R is of the price.
+- Alerts have a colored line at the left for their level. Tags in one row have one height, and a long one
+  wraps on a phone. The R scale has no empty row above it without a partial exit. The lock beside the base risk shows only
+  while the settings lock is on.
+- The Rules page has names in words for every setting, its choices and the changes that wait for the next day ("Close the
+  day after N rule breaks: 3 → 4"). The names of `alerts.toml` stay in the Windows program, inside an opened rule. On the
+  website a rule offers only the places its alerts can go there.
+- The check-out has one line for a limit that closed the day, with the limit itself and the entries after it. Its
+  sections stand further apart, and on the website the link back is called "Overview", as in the bar.
+
 ### 2026-12-20 — Docs brought up to date
 - The roadmap in the README and `docs/roadmap.md` say what works now and what is next. The later stages (daily review,
   behavior profile, AI coach) have names and no version numbers (D107).

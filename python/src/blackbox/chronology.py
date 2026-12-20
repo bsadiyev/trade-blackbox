@@ -17,8 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .breaks import breaks
-from .checkout import BROKEN_TEXT, facts
+from .breaks import BROKEN_TEXT, breaks
+from .checkout import facts
 from .session import COPY_MS, _group_copies, closed_text, pauses
 
 SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is the earliest of these

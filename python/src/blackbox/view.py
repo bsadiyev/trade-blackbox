@@ -18,7 +18,8 @@ from collections.abc import Iterable
 from typing import Any
 
 from .alerts.engine import OUTCOME_PARAMS, classify
-from .alerts.lock import LOCK_META, OFF_META, describe_change
+from .alerts.lock import LOCK_META, OFF_META
+from .alerts.words import change_text
 from .rebuild import EPS, _Builder, _risk, risk_grew, trade_row
 from .session import mark_pause_entries, market_specs, pauses, session_view, size_hint
 
@@ -101,7 +102,7 @@ class _Status:
                 for change in frame.get("changes") or []:
                     if isinstance(change, dict):
                         self.settings_changes.append(
-                            {"time_ms": recv, "text": describe_change(change), **change}
+                            {"time_ms": recv, "text": change_text(change), **change}
                         )
             elif kind == OFF_META:
                 self.alerts_off.append(recv)
@@ -270,6 +271,7 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "initial_risk_usd": t.initial_risk if t.initial_risk and t.initial_risk > EPS else None,
         # what the trade has taken so far, net of all its fees; with the open part, its net result
         "realized_usd": t.gross - t.fees,
+        "fees_usd": t.fees,
         "partly_closed": t.exit_qty > EPS,
         "price_r": _price_r(b, key, t, ticks, mark, stop_price) if t.entry_order_id else None,
     }

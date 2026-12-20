@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from .breaks import breaks
+from .breaks import BROKEN_TEXT, breaks
 from .session import (
     _day_result,
     _group_copies,
@@ -31,27 +31,6 @@ from .session import (
 IRRITATION = (0, 10)
 NOTE_MAX = 200
 LOOKBACK_DAYS = 14  # how far back the plan looks for the last check-out
-BROKEN_TEXT = {  # what a violation was, in the check-out's words
-    "entry_in_countdown": "entry during a pause",
-    "entry_in_break": "entry during a break",
-    "entry_over_limit": "entry over a daily limit",
-    "entry_after_deadline": "entry after the session deadline",
-    "entry_after_close": "entry after closing the day",
-    "add_after_close": "add after closing the day",
-    "entry_on_marked_day": "entry on a marked day",
-    "no_stop": "no stop",
-    "stop_late": "late stop",
-    "stop_widened": "stop moved away",
-    "size_increase": "size increase",
-    "size_vs_base": "risk above the base",
-    "fast_reentry": "fast re-entry after a loss",
-    "tilt_burst": "burst of entries",
-    "same_side_chain": "same side again at a worse price",
-    "add_to_loser": "add to a losing position",
-    "outside_hours": "entry outside trading hours",
-    "cross_account": "entry on another account during a pause or a limit",
-    "warmup": "entry during the warm-up",
-}
 _write_lock = threading.Lock()
 
 
@@ -83,6 +62,9 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         ]
 
     limits = [a for a in feed or [] if a.get("code") == "daily_limit" and a.get("time_ms")]
+    closes = view.get("session") or {}
+    reached = min(limits, key=lambda a: a["time_ms"]) if limits else {}
+    ends = [x for x in (reached.get("time_ms"), closes.get("closed_ms")) if x is not None]
     from .kept import kept
 
     return {
@@ -103,9 +85,14 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         "urges": sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "urge"),
         "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in groups),
         "no_stop_on": f"in all, {where}" if len(nos) > 1 else "",
-        "closed_ms": (view.get("session") or {}).get("closed_ms"),
-        "closed_by": (view.get("session") or {}).get("closed_by"),
-        "limit_ms": min(a["time_ms"] for a in limits) if limits else None,
+        "closed_ms": closes.get("closed_ms"),
+        "closed_by": closes.get("closed_by"),
+        "limit_ms": reached.get("time_ms"),
+        # "4 rule breaks": the limit as its alert names it
+        "limit_text": (reached.get("message") or "").partition(": ")[2],
+        "late_entries": [
+            g[0]["entry_ms"] for g in groups if ends and (g[0]["entry_ms"] or 0) > min(ends)
+        ],
         "result": _day_result(view["accounts"]),
     }
 

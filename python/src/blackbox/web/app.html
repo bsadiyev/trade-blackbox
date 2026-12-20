@@ -54,7 +54,7 @@
                  gap: 4px 10px; flex-wrap: wrap; }
   .app summary::after { margin-left: auto; }
   .rule details { flex: 1; min-width: 0; }
-  .rule summary code { font-weight: 400; color: var(--text-2); }
+  .rule summary .own { font-weight: 400; color: var(--text-2); }
   .tb-dp-banner { align-items: flex-start; }
   .tb-dp-banner > svg { margin-top: 4px; }
   .rule .about { margin-top: 6px; }
@@ -62,7 +62,6 @@
   .rule .tb-pr-val { white-space: normal; flex-wrap: wrap; min-width: 0; }
   .rule .tb-pr-val > wa-number-input { width: 120px; }
   .rule .tb-pr-val > wa-select, .rule .tb-pr-val > wa-input { width: 100%; }
-  .rule .tb-pr-name { font: 600 13px/1.4 var(--font-mono); overflow-wrap: anywhere; }
   .tb-pr wa-select::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden;
                                                clip-path: inset(50%); white-space: nowrap; }
   .tb-pr wa-select::part(display-input) { color: var(--value); }
@@ -248,7 +247,7 @@
       <div class="tb-s" id="tgHint"></div>
       <wa-input id="tgChat" class="narrow mono" label="Your chat id" autocomplete="off" spellcheck="false"></wa-input>
       <wa-input id="tgSecond" class="narrow mono" label="Second recipient's chat id" autocomplete="off" spellcheck="false">
-        <span slot="hint">Gets limit alerts and the day summary when <code>second_recipient</code> is on
+        <span slot="hint">Gets limit alerts and the day summary when “Second recipient” is on
           below.</span>
       </wa-input>
       <wa-input id="tgName" class="narrow" label="Your name for the message (optional)" maxlength="40" autocomplete="off" spellcheck="false"
@@ -264,7 +263,7 @@
       <div class="msg" id="tgMsg" role="status"></div>
     </form>
     <h3 class="tb-sec">What is sent, and sounds</h3>
-    <p class="tb-s">Which alerts go to Telegram or make a sound is set per rule, in "channels" on the Rules tab.</p>
+    <p class="tb-s">Which alerts go to Telegram or make a sound is set per rule, in "Where it goes" on the Rules tab.</p>
     <div id="notifyPending" class="tb-dp-banner" hidden>
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
       <div id="notifyPendingText"></div>
@@ -843,11 +842,21 @@ function pill(text) {
   return b;
 }
 
-// one setting: its name, the control and what it does; the control carries the name as its label
+// on the website an alert has the screen only: the other places belong to the PC program. A value the
+// file already has stays in the list, so it is not lost
+const onSite = () => !!(rules && (rules.site || rules.own));
+const SITE_HIDES = {channels: ["console", "sound", "telegram"], action: ["message"]};
+function offered(p, v) {
+  const hide = onSite() ? SITE_HIDES[p.name] || [] : [];
+  return p.choices.map((c, i) => [c, p.choice_titles[i]]).filter(([c]) => !hide.includes(c) || (p.kind === "choice" && c === v));
+}
+
+// one setting: its name in words, the control and what it does; the control carries the name as its label
 function field(p, values, changed = touched) {
   const row = el("div", "tb-pr");
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", p.name);
+  row.setAttribute("aria-label", p.title);
+  if (!onSite()) row.title = "In alerts.toml: " + p.name;
   const val = el("div", "tb-pr-val");
   const v = values[p.name];
   const set = (x) => { values[p.name] = x; changed(); };
@@ -855,18 +864,18 @@ function field(p, values, changed = touched) {
   if (p.kind === "bool") {
     input = el("wa-switch");
     input.checked = !!v;
-    input.append(el("span", "sr", p.name));
+    input.append(el("span", "sr", p.title));
     input.addEventListener("change", () => set(input.checked));
     val.append(input);
   } else if (p.kind === "choice") {
     input = el("wa-select");
-    for (const c of p.choices) { const o = el("wa-option", "", c); o.value = c; input.append(o); }
+    for (const [c, text] of offered(p, v)) { const o = el("wa-option", "", text); o.value = c; input.append(o); }
     input.value = v;
     input.addEventListener("change", () => set(input.value));
     val.append(input);
   } else if (p.kind === "choices") {
-    for (const c of p.choices) {
-      const b = el("wa-checkbox", "", c);
+    for (const [c, text] of offered(p, v)) {
+      const b = el("wa-checkbox", "", text);
       b.checked = (v || []).includes(c);
       b.addEventListener("change", () => {
         const chosenNow = new Set(values[p.name] || []);
@@ -895,8 +904,9 @@ function field(p, values, changed = touched) {
     input.addEventListener("input", () => set((input.value || "").trim()));
     val.append(input);
   }
-  if (input && p.kind !== "bool") input.label = p.name;
-  row.append(el("div", "tb-pr-name", p.name), val, el("div", "tb-pr-ceil", p.help + " Allowed: " + p.allowed + "."));
+  if (input && p.kind !== "bool") input.label = p.title;
+  row.append(el("div", "tb-pr-name", p.title), val,
+    el("div", "tb-pr-ceil", p.help + (["bool", "choice", "choices"].includes(p.kind) ? "" : " Allowed: " + p.allowed + ".")));
   return row;
 }
 
@@ -909,8 +919,13 @@ function ruleBox(name, values, tpl, removable, slot) {
   on.addEventListener("change", () => { values.enabled = on.checked; touched(); });
   const more = el("details");
   const sum = el("summary", "", title + " ");
-  sum.append(el("code", "", name === tpl.template ? name : name + " (" + tpl.template + ")"));
+  if (!slot && name !== tpl.template) sum.append(el("span", "own", name.replaceAll("_", " ")));  // the trader's own name
   more.append(sum, el("p", "tb-s about", tpl.description));
+  if (!onSite()) {  // where to find it in the file, which only the PC program has
+    const where = el("p", "tb-s", "In alerts.toml: ");
+    where.append(el("code", "", "[rules." + name + "]" + (name === tpl.template ? "" : ' template = "' + tpl.template + '"')));
+    more.append(where);
+  }
   const fixed = slot ? slot.fixed : {};
   // the rule's own numbers first, then how loud and where (common to every rule)
   const common = ["enabled", "severity", "channels"];
@@ -1011,7 +1026,7 @@ function drawLock() {
   const when = rules.site ? "when the day is replayed" : rules.own ? "within seconds of saving" : "at the next start";
   $("lockNote").textContent = rules.site ? "" : rules.locked
     ? `The lock is on: a change that loosens a rule waits until the next trading day, one that tightens it applies ${when}. Review shows which is which.`
-    : `The lock is off: a looser rule also applies ${when}, from then on. What was broken before stays, a limit already reached holds until midnight in New York, and the change goes on the day's record. Still held until the next trading day: turning off your second recipient, the rule after a day of violations, the loss and win bands.`;
+    : `The lock is off: a looser rule also applies ${when}, from then on. What was broken before stays, a limit already reached holds until midnight in New York, and the change goes on the day's record. Still held until the next trading day: ${onSite() ? "" : "turning off your second recipient, "}the rule after a day of violations, the loss and win bands.`;
 }
 $("lockOn").addEventListener("change", () => { if (form) { form.lock.enabled = $("lockOn").checked; touched(); } });
 

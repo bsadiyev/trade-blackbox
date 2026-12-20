@@ -31,10 +31,11 @@ from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
 from .engine import Alert, AlertSession
-from .lock import LOCK_META, day_versions, lock_records, loosened_text
+from .lock import LOCK_META, day_versions, lock_records
 from .plan import alert_row, plan_path, read_plans
 from .settings import Settings
 from .sound import Sound
+from .words import loosened_text
 
 if TYPE_CHECKING:
     from ..telegram import Telegram

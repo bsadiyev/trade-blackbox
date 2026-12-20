@@ -228,7 +228,8 @@ def test_report_shows_changes_and_starts_without_alerts():
     assert view["settings"]["alerts_off"] == [4000]
     (shown,) = view["settings"]["changes"]
     assert shown["time_ms"] == 2000
-    assert shown["text"] == "no_stop.alert_sec 60 -> 90 (looser): from the next trading day"
+    text = "Position without a stop, alert after (s): 60 → 90 (looser): from the next trading day"
+    assert shown["text"] == text
 
 
 @pytest.fixture

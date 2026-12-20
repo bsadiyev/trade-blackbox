@@ -32,7 +32,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from .breaks import COPY_MS, is_break, rule_breaks
+from .breaks import BROKEN_TEXT, COPY_MS, is_break, rule_breaks
 from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
 from .marked import reason
@@ -353,6 +353,9 @@ def position_rows(
         # dollars first, as in the trades (D90): the net result of the trade so far
         nets = [n for n in (_net_of(p) for p in g) if n is not None]
         result = fmt_usd(sum(nets), plus=True) + (" in all" if len(g) > 1 else "") if nets else ""
+        # the dollars are net and R is of the price: without this, a loss beside a plus in R
+        paid = sum(p.get("fees_usd") or 0.0 for p in g) if nets else 0.0
+        fees = f"after {fmt_usd(paid)} fees" if paid >= 0.005 else ""
         split = ""
         if nets and len(nets) == len(g) and any(p.get("partly_closed") for p in g):
             taken = sum(p.get("realized_usd") or 0.0 for p in g)
@@ -406,6 +409,7 @@ def position_rows(
                 "entry_ms": first["entry_ms"],
                 "differs": differs,
                 "result": result,
+                "fees": fees,
                 "split": split,
                 "risk": risk_text,
                 "locked": locked,
@@ -692,7 +696,7 @@ def signal(
             "phrase": "Day over.",
             "sub": sub,
             "at_ms": a["time_ms"],
-            "facts": _rule_figures(view),
+            "facts": _day_facts(view, now, over=True),
         }
 
     late = _held_entries(feed, positions, now, CLOSE_CODES) if closed_ms is not None else []
@@ -777,9 +781,7 @@ def signal(
             trade = f"trade {a['trade_no']}" if a.get("trade_no") is not None else ""
             return base | {
                 "level": a["severity"],
-                "label": (
-                    f"{a['severity'].capitalize()} · {(a.get('code') or '').replace('_', ' ')}"
-                ),
+                "label": _alert_label(a),
                 "phrase": say(a.get("message")),
                 "sub": [
                     " · ".join(x for x in (where, trade) if x),
@@ -794,7 +796,7 @@ def signal(
         s = max(over, key=lambda s: s["free_ms"] if s["free_ms"] is not None else float("inf"))
         if s["free_ms"] is None or now < s["free_ms"]:
             ended = _session_over(s, (view.get("rules") or {})["session_minutes"])
-            return base | ended | {"facts": _rule_figures(view)}
+            return base | ended | {"facts": _day_facts(view, now, sessions, over=True)}
         return base | {
             "level": "ok",
             "label": "Process mode · calm",
@@ -803,7 +805,7 @@ def signal(
                 "Your next entry starts it, with its own "
                 f"{view['rules']['session_minutes']:g} min deadline."
             ],
-            "facts": _rule_figures(view),
+            "facts": _day_facts(view, now, sessions),
         }
 
     broken_now = _broken_open(view, feed, closed_ms, who)
@@ -865,7 +867,7 @@ def signal(
                     f"{ended} A new one can start from {ny_time(s['free_ms'])} NY, {REST_HOURS} "
                     "hours after your last trade closed; an entry before that is a violation."
                 )
-    facts = _day_facts(view, now, sessions)
+    facts = _day_facts(view, now, sessions, over=closed_ms is not None)
     if closed_ms is not None:
         phrase = "Day closed"
         if positions:
@@ -880,7 +882,7 @@ def signal(
             "phrase": phrase,
             "at_ms": None if positions or breaks else closed_ms,
             "sub": lines,
-            "facts": facts if positions else _rule_figures(view),
+            "facts": facts,
         }
     return base | {
         "level": "ok",
@@ -892,9 +894,13 @@ def signal(
 
 
 def _day_facts(
-    view: dict, now: float | None, sessions: list[dict[str, Any]] | None = None
+    view: dict,
+    now: float | None,
+    sessions: list[dict[str, Any]] | None = None,
+    over: bool = False,
 ) -> list[dict[str, Any]]:
-    """The day in figures: the open risk, the session, the trades and the rule breaks."""
+    """The day in figures: the open risk, the session, the trades and the rule breaks. `over`: no
+    entry is expected any more, so the time since the last loss is left out."""
     if sessions is None:
         sessions = carried_sessions(view) if now is not None else []
     positions, trades = view["positions"], view["trades"]
@@ -924,7 +930,7 @@ def _day_facts(
         label = "Trades today" if len(per_account) == 1 else "Trades, most on one account"
         facts.append({"label": label, "value": f"{max(per_account.values())} of {limit:g}"})
     facts += _rule_figures(view)
-    if losses and now is not None:
+    if losses and now is not None and not over:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
     return facts
 
@@ -938,6 +944,14 @@ def _entries_after(view: dict, ms: float) -> str:
     if len(late) == 1:
         return f"1 entry after that, at {fmt_time(late[0])}."
     return f"{len(late)} entries after that · last at {fmt_time(max(late))}."
+
+
+def _alert_label(a: dict) -> str:
+    """The small line over an alert's text: whether a rule was broken, and which, in words."""
+    code = a.get("code") or ""
+    words = BROKEN_TEXT.get(code) or code.replace("_", " ")
+    kind = a["severity"].capitalize()
+    return f"{'Rule break' if kind == 'Pause' and is_break(a) else kind} · {words}"
 
 
 def _closed_by(who: str) -> str:
@@ -1288,7 +1302,8 @@ def session_view(
 
     # how the day goes, apart from the signal and the same in every state (D102)
     day = kept(view, view["alerts"], presses, offset, now, closed_ms, closed_by)
-    facts = sig["facts"] if "facts" in sig else _day_facts(view, now)
+    over = closed_ms is not None or bool(sig.get("over"))
+    facts = sig["facts"] if "facts" in sig else _day_facts(view, now, over=over)
     today = {"facts": facts, "kept": [k for k in day if k["key"] != "rules"]}
     if not process_mode and calm:
         sig["label"] = "Calm" if closed_ms is None else "Day closed"
@@ -1301,7 +1316,8 @@ def session_view(
             if t["entry_ms"] < closed_ms and (t["exit_ms"] is None or t["exit_ms"] > closed_ms)
         ]  # fmt: skip
         nos = [a["no"] for a in view["accounts"]]
-        alerts.append(close_row(closed_ms, nos, len(_group_copies(open_then)), closed_by))
+        # first, so that it stays above the alerts of the same moment, which led to it
+        alerts.insert(0, close_row(closed_ms, nos, len(_group_copies(open_then)), closed_by))
         alerts.sort(key=lambda a: -a["time_ms"])
     urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
     attention = sum(1 for t in tiles if t["level"] in ("violation", "pause", "limit"))

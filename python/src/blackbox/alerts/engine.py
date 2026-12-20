@@ -46,12 +46,12 @@ OUTCOME_PARAMS = (
         "scratch_mode",
         "choice",
         "fees",
-        'Without a stop at entry: "fees" = gross within fee_multiple x the trade\'s fees, '
-        '"usd" = net within usd_band.',
+        "Without a stop at entry: by fees, the result before fees is within a multiple of them; by "
+        "USD, the net result is within an amount.",
         choices=("fees", "usd"),
     ),
     Param("fee_multiple", "float", 1.0, "Scratch band as a multiple of the trade's fees.", 0, 100),
-    Param("usd_band", "float", 5.0, 'Scratch band in USD (scratch_mode = "usd").', 0, 1e9),
+    Param("usd_band", "float", 5.0, "Scratch band in USD, when counted by USD.", 0, 1e9),
 )
 
 
