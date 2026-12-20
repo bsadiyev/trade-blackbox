@@ -535,7 +535,14 @@ def test_every_own_page_carries_the_navigation(own):
         assert f"Sandbox key · v{__version__}</span>" in casing and 'id="signout"' in casing
         assert "/assets/casing.js" in html and 'id="envText"' not in casing
         nav = html.split('class="tb-sitenav"')[1].split("</nav>")[0]
-        for href in ("/my/dashboard/", "/my/plan/", "/my/#rules", "/my/#reports", "/app", "/my/#guide"):
+        for href in (
+            "/my/dashboard/",
+            "/my/plan/",
+            "/my/#rules",
+            "/my/#reports",
+            "/app",
+            "/my/#guide",
+        ):
             assert f'href="{href}"' in nav
         assert ">Account</a>" not in nav  # the account is the Settings tab (D88)
         assert "/demo/" not in html.split('class="tb-sitenav"')[1].split("</nav>")[0]
