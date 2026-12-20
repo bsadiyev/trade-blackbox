@@ -101,6 +101,7 @@ NAV = (
     ("rules", "Rules", "#rules"),
     ("reports", "Reports", "#reports"),
     ("settings", "Settings", "#settings"),
+    ("guide", "Guide", "#guide"),
 )
 NAV_STYLE = (
     "<style>"

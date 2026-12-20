@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — A user guide, and a Guide tab with a quick start (D109)
+- [docs/guide.md](docs/guide.md): the ways to start, a trading day step by step, questions and limits. Linked at the top
+  of the README.
+- New last tab "Guide" in the Windows program and on the website: a trading day in six steps, each with a link to its
+  page, and what the colors mean. The program, the trader's own recording and the demo each show their own steps.
+- The Welcome card of the first start and the account page without a key lead to it.
+- On a phone the website's bar scrolls to the link of the open page.
+
 ### 2026-12-21 — Plain words on the screens, and the open risk stays at "Day over" (D108)
 - "Today" on the session screen keeps the open risk at the stop and the number of trades when a limit ends the day with a
   position still open. Before, both figures left the screen until the next entry.
