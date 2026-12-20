@@ -28,6 +28,16 @@ done
 if [[ -n "$DOMAIN" ]] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
     echo "--domain: a host name such as blackbox.example.com, without https:// or a path" >&2; exit 2
 fi
+# Caddy needs ports 80 and 443. Say so before anything is installed if another program holds them: Caddy would
+# refuse the new settings, and systemd would wait for its answer without end.
+if [[ -n "$DOMAIN" ]] && command -v ss >/dev/null; then
+    busy="$(ss -Hltnp '( sport = :80 or sport = :443 )' | grep -vF '"caddy"' || true)"
+    if [[ -n "$busy" ]]; then
+        echo "Ports 80/443 are in use by another program; stop it or move it, then run install.sh again:" >&2
+        echo "$busy" >&2
+        exit 1
+    fi
+fi
 SITE=0
 [[ -n "$DOMAIN" || -e "$ETC/site.env" ]] && SITE=1
 
@@ -94,7 +104,13 @@ if [[ $SITE -eq 1 ]]; then
             || grep -q '^:80 {' /etc/caddy/Caddyfile; then  # Ubuntu's own placeholder may be replaced
             sed "s/__DOMAIN__/$DOMAIN/" "$SRC/server/Caddyfile.template" > /etc/caddy/Caddyfile
             systemctl enable caddy.service >/dev/null
-            systemctl reload-or-restart caddy.service
+            # a reload that Caddy refuses may never end: wait a minute, then one restart, which fails plainly
+            if ! timeout -k 5 60 systemctl reload-or-restart caddy.service \
+                && ! timeout -k 5 60 systemctl restart caddy.service; then
+                echo "!! Caddy did not start with /etc/caddy/Caddyfile. Its last messages:" >&2
+                journalctl -u caddy --no-pager -n 20 >&2 || true
+                exit 1
+            fi
             echo "   Caddy serves https://$DOMAIN"
         else
             echo "!! /etc/caddy/Caddyfile was not written by this script: left as it is (see docs/server.md)"
