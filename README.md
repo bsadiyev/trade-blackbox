@@ -197,8 +197,11 @@ plan, reviews every change and runs it on the sandbox. The working rules are in 
 **Working now.** The Windows program: recording, live alerts, the day plan, the check-out and the day report. The website
 with the demo, open to everyone; recording with a connected key on the server, in a closed beta.
 
-**Next, the hosted version for every trader:** alerts in Telegram through one shared bot, a download of your data, "Delete
-everything", encrypted backups, then a privacy page and terms of use.
+**Now:** the author tests the released version; what the tests find is fixed in short releases.
+
+**Next, the hosted version ready for many users:** alerts in Telegram through one shared bot, a download of your data,
+"Delete everything", encrypted backups, then a privacy page and terms of use. That opens a beta with a wide circle of
+traders.
 
 **After that, the review of many days:**
 

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — A shorter roadmap
+- `docs/roadmap.md` starts with what is happening now and what is next: the author's tests, then H5 (ready for many
+  users), which opens a beta with a wide circle of traders. Done stages are one line each, H4 has a table of its parts,
+  and the list of releases is a short table. The later stages carry names only (D107).
+- The README roadmap says the same.
+
 ## [0.4.9] — 2026-12-21
 
 ### 2026-12-21 — New pictures
