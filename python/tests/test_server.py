@@ -65,6 +65,15 @@ def test_scripts_stop_on_the_first_error_and_have_unix_line_ends(name):
         assert not mode or mode[0] == "100755"
 
 
+def test_install_checks_the_ports_first_and_never_waits_for_caddy_without_end():
+    """A busy port 443 made the reload of Caddy wait without end; CI runs the real install."""
+    text = (SERVER / "install.sh").read_text(encoding="utf-8")
+    assert text.index("Ports 80/443 are in use") < text.index("apt-get")
+    for line in text.splitlines():
+        if "caddy.service" in line and ("restart" in line or "reload" in line):
+            assert "timeout -k 5 60 systemctl" in line
+
+
 def test_update_waits_for_no_open_trade():
     text = (SERVER / "update.sh").read_text(encoding="utf-8")
     assert "grep -qx 'open trades: 0'" in text and "--force" in text

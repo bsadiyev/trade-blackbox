@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — The server install names a busy port instead of waiting
+- `server/install.sh --domain` checks ports 80 and 443 before it installs anything and names the program that holds
+  them, as the Docker install does. Before, Caddy refused its settings and the install waited without end.
+- It waits for Caddy a minute at most, then shows Caddy's last messages.
+- CI: every job has a time limit, and the server install is checked with a busy port too. The machines of GitHub
+  sometimes have a program on port 443; that check hung on them for up to six hours.
+
 ### 2026-12-21 — The start page of the website says what the tool does today (D110)
 - New text: a plan before, a clear signal during, a report after, in a trader's words. A picture of the session screen,
   with its own one on a phone. Links to the Windows program, the code and the user guide.

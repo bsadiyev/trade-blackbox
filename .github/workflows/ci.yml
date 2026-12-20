@@ -13,6 +13,7 @@ jobs:
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +44,7 @@ jobs:
     name: pull request rules
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -59,6 +61,7 @@ jobs:
   secrets:
     name: secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -73,6 +76,7 @@ jobs:
     # The server install of stage H2 (D64) on Ubuntu 24.04 with systemd, as on the server. No call to the firm.
     name: server install (ubuntu 24.04)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install
@@ -106,6 +110,27 @@ jobs:
           pathlib.Path("/var/lib/blackbox/write-check").write_text("ok")
           print("separate process and data folder: ok")'
           sudo systemd-run --wait --pipe --quiet "${props[@]}" /opt/blackbox/venv/bin/blackbox status
+      - name: Busy ports are refused
+        # Some runner machines have a program on port 443, others do not: one is started here, so that
+        # install.sh always has something to name; then the ports are freed.
+        run: |
+          sudo ss -Hltnp '( sport = :80 or sport = :443 )' || true
+          sudo python3 -m http.server 443 >/dev/null 2>&1 &
+          for _ in $(seq 1 50); do
+            if sudo ss -Hltn '( sport = :443 )' | grep -q .; then break; fi
+            sleep 0.2
+          done
+          if sudo /opt/blackbox/src/server/install.sh --domain localhost 2> err.txt; then exit 1; fi
+          cat err.txt
+          grep -q 'Ports 80/443 are in use' err.txt
+          test ! -e /etc/blackbox/site.env  # nothing of the website was installed
+          for s in nginx apache2 caddy haproxy; do sudo systemctl stop "$s" 2>/dev/null || true; done
+          sudo fuser -k -n tcp 80 443 || true
+          for _ in $(seq 1 50); do
+            if ! sudo ss -Hltn '( sport = :80 or sport = :443 )' | grep -q .; then break; fi
+            sleep 0.2
+          done
+          test -z "$(sudo ss -Hltn '( sport = :80 or sport = :443 )')"
       - name: The website behind Caddy (stage H3 part D, D69)
         run: |
           sudo /opt/blackbox/src/server/install.sh --domain localhost
@@ -180,6 +205,7 @@ jobs:
     # The Docker install (D71) on Ubuntu 24.04, for servers without Python 3.12. No call to the firm.
     name: docker install (ubuntu 24.04)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: docker  # plain `docker compose` here reads .env, as on a server
