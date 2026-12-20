@@ -16,9 +16,10 @@ from pathlib import Path
 from typing import Any
 
 from .engine import OUTCOME_PARAMS, TEMPLATES
-from .lock import describe_change, in_force, last_lock, lock_records
+from .lock import in_force, last_lock, lock_records
 from .params import Param, SettingsError
 from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
+from .words import OWN_RULES, change_text, choice_title, param_title
 
 HEADER = "# Written by the Trade Blackbox app"
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -28,12 +29,12 @@ RULE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 # patterns with a switch and its numbers, off until switched on. `fixed` settings are not shown.
 # A rule in the file with another name, or with other fixed settings, is listed as it is.
 SLOTS = (
-    ("max_trades", "daily_limit", "Max trades per day", {"count": "trades"}),
-    ("max_losses", "daily_limit", "Max losing trades per day", {"count": "losses"}),
-    ("max_loss_usd", "daily_limit", "Max loss per day, USD", {"count": "loss_usd"}),
-    ("max_loss_r", "daily_limit", "Max loss per day, R", {"count": "loss_r"}),
-    ("max_rule_breaks", "daily_limit", "Close the day after N rule breaks", {"count": "breaks"}),
-    ("stop_within", "stop_within", "Stop within N seconds of the entry", {}),
+    ("max_trades", "daily_limit", OWN_RULES["max_trades"], {"count": "trades"}),
+    ("max_losses", "daily_limit", OWN_RULES["max_losses"], {"count": "losses"}),
+    ("max_loss_usd", "daily_limit", OWN_RULES["max_loss_usd"], {"count": "loss_usd"}),
+    ("max_loss_r", "daily_limit", OWN_RULES["max_loss_r"], {"count": "loss_r"}),
+    ("max_rule_breaks", "daily_limit", OWN_RULES["max_rule_breaks"], {"count": "breaks"}),
+    ("stop_within", "stop_within", OWN_RULES["stop_within"], {}),
     ("no_add_to_loser", "no_add_to_loser", "No adding to a losing position", {}),
     ("trading_hours", "trading_hours", "Trading hours", {}),
 )
@@ -44,6 +45,7 @@ SLOT_START = {"max_rule_breaks": {"max": 3}}
 def _param(p: Param) -> dict[str, Any]:
     return {
         "name": p.name,
+        "title": param_title(p.name),
         "kind": p.kind,
         "default": p.default,
         "help": p.help,
@@ -51,6 +53,7 @@ def _param(p: Param) -> dict[str, Any]:
         "min": p.min,
         "max": p.max,
         "choices": list(p.choices),
+        "choice_titles": [choice_title(c) for c in p.choices],
         "tighter": p.tighter,
     }
 
@@ -231,5 +234,5 @@ def lock_preview(s: Settings, log_path: Path) -> dict[str, Any]:
     return {
         "first": first,
         "locked": effective.locked,
-        "changes": [{**c, "text": describe_change(c)} for c in changes],
+        "changes": [{**c, "text": change_text(c)} for c in changes],
     }

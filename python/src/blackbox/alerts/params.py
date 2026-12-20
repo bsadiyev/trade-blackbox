@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SEVERITIES = ("info", "pause", "violation", "limit")  # D35
 CHANNELS = ("console", "sound", "dashboard", "telegram")
+NO_MAX = 1e9  # a top that only keeps a typing error out: not a limit to name
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -91,6 +92,8 @@ class Param:
             word = "a whole number" if self.kind == "int" else "a number"
             lo = "" if self.min is None else f"{self.min:g}"
             hi = "" if self.max is None else f"{self.max:g}"
+            if lo and self.max is not None and self.max >= NO_MAX:
+                return f"{word}, {lo} or more"
             return f"{word} {lo}–{hi}" if lo or hi else word
         if self.kind == "bool":
             return "true or false"
@@ -121,7 +124,7 @@ def common_params(severity: str, enabled: bool) -> tuple[Param, ...]:
             "channels",
             "choices",
             list(CHANNELS),
-            "Where alerts go (telegram: stage 8).",
+            "Where its alerts go.",
             choices=CHANNELS,
             tighter="more",
         ),

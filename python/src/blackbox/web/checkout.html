@@ -18,6 +18,8 @@
   .tb-scale .tb-steps button { padding: 0; }  /* Web Awesome pads a plain button */
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
   #stored b { color: var(--text); }
+  #note::part(form-control-label) { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 8px; }
+  #keptBox .tb-cf + .tb-cf-h { margin-top: 24px; }
   .msg { font-size: 13px; color: var(--violation); min-height: 18px; }
   @media (max-width: 1000px) {
     .tb-dayplan { max-width: none; padding: 24px 20px 40px; }
@@ -93,8 +95,11 @@ function facts() {
     + ((f.loosened || []).length ? row("Limits loosened", f.loosened.length,
       f.loosened.map(c => `<span class="m">${clockAt(c.time_ms).slice(0, 5)}</span> ${esc(c.text)}`).join("<br>")) : "");
   const lines = [];
-  if (f.limit_ms != null) lines.push(`Daily limit reached at <span class="m">${clockAt(f.limit_ms)}</span>.`);
-  if (f.closed_ms != null) lines.push(`Day closed by ${f.closed_by === "limit" ? "your limit on rule breaks" : "you"} at <span class="m">${clockAt(f.closed_ms)}</span>.`);
+  // a limit that closed the day is one event, so one line
+  const at = ms => `<span class="m">${clockAt(ms)}</span>`, byLimit = f.closed_ms != null && f.closed_by === "limit", late = f.late_entries || [];
+  if (f.limit_ms != null && !(byLimit && f.limit_ms === f.closed_ms)) lines.push(`Daily limit${f.limit_text ? ` of ${esc(f.limit_text)}` : ""} reached at ${at(f.limit_ms)}.`);
+  if (f.closed_ms != null) lines.push(`Day closed by ${!byLimit ? "you" : f.limit_text ? `your limit of ${esc(f.limit_text)}` : "your limit on rule breaks"} at ${at(f.closed_ms)}.`);
+  if (late.length) lines.push(late.length === 1 ? `1 entry after it, at ${at(late[0])}.` : `${late.length} entries after it, the last at ${at(Math.max(...late))}.`);
   $("end").innerHTML = lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div>`
     + (f.limit_ms != null ? '<div style="margin-top:10px">Review tomorrow.</div>' : "");
 }

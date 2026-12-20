@@ -27,8 +27,9 @@ class FastReentry(Rule):
     default_severity = "pause"
     title = "Fast re-entry after a loss"
     description = (
-        "An entry soon after a losing trade closed. Faster than min_sec reads as one action "
-        "(a reversal or a split order) and is not reported; a reversal in one order never is."
+        "An entry soon after a losing trade closed. An entry within the first seconds reads"
+        " as one action (a reversal or a split order) and is not reported; a reversal in "
+        "one order never is."
     )
     codes = ("fast_reentry",)
     builtin = True
@@ -125,8 +126,8 @@ class NoStop(Rule):
     template = "no_stop"
     title = "Position without a stop"
     description = (
-        "A stretch without a stop shorter than quiet_sec is ignored; one that ends between "
-        "quiet_sec and alert_sec gives an info alert; at alert_sec the main alert fires."
+        "A very short stretch without a stop is ignored; a longer one that ends before the "
+        "alert gives an info alert; at the time you set the main alert fires."
     )
     codes = ("no_stop", "no_stop_short")
     builtin = True
@@ -184,10 +185,11 @@ class StopWidened(Rule):
     template = "stop_widened"
     title = "Stop moved away"
     description = (
-        "A stop further from the entry than the trade's first one, by more than tolerance_pct of "
-        "its distance. Moves within window_sec after the entry still set the first stop. The "
-        "price of the stop counts, not the risk: an add alone is not a move, and a stop that "
-        "goes back to the first one is not either. Reported once per trade."
+        "A stop further from the entry than the trade's first one, by more than a small "
+        "share of its distance. Moves in the first seconds after the entry still set the "
+        "first stop. The price of the stop counts, not the risk: an add alone is not a "
+        "move, and a stop that goes back to the first one is not either. Reported once per "
+        "trade."
     )
     codes = ("stop_widened",)
     builtin = True
@@ -358,9 +360,9 @@ class SessionDeadline(Rule):
     template = "session_deadline"
     title = "Session deadline"
     description = (
-        "A deadline counted from the session start: the first fill of the trading day or, with "
-        'mode = "time", a fixed time of day. Counted from the first fill, a session that runs past '
-        "midnight NY keeps its deadline; a new session starts 4 hours after your last trade closes."
+        "A deadline counted from the session start: the first fill of the trading day or a "
+        "fixed time of day. Counted from the first fill, a session that runs past midnight "
+        "NY keeps its deadline; a new session starts 4 hours after your last trade closes."
     )
     codes = ("session_deadline", "entry_after_deadline")
     builtin = True
@@ -372,7 +374,7 @@ class SessionDeadline(Rule):
             "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
             choices=("first_fill", "time"),
         ),
-        Param("start", "time", "09:30", 'Session start when mode = "time".'),
+        Param("start", "time", "09:30", "Session start, when it is a fixed time."),
         Param("timezone", "timezone", "local", "Time zone of start."),
     )  # fmt: skip
 
@@ -456,11 +458,12 @@ class SizeVsBase(Rule):
     default_severity = "pause"
     title = "Risk above the base"
     description = (
-        "The risk of a trade at its stop is above base_usd x k, whatever the day's result. "
-        "Checked whenever the risk grows: at the entry, at the first stop, after an add and when "
-        "the stop moves away. Reported once per trade; a trade that never has a stop is left to "
-        "no_stop. base_usd = 0 keeps the rule silent. When such a trade closes, a pause of "
-        "pause_sec starts; an entry inside it is reported."
+        "The risk of a trade at its stop is above your base risk times the number you set, "
+        "whatever the day's result. Checked whenever the risk grows: at the entry, at the "
+        "first stop, after an add and when the stop moves away. Reported once per trade; a "
+        "trade that never has a stop is left to the rule about a missing stop. A base risk "
+        "of 0 keeps the rule silent. When such a trade closes, a pause starts; an entry "
+        "inside it is reported."
     )
     codes = ("size_vs_base", "risk_pause", "entry_in_countdown")
     builtin = True
@@ -479,7 +482,7 @@ class SizeVsBase(Rule):
             "k",
             "float",
             1.5,
-            "Report when the risk is above base_usd x k.",
+            "Report when the risk is above the base times this.",
             1,
             100,
             tighter="lower",
@@ -528,7 +531,7 @@ class SizeVsBase(Rule):
             ratio = risk / self.p["base_usd"]
             self.alert(
                 ctx, ev.time, "size_vs_base",
-                f"Risk {risk:.0f} USD = {ratio:.1f}x the base of {self.p['base_usd']:g} USD",
+                f"Risk ${risk:.0f}, {ratio:.1f}x your base of ${self.p['base_usd']:g}",
                 trade, risk_usd=risk, base_usd=self.p["base_usd"], ratio=ratio,
                 at_entry=ev.kind == "entry", day_net_usd=ctx.closed_net_usd,
                 below_peak_usd=ctx.peak_net_usd - ctx.closed_net_usd,
@@ -552,13 +555,14 @@ class PeakGiveback(Rule):
     default_severity = "pause"
     title = "Giveback from the day's peak"
     description = (
-        "The day's closed result fell more than giveback_pct below its peak, once the peak "
-        'reached min_peak. Reported once a day. unit = "r" counts trades with a known R only.'
+        "The day's closed result fell by more than the share you set below its peak, once "
+        "the peak was large enough. Reported once a day. Counted in R, only trades with a "
+        "known R count."
     )
     codes = ("peak_giveback",)
     builtin = True
     params = (
-        Param("unit", "choice", "r", 'Result in "r" or "usd".', choices=("r", "usd")),
+        Param("unit", "choice", "r", "The result in R or in USD.", choices=("r", "usd")),
         Param(
             "min_peak",
             "float",
@@ -601,8 +605,9 @@ class TiltBurst(Rule):
     default_severity = "pause"
     title = "Burst of entries or losses"
     description = (
-        "entries entries, or a loss of loss_r R, within a rolling window_min minutes. One "
-        "burst is reported once; the rule re-arms when the window falls below both limits."
+        "Too many entries, or too large a loss in R, within a rolling window of minutes. "
+        "One burst is reported once; the rule re-arms when the window falls below both "
+        "limits."
     )
     codes = ("tilt_burst",)
     builtin = True
@@ -669,10 +674,10 @@ class SameSideChain(Rule):
     default_severity = "pause"
     title = "Same-side chain after a loss"
     description = (
-        "After a losing trade, new trades on the same symbol and side, each entered at a worse "
-        "price than the one before (higher for a long, lower for a short), each within "
-        "window_min of the previous exit. Reported from the reentries-th such entry on. "
-        "A win, a better price or the other side ends the chain."
+        "After a losing trade, new trades on the same symbol and side, each entered at a "
+        "worse price than the one before (higher for a long, lower for a short), each "
+        "within the window after the previous exit. Reported from the number of re-entries "
+        "you set. A win, a better price or the other side ends the chain."
     )
     codes = ("same_side_chain",)
     builtin = True
@@ -761,8 +766,8 @@ class Warmup(Rule):
     default_severity = "info"
     title = "Entry in the warm-up window"
     description = (
-        "An entry within minutes of the session start. Start: the day's first fill (the first "
-        'entry itself is not reported) or, with mode = "time", a fixed time of day.'
+        "An entry within minutes of the session start. Start: the day's first fill (the "
+        "first entry itself is not reported) or a fixed time of day."
     )
     codes = ("warmup",)
     builtin = True
@@ -773,7 +778,7 @@ class Warmup(Rule):
             "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
             choices=("first_fill", "time"),
         ),
-        Param("start", "time", "09:30", 'Session start when mode = "time".'),
+        Param("start", "time", "09:30", "Session start, when it is a fixed time."),
         Param("timezone", "timezone", "local", "Time zone of start."),
     )  # fmt: skip
 
@@ -849,9 +854,9 @@ class RiskZone(Rule):
     default_severity = "info"
     title = "Risk zone after a good day"
     description = (
-        "The account's closed result for the day reached the trader's typical good day "
-        "(threshold in USD, entered by hand). Worded as a risk, never as congratulations: from "
-        "here the day is more often given back than built on. Reported once a day per account."
+        "The account's closed result for the day reached your typical good day (in USD, "
+        "entered by hand). Worded as a risk, never as congratulations: from here the day is"
+        " more often given back than built on. Reported once a day per account."
     )
     codes = ("risk_zone",)
     builtin = True
@@ -886,9 +891,9 @@ class ScheduledBreak(Rule):
     default_severity = "pause"
     title = "Break on schedule"
     description = (
-        "A break of `minutes` starts `after_min` minutes after the session start: a pause on the "
-        'session screen with its countdown, held until "I\'m back". An entry during the countdown '
-        'is reported. Start: the day\'s first fill or, with mode = "time", a fixed time of day.'
+        "A break some minutes after the session start: a pause on the session screen with "
+        'its countdown, held until "I\'m back". An entry during the countdown is reported. '
+        "Start: the day's first fill or a fixed time of day."
     )
     codes = ("scheduled_break", "entry_in_break")
     builtin = True
@@ -904,7 +909,7 @@ class ScheduledBreak(Rule):
             "mode", "choice", "first_fill", "Session start: first fill or a fixed time.",
             choices=("first_fill", "time"),
         ),
-        Param("start", "time", "09:30", 'Session start when mode = "time".'),
+        Param("start", "time", "09:30", "Session start, when it is a fixed time."),
         Param("timezone", "timezone", "local", "Time zone of start."),
     )  # fmt: skip
 
@@ -1016,8 +1021,7 @@ class AfterViolations(Rule):
             "action", "choice", "reminder",
             "reminder: the day plan says so and offers \"No session today\" first. alert: every "
             "entry on the marked day, on any account, is a violation. message: the same, and the "
-            "second recipient gets one message at the first entry (needs second_recipient on under "
-            "Telegram).",
+            "second recipient gets one message at the first entry (needs the second recipient on).",
             choices=("reminder", "alert", "message"), tighter="higher",
         ),
     )  # fmt: skip

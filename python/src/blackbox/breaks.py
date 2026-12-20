@@ -23,6 +23,28 @@ STATE_CODES = frozenset(
     }
 )
 
+BROKEN_TEXT = {  # what a violation was, in words
+    "entry_in_countdown": "entry during a pause",
+    "entry_in_break": "entry during a break",
+    "entry_over_limit": "entry over a daily limit",
+    "entry_after_deadline": "entry after the session deadline",
+    "entry_after_close": "entry after closing the day",
+    "add_after_close": "add after closing the day",
+    "entry_on_marked_day": "entry on a marked day",
+    "no_stop": "no stop",
+    "stop_late": "late stop",
+    "stop_widened": "stop moved away",
+    "size_increase": "size increase",
+    "size_vs_base": "risk above the base",
+    "fast_reentry": "fast re-entry after a loss",
+    "tilt_burst": "burst of entries",
+    "same_side_chain": "same side again at a worse price",
+    "add_to_loser": "add to a losing position",
+    "outside_hours": "entry outside trading hours",
+    "cross_account": "entry on another account during a pause or a limit",
+    "warmup": "entry during the warm-up",
+}
+
 
 def is_break(a: dict) -> bool:
     """A broken rule (D90, D91): an alert of level pause, violation or limit that is not a signal

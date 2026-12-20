@@ -54,14 +54,14 @@ TELEGRAM_PARAMS = (
         "summary",
         "bool",
         True,
-        "Send the day summary to TG_CHAT_ID when `record` stops.",
+        "Send yourself the day summary when recording stops.",
     ),
     Param(
         "second_recipient",
         "bool",
         False,
-        "Send `limit` alerts and the day summary to TG_SECOND_CHAT_ID, a person the trader chose "
-        "(D38). Turning it off takes effect on the next trading day.",
+        "Send limit alerts and the day summary to a second person you chose. "
+        "Turning it off takes effect on the next trading day.",
         tighter="higher",
     ),
 )

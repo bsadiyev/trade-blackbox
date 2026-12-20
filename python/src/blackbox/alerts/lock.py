@@ -312,27 +312,8 @@ def lock_records(log_path: Path):
                 yield rec
 
 
-TITLES = {  # a daily limit by what it counts; other rules by their template's title
-    "trades": "Max trades per day",
-    "losses": "Max losing trades per day",
-    "loss_usd": "Max loss per day, USD",
-    "loss_r": "Max loss per day, R",
-    "breaks": "Close the day after N rule breaks",
-}
-
-
-def loosened_text(c: dict[str, Any]) -> str:
-    """A mark of `loosened` in words: "Max trades per day: 2 → 5"."""
-    cls = TEMPLATES.get(c.get("template"))
-    title = TITLES.get(c.get("count")) or (cls.title if cls else str(c.get("rule")))
-    if c.get("param") is None:
-        return f"{title}: on → off"
-    what = "" if c["param"] == "max" else f", {str(c['param']).replace('_', ' ')}"
-    return f"{title}{what}: {_value(c.get('old'))} → {_value(c.get('new'))}"
-
-
 def describe_change(c: dict[str, Any]) -> str:
-    """One line for the console and the report."""
+    """One line for the console, with the names of the file; the pages take `words.change_text`."""
     what = c["rule"] or c.get("section") or "outcome"
     if what == "lock":
         when = "now" if c["applied"] else "from the next trading day"
