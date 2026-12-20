@@ -26,6 +26,13 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
          display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .cards .tb-card h2 { margin: 0; font-size: 17px; }
 .cards .tb-card p { margin: 0; color: var(--text-2); }
+.hero .more { align-self: center; padding: 0 8px; }
+.shot { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 32px; box-sizing: border-box; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--divider); border-radius: 14px; box-sizing: border-box; }
+.shot figcaption { margin-top: 10px; font-size: 14px; color: var(--text-2); }
+.control { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 48px; box-sizing: border-box; width: 100%; }
+.control h2 { margin: 0 0 6px; font-size: 19px; }
+.control p { margin: 0; max-width: 720px; color: var(--text-2); }
 /* the account page */
 .wide { width: 100%; max-width: var(--page-max, 1100px); margin: 0 auto; padding: 32px var(--space-page) 40px; box-sizing: border-box;
         display: flex; flex-direction: column; gap: 18px; }
@@ -45,6 +52,8 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 @media (max-width: 600px) {
   .auth { padding: 28px 14px 24px; }
   .auth .tb-card { padding: 24px 20px; }
+  /* the top of the phone picture: the signal and the open position */
+  .shot img { aspect-ratio: 780 / 1380; object-fit: cover; object-position: top; }
   .hero { padding-top: 40px; } .hero h1 { font-size: 32px; }
   .wide { padding: 18px 12px; }
 }

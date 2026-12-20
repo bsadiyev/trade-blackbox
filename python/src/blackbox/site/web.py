@@ -172,6 +172,8 @@ SITE_ASSETS = {
     "site.css": "text/css; charset=utf-8",
     "site.js": "text/javascript; charset=utf-8",
     "casing.js": "text/javascript; charset=utf-8",
+    "screen.png": "image/png",  # the start page (D110), copies of docs/images
+    "screen-phone.png": "image/png",
 }
 THEME_BUTTON = '<button type="button" class="tb-theme-btn"></button></header>'
 CASING_SCRIPT = f'<script src="{assets.PREFIX}casing.js" defer></script>'
@@ -199,7 +201,7 @@ def account_menu(email: str, env: str | None) -> str:
 
 
 def site_asset(route: str) -> tuple[str, bytes] | None:
-    """The site's own stylesheet and script; the request path is only a key into SITE_ASSETS."""
+    """The site's own styles, scripts, pictures; the request path is only a key into SITE_ASSETS."""
     name = route[len(assets.PREFIX) :] if route.startswith(assets.PREFIX) else ""
     if name not in SITE_ASSETS:
         return None

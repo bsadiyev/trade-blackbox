@@ -741,3 +741,21 @@ def test_the_day_plan_comes_first_until_the_day_has_one(own):
     assert not first(a) and first(b)
     assert mypost(b, "plan/no-session").json()["ok"]
     assert not first(b)
+
+
+def test_the_start_page_shows_the_session_screen(own):
+    """A visitor sees the screen and what the website does today (D110)."""
+    from pathlib import Path
+
+    c = trader(own, "a@example.com")
+    c.cookies.clear()
+    html = c.get("/").text
+    assert "closed beta" in html and "read-only key" in html
+    assert "Telegram" not in html  # the website has none
+    images = Path(__file__).parents[2] / "docs" / "images"
+    for name, source in (("screen", "session-violation"), ("screen-phone", "session-phone")):
+        assert f"/assets/{name}.png" in html
+        r = c.get(f"/assets/{name}.png")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+        # new pictures at a release: copy them to web/site as well
+        assert r.content == (images / f"{source}.png").read_bytes()
