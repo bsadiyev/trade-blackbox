@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — The start page of the website says what the tool does today (D110)
+- New text: a plan before, a clear signal during, a report after, in a trader's words. A picture of the session screen,
+  with its own one on a phone. Links to the Windows program, the code and the user guide.
+- It says before the registration that recording your own account on the website is in a closed beta. It no longer
+  names Telegram, which only the Windows program has.
+- The footer of the website's pages says "Works with a read-only key".
+
 ### 2026-12-21 — A user guide, and a Guide tab with a quick start (D109)
 - [docs/guide.md](docs/guide.md): the ways to start, a trading day step by step, questions and limits. Linked at the top
   of the README.
