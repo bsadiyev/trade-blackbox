@@ -289,17 +289,12 @@ python -m blackbox dashboard
 ```
 - Opens `http://127.0.0.1:8750/` in the browser: the session screen (stage 10a, D102). One large signal on top (calm,
   pause, a stop violation, the daily limit), open positions in R ("?" explains the scale), "Today" with the day's
-  figures and the plan, the trades; beside them the position size, the accounts and the alerts. It reads the raw
-  log that `record` is writing and updates every 2 s.
+  figures and the plan, the trades; beside them "Urge to enter", "End the day", the accounts and the latest 8 alerts
+  ("Show all" opens the rest). It reads the raw log that `record` is writing and updates every 2 s.
 - After two losses in a row, or when a trade whose risk went above your base risk closes (D104), the pause screen
   counts down; "I'm back" becomes active when it ends, and the pause holds until you press it. "Urge to enter" only logs the time. Both presses go to `presses_<day>.jsonl` in the data
   folder; they place nothing.
-- The position size card in the right column: type the stop price from the chart. It shows the distance from the
-  price now (below: long, above: short), the dollar amount to enter in the terminal's size field, and the size
-  with the loss if the stop is hit, for the base risk, `base_usd` of the `size_vs_base` rule. The distance is from
-  the price now, so for a limit entry at another level the real risk differs. It needs that rule set and the market list, which `record` reads at start
-  (`markets: N read for the size hint` in the console). It places nothing.
-  Run it in a second window next to `record`, or start both at once with `python -m blackbox record --dashboard ...`.
+- Run it in a second window next to `record`, or start both at once with `python -m blackbox record --dashboard ...`.
 - Local files only: no key, no network. The page is served on 127.0.0.1, so other computers cannot open it.
 - `--day YYYY-MM-DD` shows another day; `--port N` uses another port; `--no-browser` does not open the browser.
 - `REC` in the orange casing is lit while account frames arrive (a heartbeat comes every 15 s); a strip under it

@@ -85,6 +85,18 @@ def test_the_session_input(tmp_path):
         apply(tmp_path, {**item, "markets": ["x"]}, today=today())
 
 
+def test_the_recorded_market_list_is_offered_whole():
+    text = (Path(__file__).parent / "fixtures" / "markets_2026-12-11.json").read_text("utf-8")
+    got = market_choices(json.loads(text)["frame"]["body"]["data"])
+    assert [(m["market"], m["symbol"]) for m in got if m["supported"]] == [
+        ("binance:BTCUSDT", "BTC"),
+        ("binance:DOGEUSDT", "DOGE"),
+        ("veranta:EURUSD", "EUR"),
+        ("binance:SOLUSDT", "SOL"),
+        ("composite:XYZ100", "XYZ100"),
+    ]
+
+
 def test_the_market_list_for_the_website(tmp_path):
     data = [
         {"provider": "composite", "symbol": "XYZ100", "coin": "XYZ100", "default_venue": True},

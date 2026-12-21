@@ -70,7 +70,7 @@ yours to turn off, from the next trading day. Every change is logged and shown i
 
 ## On the website and on a phone
 
-<img src="docs/images/session-phone.png" width="300" align="right" alt="The session screen on a phone: the signal, then the open position with its scale in R, then the position size">
+<img src="docs/images/session-phone.png" width="300" align="right" alt="The session screen on a phone: the signal, then the open position with its scale in R, then the urge button and today's figures">
 
 The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/), on a phone too. The
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
@@ -89,7 +89,7 @@ shown.*
 | **Market data stream** (WebSocket) | Prices between the fills: how far a trade went against you and for you (MAE / MFE), open risk now |
 | **REST** `GET /accounts`, `/accounts/{id}` | The list of accounts and risk snapshots, kept in the log |
 | **REST** `GET /fills` | Fills missed during an outage |
-| **REST** `GET /markets` | The market picker and the position size card |
+| **REST** `GET /markets` | The market picker |
 | **Sandbox** | Development and checks: the rebuild is tested on anonymized recordings of sandbox sessions |
 
 It needs only a **read-only key**. The code has a fixed list of these addresses and sends only `GET` requests: there is

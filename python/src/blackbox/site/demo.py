@@ -53,8 +53,7 @@ from .store import digest
 
 DEMO_DAY = "2026-12-02"
 DEMO_LOG = f"demo/scenario_{DEMO_DAY}.jsonl.gz"  # the test fixture of that day
-DEMO_MARKETS = "demo/markets_2026-12-11.json"
-# the size hint works with a base risk; the other rules are at their defaults
+# a base risk, so that the plan and the risk limit show one; the other rules are at their defaults
 DEMO_RULES = {"rules": {"size_vs_base": {"base_usd": 100}}}
 LEAD_MS = 60_000  # the demo starts this long before the first fill
 STEP_MS = int(TICK_SEC * 1000)
@@ -85,14 +84,9 @@ class Day:
 
 
 def load_day() -> Day:
-    """The packaged day, with the market list of a later recording inserted at its start, as in
-    the GitHub Pages demo (the day predates the list; the size hint needs it)."""
-    root = resources.files("blackbox")
-    with resources.as_file(root.joinpath(DEMO_LOG)) as path:
+    """The packaged day."""
+    with resources.as_file(resources.files("blackbox").joinpath(DEMO_LOG)) as path:
         records = list(read_log(Path(path)))
-    markets = json.loads(root.joinpath(DEMO_MARKETS).read_text("utf-8"))
-    markets["recv_ms"] = records[0]["recv_ms"]
-    records.insert(1, markets)
     return day_from(DEMO_DAY, records)
 
 

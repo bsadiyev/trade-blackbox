@@ -52,11 +52,8 @@ def demos(tmp_path, day):
 
 def test_the_packaged_day_is_the_anonymized_fixture():
     """No new data: the demo plays a fixture that is already anonymized and documented."""
-    for name, fixture in (
-        ("scenario_2026-12-02.jsonl.gz", "scenario_2026-12-02.jsonl.gz"),
-        ("markets_2026-12-11.json", "markets_2026-12-11.json"),
-    ):
-        assert (PACKAGE / "demo" / name).read_bytes() == (FIXTURES / fixture).read_bytes()
+    name = "scenario_2026-12-02.jsonl.gz"
+    assert (PACKAGE / "demo" / name).read_bytes() == (FIXTURES / name).read_bytes()
 
 
 def test_the_demo_plays_from_before_the_first_fill_to_the_recorder_stop(day):

@@ -70,8 +70,7 @@ All times are New York time. The trading day changes at midnight in New York, wh
    trading hours. A limit does nothing until it is switched on.
 3. Under **Behavior patterns**, each habit has its switch, how loud it is and where its alerts go: the screen and, in
    the program, also sound and Telegram.
-4. Open **Risk above the base** there and set your **Base risk (USD)** per trade. The position size on the session
-   screen counts from it; at 0 both stay off.
+4. Open **Risk above the base** there and set your **Base risk (USD)** per trade; at 0 the rule stays off.
 5. Press **Review changes** to see what applies now and what waits for the next trading day, then **Save rules**.
 
 Your rules are protected by the **Settings lock**. A stricter rule applies at once: in the program at the next
@@ -105,8 +104,6 @@ firm's terminal.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. **?** explains the scale.
 - **Today:** the day's result, what was kept, the rule breaks and the plan.
-- **Position size:** type the stop price from the chart; it shows the amount for the terminal's Size field at your
-  base risk. It places nothing.
 - **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.

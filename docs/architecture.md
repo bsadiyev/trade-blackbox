@@ -123,10 +123,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `loss_streak`, `risk_pause` (D104) and `scheduled_break` alerts and the presses; the one that ends last is shown. `today` holds the day's figures and what was kept, the
   same in every state of the signal (D102). `say` turns an alert's message into the screen's text ("→", "×"); the
   alert file and Telegram keep the plain characters.
-- The size hint (D54): `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight;
-  `session.market_specs` reads the newest list, `session.size_hint` gives the page the markets (open position
-  first), their steps, minimums and newest price, and the base risk of `size_vs_base`. The page does the
-  arithmetic as the trader types the stop price.
+- The market list: `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight, for the
+  website's market picker (D76) and the raw log. The size hint that read it (D54) is gone (D116); `session.hint` stays
+  in the view, empty, for a page opened before the update.
 - `presses.py` appends the trader's presses to `presses_<day>.jsonl` and reads them back (D53).
 - `web/session.html` is the live page of `blackbox dashboard` and of the app's `/dashboard/`, built with Web
   Awesome and `theme.css`. It polls `api/view` every 2 s, moves its clocks every second, and posts presses to

@@ -504,11 +504,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-q:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .tb-range .nostop-t { fill: var(--violation); }
 
-/* ---- Side cards: size hint and the urge button ---- */
-.tb-hint { gap: 12px; }
-.tb-hint .tb-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--text-2); }
-.tb-hint .tb-lock { display: inline-flex; align-items: center; gap: 6px; }
-.tb-hint .tb-lock svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+/* ---- Side card: the urge button ---- */
 .tb-urge { flex-direction: row; align-items: center; gap: 16px; }
 
 /* Additions of the product: a limit frame on an account tile. */

@@ -639,8 +639,8 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
 
 def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     """What the dashboard shows of the settings in the config line: the outcome bands, the trade
-    limit of the day, the stop deadline and the base risk (the size hint's risk, D54), when the
-    trader set them (D35); the plan chips of the session screen (D53)."""
+    limit of the day, the stop deadline and the base risk, when the trader set them (D35); the
+    plan chips of the session screen (D53)."""
     config: dict = {}
     plan: dict = {}
     marks: list[dict] = []

@@ -32,13 +32,6 @@ DAY = "2026-11-16"
 SAMPLE_LOG = Path(__file__).parent / "sample" / f"events_{DAY}.jsonl"
 TARGET = Path(__file__).resolve().parents[1] / "docs" / "demo" / "index.html"
 ASSETS = "assets/"
-MARKETS = (
-    Path(__file__).resolve().parents[1]
-    / "python"
-    / "tests"
-    / "fixtures"
-    / "markets_2026-12-11.json"
-)
 DEMO_RULES = {"rules": {"size_vs_base": {"base_usd": 100}}}
 # 815 s after the session start (09:30 New York = 14:30 UTC); PC and server clocks agree here
 NOW_MS = int(datetime(2026, 11, 16, 14, 43, 35, tzinfo=UTC).timestamp() * 1000)
@@ -47,13 +40,8 @@ NOW_MS = int(datetime(2026, 11, 16, 14, 43, 35, tzinfo=UTC).timestamp() * 1000)
 def demo_view(log_path: Path = SAMPLE_LOG, now_ms: int = NOW_MS) -> dict[str, Any]:
     """The live day view at `now_ms`, with the alerts `record` would have written by then.
 
-    The sample log predates the market list (stage 10a part C), so the size hint gets the
-    sandbox `GET /markets` answer of the test fixture, read as at the start of the log, and a
-    base risk of $100: the demo shows the hint working."""
+    With a base risk of $100, so that the plan shows one."""
     lines = log_path.read_text(encoding="utf-8").splitlines(keepends=True)
-    market_list = json.loads(MARKETS.read_text(encoding="utf-8"))
-    market_list["recv_ms"] = json.loads(lines[0])["recv_ms"]
-    lines.insert(1, json.dumps(market_list) + "\n")
     with tempfile.TemporaryDirectory() as tmp:
         # the log as it stood at `now_ms`: the lines received by then, as they were written
         cut = Path(tmp) / f"events_{DAY}.jsonl"
