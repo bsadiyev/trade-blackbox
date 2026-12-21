@@ -31,6 +31,14 @@ UNSURE = {"gap", "restart"}  # flags that make a trade's result itself uncertain
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+SAME_MS = 2000  # a limit and the close it caused, written a moment apart, are one event
+
+
+def _gap(a_ms: float, b_ms: float) -> float:
+    """Seconds between two moments as their clocks show them: whole seconds, never rounded up."""
+    return float(b_ms // 1000 - a_ms // 1000)
+
+
 def _words(sec: float) -> str:
     sec = max(0, round(sec))
     if sec < 60:
@@ -97,7 +105,7 @@ def _sign_text(a: dict) -> str:
         tail = f", {_words(after)} after the entry" if after is not None else ""
         return "size increase" + tail
     ratio = data.get("ratio")
-    return "risk above the base" + (f", {ratio:.1f} × it" if ratio is not None else "")
+    return "risk above the base" + (f", {ratio:.1f}× your base" if ratio is not None else "")
 
 
 def _merge(events: list[dict]) -> list[dict]:
@@ -197,10 +205,10 @@ def chronology(
             f"your limit: {limit_text}" if limit_text else "",
             True,
         )
-    text = f"{_words((last - limit['time_ms']) / 1000)} after the limit" if after else ""
+    text = f"{_words(_gap(limit['time_ms'], last))} after the limit" if after else ""
     event(last, "last", "flat", "Last entry", text, True)
     if last_add is not None:
-        past = (last_add - limit["time_ms"]) / 1000 if limit else 0
+        past = _gap(limit["time_ms"], last_add) if limit else 0
         event(
             last_add, "last_add", "flat", "Last add",
             f"{_words(past)} after the limit" if past > 0 else "", True,
@@ -213,7 +221,14 @@ def chronology(
         said += [f"{more} add{'s' * (more != 1)}"] * bool(more)
         tail = f"{', '.join(said) or 'no entry'} after it"
         by = (view.get("session") or {}).get("closed_by")
-        event(closed_ms, "close", "flat", closed_text(by), tail)
+        same = next(
+            (e for e in events if e["kind"] == "limit" and abs(e["time_ms"] - closed_ms) < SAME_MS),
+            None,
+        )
+        if by == "limit" and same is not None:  # one moment: the limit that closed the day
+            same["title"] = "Daily limit reached, day closed"
+        else:
+            event(closed_ms, "close", "flat", closed_text(by), tail)
 
     day = facts({**view, "alerts": feed}, presses, offset)
     urges = None
@@ -242,7 +257,7 @@ def chronology(
         "events": _merge(events),
         "alerts_known": feed is not None,
         # from the first sign to the last entry or add; 0 = nothing was opened or added after it
-        "sign_to_last_sec": max(0.0, ((last_add or last) - sign["time_ms"]) / 1000)
+        "sign_to_last_sec": max(0.0, _gap(sign["time_ms"], last_add or last))
         if sign
         else None,
         "after_sign": {
@@ -267,7 +282,7 @@ def chronology(
             ),
             "entries_after": len(after),
             "adds_after": sum(1 for ms in added if ms > limit["time_ms"]),
-            "first_after_sec": (after[0][0]["entry_ms"] - limit["time_ms"]) / 1000
+            "first_after_sec": _gap(limit["time_ms"], after[0][0]["entry_ms"])
             if after
             else None,
             "result_after": _net(t for g in after for t in g) if after else None,

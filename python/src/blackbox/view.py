@@ -100,7 +100,7 @@ class _Status:
                 self.markets = []
             elif kind == LOCK_META and not frame.get("carried"):
                 for change in frame.get("changes") or []:
-                    if isinstance(change, dict):
+                    if isinstance(change, dict) and not self._held_again(change):
                         self.settings_changes.append(
                             {"time_ms": recv, "text": change_text(change), **change}
                         )
@@ -114,6 +114,25 @@ class _Status:
                 self.second_unreachable.append(recv)
         if isinstance(t, int) and (self.server_time is None or t >= self.server_time):
             self.server_time, self.server_time_recv = t, recv
+
+    def _held_again(self, change: dict) -> bool:
+        """A waiting change that every later start of the day writes again: listed once."""
+        if change.get("applied"):
+            return False
+        place = (change.get("section"), change.get("rule"), change.get("param"))
+        last = next(
+            (
+                c
+                for c in reversed(self.settings_changes)
+                if (c.get("section"), c.get("rule"), c.get("param")) == place
+            ),
+            None,
+        )
+        return (
+            last is not None
+            and not last.get("applied")
+            and (last.get("old"), last.get("new")) == (change.get("old"), change.get("new"))
+        )
 
     def now(self, pc_now_ms: int | None) -> float | None:
         if self.server_time is None:

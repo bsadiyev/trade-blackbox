@@ -12,7 +12,7 @@ from pathlib import Path
 REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
 META = '<div class="strip" id="meta"></div>'
 STYLE = (
-    "display:flex;flex-wrap:wrap;gap:6px 24px;padding:10px clamp(16px,4.4vw,56px);font-size:14px;"
+    "display:flex;flex-wrap:wrap;gap:6px 24px;padding:10px max(clamp(14px,4vw,56px),calc((100% - 1440px) / 2 + clamp(14px,4vw,56px)));font-size:14px;"
     "background:var(--panel);border-bottom:1px solid var(--line)"
 )
 

@@ -15,7 +15,7 @@
     --text: #f2f4f6; --dim: #a0a8b2;
     --win: #3fd68b; --flat: #a9b3be;              /* a loss stays neutral: hollow marker, never red */
     --set: #5b9dff;                               /* a value the trader set: stop, limits */
-    --plain: #262a30; --ok-wash: #12321f; --pause-wash: #2e2410; --limit-wash: #3a1f44;
+    --plain: #262a30; --ok-wash: #12321f; --pause-wash: #2e2410; --limit-wash: #3a1f44; --violation-wash: #3a1513;
     --pause: #ffb02e; --violation: #ff5a4f; --limit: #e07bff;   /* alert levels */
     --ink: #0a0c0f;                               /* text on a solid alert */
     --brand: #ff5f15;                             /* the casing only, never data */
@@ -28,7 +28,7 @@
     --bg: #f4f5f7; --panel: #ffffff; --line: #e3e6ea; --row: #eef0f2; --axis: #7a828c;
     --text: #111317; --dim: #5f6873;
     --win: #0d7a43; --flat: #5f6873; --set: #0b5fd6;
-    --plain: #e9ebee; --ok-wash: #e3f6ec; --pause-wash: #fff6e3; --limit-wash: #f6e6fa;
+    --plain: #e9ebee; --ok-wash: #e3f6ec; --pause-wash: #fff6e3; --limit-wash: #f6e6fa; --violation-wash: #fdeaea;
     --pause: #8a5800; --violation: #c62828; --limit: #8e2ba3; --ink: #ffffff;
     color-scheme: light;
   }
@@ -56,7 +56,8 @@
   #tz { margin-left: auto; padding: 6px 10px; font: 14px/1 var(--mono); white-space: nowrap; }
   #theme { min-width: 56px; margin-left: -16px; padding: 7px 10px; font: 600 13px/1 var(--sans); }
   .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111111 10px 20px); }
-  .strip { padding: 10px 56px; font-size: 13px; color: var(--dim); background: var(--plain); }
+  /* the same left edge as the cards under it (.wrap) */
+  .strip { padding: 10px max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px))); font-size: 13px; color: var(--dim); background: var(--plain); }
   .strip b { font-weight: 600; color: var(--text); }
 
   /* account switch */
@@ -109,10 +110,11 @@
   .lvl { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
   .lvl svg { flex: none; }
   .lvl.info { border: 1px solid var(--line); color: var(--dim); }
-  .lvl.pause { border: 1.5px solid var(--pause); }
-  .lvl.pause svg { color: var(--pause); }
-  .lvl.violation { background: var(--violation); color: var(--ink); }
-  .lvl.limit { background: var(--limit); color: var(--ink); }
+  /* an outline on a light wash for every level, as on the session screen: no solid block weighs on the page */
+  .lvl.pause { border: 1.5px solid var(--pause); background: var(--pause-wash); }
+  .lvl.violation { border: 1.5px solid var(--violation); background: var(--violation-wash); }
+  .lvl.limit { border: 1.5px solid var(--limit); background: var(--limit-wash); }
+  .lvl.pause svg { color: var(--pause); } .lvl.violation svg { color: var(--violation); } .lvl.limit svg { color: var(--limit); }
 
   /* trades table */
   .table { padding: 12px 10px 6px; }
@@ -124,14 +126,16 @@
   tbody tr:last-child td { border-bottom: 0; }
   th:nth-child(-n+5), td:nth-child(-n+5), th:nth-last-child(-n+2), td:nth-last-child(-n+2) { text-align: left; }
   td.dim { color: var(--dim); }
+  .arr { font-family: var(--sans); padding: 0 2px; }  /* the mono font draws "→" much like "+" */
+  td small { display: block; font-size: 12px; color: var(--dim); }
   td.tags { white-space: normal; min-width: 240px; }
   .mk { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; }
   .win { color: var(--win); } .flat { color: var(--flat); }
   .tag { display: inline-block; border-radius: 4px; padding: 3px 7px; font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0; }
   .tag.info { border: 1px solid var(--line); color: var(--dim); padding: 2px 7px; font-weight: 500; }
-  .tag.pause { border: 1px solid var(--pause); color: var(--pause); padding: 2px 7px; }
-  .tag.violation { background: var(--violation); color: var(--ink); }
-  .tag.limit { background: var(--limit); color: var(--ink); }
+  .tag.pause { border: 1px solid var(--pause); color: var(--pause); background: var(--pause-wash); padding: 2px 7px; }
+  .tag.violation { border: 1px solid var(--violation); color: var(--violation); background: var(--violation-wash); padding: 2px 7px; }
+  .tag.limit { border: 1px solid var(--limit); color: var(--limit); background: var(--limit-wash); padding: 2px 7px; }
   .tag.data { border: 1px dashed var(--dim); color: var(--dim); font: 12px var(--mono); padding: 2px 7px; }
 
   /* lists and legend */
@@ -178,6 +182,15 @@
   .facts .kept { color: var(--win); } .facts .kept.missed { color: var(--pause); }
   .facts small { display: block; font-size: 13px; color: var(--dim); }
   .facts dd { margin: 0; font: 600 15px/1.45 var(--mono); white-space: nowrap; }
+  /* Kept: two columns on a wide screen, so a figure stays near its name */
+  @media (min-width: 900px) {
+    .facts.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
+    .facts.two div:nth-child(2) { border-top: 0; }
+  }
+  .log { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--row); font-size: 14px; }
+  .log ul { list-style: none; margin: 6px 0 0; padding: 0; }
+  .log li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
+  .log .m { color: var(--dim); }
   .c-plus { fill: var(--plain); } .c-loss { fill: var(--ok-wash); stroke: var(--win); stroke-width: 1.5; }
   .c-kept { fill: var(--panel); stroke: var(--limit); stroke-width: 2; } .c-after { fill: var(--limit); }
   .c-unknown { fill: var(--panel); stroke: var(--axis); stroke-width: 1.5; stroke-dasharray: 4 3; }
@@ -300,6 +313,15 @@ const ICON = {
   limit: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8h6" stroke="currentColor" stroke-width="1.8"/></svg>',
 };
 const LEVEL_NAME = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
+// as the session screen says them (D108): a pause that broke a rule is a rule break; "->" and "2x" in signs
+const alertName = a => broke(a) && level(a.severity) === "pause" ? "Rule break" : LEVEL_NAME[level(a.severity)];
+const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×");
+// why a trade's MAE and MFE cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
+const FLAG = {
+  tick_gap: ["incomplete price data", "Some prices were not recorded while the trade was open: MAE and MFE may be low."],
+  no_ticks: ["no price data", "No prices were recorded while the trade was open: no MAE and MFE."],
+};
+const flagName = f => (FLAG[f] || [`data: ${f}`])[0];
 // result markers: filled triangle = win, hollow triangle down = loss, hollow diamond = scratch
 const MARK = {
   win: '<span class="win"><svg class="mk" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z" fill="currentColor"/></svg></span>',
@@ -352,7 +374,7 @@ const UNKNOWN = "unknown";
 const usd0 = (x, sign = true) => Math.abs(x) >= 100 ? (x < 0 ? "−$" : sign ? "+$" : "$") + num(Math.abs(x), 0) : usd(x, sign);
 const tickUsd = x => x === 0 ? "$0" : (x < 0 ? "−$" : "+$") + num(Math.abs(x), Math.abs(x) < 1 ? 2 : Number.isInteger(x) ? 0 : 1);
 const hm = ms => clock(ms).slice(0, 5);
-const factRows = rows => `<dl class="facts">${rows.filter(Boolean).map(([k, v, s]) =>
+const factRows = (rows, cls = "") => `<dl class="facts${cls}">${rows.filter(Boolean).map(([k, v, s]) =>
   `<div><dt>${k}${s ? `<small>${s}</small>` : ""}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 function times(list) {  // a button pressed many times in a row: the first three and the last
   const t = list.map(clock);
@@ -447,7 +469,7 @@ function dayCards(c, ends) {
   ])}</section>`;
   // what was kept (D91): the rules followed, only once their occasion arose; never the result
   const kept = c.kept && c.kept.length ? `<section class="card"><h2>Kept</h2><p>Rules followed that day, from the same recording and alerts as the breaks.</p>${factRows(
-    c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]))}</section>` : "";
+    c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]), " two")}</section>` : "";
   if (l) return day + kept + `<div class="half">${after}${pauses}</div>` + ends;
   return day + kept + (ends ? `<div class="split pair">${ends}${pauses}</div>` : `<div class="half">${pauses}</div>`);
 }
@@ -581,7 +603,7 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
   const open = trades.filter(t => t.open).length;
   const lim = rules.trade_limit;
   const v = lim != null ? `${trades.length} <small>of</small> <span class="set">${num(lim, 0)}</span>` : String(trades.length);
-  out.push(kpi("Trades", v, `${trades.length - open} closed · ${open} open` + (lim != null ? " · daily limit set by you" : "")));
+  out.push(kpi("Trades", v, `${trades.length - open} closed · ${open} open` + (lim != null ? " · your max trades per day" : "")));
   $("kpis").innerHTML = out.join("");
 }
 
@@ -652,24 +674,30 @@ function alertList(feed) {
   $("alerts-n").textContent = `All alerts · ${feed.length}`;
   $("alerts-list").innerHTML = feed.length ? feed.map(a => {
     const lv = level(a.severity);
-    return `<li class="${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${LEVEL_NAME[lv]} · ${esc(a.message)}</span>` +
+    return `<li class="${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${alertName(a)} · ${esc(say(a.message))}</span>` +
       `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : "the day"}</span></li>`;
   }).join("") : '<li class="info">No alerts.</li>';
 }
 
 function table(trades, byTrade) {
   $("trades").innerHTML = trades.length ? trades.map(t => {
-    const tags = (byTrade.get(t.trade_no) || []).map(a => {
+    const mine = byTrade.get(t.trade_no) || [];
+    // risk above the base and the pause it started are one story: one tag (D104)
+    const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
+    const tags = mine.filter(a => a !== paused).map(a => {
       const lv = level(a.severity);
-      return `<span class="tag ${lv}">${LEVEL_NAME[lv]} · ${esc(a.message)}</span>`;
+      const sec = a.code === "size_vs_base" && paused ? paused.data?.countdown_sec : null;
+      return `<span class="tag ${lv}">${alertName(a)} · ${esc(say(a.message))}${sec ? ` · pause ${sec} s` : ""}</span>`;
     }).concat(t.pause_entry ? [`<span class="tag pause">Pause · Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back</span>`] : [])
       .concat(t.carried ? [`<span class="tag data">opened on an earlier day</span>`] : [])
-      .concat(t.incomplete.map(f => `<span class="tag data">data: ${esc(f)}</span>`));
-    const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}→${size(t.max_size)}` : size(t.max_size);
+      .concat(t.incomplete.map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagName(f))}</span>`));
+    const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);
     const res = t.open ? '<span class="dim">open</span>'
       : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : rr(t.result_r)}`;
     // dollars over the entry risk would read as a price that went that far past the stop (D103)
-    const move = (r, dollars) => t.risk_grew ? usd(dollars) : rr(r, false);
+    // one unit in the column: dollars, and R under them where it is honest
+    const move = (r, dollars) => dollars == null ? DASH
+      : usd(dollars) + (t.risk_grew ? "<small>no R: risk grew</small>" : r != null ? `<small>${rr(r, false)}</small>` : "");
     if (t.risk_grew) tags.push(`<span class="tag info">${grew(t.risk_grew)} after the entry</span>`);
     return `<tr><td class="m">${t.trade_no}</td><td class="m">${clock(t.entry_ms)}</td><td class="m">${t.open ? DASH : clock(t.exit_ms)}</td>
       <td>${esc(t.symbol)}</td><td>${t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side)}</td>
@@ -687,25 +715,33 @@ function sessionCard(st, trades) {
   const flagged = trades.filter(t => t.incomplete.length);
   const rows = [
     ["First entry", `<span class="m">${clock(first)}</span>`],
-    ["Since first entry", first != null && view.now_ms != null ? words((view.now_ms - first) / 1000) : DASH],
+    st.mode === "report" ? reportSpan(today, first) : ["Since first entry", first != null && view.now_ms != null ? words((view.now_ms - first) / 1000) : DASH],
     ["Markets recorded", st.markets.length ? `<span class="m">${esc(st.markets.join(", "))}</span>` : DASH],
     ["Fills in the log", `<span class="m">${view.fills}</span>`],
-    ["Flagged trades", flagged.length ? flagged.map(t => `${t.trade_no}: ${esc(t.incomplete.join(", "))}`).join(" · ") : "none"],
+    ["Flagged trades", flagged.length ? flagged.map(t => `Trade ${t.trade_no}: ${esc(t.incomplete.map(flagName).join(", "))}`).join(" · ") : "none"],
     ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${view.alerts.length}</span>`],
   ];
   // settings lock (D38): changes during the trading day and starts without alerts (PC clock)
   const set = view.settings || {changes: [], alerts_off: []};
-  if (set.changes.length) rows.push(["Settings changed", set.changes.map(c =>
-    `<span class="m">${clock(c.time_ms)}</span> ${esc(c.text)}`).join("<br>")]);
-  if ((set.loosened || []).length) rows.push(["Limits loosened", set.loosened.map(c =>
-    `<span class="m">${clock(c.time_ms)}</span> ${esc(c.text)}${c.by === "plan" ? " (day plan)" : ""}`).join("<br>")]);
+  // lists of the day: the card's full width, read from the left, the time in its own column
+  const log = (name, list) => list.length ? `<div class="log"><div class="cap">${name}</div><ul>${list.map(([ms, text]) =>
+    `<li><span class="m">${clock(ms)}</span><span>${text}</span></li>`).join("")}</ul></div>` : "";
+  const logs = log("Settings changed", set.changes.map(c => [c.time_ms, esc(c.text)])) +
+    log("Limits loosened", (set.loosened || []).map(c => [c.time_ms, esc(c.text) + (c.by === "plan" ? " (day plan)" : "")]));
   if (set.alerts_off.length) rows.push(["Started without alerts",
     set.alerts_off.map(t => `<span class="m">${clock(t)}</span>`).join(", ")]);
   // stage 8 (D42): second recipient on in alerts.toml, but no chat id or token at a start
   if ((set.second_unreachable || []).length) rows.push(["Second recipient not reachable",
     set.second_unreachable.map(t => `<span class="m">${clock(t)}</span>`).join(", ")]);
   return `<article class="card"><div class="cap">Session</div>
-    <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div></article>`;
+    <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div>${logs}</article>`;
+}
+// a report: how long the trading lasted, not how long ago it began
+function reportSpan(today, first) {
+  if (first == null) return ["First entry to last exit", DASH];
+  const open = today.some(t => t.open), ends = today.map(t => t.exit_ms).filter(x => x != null);
+  if (open || !ends.length) return ["First entry to the end of the log", view.now_ms != null ? words((view.now_ms - first) / 1000) : DASH];
+  return ["First entry to last exit", words(Math.floor(Math.max(...ends) / 1000) - Math.floor(first / 1000))];
 }
 
 function legendCard() {

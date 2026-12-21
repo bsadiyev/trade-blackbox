@@ -232,6 +232,23 @@ def test_report_shows_changes_and_starts_without_alerts():
     assert shown["text"] == text
 
 
+def test_a_waiting_change_written_at_every_start_is_listed_once():
+    """A held change is in the record of each later start of the day (a worker restarted by an
+    update): the report lists it once, and again only when it changes."""
+    held = {"rule": "breaks", "param": "max", "old": 6, "new": 7,
+            "direction": "looser", "applied": False}  # fmt: skip
+    back = {**held, "old": 6, "new": 5, "direction": "tighter", "applied": True}
+
+    def rec(ms, *changes):
+        frame = {"type": "alert_settings", "first": False, "changes": list(changes),
+                 "effective": {}}  # fmt: skip
+        return {"recv_ms": ms, "src": "meta", "frame": frame}
+
+    recs = [rec(1000, held), rec(2000, held), rec(3000, back), rec(4000, held), rec(5000, held)]
+    shown = day_view(recs, "2026-12-09")["settings"]["changes"]
+    assert [(c["time_ms"], c["new"]) for c in shown] == [(1000, 7), (3000, 5), (4000, 7)]
+
+
 @pytest.fixture
 def logged_day(tmp_path):
     """Sandbox fixture 1 with settings logged at the start: loss_streak off."""

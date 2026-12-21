@@ -111,6 +111,18 @@ def test_a_day_that_reached_the_limit():
     assert lim["first_after_sec"] == 7 * 60 and c["result"] == -950
 
 
+def test_seconds_between_moments_are_the_ones_the_clocks_show():
+    """13:49:46.1 to 13:52:07.9 is 141.8 s, but the clocks on the page say 2 min 21 s."""
+    late = trade(2, 0, 9, -10)
+    late["entry_ms"] = T0 + 141_900
+    feed = [alert(-5, "size_vs_base", trade_no=1, ratio=4.3), limit(0)]
+    feed[1]["time_ms"] = T0 + 100
+    c = chronology(view([trade(1, -5, -1, 40), late]), feed, [])
+    assert events(c)["last"]["text"] == "2 min 21 s after the limit"
+    assert c["limit"]["first_after_sec"] == 141
+    assert events(c)["sign"]["text"] == "risk above the base, 4.3× your base"
+
+
 def test_one_entry_that_is_the_sign_and_the_last_is_one_event():
     trades = [trade(1, 0, 20, -100), trade(2, 21, 30, -5)]
     feed = [alert(21, "fast_reentry", trade_no=2, after_sec=60)]

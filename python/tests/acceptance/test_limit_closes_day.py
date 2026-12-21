@@ -128,8 +128,13 @@ def test_the_checkout_and_the_report_say_it_too(view):
     f = facts(view, [])
     assert (f["closed_ms"], f["closed_by"]) == (REACHED, "limit")
     assert [k["label"] for k in f["kept"] if k["key"] in ("limit", "closed")] == ["Limit kept"]
-    told = json.dumps(chronology(view, view["alerts"], []))
-    assert "Day closed by your limit on rule breaks" in told and 'closed by you"' not in told
+    c = chronology(view, view["alerts"], [])
+    told = json.dumps(c)
+    assert 'closed by you"' not in told
+    # the limit and the close it caused are one moment of the day, one event
+    limits = [e for e in c["events"] if e["kind"] in ("limit", "close")]
+    assert [e["kind"] for e in limits] == ["limit"]
+    assert limits[0]["title"].startswith("Daily limit reached, day closed")
 
 
 def test_a_position_open_at_the_limit(tmp_path):
