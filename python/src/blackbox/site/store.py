@@ -82,6 +82,15 @@ STEPS = [
         added_ms INTEGER NOT NULL
     );
     """,
+    # the small beta (H5a, D112): a blocked account; the waiting list for a place on a full server
+    """
+    ALTER TABLE users ADD COLUMN blocked_ms INTEGER;
+    CREATE TABLE waitlist (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        joined_ms INTEGER NOT NULL,
+        invited_ms INTEGER
+    );
+    """,
 ]
 
 

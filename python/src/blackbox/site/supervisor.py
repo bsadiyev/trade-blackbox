@@ -19,7 +19,8 @@ In Docker (D82) a second socket, the control socket, is reachable by root of the
 container only (`docker compose exec`): `state` (each worker's release and open positions) and
 `upgrade` (move to the current release: the supervisor replaces its own code at once and keeps its
 workers running, each worker moves when its trader has no open position, all by midnight in New
-York, or at once with `now`).
+York, or at once with `now`), and `erase` (a deleted trader, D112: the worker stopped, the key and
+the trader's folders removed). Only this socket erases: the website can drop a key, never data.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ import base64
 import contextlib
 import json
 import os
+import shutil
 import signal
 import socket
 import sys
@@ -161,6 +163,7 @@ class Supervisor:
             answer: dict[str, Any] = {"ok": True, "keys": self.count()}
             if self.workers is not None:
                 answer["recording"] = self.workers.running()
+                answer["max"] = self.workers.max_workers
             return answer
         user_id = request.get("uid")
         if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
@@ -221,6 +224,8 @@ class Supervisor:
         op = request.get("op")
         if op == "state":
             return {"ok": True, **self.state()}
+        if op == "erase":
+            return await self.erase(request.get("uid"))
         if op != "upgrade":
             return {"ok": False, "reason": "bad"}
         if self.releases is None:
@@ -248,6 +253,27 @@ class Supervisor:
             "supervisor_moves": restarts,
             "workers_to_move": moving,
         }
+
+    async def erase(self, user_id: Any) -> dict[str, Any]:
+        """Everything of a deleted trader on this side: the worker, the key, `traders/<id>/` and
+        `inputs/<id>/`. The account itself is deleted by `blackbox users delete` on the website."""
+        if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+            return {"ok": False, "reason": "bad"}
+        assert self.workers is not None
+        await self.workers.stop(user_id)
+        removed = []
+        if self.has(user_id):
+            self._path(user_id).unlink(missing_ok=True)
+            removed.append("key")
+        folders = [self.workers.folder(user_id)]
+        if self.workers.inputs_dir is not None:
+            folders.append(self.workers.inputs_dir / str(user_id))
+        for folder in folders:
+            if folder.is_dir() and not folder.is_symlink():
+                shutil.rmtree(folder)
+                removed.append(folder.parent.name)
+        self.status(f"trader {user_id} erased: {', '.join(removed) or 'nothing was left'}")
+        return {"ok": True, "removed": removed}
 
     def state(self) -> dict[str, Any]:
         w = self.workers

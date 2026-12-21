@@ -11,6 +11,14 @@ Every entry carries the date the change was made.
   (GHSA-67mh-4wv8-2f99, which concerns esbuild's development server; the recipe only bundles). The vendored files are
   rebuilt with it, and so is their copy in the GitHub Pages demo; Web Awesome stays 3.16.0.
 
+### 2026-12-21 — A waiting list and account tools for the small beta
+- When the server takes no more keys, connecting one puts the trader on a waiting list; the account page shows the
+  place, and an invited trader keeps it (D112).
+- `blackbox users` on the server, and `docker/users.sh` in Docker: list the accounts, invite the first of the waiting
+  list by mail, block and unblock an account, delete an account with its key and recorded folders.
+- `BLACKBOX_OWNER_EMAIL`: the operator is told by mail of each new confirmed account and of each trader joining the
+  waiting list.
+
 ### 2026-12-21 — A small beta first
 - The roadmap, the README and the hosted design split H5: a small beta of up to 20 traders with their own keys comes
   next (H5a, D111), and the shared bot, backups and the rest of H4 come before a beta with a wide circle of traders

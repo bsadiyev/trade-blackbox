@@ -14,6 +14,8 @@
 - `BLACKBOX_KEYS_PUBLIC`: the supervisor's public key file, needed when keys are on;
 - `BLACKBOX_SUPERVISOR`: the supervisor's socket (default `/run/blackbox-keys/supervisor.sock`;
   `127.0.0.1:8779` on Windows);
+- `BLACKBOX_OWNER_EMAIL`: the operator's address; when set, it is told by mail of a new account,
+  of a trader joining the waiting list and of what traders send from the website (D112);
 - `FP_DATA_DIR`: the data folder; the traders' recordings are read from its `traders/`, and what
   they do on their screens is handed to their workers through its `inputs/` (D75).
 """
@@ -64,6 +66,7 @@ class SiteConfig:
     keys_public: Path | None = None
     supervisor: str = ""
     data: Path | None = None
+    owner_email: str = ""
 
     @property
     def traders_dir(self) -> Path:
@@ -119,6 +122,14 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
     if demo_max < 0:
         raise ConfigError("BLACKBOX_DEMO_MAX must be 0 or more")
     keys, public, supervisor = load_keys_settings(env)
+    owner = env.get("BLACKBOX_OWNER_EMAIL", "").strip()
+    if owner:
+        from .accounts import AccountError, normal_email
+
+        try:
+            owner = normal_email(owner, new=False)
+        except AccountError:
+            raise ConfigError("BLACKBOX_OWNER_EMAIL is not an email address") from None
     if keys and public is None:
         raise ConfigError(
             "BLACKBOX_KEYS_PUBLIC (the supervisor's public key) is needed with keys on"
@@ -137,6 +148,7 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         public,
         supervisor,
         Path(env.get("FP_DATA_DIR", "").strip() or default_data_dir()).expanduser(),
+        owner,
     )
 
 
@@ -159,17 +171,9 @@ def load_keys_settings(env: Mapping[str, str]) -> tuple[tuple[str, ...], Path | 
     return keys, Path(raw).expanduser() if raw else None, supervisor
 
 
-def build(cfg: SiteConfig, *, status=print):
-    """The site's app from its settings."""
-    from .accounts import Accounts, MailQueue
-    from .box import Box, load_key
-    from .connect import KeyService
-    from .demo import Demos
-    from .keys import load_public
+def mailer_of(cfg: SiteConfig, status=print):
+    """The mail service of the settings, or a folder of messages without one."""
     from .mail import FolderMailer, SmtpMailer
-    from .store import Store
-    from .supervisor import SupervisorClient
-    from .web import create_app
 
     if cfg.smtp_host:
         mailer = SmtpMailer(
@@ -183,9 +187,33 @@ def build(cfg: SiteConfig, *, status=print):
     else:
         mailer = FolderMailer(cfg.mail_dir)
         status(f"site: no mail service set; mail is written to {cfg.mail_dir}")
-    accounts = Accounts(
-        Store(cfg.db_path), MailQueue(mailer, status=status), Box(load_key(cfg.key_path)), cfg.url
+    return mailer
+
+
+def accounts_of(cfg: SiteConfig, *, background: bool = True, status=print):
+    """The accounts of the settings: the site's, and those of `blackbox users` (D112)."""
+    from .accounts import Accounts, MailQueue
+    from .box import Box, load_key
+    from .store import Store
+
+    return Accounts(
+        Store(cfg.db_path),
+        MailQueue(mailer_of(cfg, status), background=background, status=status),
+        Box(load_key(cfg.key_path)),
+        cfg.url,
+        owner_email=cfg.owner_email,
     )
+
+
+def build(cfg: SiteConfig, *, status=print):
+    """The site's app from its settings."""
+    from .connect import KeyService
+    from .demo import Demos
+    from .keys import load_public
+    from .supervisor import SupervisorClient
+    from .web import create_app
+
+    accounts = accounts_of(cfg, status=status)
     demos = Demos(cfg.home, max_demos=cfg.demo_max) if cfg.demo_max else None
     try:
         public = load_public(cfg.keys_public) if cfg.keys else None

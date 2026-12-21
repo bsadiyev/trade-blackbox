@@ -77,6 +77,7 @@ SITE_MODULES = (
     "blackbox.site.store",
     "blackbox.site.supervisor",
     "blackbox.site.totp",
+    "blackbox.site.users",
     "blackbox.site.workers",
     "blackbox.site.web",
 )
