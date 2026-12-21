@@ -268,6 +268,14 @@
           $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
           return;
         }
+        // the waiting list of the small beta (D112): the place, or the invitation
+        const w = k.waiting;
+        $("keyWait").hidden = !w;
+        if (w) {
+          $("keyWait").textContent = w.invited
+            ? "A place is ready for you: connect your key below."
+            : `The server is full for now. You are number ${w.position} on the waiting list; we will email you when a place is ready.`;
+        }
         const same = String(k.notice_version) === $("notice").dataset.notice;
         if (k.notice_confirmed_ms && same) {
           $("noticeSeen").textContent = "Accepted by you: " + day(k.notice_confirmed_ms);
@@ -294,7 +302,11 @@
           env: $("keyEnv2").value, key: raw("keyText"),
           notice: Number($("notice").dataset.notice), read_only: $("tickReadOnly").checked,
         });
-        if (!r.ok) return say("keyMsg", false, r.error);
+        if (!r.ok) {
+          if (r.status === 409) await showKey();  // perhaps a place on the waiting list now
+          const queued = keyState && keyState.waiting && !keyState.waiting.invited;
+          return say("keyMsg", false, queued ? "" : r.error);  // the waiting line says it then
+        }
         $("keyText").value = "";
         say("keyMsg", true, "");
         location.assign("/my/");  // with a key the overview is home (D88)

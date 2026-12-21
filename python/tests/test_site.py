@@ -776,7 +776,7 @@ def test_schema_is_versioned(tmp_path):
     from blackbox.site.store import STEPS
 
     store = Store(tmp_path / "app.db")
-    assert store.one("PRAGMA user_version")[0] == len(STEPS) == 2
+    assert store.one("PRAGMA user_version")[0] == len(STEPS) == 3
     store.close()
     again = Store(tmp_path / "app.db")  # opening again changes nothing
     assert again.one("PRAGMA user_version")[0] == len(STEPS)

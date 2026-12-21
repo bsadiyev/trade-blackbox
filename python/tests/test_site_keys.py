@@ -507,7 +507,8 @@ def test_a_full_server_says_so(env):
     c = trader(env, "a@example.com")
     env["supervisor"].handle = _answer({"ok": False, "reason": "full"})
     r = connect(c)
-    assert r.status_code == 400 and "no more keys" in r.json()["error"]
+    # the small beta (D112): a place on the waiting list in place of a plain refusal
+    assert r.status_code == 409 and "waiting list" in r.json()["error"]
 
 
 def _answer(answer: dict):

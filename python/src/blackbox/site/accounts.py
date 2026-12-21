@@ -46,6 +46,7 @@ EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+[a-z0-9-]{{2,63}}"
 KNOWN_EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}")
 
 WRONG = "Email or password is wrong."
+BLOCKED = "This account is blocked."
 CONFIRM_PASSWORD = "Enter the password you chose for this account."
 CONFIRM_WRONG = (
     "This is not the password of the latest sign-up with this address. If you chose it, create "
@@ -158,8 +159,12 @@ class Accounts:
         hasher: Hasher | None = None,
         limits: Limits | None = None,
         clock: Callable[[], float] = time.time,
+        owner_email: str = "",
     ) -> None:
+        """`owner_email`: the operator, told by mail of new accounts and of what traders send
+        (D112)."""
         self.store = store
+        self.owner_email = owner_email
         self.mail = mail
         self.box = box
         self.site_url = site_url.rstrip("/")
@@ -169,6 +174,11 @@ class Accounts:
 
     def now(self) -> int:
         return int(self.clock() * 1000)
+
+    def tell_owner(self, subject: str, body: str) -> None:
+        """A note to the operator, when an address is set: never a key, a password or a link."""
+        if self.owner_email:
+            self.mail.send(self.owner_email, f"Trade Blackbox: {subject}", body)
 
     def _limit(self, key: str, most: int, window_s: float) -> None:
         try:
@@ -331,9 +341,22 @@ class Accounts:
             )
         else:
             with self.store.tx() as db:
+                first = db.execute(
+                    "SELECT confirmed_ms IS NULL FROM users WHERE id = ?", (user_id,)
+                ).fetchone()[0]
                 db.execute(
                     "UPDATE users SET confirmed_ms = COALESCE(confirmed_ms, ?) WHERE id = ?",
                     (self.now(), user_id),
+                )
+                count = db.execute(
+                    "SELECT COUNT(*) FROM users WHERE confirmed_ms IS NOT NULL"
+                ).fetchone()[0]
+            if first:
+                email = self.store.one("SELECT email FROM users WHERE id = ?", user_id)["email"]
+                self.tell_owner(
+                    "a new account",
+                    f"Account {user_id} ({email}) confirmed its address. Confirmed accounts: "
+                    f"{count}.",
                 )
         user = self.store.one("SELECT * FROM users WHERE id = ?", user_id)
         if user["totp_secret"] is not None:
@@ -364,6 +387,8 @@ class Accounts:
         user = self.store.one("SELECT * FROM users WHERE email = ?", email)
         if not self.hasher.verify(user["pw_hash"] if user else None, password):
             raise AccountError(WRONG, 401)
+        if user["blocked_ms"] is not None:
+            raise AccountError(BLOCKED, 403)
         if user["confirmed_ms"] is None:
             sent = self._send_confirm(user["id"], email)
             link = "we sent the link again" if sent else "use the link in our last message"
@@ -488,7 +513,7 @@ class Accounts:
         token_hash = digest(token)
         row = self.store.one(
             "SELECT s.*, u.email, u.totp_secret IS NOT NULL AS totp_on FROM sessions s "
-            "JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+            "JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.blocked_ms IS NULL",
             token_hash,
         )
         now = self.now()

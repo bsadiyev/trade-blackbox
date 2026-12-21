@@ -27,6 +27,13 @@ WHY = {
 }
 
 
+def waiting_text(position: int) -> str:
+    return (
+        f"The server is full for now. You are number {position} on the waiting list; we will "
+        "email you when a place is ready, then connect your key here."
+    )
+
+
 class KeyService:
     def __init__(
         self,
@@ -74,6 +81,56 @@ class KeyService:
             ),
         )
 
+    # ---- the waiting list of the small beta (H5a, D112): first come, first invited
+
+    def waiting(self, user_id: int) -> dict[str, Any] | None:
+        """The trader's place on the waiting list: None when not on it. An invited trader has no
+        number: the place is theirs."""
+        row = self.store.one("SELECT * FROM waitlist WHERE user_id = ?", user_id)
+        if row is None:
+            return None
+        invited = row["invited_ms"] is not None
+        return {
+            "joined_ms": row["joined_ms"],
+            "invited": invited,
+            "position": None if invited else self._ahead(user_id, row["joined_ms"]) + 1,
+        }
+
+    def _ahead(self, user_id: int, joined_ms: int | None) -> int:
+        """Traders still waiting for an invitation before this one (all of them when it is not on
+        the list)."""
+        if joined_ms is None:
+            sql, args = "SELECT COUNT(*) AS n FROM waitlist WHERE invited_ms IS NULL", ()
+        else:
+            sql = (
+                "SELECT COUNT(*) AS n FROM waitlist WHERE invited_ms IS NULL AND "
+                "(joined_ms < ? OR (joined_ms = ? AND user_id < ?))"
+            )
+            args = (joined_ms, joined_ms, user_id)
+        return self.store.one(sql, *args)["n"]
+
+    def _join(self, s: Session) -> AccountError:
+        """Put the trader on the waiting list (once) and tell the operator; the error to raise."""
+        with self.store.tx() as db:
+            added = db.execute(
+                "INSERT OR IGNORE INTO waitlist (user_id, joined_ms) VALUES (?, ?)",
+                (s.user_id, self.accounts.now()),
+            ).rowcount
+            waiting = db.execute(
+                "SELECT COUNT(*) FROM waitlist WHERE invited_ms IS NULL"
+            ).fetchone()[0]
+        place = self.waiting(s.user_id)
+        if place and place["invited"]:
+            return AccountError(WHY[FULL], 409)  # invited, and still no room: the place is kept
+        position = place["position"] if place and place["position"] else 1
+        if added:
+            self.accounts.tell_owner(
+                "the waiting list",
+                f"Account {s.user_id} ({s.email}) joined the waiting list. Waiting: {waiting}. "
+                "To invite: blackbox users admit",
+            )
+        return AccountError(waiting_text(position), 409)
+
     def recording(self, user_id: int) -> dict[str, Any] | None:
         """What the trader's worker is doing, as the supervisor tells it; None when it does not
         answer. Never anything of the key."""
@@ -100,6 +157,7 @@ class KeyService:
             "notice_version": NOTICE_VERSION,
             "notice_confirmed_ms": notice["confirmed_ms"] if notice else None,
             "second_step": s.totp_on,
+            "waiting": None if row else self.waiting(s.user_id),
             "key": (
                 {
                     "env": row["env"],
@@ -130,6 +188,12 @@ class KeyService:
         except KeyFormError as exc:
             raise AccountError(str(exc)) from None
         self.accounts._limit(f"key:{s.user_id}", 5, 3600)
+        place = self.waiting(s.user_id)
+        if not (place and place["invited"]) and self._ahead(
+            s.user_id, place["joined_ms"] if place else None
+        ):
+            del key, text
+            raise self._join(s)
         now = self.accounts.now()
         with self.store.tx() as db:
             db.execute(
@@ -148,8 +212,11 @@ class KeyService:
             raise AccountError(DOWN, 503) from None
         if not answer.get("ok"):
             reason = answer.get("reason")
+            if reason == FULL:
+                raise self._join(s)
             raise AccountError(WHY.get(reason, "The key could not be connected."), 400)
         with self.store.tx() as db:
+            db.execute("DELETE FROM waitlist WHERE user_id = ?", (s.user_id,))
             db.execute(
                 "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
                 (s.user_id, env, mask, self.accounts.now()),
