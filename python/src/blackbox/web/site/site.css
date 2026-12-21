@@ -62,4 +62,15 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .notice p { margin: 0; } .notice ul { margin: 8px 0 0; padding-left: 20px; } .notice li { margin: 4px 0; }
 .notice .when { margin-top: 8px; color: var(--text-2); font-size: 13px; }
 .mono-text { font-family: var(--font-mono); }
+.hint { margin: 0; font-size: 14px; color: var(--text-2); }
+.ft a { color: inherit; }
+.narrow label { font-weight: 600; }
+textarea { width: 100%; box-sizing: border-box; padding: 10px 14px; resize: vertical; font: inherit; color: var(--text);
+           background: var(--wa-form-control-background-color); border: 1px solid var(--wa-form-control-border-color);
+           border-radius: var(--radius-field); }
+textarea:focus-visible { outline: 2px solid var(--value); outline-offset: 1px; }
+/* the privacy page */
+.text { max-width: 760px; }
+.text h2 { margin: 14px 0 0; font-size: 19px; } .text p { margin: 0; }
+.text ul { margin: 0; padding-left: 20px; } .text li { margin: 6px 0; }
 .note { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }

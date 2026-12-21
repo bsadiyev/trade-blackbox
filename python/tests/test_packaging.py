@@ -50,6 +50,7 @@ def test_pages_carry_the_icon_as_favicon():
             "reset.html",
             "confirm.html",
             "app.html",
+            "privacy.html",
         )
     ]
     for page in ("app.html", "dashboard.html", "session.html", *site):

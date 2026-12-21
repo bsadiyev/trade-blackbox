@@ -50,6 +50,7 @@
 </ul>
 <p class="when" id="noticeSeen" hidden></p>
 </div>
+<p class="hint">How your data is kept, and what a beta means: <a href="/privacy" target="_blank" rel="noopener">Privacy and beta terms</a>.</p>
 <wa-checkbox id="tickNotice">I have read this notice and accept it</wa-checkbox>
 <wa-checkbox id="tickReadOnly">My key is Read Only</wa-checkbox>
 <wa-radio-group id="keyEnv2" label="Environment" orientation="horizontal"></wa-radio-group>
@@ -118,7 +119,32 @@
 <ul class="devices" id="devices"></ul>
 <div><wa-button id="others" appearance="outlined" pill hidden>Sign out everywhere else</wa-button></div>
 </section>
+
+<section class="tb-card" aria-labelledby="hFeedback">
+<h2 id="hFeedback">Send feedback</h2>
+<p>What is unclear, broken or missing? It goes to the author of Trade Blackbox, who may answer by email. Never paste a key or a password.</p>
+<div class="narrow" id="fbForm">
+<label for="fbText">Your message</label>
+<textarea id="fbText" rows="5" maxlength="3000"></textarea>
+<p class="msg" id="fbMsg"></p>
+<div><wa-button id="fbGo" appearance="outlined" pill>Send feedback</wa-button></div>
+</div>
+</section>
+
+<section class="tb-card" aria-labelledby="hDelete">
+<h2 id="hDelete">Delete everything</h2>
+<div class="narrow" id="delOff">
+<p>Ask for the deletion of your account, your key and all your recorded data. It is done within 7 days, and you get an email when it is done. Until then you can cancel.</p>
+<p class="msg" id="delMsg"></p>
+<div class="row"><wa-button id="delAsk" appearance="outlined" pill>Request deletion</wa-button><wa-button id="delSure" variant="danger" pill hidden>Yes, delete everything</wa-button></div>
+</div>
+<div class="narrow" id="delOn" hidden>
+<p><b>Deletion requested on <span id="delWhen"></span>.</b> It is done within 7 days, and you get an email when it is done. Recording goes on until then; to stop it now, disconnect the key above.</p>
+<p class="msg" id="delCancelMsg"></p>
+<div><wa-button id="delCancel" appearance="outlined" pill>Cancel the request</wa-button></div>
+</div>
+</section>
 </main>
-<footer class="ft">Independent tool, not the software of any prop firm. Works with a read-only key · v__BLACKBOX_VERSION__</footer>
+<footer class="ft">Independent tool, not the software of any prop firm. Works with a read-only key · v__BLACKBOX_VERSION__ · <a href="/privacy">Privacy and beta terms</a></footer>
 </body>
 </html>

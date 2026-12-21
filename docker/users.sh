@@ -2,6 +2,7 @@
 # The accounts of the website in Docker (D112): `blackbox users` in the site's container. Run it as a member of the
 # group docker, without sudo:
 #   /opt/blackbox/src/docker/users.sh list
+#   /opt/blackbox/src/docker/users.sh feedback         (the latest messages of the traders)
 #   /opt/blackbox/src/docker/users.sh admit 2
 #   /opt/blackbox/src/docker/users.sh block 7          (unblock 7)
 #   /opt/blackbox/src/docker/users.sh delete 7 trader@example.com
@@ -10,7 +11,7 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-[[ $# -ge 1 ]] || { echo "usage: users.sh list | admit [N] | block ID | unblock ID | delete ID EMAIL" >&2; exit 2; }
+[[ $# -ge 1 ]] || { echo "usage: users.sh list | feedback [N] | admit [N] | block ID | unblock ID | delete ID EMAIL" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "this user cannot run Docker: add it to the group docker, or use sudo" >&2; exit 1; }
 compose() { (cd "$SRC/docker" && docker compose "$@"); }
 

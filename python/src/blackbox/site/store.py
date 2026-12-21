@@ -91,6 +91,17 @@ STEPS = [
         invited_ms INTEGER
     );
     """,
+    # what traders write to the operator, and a request to delete everything (H5a, D113)
+    """
+    ALTER TABLE users ADD COLUMN deletion_ms INTEGER;
+    CREATE TABLE feedback (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        sent_ms INTEGER NOT NULL,
+        text TEXT NOT NULL
+    );
+    CREATE INDEX feedback_user ON feedback(user_id);
+    """,
 ]
 
 

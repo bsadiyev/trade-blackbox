@@ -750,7 +750,7 @@ def test_the_start_page_shows_the_session_screen(own):
     c = trader(own, "a@example.com")
     c.cookies.clear()
     html = c.get("/").text
-    assert "closed beta" in html and "read-only key" in html
+    assert "small beta" in html and "read-only key" in html
     assert "Telegram" not in html  # the website has none
     images = Path(__file__).parents[2] / "docs" / "images"
     for name, source in (("screen", "session-violation"), ("screen-phone", "session-phone")):

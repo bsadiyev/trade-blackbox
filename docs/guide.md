@@ -13,7 +13,7 @@ six short steps is on the **Guide** tab of the program and the website.
 | Way | What you get now | Good for |
 |---|---|---|
 | [Demo](https://traderbox.norm.kz/demo/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
-| [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. Recording your own account on the server is in a closed beta | Trying your own rules before you install anything |
+| [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. Recording your own account on the server is a small beta with a limited number of places | Trying your own rules before you install anything |
 | [Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) | Everything: recording your account, live alerts, the day plan, the check-out and the report | Trading with it every day; the key stays on your PC |
 
 The screens are in English; the names of buttons below are as they appear on them.
@@ -178,7 +178,8 @@ token to yourself. A second recipient, such as a mentor, gets only limit alerts 
 
 - Only for MyFundedPerps accounts. An independent project, not made, endorsed or supported by the firm.
 - The program is for Windows 10 and 11 and is not code-signed yet.
-- On the website, recording your own account is in a closed beta. Telegram, a download of your data and deleting the
-  account there come with a later stage.
+- On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
+  terms](https://traderbox.norm.kz/privacy). "Send feedback" and "Request deletion" are on the account page, under
+  Settings. Telegram and a download of your data come with a later stage.
 - No trading advice and no promise of results. Check the numbers against the firm's statements.
 - The recording files (`events_*.jsonl`, `trades_*.csv`) contain your account ids. Do not share them as they are.

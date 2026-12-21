@@ -757,6 +757,8 @@ def _users(args: argparse.Namespace) -> int:
             print(users.unblock(args.id))
         elif args.action == "admit":
             print(users.admit(args.count))
+        elif args.action == "feedback":
+            print(users.feedback(args.count))
         elif args.action == "delete":
             print(users.remove(args.id, args.email))
             print(
@@ -1029,7 +1031,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     usr = sub.add_parser(
         "users",
-        help="the accounts of the website, on the server (D112): list, block, admit, delete",
+        help="accounts of the website, on the server (D112): list, feedback, admit, block, delete",
     )
     usr_sub = usr.add_subparsers(dest="action", required=True)
     usr_sub.add_parser("list", help="every account: state, second step, created, last seen")
@@ -1041,6 +1043,8 @@ def main(argv: list[str] | None = None) -> int:
         one.add_argument("id", type=int, help="the account's number, from `users list`")
     adm = usr_sub.add_parser("admit", help="invite the first N of the waiting list by mail")
     adm.add_argument("count", type=int, nargs="?", default=1, help="how many (default 1)")
+    fbk = usr_sub.add_parser("feedback", help="the latest messages traders sent on the website")
+    fbk.add_argument("count", type=int, nargs="?", default=20, help="how many (default 20)")
     dele = usr_sub.add_parser(
         "delete",
         help="delete an account and its key; then erase its folders (docker/users.sh does it)",

@@ -211,8 +211,8 @@ journalctl -u blackbox-supervisor -f
 A live key also needs the second step at sign-in on the trader's account. Emptying `BLACKBOX_KEYS` stops new keys
 of both kinds at once; keys already stored go on recording until the traders disconnect them.
 
-**Accounts** (D112). `blackbox users` runs as the website's user with its settings: the accounts and their state, an
-invitation for the first of the waiting list, a block, a deletion. It never shows a key or a trader's trades. `delete`
+**Accounts** (D112). `blackbox users` runs as the website's user with its settings: the accounts and their state, the
+feedback of the traders, an invitation for the first of the waiting list, a block, a deletion. It never shows a key or a trader's trades. `delete`
 needs the account's own address, so a wrong number deletes nothing; it drops the key and the account, and the
 trader's folders are then removed by hand:
 
@@ -222,13 +222,14 @@ sudo systemd-run --wait --pipe --quiet -p User=blackbox -p Group=blackbox \
   -p Environment=BLACKBOX_SITE_HOME=/var/lib/blackbox/site -p Environment=FP_DATA_DIR=/var/lib/blackbox \
   -p Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock \
   /opt/blackbox/venv/bin/blackbox users list
-# in place of `list`: admit 2 | block 7 | unblock 7 | delete 7 trader@example.com
+# in place of `list`: feedback | admit 2 | block 7 | unblock 7 | delete 7 trader@example.com
 sudo rm -rf /var/lib/blackbox/traders/7 /var/lib/blackbox/inputs/7   # after a delete
 ```
 
 A trader joins the waiting list when every place is taken, and an invited trader keeps the place. With
-`BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account and of each trader joining the
-waiting list.
+`BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account, each trader joining
+the waiting list, each message sent as feedback and each request to delete an account (D113). The privacy page promises
+that such a request is carried out within 7 days.
 
 In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes, and
 `BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is

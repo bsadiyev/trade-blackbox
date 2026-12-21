@@ -261,7 +261,8 @@ notice. On several machines the same rule holds per worker: the launcher starts 
 ## Data and deletion
 
 Disconnecting a key works now. During the small beta (H5a, D111) a trader asks for the deletion of everything on the
-website and the operator carries it out with `blackbox users delete`. The download, a "Delete everything" button and
+website ("Request deletion" in Settings, D113) and the operator carries it out within 7 days with `blackbox users delete`;
+until then the trader can cancel. The download, a "Delete everything" button and
 the backups come with H4 part E, before the beta with a wide circle of traders (H5b).
 
 - Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
@@ -271,7 +272,7 @@ the backups come with H4 part E, before the beta with a wide circle of traders (
 - **Download my data**: a zip of the trader's folder.
 - **Delete everything**: key, folder and user at once; backups roll over within 14 days. The page says so.
 - Backups: daily, encrypted, off the server, kept 14 days.
-- A privacy and beta terms page opens the small beta (H5a). Before H5b it is checked against the law on personal data where the owner and the
+- The privacy and beta terms page, `/privacy`, opens the small beta (H5a, D113). Before H5b it is checked against the law on personal data where the owner and the
   traders live; some countries require such data to be stored inside the country, and that can decide where the server
   stands. This needs a person who knows that law.
 

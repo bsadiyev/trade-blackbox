@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — Privacy and beta terms, feedback and a deletion request (D113)
+- A page "Privacy and beta terms" on the website (`/privacy`): what is kept, what is not done, who can see your data, your
+  key, deletion. Linked from the footer, the registration and beside the notice before a key; the notice is unchanged.
+- "Send feedback" on the account page: kept on the server and mailed to the operator. `blackbox users feedback` shows the
+  latest messages.
+- "Request deletion" on the account page: your account, key and recorded data are deleted within 7 days, with an email
+  when it is done; until then you can cancel. The operator is told by mail, and `blackbox users list` shows it.
+- The start page and the guides call recording on the website a small beta with a limited number of places.
+
 ### 2026-12-21 — A calmer day report
 - The day report's date line starts where the cards do. Rule breaks and limits have outlined tags on a light wash, as on
   the session screen, and use its words: "Rule break · Risk $850, 4.3× your base of $200 · pause 120 s" is one tag.
