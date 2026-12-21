@@ -307,8 +307,10 @@ class Own:
 
     def today_state(self) -> dict[str, Any]:
         """The overview's card of the trading day (D88): the plan, the session, the alerts and the
-        check-out, and the last earlier day with a recording whose check-out is still empty."""
-        from ..alerts.live import read_alert_file
+        check-out, and the last earlier day with a recording whose check-out is still empty. The
+        session and the alerts are those of the key in use; `others` has the other environment of
+        the day (D117), once it has an alert or was closed."""
+        from ..alerts.live import read_alert_rows
         from ..alerts.plan import no_session_ms, plan_path, read_plans
         from ..checkout import checkout_path, read_checkout
 
@@ -316,7 +318,11 @@ class Own:
         name = day.isoformat()
         versions = read_plans(plan_path(self.folder, name))
         session = self._session()
-        alerts = read_alert_file(self.folder / f"alerts_{name}.jsonl")
+        rows = read_alert_rows(self.folder / f"alerts_{name}.jsonl") or []
+        presses = read_presses(press_path(self.folder, name)) or []
+        env = self.key_env() or ""
+        found = {r.get("env") for r in rows if r.get("type") == "alert"}
+        others = sorted((found | {p.get("env") for p in presses}) - {env, "", None})
         saved = read_checkout(checkout_path(self.folder, name))
         open_day = None
         for back in range(1, 8):  # a weekend or a holiday between: the last day with a recording
@@ -331,9 +337,27 @@ class Own:
             "plan_ms": versions[-1]["recv_ms"] if versions else None,
             "no_session_ms": no_session_ms(plan_path(self.folder, name)),
             "session": session,
-            "alerts": len((alerts or {}).get("feed", [])),
+            **self._env_day(rows, presses, env),
+            "others": [self._env_day(rows, presses, e) for e in others],
             "checkout_ms": saved["recv_ms"] if saved else None,
             "open_checkout": open_day,
+        }
+
+    @staticmethod
+    def _env_day(rows: list[dict], presses: list[dict], env: str) -> dict[str, Any]:
+        """One environment of the day: its close and its alerts, counted as the session screen
+        lists them, where the close is a line too."""
+        from ..accounts import ENV_NAMES
+        from ..alerts.live import feed
+        from ..presses import day_close, presses_in
+        from ..session import alert_rows
+
+        mine = [r for r in rows if r.get("type") != "alert" or r.get("env", env) == env]
+        close = day_close(presses_in(presses, env))
+        return {
+            "env": ENV_NAMES.get(env, env.capitalize()),
+            "alerts": len(alert_rows(feed(mine))) + (close is not None),
+            "closed_ms": close["recv_ms"] if close else None,
         }
 
     # ---- rules, under the settings lock as on the PC: the worker applies them at once

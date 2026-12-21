@@ -482,7 +482,7 @@ function render() {
   if (!view || !view.session) return;
   casing(); signal(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
-    : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Live from events_${view.day}.jsonl`;
+    : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Updating from events_${view.day}.jsonl`;
 }
 
 // a demo the site cannot start now (full, or too many from one address), or the trader's own recorder

@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — The Overview shows the key in use (D117)
+- "Today" on the website's Overview names the environment of the key in use and counts only its alerts. Before, a day with
+  a live and a sandbox key showed the alerts of both as one number.
+- The other environment of the day has a line of its own, "Live today: Closed at 17:50 · 5 alerts". The check-out is
+  offered once either of the two is closed, because it covers the whole day.
+- Alerts are counted as the session screen lists them, where the close of the day is a line too.
+- The foot of the session screen says "Updating from events_…" in place of "Live from events_…": "Live" is the name of an
+  environment now.
+
 ## [0.4.11] — 2026-12-22
 
 ### 2026-12-22 — New pictures

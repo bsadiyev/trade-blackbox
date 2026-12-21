@@ -381,7 +381,7 @@ function render() {
   table(trades, byTrade);
   alertList(feed);
   $("more").innerHTML = sessionCard(st, trades) + legendCard();
-  $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Live from events_${view.day}.jsonl`;
+  $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Updating from events_${view.day}.jsonl`;
 }
 
 // ---- the day (stage 10d): one chronology over all accounts, facts only; unknown is never a zero
