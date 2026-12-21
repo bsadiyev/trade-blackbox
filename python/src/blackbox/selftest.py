@@ -15,6 +15,7 @@ from collections.abc import Callable
 MODULES = (
     "blackbox.__main__",
     "blackbox.account_stream",
+    "blackbox.accounts",
     "blackbox.alerts.editor",
     "blackbox.alerts.engine",
     "blackbox.alerts.live",

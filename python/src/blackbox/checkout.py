@@ -97,6 +97,15 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
     }
 
 
+def day_facts(views: list[dict[str, Any]]) -> dict[str, Any]:
+    """The facts of the day for the check-out page. `others`: those of the other environment, when
+    both were traded that day (D114, `view.day_views`)."""
+    first, *others = (
+        {"env": v["env"], **facts(v, v["presses"], v["status"]["clock_offset_ms"])} for v in views
+    )
+    return {"facts": first, "others": others}
+
+
 # --------------------------------------------------------------------------- the answers
 
 

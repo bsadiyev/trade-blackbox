@@ -44,6 +44,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from .accounts import META as ACCOUNTS_META
+from .accounts import Accounts, accounts_before
 from .days import trading_day
 from .logfiles import log_file
 
@@ -76,7 +78,7 @@ TRADE_COLUMNS = [
     "mfe_usd", "mfe_bps", "mfe_time_utc", "price_source",
     "stop_at_entry", "initial_risk_usd", "result_r", "mae_r", "mfe_r",
     "risk_usd_max", "size_at_max_risk", "max_uncovered_size", "no_stop_sec",
-    "exit_reason", "close_reason", "incomplete", "sanity",
+    "exit_reason", "close_reason", "incomplete", "sanity", "env",
 ]  # fmt: skip
 
 
@@ -209,6 +211,7 @@ class Trade:
     # gap (D26): last time the stream was known to be live, and when the gap was noticed
     gap_from: float | None = None
     gap_to: float | None = None
+    env: str = ""  # the environment of its account (D114), set when the tables are made
     carried: bool = False  # opened before the New York midnight that starts this day's log
 
     @property
@@ -316,6 +319,7 @@ class Result:
     fills: list[FillRow]
     trades: list[Trade]
     skipped_replays: int = 0
+    accounts: Accounts = field(default_factory=Accounts)
 
 
 @dataclass
@@ -375,6 +379,7 @@ class _Builder:
         self.rotated: str | None = None  # day of a `rotate` just read: the next record opens it
         self.day = ""  # the day begun with the last `rotate`
         self.days = 0  # how many times a new day began
+        self.accounts = Accounts()  # the environment and the number of each account (D114)
         self.waiting: set[int] = set()  # ids of carried trades without a fill in the new day yet
 
     # ---- input
@@ -390,6 +395,8 @@ class _Builder:
                 self.rotated = None
         if not isinstance(frame, dict):
             return
+        if src != "meta":  # a `start` closes the batch before it first
+            self.accounts.feed(rec)
         if src == "account":
             t = frame.get("time")
             if self.batch and t != self.batch_time:
@@ -409,6 +416,10 @@ class _Builder:
                 trade.incomplete.add("restart")
             self.market_down = True  # no ticks while the recorder was not running
             self._close_windows()
+            self.accounts.feed(rec)
+            self._leave_env()
+        elif src == "meta" and frame.get("type") == ACCOUNTS_META:
+            self.accounts.feed(rec)
         elif src == "meta" and frame.get("type") == "disconnect":
             if frame.get("stream") == "market":
                 self.market_down = True
@@ -462,13 +473,14 @@ class _Builder:
         if self.market_down and self.last_tick is not None:
             self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
         for trade in self.trades:
+            trade.env = self.accounts.env_of(trade.account_id)
             _excursions(trade, self.ticks.get(trade.price_key))
             if trade.entry_order_id is not None and (
                 _overlaps(trade, self.tick_gaps) or self._outside_windows(trade)
             ):
                 trade.incomplete.add("tick_gap")
         self.fills.sort(key=lambda f: f.time_ms)
-        return Result(self.fills, self.trades, self.skipped_replays)
+        return Result(self.fills, self.trades, self.skipped_replays, self.accounts)
 
     # ---- markets subscribed while recording (D76)
 
@@ -511,6 +523,17 @@ class _Builder:
         end = trade.exit_time if trade.exit_time is not None else trade.gap_from
         end = float("inf") if end is None else end
         return not any(lo <= trade.entry_time and end <= hi for lo, hi in windows)
+
+    def _leave_env(self) -> None:
+        """The key of another environment was connected (D114): the positions of the one before are
+        not watched any more. Their trades end here for the screens, flagged `gap`."""
+        left = False
+        for key, trade in list(self.open.items()):
+            if self.accounts.env_of(key[0]) != self.accounts.env:
+                self._gap_close(key, trade, self.last_stream_time, None)
+                left = True
+        if left:
+            self.flush()  # hands the events on
 
     # ---- gaps (D26)
 
@@ -1029,7 +1052,9 @@ def open_trades(log_path: Path) -> list[Trade]:
 def builder_for(log_path: Path) -> _Builder:
     """A builder that already knows the trades open when the day of `log_path` began."""
     builder = _Builder()
-    for path in logs_before(log_path):
+    before = logs_before(log_path)
+    builder.accounts = accounts_before(before[0] if before else log_path)
+    for path in before:
         for rec in read_log(path):
             builder.feed(rec)
     return builder
@@ -1181,6 +1206,7 @@ def trade_row(t: Trade) -> dict[str, str]:
         "close_reason": t.close_reason,
         "incomplete": ",".join(sorted(t.incomplete)),
         "sanity": ",".join(sanity) or "ok",
+        "env": t.env,
     }
     return {k: _fmt(v) for k, v in values.items()}
 

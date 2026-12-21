@@ -161,7 +161,7 @@ def test_what_was_not_recorded_is_unknown_not_zero():
     assert c["alerts_known"] is False
     assert c["pause_entries"] is None and c["break_entries"] is None and c["urges"] is None
     assert c["sign_to_last_sec"] is None and c["limit"] is None
-    assert c["flagged"] == [{"account": 1, "trade_no": 1}]
+    assert c["flagged"] == [{"account": 1, "name": "account 1", "trade_no": 1}]
     # a flag about prices only (MAE) says nothing about the result
     c = chronology(view([trade(1, 0, 10, 80, flags=["tick_gap", "no_ticks"])]), [], [])
     assert c["flagged"] == [] and c["pause_entries"] == [] and c["urges"]["times"] == []

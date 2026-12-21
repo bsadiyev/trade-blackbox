@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 
 from . import __version__
 from .account_stream import AccountStream, FatalStreamError
+from .accounts import META as ACCOUNTS_META
+from .accounts import Accounts
 from .days import trading_day, trading_day_start_ms
 from .market_stream import Market, MarketStream
 from .prices import Prices
@@ -68,12 +70,32 @@ async def record(
     `prices` (stage H4 part C3, D76): the markets change while recording, by the session and the
     open positions (`prices.py`); `markets` is then ignored."""
     log = RawLog(data_dir, clock)
+    accounts = Accounts()
+
+    def learn(rec: dict) -> None:
+        """A file opened at midnight begins with the environment and the account numbers (D114):
+        neither comes again before the next start."""
+        if rec["src"] == "market":
+            return
+        accounts.feed(rec)
+        known = accounts.kept()
+        if known is not None:
+            log.keep(ACCOUNTS_META, **known)
+
+    listeners: list[Callable[[dict], None]] = [learn]
+
+    def to_all(rec: dict) -> None:
+        for listener in listeners:
+            listener(rec)
+
+    log.listener = to_all
     if alerts is not None:
+        alerts.env = env
         day = trading_day(log.clock())
         found = alerts.catch_up(log.path_for(day), day.isoformat())
         if found:
             status(f"alerts: {found} earlier today, replayed from the log (no sound)")
-        log.listener = alerts.on_record
+        listeners.append(alerts.on_record)
     rest = RestReader(endpoints.rest, api_key, log, status=status)
     tasks: list[asyncio.Task] = []
     fills_task: asyncio.Task | None = None
@@ -115,15 +137,9 @@ async def record(
         market = MarketStream(
             endpoints.market_data, api_key, [], log, status=status, sleep=sleep, dynamic=True
         )
-        watcher = Prices(data_dir, market, status=status, clock=clock)
+        watcher = Prices(data_dir, market, status=status, clock=clock, env=env)
         watcher.start()  # the positions open now, before any new frame
-        listeners = [f for f in (log.listener, watcher.on_record) if f is not None]
-
-        def to_all(rec: dict) -> None:
-            for listener in listeners:
-                listener(rec)
-
-        log.listener = to_all
+        listeners.append(watcher.on_record)
     elif markets:
         market = MarketStream(
             endpoints.market_data, api_key, markets, log, status=status, sleep=sleep

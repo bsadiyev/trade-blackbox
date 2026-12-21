@@ -27,11 +27,18 @@ def alerts_before(data_dir: Path, day: str) -> Path:
     return Path(data_dir) / f"alerts_{prior.isoformat()}.jsonl"
 
 
-def mark(data_dir: Path, day: str, threshold: int) -> dict[str, Any] | None:
-    """Why `day` is marked, or None."""
+def mark(data_dir: Path, day: str, threshold: int, env: str = "") -> dict[str, Any] | None:
+    """Why `day` is marked in `env`, or None. A day of violations in the sandbox marks nothing on a
+    live account (D114). Without `env`, the first environment that marks the day. An alert without
+    an environment, written before D114, counts in every one."""
     from .alerts.live import feed, read_alert_rows
 
     rows = read_alert_rows(alerts_before(data_dir, day)) or []
+    if not env:
+        envs = sorted({r["env"] for r in rows if r.get("env")})
+        if envs:
+            return next((m for e in envs if (m := mark(data_dir, day, threshold, e))), None)
+    rows = [r for r in rows if r.get("type") != "alert" or r.get("env", env) == env]
     broken = breaks(feed(rows, everything=True))  # also rules not shown on the dashboard
     after_limit = any(v["code"] in AFTER_LIMIT for v in broken)
     if not after_limit and len(broken) < max(1, threshold):

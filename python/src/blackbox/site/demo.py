@@ -437,20 +437,19 @@ class Demo:
         raise DemoError("No recording for this day.", 404)
 
     def checkout_state(self, raw_day: Any, mono: float) -> tuple[int, dict[str, Any]]:
-        from ..checkout import checkout_path, facts, read_checkout
+        from ..checkout import checkout_path, day_facts, read_checkout
 
         day = self._checkout_day(raw_day)
         with self.lock:
             self._now(mono)
             view = self._view()
-            presses = read_presses(press_path(self.data, day))
             return 200, {
                 "ok": True,
                 "day": day,
                 "weekday": date.fromisoformat(day).strftime("%a"),
                 "today": True,
                 "recording": not self.ended,
-                "facts": facts(view, presses),
+                **day_facts([view]),
                 "saved": read_checkout(checkout_path(self.data, day)),
                 "now_ms": self.vnow,
                 "site": True,

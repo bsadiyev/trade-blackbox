@@ -361,6 +361,7 @@ def _telegram(tg_cfg, tg_settings: dict, status):
 
 def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -> None:
     """Day summary of every trading day the run touched, to Telegram. Never fails `record`."""
+    from .accounts import accounts_hidden
     from .rebuild import read_log, rebuild_log, trade_row
     from .summary import summary_lines
     from .telegram import session_notes
@@ -373,7 +374,9 @@ def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -
         if log_path.is_file():
             try:
                 result = rebuild_log(log_path)
-                lines = summary_lines(day.isoformat(), (trade_row(t) for t in result.trades))
+                rows = [trade_row(t) for t in result.trades]
+                hide = accounts_hidden(data_dir)
+                lines = summary_lines(day.isoformat(), rows, result.accounts, hide)
                 for who, error in telegram.day_summary(lines, session_notes(read_log(log_path))):
                     if error is None:
                         print(f"telegram: day summary {day} sent to {who}")
@@ -461,6 +464,7 @@ def _rebuild_after_record(data_dir: Path, start_ms: int, stop_ms: int) -> None:
 
 
 def _rebuild_and_report(log_path: Path, out_dir: Path, day_text: str) -> None:
+    from .accounts import accounts_hidden
     from .dashboard import write_report
     from .rebuild import rebuild_file, trade_row
     from .summary import summary_lines
@@ -472,7 +476,9 @@ def _rebuild_and_report(log_path: Path, out_dir: Path, day_text: str) -> None:
     print(f"fills : {len(result.fills)} -> {fills_path}")
     print(f"trades: {len(result.trades)} ({open_trades} still open) -> {trades_path}")
     print(f"report: {report_path}")
-    for line in summary_lines(day_text, (trade_row(t) for t in result.trades)):
+    rows = [trade_row(t) for t in result.trades]
+    hide = accounts_hidden(log_path.parent)
+    for line in summary_lines(day_text, rows, result.accounts, hide):
         print(line)
 
 
@@ -920,18 +926,25 @@ def _alerts(args: argparse.Namespace) -> int:
         settings = _alert_settings(args.config)
     if settings is None:
         return 2
+    from .accounts import account_text, accounts_before, accounts_hidden, read_accounts, with_names
     from .alerts.plan import plan_path, read_plans
     from .marked import mark
-    from .presses import close_time, press_path, read_presses
+    from .presses import close_times, press_path, read_presses
     from .sessions import sessions_before
 
     plans = read_plans(plan_path(log_path.parent, day_text))
-    closed_at = close_time(read_presses(press_path(log_path.parent, day_text)))
-    closes = {day_text: closed_at} if closed_at is not None else {}
+    known = read_accounts(log_path)
+    presses = read_presses(press_path(log_path.parent, day_text))
+    closes = {day_text: close_times(presses, known)}
     marks = partial(mark, log_path.parent)
     sessions = sessions_before(log_path.parent, day_text)
     rows: list = []
-    alerts = replay(read_log(log_path), settings, plans, closes, marks, sessions, versions, rows)
+    before = accounts_before(log_path)
+    alerts = replay(
+        read_log(log_path), settings, plans, closes, marks, sessions, versions, rows, before
+    )
+    hide = accounts_hidden(log_path.parent)
+    names = {int(n): n for n in before.names(before.traded, hide).values()}
     out_dir = Path(args.out) if args.out else data_dir
     out_path = out_dir / f"alerts_{day_text}.jsonl"
     write_alerts(out_path, settings, rows)
@@ -945,7 +958,9 @@ def _alerts(args: argparse.Namespace) -> int:
         row = a.as_dict()
         trade = f" trade {a.trade_no}" if a.trade_no is not None else ""
         clock = row["time_utc"][11:19]
-        print(f"{clock} UTC  account {a.account}{trade}  {a.severity:<7} {a.code}: {a.message}")
+        no = names.get(a.account, a.account)
+        where = f"{account_text(no, capital=False)}{trade}"
+        print(f"{clock} UTC  {where}  {a.severity:<7} {a.code}: {with_names(a.message, names)}")
     print(f"alerts: {len(alerts)} -> {out_path}")
     return 0
 

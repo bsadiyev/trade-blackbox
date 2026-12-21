@@ -137,11 +137,11 @@ class Own:
 
     def _session(self) -> dict[str, Any]:
         """Today's session (stage H4 part C3, D76): on from "Start session" until "End the day"."""
-        from ..presses import day_close
+        from ..presses import day_close, presses_in
         from ..session_markets import session_now
 
         day = self._today().isoformat()
-        close = day_close(read_presses(press_path(self.folder, day)))
+        close = day_close(presses_in(read_presses(press_path(self.folder, day)), self.key_env()))
         on, markets, started = session_now(self.folder, day, close["recv_ms"] if close else None)
         return {
             "on": on,
@@ -214,12 +214,17 @@ class Own:
         out = {}
         for key in ("process_mode", "day_plan"):  # both on unless turned off
             out[key] = saved[key] if isinstance(saved.get(key), bool) else True
+        out["hide_accounts"] = saved.get("hide_accounts") is True
         return out
 
     def set_display(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        names = {"process_mode": "process mode", "day_plan": "day plan first"}
+        names = {
+            "process_mode": "process mode",
+            "day_plan": "day plan first",
+            "hide_accounts": "hide account numbers",
+        }
         if len(body) != 1 or not all(k in names and isinstance(v, bool) for k, v in body.items()):
-            return 400, {"ok": False, "message": "process_mode or day_plan: true or false"}
+            return 400, {"ok": False, "message": f"{' or '.join(names)}: true or false"}
         ((key, on),) = body.items()
         done = self._hand({"kind": "display", key: on, "recv_ms": self._now_ms()})
         return 200, {
@@ -273,6 +278,7 @@ class Own:
                 "tg_name": "",
                 "process_mode": display["process_mode"],
                 "day_plan": display["day_plan"],
+                "hide_accounts": display["hide_accounts"],
             },
             "key": {"saved": key, "masked": "", "error": None},
             "telegram": {"saved": False, "masked": "", "error": None},
@@ -455,7 +461,8 @@ class Own:
         from ..marked import RULE, consequence, mark, reason
 
         rule = next((s.settings for s in ceiling if s.name == RULE), None)
-        found = mark(self.folder, day.isoformat(), rule["violations"]) if rule else None
+        env = self.key_env() or ""
+        found = mark(self.folder, day.isoformat(), rule["violations"], env) if rule else None
         if found is None:
             return None
         return {**found, "reason": reason(found), "consequence": consequence(rule["action"])}
@@ -542,24 +549,24 @@ class Own:
         return day
 
     def checkout_state(self, raw_day: Any) -> tuple[int, dict[str, Any]]:
+        from ..accounts import accounts_hidden
         from ..alerts.live import read_alert_file
-        from ..checkout import checkout_path, facts, read_checkout
+        from ..checkout import checkout_path, day_facts, read_checkout
         from ..rebuild import builder_for, read_log
-        from ..view import day_view
+        from ..view import day_views
 
         day = self._checkout_day(raw_day)
         today = self._today().isoformat()
         presses = read_presses(press_path(self.folder, day))
         log = self._log(day)
         alerts = read_alert_file(self.folder / f"alerts_{day}.jsonl")
-        view = (
-            day_view(  # the facts need no prices: the market data, most of a day's log, is skipped
-                read_log(log, market=False),
-                day,
-                alerts=alerts,
-                presses=presses,
-                builder=builder_for(log),
-            )
+        views = day_views(  # the facts need no prices: the market data, most of a log, is skipped
+            read_log(log, market=False),
+            day,
+            alerts,
+            presses,
+            builder_for(log),
+            accounts_hidden(self.folder),
         )
         return 200, {
             "ok": True,
@@ -567,7 +574,7 @@ class Own:
             "weekday": date.fromisoformat(day).strftime("%a"),
             "today": day == today,
             "recording": self._running(),
-            "facts": facts(view, presses),
+            **day_facts(views),
             "saved": read_checkout(checkout_path(self.folder, day)),
             "site": True,
             "stored": "Kept in your account, beside the recording.",

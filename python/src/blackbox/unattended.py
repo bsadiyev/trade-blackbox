@@ -79,6 +79,7 @@ def open_days(data_dir: Path, today: str) -> list[str]:
 
 def rebuild_day(data_dir: Path, day: str) -> tuple[list[str], list[str]]:
     """Tables and report of one day. Returns the summary lines and the notes for the message."""
+    from .accounts import accounts_hidden
     from .dashboard import write_report
     from .logfiles import log_file
     from .rebuild import read_log, rebuild_file, trade_row
@@ -88,7 +89,8 @@ def rebuild_day(data_dir: Path, day: str) -> tuple[list[str], list[str]]:
     log = log_file(data_dir, day)
     _, _, result = rebuild_file(log, Path(data_dir), day)
     write_report(log, Path(data_dir), day)
-    lines = summary_lines(day, (trade_row(t) for t in result.trades))
+    rows = [trade_row(t) for t in result.trades]
+    lines = summary_lines(day, rows, result.accounts, accounts_hidden(data_dir))
     return lines, session_notes(read_log(log, market=False))
 
 

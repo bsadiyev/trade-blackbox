@@ -60,6 +60,12 @@
   .strip { padding: 10px max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px))); font-size: 13px; color: var(--dim); background: var(--plain); }
   .strip b { font-weight: 600; color: var(--text); }
 
+  /* sandbox and live traded on one day: a card with the totals of each, the pressed one is shown below */
+  .envs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .envs[hidden] { display: none; }
+  .envs button { font: inherit; color: var(--text); text-align: left; cursor: pointer; display: grid; gap: 4px; }
+  .envs button[aria-pressed="true"] { border-color: var(--text); }
+  .envs .v { font: 600 24px/1.2 var(--mono); } .envs .s { font-size: 13px; color: var(--dim); }
   /* account switch */
   .accounts { display: flex; gap: 8px; flex-wrap: wrap; }
   .accounts button { font: 600 13px var(--sans); color: var(--dim); background: var(--panel); border: 1px solid var(--line);
@@ -224,6 +230,7 @@
 <div class="strip" id="meta"></div>
 
 <main class="wrap">
+  <div class="envs" id="envs" role="group" aria-label="Environment" hidden></div>
   <div class="accounts" id="accounts"></div>
   <section class="grid5" id="kpis" aria-label="Day summary"></section>
   <section id="day" aria-label="Chronology of the day"></section>
@@ -256,7 +263,7 @@ const store = {
 const embedded = JSON.parse($("data").textContent);
 // an embedded live view (the demo snapshot of a session) looks like the live page: dark by default
 const mode = embedded && embedded.status?.mode !== "live" ? "report" : "live";
-let view = null, account = Number(store.get("bb-account")) || 1;
+let day = null, view = null, env = store.get("bb-env"), account = Number(store.get("bb-account")) || 1;
 let tz = store.get("bb-tz") || "NY";
 // one choice with the other screens (theme.js) when the app serves the report; a file on disk keeps its own
 const isTheme = t => t === "light" || t === "dark";
@@ -338,7 +345,15 @@ function setTheme() {
 
 // ---- render
 function render() {
-  if (!view) return;
+  if (!day) return;
+  // sandbox and live traded on one day (D114): two days, each with its own totals; one is open below
+  const days = [day, ...(day.others || [])];
+  view = days.find(d => d.env === env) || day;
+  $("envs").hidden = days.length < 2;
+  $("envs").innerHTML = days.length < 2 ? "" : days.map(d => {
+    const closed = d.accounts.reduce((n, a) => n + a.summary.closed, 0), net = d.accounts.reduce((n, a) => n + a.summary.net_usd, 0);
+    return `<button type="button" class="card" data-env="${esc(d.env)}" aria-pressed="${d === view}"><span class="cap">${esc(d.env)}</span><span class="v">${usd(net, true)}</span><span class="s">${plural(closed, "trade")} closed · limits and rule breaks of its own</span></button>`;
+  }).join("");
   const st = view.status, rules = view.rules || {};
   const accounts = view.accounts;
   if (!accounts.some(a => a.no === account)) account = accounts.length ? accounts[0].no : 1;
@@ -354,7 +369,7 @@ function render() {
 
   header(st, accounts);
   $("accounts").innerHTML = accounts.length > 1 ? accounts.map(a =>
-    `<button type="button" data-acc="${a.no}" class="${a.no === account ? "on" : ""}">Account ${a.no}</button>`).join("") : "";
+    `<button type="button" data-acc="${a.no}" class="${a.no === account ? "on" : ""}">${esc(a.name)}</button>`).join("") : "";
   $("accounts").style.display = accounts.length > 1 ? "" : "none";
 
   kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, rules);
@@ -442,7 +457,7 @@ function dayCards(c, ends) {
     <span class="t">${clock(e.time_ms)}<span>min ${Math.max(0, Math.floor((e.time_ms - c.start_ms) / 60000))}</span></span>
     <span><b>${esc(e.title)}</b><small>${e.kind === "peak" ? `<span class="m">${usd0(c.peak)}</span> closed` : esc(e.text)}</small></span></li>`).join("");
   const flagged = c.flagged.length ? `<p class="note">${plural(c.flagged.length, "trade")} with a gap in the recording (` +
-    c.flagged.map(f => `trade ${f.trade_no}${many ? `, account ${f.account}` : ""}`).join("; ") + "): the results here can be off.</p>" : "";
+    c.flagged.map(f => `trade ${f.trade_no}${many ? `, ${esc(f.name)}` : ""}`).join("; ") + "): the results here can be off.</p>" : "";
   const day = `<section class="card"><div class="card-h"><div><h2>The day, minute by minute</h2>
     <p>Closed result after fees${many ? ", all accounts, copies of one entry counted once" : ""}. Minutes count from the first entry.</p></div>
     <div class="fig">First sign to the last entry or add<b>${fig}</b>${under}</div></div>
@@ -534,7 +549,7 @@ function header(st, accounts) {
   $("rec-text").textContent = st.mode === "report" ? "REPORT" : st.recording ? "REC" : st.stopped ? "STOPPED" : "NO DATA";
   $("tz").textContent = `${clock(view.now_ms)} ${tz === "NY" ? "NY" : "local"}`;
   const parts = [`<b class="m">${esc(view.day)}</b>`];
-  if (accounts.length) parts.push(`Account ${account}`);
+  if (accounts.length) parts.push(esc((accounts.find(a => a.no === account) || accounts[0]).name));
   if (st.mode === "live" && !st.stopped) {
     parts.push(st.account_age_sec == null ? "account stream: no data"
       : st.account_age_sec * 1000 < 45000 ? "streams ok" : `account stream silent ${words(st.account_age_sec)}`);
@@ -600,10 +615,10 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
       n + other ? plural(n + other, "rule break") + (other ? "" : ` in ${plural(broken.length, "trade")}`) : "no rule breaks"));
   }
   // trades
-  const open = trades.filter(t => t.open).length;
+  const unseen = trades.filter(t => t.unseen).length, open = trades.filter(t => t.open).length - unseen;
   const lim = rules.trade_limit;
   const v = lim != null ? `${trades.length} <small>of</small> <span class="set">${num(lim, 0)}</span>` : String(trades.length);
-  out.push(kpi("Trades", v, `${trades.length - open} closed · ${open} open` + (lim != null ? " · your max trades per day" : "")));
+  out.push(kpi("Trades", v, `${trades.length - open - unseen} closed · ${open} open${unseen ? ` · ${unseen} exit not seen` : ""}` + (lim != null ? " · your max trades per day" : "")));
   $("kpis").innerHTML = out.join("");
 }
 
@@ -692,7 +707,7 @@ function table(trades, byTrade) {
       .concat(t.carried ? [`<span class="tag data">opened on an earlier day</span>`] : [])
       .concat(t.incomplete.map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagName(f))}</span>`));
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);
-    const res = t.open ? '<span class="dim">open</span>'
+    const res = t.open ? `<span class="dim">${t.unseen ? "exit not seen" : "open"}</span>`
       : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : rr(t.result_r)}`;
     // dollars over the entry risk would read as a price that went that far past the stop (D103)
     // one unit in the column: dollars, and R under them where it is honest
@@ -759,18 +774,22 @@ function legendCard() {
 $("tz").addEventListener("click", () => { tz = tz === "NY" ? "LOCAL" : "NY"; store.set("bb-tz", tz); render(); });
 $("theme").addEventListener("click", () => { theme = theme === "light" ? "dark" : "light"; store.set("bb-theme", theme); setTheme(); });
 addEventListener("storage", e => { if (e.key === "bb-theme" && isTheme(e.newValue)) { theme = e.newValue; setTheme(); } });
+$("envs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-env]");
+  if (b) { env = b.dataset.env; store.set("bb-env", env); render(); $("envs").querySelector('[aria-pressed="true"]').focus(); }
+});
 $("accounts").addEventListener("click", e => {
   const b = e.target.closest("button[data-acc]");
   if (b) { account = Number(b.dataset.acc); store.set("bb-account", String(account)); render(); }
 });
 
 setTheme();
-if (embedded) { view = embedded; render(); }
+if (embedded) { day = embedded; render(); }
 else {
   async function poll() {
     try {
       const r = await fetch("api/view", {cache: "no-store"});
-      if (r.ok) { view = await r.json(); render(); }
+      if (r.ok) { day = await r.json(); render(); }
     } catch (e) { $("rec-text").textContent = "OFFLINE"; $("rec").classList.remove("on"); }
     setTimeout(poll, 2000);
   }

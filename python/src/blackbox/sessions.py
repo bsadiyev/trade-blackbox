@@ -42,6 +42,7 @@ class Session:
     start: float
     last_exit: float | None = None
     open: set[str] = field(default_factory=set)  # market ids
+    env: str = ""  # the environment of its account (D114)
 
     @property
     def day(self) -> str:
@@ -74,6 +75,7 @@ class Session:
 def sessions_before(folder: Path, day: str) -> dict[str, Session]:
     """The sessions, by account id, as they were when trading day `day` began: from the log of the
     day before, and one more day back when a session there may itself have begun earlier."""
+    from .accounts import accounts_before
     from .alerts.engine import OUTCOME_PARAMS, AlertSession
     from .rebuild import read_log
 
@@ -88,6 +90,7 @@ def sessions_before(folder: Path, day: str) -> dict[str, Session]:
         if not logs:
             break
         session = AlertSession({p.name: p.default for p in OUTCOME_PARAMS}, ())
+        session.know(accounts_before(logs[0]))
         for path in logs:
             for rec in read_log(path, market=False):
                 session.feed(rec)

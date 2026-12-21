@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — Sandbox and live counted apart, accounts named (D114)
+- A day with a sandbox and a live key: each has its own limits, pauses, rule breaks, session deadline, "End the day" and
+  result, and a day of violations in one does not mark the next day of the other. Accounts of one environment stay
+  connected as before. The rules and the day plan are common; their limits count from zero in each environment.
+- The session screen shows the environment of the key in use. The report has a result for each environment, and pressing
+  one shows its trades; the check-out has a block for each.
+- An account is called `Live ··4821`, the environment and the last digits of its number, in place of "Account 1": on the
+  screens, in the console and in Telegram. More digits when two end alike. The second Telegram recipient gets no digits.
+  "Hide account numbers" in the screen settings turns them off.
+- A position open when the key changes no longer stays open on the screens: its trade says "exit not seen" and is marked
+  incomplete.
+- New in the files: the `env` column in `trades_<day>.csv`, `env` in alerts and presses, and one `accounts` line at the
+  top of a log opened at midnight. Recorded days can be rebuilt as before.
+
 ## [0.4.10] — 2026-12-22
 
 ### 2026-12-22 — A new picture of the day report

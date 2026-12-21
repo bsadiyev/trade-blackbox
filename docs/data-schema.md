@@ -15,7 +15,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `plan_<day>.jsonl` | the day plan | implemented (stage 10b, D55) |
 | `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
-| `display.json` | the app's screen settings `process_mode` and `day_plan` (D79), on the website | implemented (stage H3 part C, D68; H4 part C1) |
+| `display.json` | the screen settings: `process_mode` and `day_plan` (D79) on the website, `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
 | `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
 
@@ -23,7 +23,8 @@ CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`..
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
 
 The raw log and the CSV files contain your account ids. Do not commit or share them as they are.
-`report_<day>.html` has no account, order or fill ids (accounts are numbered), but it shows your trades and results.
+`report_<day>.html` has no account, order or fill ids. It names an account by its environment and the last digits of its
+number, `Live ··4821` (D114), or `Account 1` with "Hide account numbers" on, and it shows your trades and results.
 
 ## Raw log: `events_<day>.jsonl`
 
@@ -64,6 +65,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
 | `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
+| `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
 | `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
 | `unattended` | `carried: true` on the copy after a `rotate` | `record` starts with `--unattended`; the copy is at the top of every new day file (D63) |
@@ -116,6 +118,7 @@ One row per round trip: flat → flat. A reduction keeps the trade open; a rever
 | Risk | `stop_at_entry`, `initial_risk_usd`, `result_r`, `mae_r`, `mfe_r`, `risk_usd_max`, `size_at_max_risk`, `max_uncovered_size`, `no_stop_sec` |
 | Exit | `exit_reason` (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, `LIQUIDATION`, `REVERSAL`, `SYSTEM`), `close_reason` (as sent by the firm) |
 | Quality | `incomplete` (empty = trust the numbers; else a comma list), `sanity` (`ok` or a comma list of flags) |
+| Environment | `env` (`sandbox` or `live`, from the `start` record before the trade; empty = unknown), the last column (D114) |
 
 Definitions:
 - `entry_size` = the whole first order; `adds` and `partial_exits` count orders, not fills.
@@ -173,7 +176,7 @@ Written live by `record` (stage 7, D34) and by `alerts --replay` from the raw lo
 rewrites the file when it starts, from the day's log so far, then appends each alert as it happens; a live alert
 can differ from the replay only in the rare case D34 describes. The file holds every alert, whatever the rule's
 `channels`; the dashboard shows those of rules with `"dashboard"` in `channels`. No account, order or fill ids; accounts are numbered
-in the order of their first trade, as in the report.
+in the order of their first trade, and `message` says `account 1`: the screens put the account's name there (D114).
 
 The first line holds the settings the alerts were made with:
 
@@ -220,7 +223,8 @@ Then one line per alert, in time order:
 | `type` | `alert` |
 | `time_utc` | server time of the alert. A timed alert (no stop, deadline, stop late) carries the moment it became due |
 | `trading_day` | New York trading day of `time_utc` |
-| `account` | account number (1, 2, ...), never the id |
+| `account` | the account's place in the day (1, 2, ...), never the id or the firm's number |
+| `env` | `sandbox` or `live`: the environment whose limits, pauses and rule breaks the alert counts in (D114). Absent in older files |
 | `rule` | the rule's name in `alerts.toml` (`[rules.<name>]`) |
 | `template` | the kind of rule: a behavior pattern or an own-rule template |
 | `code` | what happened (table below) |
@@ -327,7 +331,7 @@ What the trader does on the website waits in `inputs/<id>/inbox/`, one JSON obje
 | `no_session` | — | a `no_session` line of `plan_<day>.jsonl` |
 | `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
 | `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
-| `display` | `process_mode` and/or `day_plan` | `display.json` |
+| `display` | `process_mode`, `day_plan` and/or `hide_accounts` | `display.json` |
 | `session` | `markets` (up to 3, `provider:COIN`) | a line of `session_<day>.jsonl` (D76) |
 
 Every input has `recv_ms`, the time of the action, epoch ms. `inputs/<id>/watching` is touched by the website while a
@@ -361,6 +365,7 @@ rebuilt from it. One JSON object per line, appended; the day is the New York tra
 |---|---|
 | `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button. `close`: "Close the day" (stage 10c, D56); the first one of a day counts, there is no undo |
 | `by` | only on a `close` line: `limit` when the limit on rule breaks closed the day (D99). Absent on a press |
+| `env` | `sandbox` or `live`: the environment the press belongs to (D114). Absent in older files: then the one recorded at `recv_ms` |
 | `recv_ms` | PC time of the press, epoch ms |
 | `server_ms` | Server time the screen showed at the press (the PC time mapped by the newest frame's offset, D24); `null` if unknown |
 

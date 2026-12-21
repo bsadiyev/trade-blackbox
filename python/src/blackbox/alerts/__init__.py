@@ -6,8 +6,9 @@ import json
 from collections.abc import Iterable
 from pathlib import Path
 
+from ..accounts import Accounts
 from ..sessions import Session
-from .engine import Alert, AlertSession, Marks
+from .engine import ANY, Alert, AlertSession, Marks
 from .params import SettingsError
 from .plan import alert_row
 from .settings import DEFAULT_FILE, Settings, describe, load, parse
@@ -30,19 +31,22 @@ def replay(
     records: Iterable[dict],
     settings: Settings,
     plans: Iterable[dict] = (),
-    closes: dict[str, float] | None = None,
+    closes: dict[str, float] | dict[str, dict[str, float]] | None = None,
     marks: Marks | None = None,
     sessions: dict[str, Session] | None = None,
     versions: Iterable[tuple[int, Settings]] = (),
     rows: list[Alert | dict] | None = None,
+    accounts: Accounts | None = None,
 ) -> list[Alert]:
     """Run the rules over a finished log, in the order the frames were received. `plans`: the
     day plan versions (`plan.read_plans`), applied from the time each was saved (stage 10b).
-    `closes`: trading day -> server time the trader closed it (stage 10c).
+    `closes`: trading day -> server time the trader closed it (stage 10c), or that time by
+    environment (`presses.close_times`, D114).
     `marks`: why a day is marked after the day before it (`marked.mark`).
     `sessions`: the sessions going on when the log begins (`sessions.sessions_before`, D93).
     `versions`: settings that took effect during the day, after `settings` (`lock.day_versions`,
-    D105). `rows`: a list that gets what `write_alerts` writes, in the order it happened."""
+    D105). `accounts`: what is known of them before the log (`accounts.accounts_before`).
+    `rows`: a list that gets what `write_alerts` writes, in the order it happened."""
     rows = [] if rows is None else rows
     session = AlertSession(
         settings.outcome,
@@ -56,11 +60,17 @@ def replay(
         versions=versions,
         on_settings=lambda _, row: rows.append(row),
     )
-    for day, at in (closes or {}).items():
-        session.engine.close_day(day, at)
+    if accounts is not None:
+        session.know(accounts)
+    for day, times in (closes or {}).items():
+        for env, at in times.items() if isinstance(times, dict) else [(ANY, times)]:
+            session.engine.close_day(day, at, env)
     for rec in records:
         session.feed(rec)
-    return session.finish()
+    found = session.finish()
+    numbers = session.engine.numbers
+    session.engine.accounts.traded = sorted(numbers, key=numbers.__getitem__)
+    return found
 
 
 def write_alerts(path: Path, settings: Settings, rows: Iterable[Alert | dict]) -> None:

@@ -599,6 +599,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-cf .tb-cf-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-l); padding: 12px 0;
                     border-top: 1px solid var(--divider); }
 .tb-cf .tb-cf-row:first-child { border-top: 0; }
+.tb-cf-env { margin: 22px 0 0; font-size: 17px; font-weight: 600; }
 .tb-cf-h { margin: 10px 0 0; font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--text-soft); }
 .tb-cf-ok { color: var(--ok); }
 .tb-cf-missed { color: var(--pause-ink); }

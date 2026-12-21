@@ -160,7 +160,8 @@ python -m blackbox rebuild --day 2026-12-02
     no stop    4 trades, 2 min 10 s in total
   ```
   `net` is after fees; R counts only trades that had a stop at entry. With several accounts each gets its own
-  block, numbered `account 1`, `account 2` in the order of their first trade (ids are never shown).
+  block, named by its environment and the last digits of its number, `Live ··4821` (D114), or `Account 1` while the
+  number is unknown. The account id and the whole number are never shown.
   An `incomplete` line lists the flags of rows that cannot be fully trusted.
 
 ### Compress old logs
@@ -199,7 +200,7 @@ or the app. On a Linux server it runs as a service: [server.md](server.md).
 python -m blackbox alerts --replay --day 2026-12-02
 ```
 - Runs the alert rules over `events_<day>.jsonl` and writes `alerts_<day>.jsonl` next to it, then prints one line
-  per alert, for example `20:09:07 UTC  account 1 trade 3  pause   fast_reentry: Entry 41 s after a loss`.
+  per alert, for example `20:09:07 UTC  Sandbox ··0377 trade 3  pause   fast_reentry: Entry 41 s after a loss`.
   Offline: no key, no network. `--file PATH` and `--out DIR` work as for `rebuild`.
 - Settings: `alerts.toml` in the folder you run the command from (beside `.env`), or `--config PATH`.
   Without it every behavior pattern runs with its defaults. Start from the template:
@@ -215,7 +216,7 @@ python -m blackbox alerts --replay --day 2026-12-02
 - `record` loads `alerts.toml` (or `--config PATH`) at start and prints `alerts: N rules from ... -> console,
   dashboard, sound`. A broken file stops it before anything is recorded; fix the file or add `--no-alerts`.
 - Each alert prints one console line, for example
-  `14:44:05 ALERT PAUSE fast_reentry: Entry 20 s after a loss (account 1, trade 4)`,
+  `14:44:05 ALERT PAUSE fast_reentry: Entry 20 s after a loss (Sandbox ··0377, trade 4)`,
   plays a Windows sound (info: Asterisk, pause: Exclamation, violation and limit: Critical Stop) and appears in the
   dashboard's Alerts panel. A rule's `channels` decides which of these it uses; `alerts_<day>.jsonl` always
   gets every alert.
@@ -343,6 +344,11 @@ python -m blackbox app
   "Open the live dashboard", day reports on the Reports tab. The settings cards cannot change while recording.
 - "Process mode" on the Session tab: on, the session screen shows the state large and the day result small;
   off, the day result large. It applies at once, also while recording.
+- "Hide account numbers" beside it: on, the screens, messages and new reports say `Account 1` instead of
+  `Live ··4821`, for a screenshot. Reports made before keep the digits.
+- Sandbox and live on one day (D114): each has its own limits, pauses, rule breaks and "End the day". The session screen
+  shows the environment of the key in use, the report and the check-out show both. A position left open when the key
+  changes is no longer watched; its trade is marked "exit not seen".
 - Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Today's plan" screen, filled in
   from yesterday's plan (or your alert rules). Change a number to make it stricter for today; a value above your
   rule keeps "Start with this plan" off until it is fixed. Set the session start (New York time) or leave it empty

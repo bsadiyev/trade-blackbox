@@ -37,9 +37,7 @@
   <div class="tb-dp-banner" id="earlier" role="note" hidden></div>
   <section class="tb-card" aria-label="Facts of the day">
     <h2 class="tb-sec">Facts of the day · from the recording</h2>
-    <div id="keptBox" hidden><h3 class="tb-cf-h">Kept</h3><dl class="tb-cf" id="kept"></dl><h3 class="tb-cf-h">Counted</h3></div>
-    <dl class="tb-cf" id="facts"></dl>
-    <div class="tb-cf-end" id="end"></div>
+    <div id="days"></div>
   </section>
   <section class="tb-card" aria-label="Irritation">
     <fieldset class="tb-scale is-wide"><legend>Irritation over the day · optional, asked once</legend>
@@ -77,15 +75,20 @@ function dur(sec) {
 const times = list => list.map(t => `<span class="m">${clockAt(t)}</span>`).join(" · ");
 const row = (name, value, sub) => `<div class="tb-cf-row"><dt>${name}${sub ? `<span class="tb-s">${sub}</span>` : ""}</dt><dd>${value}</dd></div>`;
 
+// sandbox and live traded on one day are two sets of facts (D114), each under its name
 function facts() {
-  const f = out.facts, b = f.broken, unknown = "not checked";
+  const all = [out.facts, ...(out.others || [])];
+  $("days").innerHTML = all.map(f => (all.length > 1 ? `<h3 class="tb-cf-env">${esc(f.env)}</h3>` : "") + dayFacts(f)).join("")
+    + (all.some(f => f.limit_ms != null) ? '<div style="margin-top:10px">Review tomorrow.</div>' : "");
+}
+function dayFacts(f) {
+  const b = f.broken, unknown = "not checked";
   // what was kept (D91), before what was broken; a fact only once its occasion arose
   const kept = f.kept || [];
-  $("keptBox").hidden = !kept.length;
-  $("kept").innerHTML = kept.map(k => row(esc(k.label), k.value != null ? `<span class="${k.missed ? "tb-cf-missed" : "tb-cf-ok"}">${esc(k.value)}</span>`
-    : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("");
+  const keptBox = !kept.length ? "" : '<h3 class="tb-cf-h">Kept</h3><dl class="tb-cf">' + kept.map(k => row(esc(k.label), k.value != null ? `<span class="${k.missed ? "tb-cf-missed" : "tb-cf-ok"}">${esc(k.value)}</span>`
+    : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("") + '</dl><h3 class="tb-cf-h">Counted</h3>';
   const broken = !f.alerts_known ? unknown : String(b.count);
-  $("facts").innerHTML = row("Trades", f.trades, esc(f.trades_on))
+  const counted = row("Trades", f.trades, esc(f.trades_on))
     + row("Rule breaks", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day.")
     + row("Entries during a pause", f.pause_entries.length, times(f.pause_entries))
     + row("Entries during a break", f.break_entries.length, times(f.break_entries))
@@ -100,8 +103,7 @@ function facts() {
   if (f.limit_ms != null && !(byLimit && f.limit_ms === f.closed_ms)) lines.push(`Daily limit${f.limit_text ? ` of ${esc(f.limit_text)}` : ""} reached at ${at(f.limit_ms)}.`);
   if (f.closed_ms != null) lines.push(`Day closed by ${!byLimit ? "you" : f.limit_text ? `your limit of ${esc(f.limit_text)}` : "your limit on rule breaks"} at ${at(f.closed_ms)}.`);
   if (late.length) lines.push(late.length === 1 ? `1 entry after it, at ${at(late[0])}.` : `${late.length} entries after it, the last at ${at(Math.max(...late))}.`);
-  $("end").innerHTML = lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div>`
-    + (f.limit_ms != null ? '<div style="margin-top:10px">Review tomorrow.</div>' : "");
+  return `${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div></div>`;
 }
 
 function steps() {

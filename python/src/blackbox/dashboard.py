@@ -24,6 +24,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .accounts import Accounts, accounts_hidden, read_accounts
 from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .assets import PREFIX, asset
 from .chronology import chronology, day_ends
@@ -39,7 +40,7 @@ from .presses import (
 )
 from .rebuild import _Builder, builder_for, read_log
 from .session import PAUSE_CODES
-from .view import _Status, day_view, view_of
+from .view import _Status, day_views, feed_of, view_of
 
 PLACEHOLDER = "__BLACKBOX_DATA__"
 ASSETS = "__BLACKBOX_ASSETS__"
@@ -92,11 +93,16 @@ def report_html(
     """The report page of one day from its records, its alert rows and its presses. `folder`: where
     the past days are, for the day ends; the website's demo builds it from a day in memory."""
     alerts = None if rows is None else {"feed": feed(rows), **rules_view(rows)}
-    view = day_view(records, day, alerts=alerts, presses=presses, builder=builder)
     every = None if rows is None else feed(rows, everything=True)
-    view["chronology"] = chronology(view, every, presses)
-    view["day_ends"] = day_ends(folder, day, view["trades"], rows)
-    return page(view)
+    views = day_views(records, day, alerts, presses, builder, accounts_hidden(folder))
+    for view in views:
+        nos, others = ([a["no"] for v in vs for a in v["accounts"]]
+                       for vs in ([view], [v for v in views if v is not view]))  # fmt: skip
+        mine = None if every is None else feed_of(every, nos, others)
+        view["chronology"] = chronology(view, mine, view["presses"])
+        view["day_ends"] = day_ends(folder, day, view["trades"], rows, view["env"].lower())
+    # sandbox and live traded on one day: two days on one page, each with its own totals (D114)
+    return page({**views[0], "others": views[1:]} if len(views) > 1 else views[0])
 
 
 class LogTail:
@@ -210,6 +216,7 @@ class LiveView:
                 alerts=alerts,
                 presses=presses,
                 process_mode=self.process_mode(),
+                hide_accounts=accounts_hidden(self.data_dir),
             )
             # "End the day" is offered for today only, never on a past day opened on purpose
             return {**view, "can_close": self.fixed_day is None}
@@ -225,12 +232,19 @@ class LiveView:
                 raise ValueError("a past day cannot be closed")
             with self.close_lock:  # no undo and no second close: the first press stays (stage 10c)
                 path = press_path(self.data_dir, trading_day(self.clock()).isoformat())
-                done = day_close(read_presses(path))
+                known = self._accounts()
+                env = known.env_at(self.clock())
+                done = day_close(known.presses(read_presses(path), env))
                 if done is not None:
                     return {"type": "press", **done}
-                return record_press(self.data_dir, kind, self.clock(), self.current()["now_ms"])
+                server_now = self.current()["now_ms"]
+                return record_press(self.data_dir, kind, self.clock(), server_now, env=env)
         server_now = self.current()["now_ms"]
-        return record_press(self.data_dir, kind, self.clock(), server_now)
+        env = self._accounts().env_at(self.clock())
+        return record_press(self.data_dir, kind, self.clock(), server_now, env=env)
+
+    def _accounts(self) -> Accounts:
+        return read_accounts(log_file(self.data_dir, self.fixed_day or trading_day(self.clock())))
 
 
 def press_body(raw: bytes) -> str | None:
