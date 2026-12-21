@@ -150,7 +150,7 @@ browser ── web ──reads──────────── traders/<id>/
 |---|---|
 | The database or a backup leaks | Keys are encrypted and not in backups; backups are encrypted before they leave the server (H4 part E) |
 | The website is broken into | It cannot open stored keys: they are sealed for the supervisor, which has no address reachable from outside |
-| The whole server is taken over | Less to attack: SSH by key only, two open ports, security updates of the system (set up by the server's administrator), `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5) |
+| The whole server is taken over | Less to attack: SSH by key only, two open ports, security updates of the system (set up by the server's administrator), `supervisor` unreachable from outside; a plan for traders to revoke their keys (H5b) |
 | One trader sees another's data | The trader comes from the web session only, never from an address or a form; every route has a test with a second user |
 | Password guessing, passwords leaked elsewhere | Argon2id hashes; attempts limited per visitor and account, per visitor and per account (D101); an optional second factor; a sign-in from a new browser or system is told by mail |
 | Someone signs up first with another person's address | Until the address is confirmed the latest sign-up sets the password, and the link works only with it (D84) |
@@ -260,8 +260,9 @@ notice. On several machines the same rule holds per worker: the launcher starts 
 
 ## Data and deletion
 
-The download, "Delete everything" and the backups come with H4 part E, before other traders' keys. Disconnecting a key
-works now.
+Disconnecting a key works now. During the small beta (H5a, D111) a trader asks for the deletion of everything on the
+website and the operator carries it out with `blackbox users delete`. The download, a "Delete everything" button and
+the backups come with H4 part E, before the beta with a wide circle of traders (H5b).
 
 - Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
   sealed key (with `supervisor`). No analytics, no third-party
@@ -270,7 +271,7 @@ works now.
 - **Download my data**: a zip of the trader's folder.
 - **Delete everything**: key, folder and user at once; backups roll over within 14 days. The page says so.
 - Backups: daily, encrypted, off the server, kept 14 days.
-- A privacy page and terms of use before H5. They are checked against the law on personal data where the owner and the
+- A privacy and beta terms page opens the small beta (H5a). Before H5b it is checked against the law on personal data where the owner and the
   traders live; some countries require such data to be stored inside the country, and that can decide where the server
   stands. This needs a person who knows that law.
 
@@ -326,7 +327,8 @@ depends on one provider; the formats are JSONL and SQLite, the installs systemd 
 | H2 | Recording around the clock on a server, for the owner's sandbox key, without a website | Done (2026-12-20): installed; a New York midnight closed the day by itself and a restart closed the log cleanly (D69, was seven days). The same log gives the same trades on the server and in the Windows program |
 | H3 | The website: open registration by email, the demo, sign-in, the four tabs, session screen, reports | Done: anyone can register and run the demo on the website over HTTPS (D69); the owner's own session in the browser comes with the keys of H4 |
 | H4 | Keys for every trader: the notice, workers per trader, shared bot, deletion, download, backups, partner key | Tests with two users on every route; a restore from backup tried; a security review passed |
-| H5 | Ready for many users | The privacy page, the terms of use with the key notice, the plan for a leak |
+| H5a | Small beta (D111): up to 20 traders with their own keys | The privacy and beta terms page, feedback and a deletion request on the website, a waiting list, `blackbox users` on the server |
+| H5b | Ready for many users | H4 done; the terms checked against the law on personal data; the plan for a leak |
 
 The author's beta on the Windows program goes on beside H2 and H3; what it finds goes into the shared code.
 
@@ -334,4 +336,4 @@ The author's beta on the Windows program goes on beside H2 and H3; what it finds
 
 | Question | Who | Needed by |
 |---|---|---|
-| Law on personal data | owner, with a specialist | H5 |
+| Law on personal data | owner, with a specialist | H5b |

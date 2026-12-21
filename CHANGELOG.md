@@ -14,6 +14,11 @@ Every entry carries the date the change was made.
 - `BLACKBOX_OWNER_EMAIL`: the operator is told by mail of each new confirmed account and of each trader joining the
   waiting list.
 
+### 2026-12-21 — A small beta first
+- The roadmap, the README and the hosted design split H5: a small beta of up to 20 traders with their own keys comes
+  next (H5a, D111), and the shared bot, backups and the rest of H4 come before a beta with a wide circle of traders
+  (H5b).
+
 ### 2026-12-21 — A shorter roadmap
 - `docs/roadmap.md` starts with what is happening now and what is next: the author's tests, then H5 (ready for many
   users), which opens a beta with a wide circle of traders. Done stages are one line each, H4 has a table of its parts,

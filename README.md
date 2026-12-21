@@ -199,9 +199,9 @@ with the demo, open to everyone; recording with a connected key on the server, i
 
 **Now:** the author tests the released version; what the tests find is fixed in short releases.
 
-**Next, the hosted version ready for many users:** alerts in Telegram through one shared bot, a download of your data,
-"Delete everything", encrypted backups, then a privacy page and terms of use. That opens a beta with a wide circle of
-traders.
+**Next, a small beta of the website:** up to 20 traders with their own keys, a privacy and beta terms page, feedback
+from the website. **Then, ready for many users:** alerts in Telegram through one shared bot, a download of your data,
+"Delete everything", encrypted backups, and a beta with a wide circle of traders.
 
 **After that:**
 
