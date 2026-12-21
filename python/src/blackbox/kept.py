@@ -77,11 +77,16 @@ def kept(
         ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
         fact("stop", "Stop at entry", ok, len(groups))
 
-    ended = [
-        p for p in pauses(feed, presses, offset) if p["released_ms"] and p["released_ms"] <= now
-    ]
-    held = sum(1 for p in ended if not any(p["start_ms"] < e < p["released_ms"] for e in entries))
-    fact("pause", "Pause kept", held, len(ended))
+    # an entry breaks a pause at once, pressed "I'm back" or not; one still running and not broken
+    # is not counted yet (D115)
+    held = broke = 0
+    for p in pauses(feed, presses, offset):
+        until = p["released_ms"] if p["released_ms"] is not None else float("inf")
+        if any(p["start_ms"] < e < until for e in entries):
+            broke += 1
+        elif until <= now and until != float("inf"):
+            held += 1
+    fact("pause", "Pause kept", held, held + broke)
 
     urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
     passed = [u for u in urges if u + URGE_WINDOW_MS <= now]

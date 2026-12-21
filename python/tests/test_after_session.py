@@ -227,10 +227,11 @@ def test_facts_of_the_day_from_the_recording(tmp_path):
         "burst of entries: 1",
         "entry after closing the day: 1",
     ]
-    # kept (D91): the pause was never released and the urge's 10 min have not passed: not listed;
-    # nor is the stop (D98): every trade closed within the minute, without one
+    # kept (D91): the pause is broken without a press too (D115); the urge's 10 min have not passed;
+    # no stop is listed (D98): every trade closed within the minute, without one
     assert [(k["label"], k["value"]) for k in f["kept"]] == [
         ("Trades by your rules", "2 of 5"),
+        ("Pause kept", "0 of 1"),
     ]
     assert f["result"].startswith("Day result: ")
 
