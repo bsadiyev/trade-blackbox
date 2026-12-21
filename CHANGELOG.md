@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.10] — 2026-12-22
+
+### 2026-12-22 — A new picture of the day report
+- The README and the guide show the calmer day report. The other screens of the pictures did not change since 0.4.9.
+
 ### 2026-12-22 — Privacy and beta terms, feedback and a deletion request (D113)
 - A page "Privacy and beta terms" on the website (`/privacy`): what is kept, what is not done, who can see your data, your
   key, deletion. Linked from the footer, the registration and beside the notice before a key; the notice is unchanged.
@@ -1386,7 +1391,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.9...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.10...HEAD
+[0.4.10]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.10
 [0.4.9]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.9
 [0.4.8]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.8
 [0.4.7]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.7

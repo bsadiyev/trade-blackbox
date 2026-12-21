@@ -9,7 +9,7 @@ orders.
 
 ### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
-> **Status: a working product on the MyFundedPerps API, v0.4.9 (2026-12-21).** A Windows program: unzip, double-click,
+> **Status: a working product on the MyFundedPerps API, v0.4.10 (2026-12-22).** A Windows program: unzip, double-click,
 > paste a read-only key. The first prototype ran in Quantower; the port to the MyFundedPerps API is done and has been
 > released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
 >
@@ -76,7 +76,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording. A bar under the casing leads to every page.
 
-*All pictures: v0.4.9, taken on 2026-12-21. The day, the prices and the account are synthetic: no real account is
+*All pictures: v0.4.10, checked on 2026-12-22. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">

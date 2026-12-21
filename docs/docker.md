@@ -174,7 +174,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.9      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.10      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -187,7 +187,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.9 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.10 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -201,6 +201,12 @@ is root's, so give it once to the person who updates: `sudo chown -R NAME /opt/b
 When a release needs setup that only root can do (a new folder or setting), `update.sh` moves the code, restarts
 nothing and says so (exit 3). Then root runs `sudo /opt/blackbox/src/docker/setup.sh` once: it builds and restarts
 too. `setup.sh` records the level of setup it did in `docker/.env`; each release's `setup.sh` names the level it needs.
+
+**From 0.4.9 (or any version from 0.4.2) to 0.4.10.** The usual update above, no `--force` needed: no new folder, and
+`setup.sh` is not needed. To be told by mail of new accounts, the waiting list, feedback and deletion requests, add
+`BLACKBOX_OWNER_EMAIL=you@example.com` to `/etc/blackbox/site.env` before the update (`sudo nano`); the website reads it
+when the update restarts it. The website adds a table to its database at the first start; each worker moves to the new
+code once its trader has no open position.
 
 **From 0.4.8 (or 0.4.7, 0.4.6, 0.4.5, 0.4.4, 0.4.3, 0.4.2) to 0.4.9.** The usual update above, no `--force` needed: no
 new folder or setting. The website restarts; each worker moves to the new code once its trader has no open position.
