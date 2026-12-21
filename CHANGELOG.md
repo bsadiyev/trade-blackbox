@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — "Pause kept" counts every broken pause (D115)
+- An entry during a pause counts against "Pause kept" at once, also when "I'm back" was never pressed. Before, only
+  pauses ended by the press were counted, so the ones broken without it were missing from the figure.
+- A pause that still runs or waits for "I'm back", with no entry, is not counted yet. Reports made before keep their
+  figure until the day is rebuilt.
+
 ### 2026-12-22 — Sandbox and live counted apart, accounts named (D114)
 - A day with a sandbox and a live key: each has its own limits, pauses, rule breaks, session deadline, "End the day" and
   result, and a day of violations in one does not mark the next day of the other. Accounts of one environment stay

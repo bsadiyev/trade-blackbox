@@ -70,6 +70,35 @@ def test_a_pause_kept_until_i_am_back_and_one_broken():
     assert k["rules"][1] == "2 of 3"  # the streak's pause itself is no break, the entry in it is
 
 
+def test_an_entry_breaks_a_pause_at_once_without_i_am_back():
+    start = T + 2 * MIN
+    feed = [alert(start, "loss_streak", "pause", countdown_sec=300)]
+    calm, early = [trade(1, 1, T)], [trade(1, 1, T), trade(1, 2, start + MIN)]
+    late = [trade(1, 1, T), trade(1, 2, start + 20 * MIN)]  # the countdown is over, no press
+
+    def pause(trades, presses, now):
+        return got(view(trades), feed, presses, 0.0, now).get("pause", (None, None))[1]
+
+    assert pause(early, [], start + 2 * MIN) == "0 of 1"  # the countdown still runs
+    assert pause(early, None, start + 2 * MIN) == "0 of 1"  # also without a presses file
+    assert pause(late, [], start + 30 * MIN) == "0 of 1"
+    assert pause(calm, [], start + 2 * MIN) is None  # running and not broken: not counted
+    assert pause(calm, [], start + 30 * MIN) is None  # it still waits for the press
+    back = start + 10 * MIN
+    press = [{"kind": "back", "recv_ms": back, "server_ms": back}]
+    assert pause(late, press, start + 30 * MIN) == "1 of 1"  # the entry came after the press
+    assert pause(early, press, start + 30 * MIN) == "0 of 1"  # a later press does not mend it
+
+
+def test_each_pause_broken_in_a_row_counts():
+    trades = [trade(1, n, T + 10 * n * MIN) for n in range(4)]
+    feed = [
+        alert(T + (10 * n + 2) * MIN, "loss_streak", "pause", countdown_sec=300) for n in range(4)
+    ]
+    k = got(view(trades), feed, [], 0.0, T + 60 * MIN)
+    assert k["pause"] == ("Pause kept", "0 of 3", None)  # the fourth still waits
+
+
 def test_an_urge_passes_after_ten_minutes_without_an_entry():
     trades = [trade(1, 1, T + 5 * MIN)]
     at = [T + m * MIN for m in (1, 7, 30)]
