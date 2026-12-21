@@ -107,6 +107,9 @@ firm's terminal.
 - **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
+- **Trades today:** each trade with its result in dollars after fees, and in R of the risk at the entry. A loss of more
+  than 1 R says why, for example "$80 past the stop · $30 fees": the exit was filled worse than the stop, and the fees
+  come on top.
 - **Alerts today:** every alert of the day.
 - **Accounts:** `Live ··4821` is the environment and the last digits of the account number. **Hide account numbers** in
   the screen settings turns them into "Account 1", for a screenshot.

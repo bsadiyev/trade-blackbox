@@ -107,6 +107,11 @@ def fmt_usd(x: float, plus: bool = False) -> str:
     return f"{sign}${_group(text)}"
 
 
+def _about(usd: float) -> str:
+    """An amount beside the result it explains: whole dollars from $10."""
+    return f"${_group(f'{round(usd):d}')}" if usd >= 10 else fmt_usd(usd)
+
+
 def fmt_price(x: float) -> str:
     a = abs(x)
     d = 2 if a >= 1000 else 4 if a >= 1 else 6
@@ -456,6 +461,11 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
             grew = [t["risk_grew"] for t in g if t.get("risk_grew")]
             if rs and result_r and grew:
                 result_r += f" · risk grew {fmt_times(max(grew))}"
+            lost = [t["loss_parts"] for t in g if t.get("loss_parts")]
+            if rs and result_r and lost:  # why the loss is more than 1 R (D118)
+                for key, name in (("past_stop_usd", "past the stop"), ("fees_usd", "fees")):
+                    if usd := sum(p[key] for p in lost):
+                        result_r += f" · {_about(usd)} {name}"
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
         tags, seen = [], set()
         for t in g:
