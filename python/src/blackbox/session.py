@@ -1257,52 +1257,12 @@ def account_tiles(
     return tiles
 
 
-SPEC_FIELDS = ("size_step", "min_size", "min_notional", "contract_size", "size_decimals")
-
-
-def market_specs(body: Any) -> dict[str, dict[str, Any]]:
-    """`GET /markets` body -> market_id -> the numbers the size hint uses (api-notes, sandbox
-    2026-12-11). A market missing a positive `size_step` is left out."""
-    data = body.get("data") if isinstance(body, dict) else None
-    out: dict[str, dict[str, Any]] = {}
-    for m in data if isinstance(data, list) else []:
-        if not isinstance(m, dict) or not isinstance(m.get("market_id"), str):
-            continue
-        spec = {k: m.get(k) for k in SPEC_FIELDS}
-        if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in spec.values()):
-            continue
-        if spec["size_step"] <= 0:
-            continue
-        coin = m.get("coin") or m["market_id"]  # the stream name; `symbol` is the short one
-        out[m["market_id"]] = spec | {"coin": coin, "name": m.get("symbol") or coin}
-    return out
-
-
-def size_hint(
-    order: list[str],
-    specs: dict[str, dict[str, Any]],
-    prices: dict[str, float],
-    risk_usd: float | None,
-) -> dict[str, Any]:
-    """What the size hint card needs (D54); the page does the arithmetic as the trader types.
-    `order`: market ids, the one to show first at the head; unknown markets are left out."""
-    markets, seen = [], set()
-    for market_id in order:
-        if market_id in seen or market_id not in specs:
-            continue
-        seen.add(market_id)
-        spec = specs[market_id]
-        markets.append({"market_id": market_id, **spec, "price": prices.get(market_id)})
-    return {"risk_usd": risk_usd, "loaded": bool(specs), "markets": markets}
-
-
 def session_view(
     view: dict,
     pause_list: list[dict],
     presses: list[dict] | None,
     offset: float,
     process_mode: bool,
-    hint: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The `session` part of the day view; `view` is the rest of it."""
     now = view["now_ms"]
@@ -1351,5 +1311,6 @@ def session_view(
         "urges": {"count": len(urges), "last_ms": max(urges) if urges else None},
         "closed_ms": closed_ms,
         "closed_by": closed_by,
-        "hint": hint or size_hint([], {}, {}, None),
+        # the size hint is gone (D116); a page opened before the update still reads it
+        "hint": {"risk_usd": None, "loaded": False, "markets": []},
     }

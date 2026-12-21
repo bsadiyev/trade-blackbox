@@ -24,7 +24,7 @@ import httpx
 from .rawlog import RawLog, embed
 
 # The tool is read-only: nothing else may ever be called (CLAUDE.md, safety rules).
-# `/markets`: the market list with size steps and minimums, for the size hint (stage 10a, D54).
+# `/markets`: the market list, for the market picker (D44, D76) and the raw log (D54).
 ALLOWED_PATHS = ("/accounts", "/fills", "/markets")
 # One account's risk snapshot, `GET /accounts/{id}` (D25). The id: one path segment, safe chars.
 ACCOUNT_PATH = re.compile(r"/accounts/[A-Za-z0-9_-]{1,128}")

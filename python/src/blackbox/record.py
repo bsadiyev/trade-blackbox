@@ -159,8 +159,8 @@ async def record(
             account_ids, fills_again = fills_again, None
 
     async def markets_every_day() -> None:
-        # The market list (size steps, minimums) at start and again on each new trading day, so
-        # every day's log carries the numbers the size hint uses (D54). A failed read is retried.
+        # The market list at start and again on each new trading day: the website's market picker
+        # reads it, and every day's log carries it (D54, D116). A failed read is retried.
         with contextlib.suppress(Exception):
             await accounts_task  # the base URL may change there (api-notes, question 1)
         while True:
@@ -170,10 +170,10 @@ async def record(
                 with contextlib.suppress(OSError):
                     write_markets(data_dir, rest.market_list, now)
             if count is None:
-                status(f"markets: not read, the size hint waits; again in {MARKETS_RETRY_SEC} s")
+                status(f"markets: not read; again in {MARKETS_RETRY_SEC} s")
                 await asyncio.sleep(MARKETS_RETRY_SEC)
                 continue
-            status(f"markets: {count} read for the size hint")
+            status(f"markets: {count} read")
             tomorrow = trading_day(now) + timedelta(days=1)
             wait_ms = trading_day_start_ms(tomorrow) + MARKETS_AFTER_MIDNIGHT_MS - now
             await asyncio.sleep(max(wait_ms, 1_000) / 1000)

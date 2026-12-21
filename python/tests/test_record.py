@@ -171,7 +171,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
         "/v1/accounts/acc_2",
         "/v1/fills?account_id=acc_1&limit=100",
         "/v1/fills?account_id=acc_2&limit=100",
-        "/v1/markets?venues=all",  # the size hint's market list (D54), after the accounts read
+        "/v1/markets?venues=all",  # the market list (D54), after the accounts read
     ]
     assert paths.index("/v1/accounts") < paths.index("/v1/markets?venues=all")
     # The console never shows account ids.

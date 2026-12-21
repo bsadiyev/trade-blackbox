@@ -46,7 +46,7 @@ string; a binary frame that is not UTF-8 as `{"binary_base64": "..."}`.
 
 REST frames: `path` is the request path with query (`/v1/fills?account_id=…&limit=100`,
 `/v1/accounts/<account id>` for risk snapshots, D25; `/v1/markets?venues=all` at start and after each New
-York midnight, the size steps and minimums of the size hint, D54), `body` is the
+York midnight, the market list with size steps and minimums, D54), `body` is the
 response body's original text (a JSON string if it is not JSON). On a network error there is no response:
 `status` is `null` and `error` holds the error instead of `body`. Request headers are never logged.
 `limits` (since 2026-12-13, D60) is there only when the firm sent rate limit headers: an object with those of

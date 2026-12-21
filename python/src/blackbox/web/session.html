@@ -22,12 +22,6 @@
   .tb-ring[hidden], .tb-strip[hidden] { display: none; }
   .bar-wrap { flex-basis: 100%; min-width: 0; margin-top: 10px; }
   .tb-urge .tb-s { line-height: 1.5; }
-  .tb-hint .tb-s { font-size: 13px; color: var(--text-2); margin: 0; }
-  .tb-hint .is-warn { color: var(--pause); }
-  .tb-hint .tb-usd { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; margin: 2px 0 6px; }
-  .tb-hint .tb-check { font-size: 14px; color: var(--text); }
-  .tb-hint #hintBody { display: flex; flex-direction: column; gap: 6px; }
-  .tb-hint #hintBody[hidden], .tb-hint .tb-usd[hidden] { display: none; }
   .tb-demo { background: var(--value-chip); color: var(--value-ink); border: 1px solid var(--value-border); font-size: 15px; flex-wrap: wrap; }
   .tb-demo[hidden] { display: none; }
   .tb-demo #demoText { flex: 1; min-width: 240px; }
@@ -36,12 +30,10 @@
   @media (max-width: 1180px) {
     .page { padding: var(--space-l) 20px 40px; }
     .top { grid-template-columns: minmax(0, 1fr); }
-    /* one column: the size card under the positions, as it is needed before an entry; a day that is over leads
-       with its figures */
+    /* one column: the urge button right under the positions, the alerts last */
     .main, .side { display: contents; }
-    #signal { order: 1; } #positions { order: 2; } #hint { order: 3; } .tb-urge { order: 4; } #today { order: 5; }
-    #endday { order: 6; } .accs { order: 7; } #trades { order: 8; } #alerts { order: 9; }
-    .is-over #hint { order: 6; }
+    #signal { order: 1; } #positions { order: 2; } .tb-urge { order: 3; } #today { order: 4; }
+    #endday { order: 5; } .accs { order: 6; } #trades { order: 7; } #alerts { order: 8; }
   }
   @media (max-width: 640px) {
     #positions .tb-ic { display: none; }
@@ -68,18 +60,6 @@
       <section class="tb-card" id="trades" aria-label="Trades today"></section>
     </div>
     <div class="side">
-      <section class="tb-card tb-hint" id="hint" aria-label="Size hint">
-        <div class="tb-line"><h2 class="tb-sec" style="margin:0" id="hintHead">Position size</h2><span class="tb-lock" id="hintRisk"></span></div>
-        <div id="hintPick"></div>
-        <div id="hintBody">
-          <wa-number-input id="hintStop" label="Stop at" min="0" step="any" without-steppers></wa-number-input>
-          <div class="tb-s" id="hintDist"></div>
-          <div class="tb-s" id="hintLabel" style="margin-top:10px">Enter in the terminal's Size, USD</div>
-          <div class="tb-usd" id="hintUsd">—</div>
-          <div class="tb-check" id="hintCheck"></div>
-        </div>
-        <div class="tb-s" id="hintNote"></div>
-      </section>
       <section class="tb-card tb-urge" aria-label="Urge to enter">
         <wa-button id="urge" variant="neutral" appearance="filled" pill size="large">Urge to enter</wa-button>
         <div class="tb-s" style="margin:0">One press, logged with the time. Nothing else happens.<br><span id="urges">Today 0</span></div>
@@ -119,6 +99,8 @@ function dur(sec) {
 // the server time now: the view's time plus the time since it arrived (a demo stays at its moment)
 const nowMs = () => view && view.now_ms != null ? view.now_ms + (embedded ? 0 : Date.now() - received) : null;
 const elapsed = () => embedded || !received ? 0 : (Date.now() - received) / 1000;
+
+const usd = (x, cents) => "$" + (cents ? x.toFixed(2) : Math.floor(x).toString()).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
 const SHAPES = {
   ok: '<circle cx="6" cy="6" r="5"/>',
@@ -388,8 +370,8 @@ $("legendBtn").addEventListener("click", () => {
 });
 window.addEventListener("resize", () => { if (view && view.session) positions(); });  // the scale has the card's width
 
-// the latest alerts; the whole list on a press, so that a long day does not stretch the column (D102)
-const ALERTS_SHORT = 4;
+// the latest alerts; the whole list on a press, so that a long day does not stretch the column (D102, D116)
+const ALERTS_SHORT = 8;
 let allAlerts = false;
 function alerts() {
   const rows = view.session.alerts, long = rows.length > ALERTS_SHORT + 1, more = $("alertsMore");
@@ -452,90 +434,6 @@ function endDay() {
   }
 }
 
-// ---- size hint (D54): risk from the settings / stop distance -> size, rounded down to the step.
-// It only shows numbers: nothing is sent anywhere, and the risk cannot be changed here.
-const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
-const usd = (x, cents) => "$" + (cents ? x.toFixed(2) : Math.floor(x).toString()).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-const stops = {};  // the stop typed per market, kept across polls
-let hintIds = "", hintPick = null, hintChosen = false;
-const nameOf = m => m.name || m.coin;  // BTC, not the stream's BTCUSDT
-const venueOf = m => { const v = m.market_id.split("|")[0]; return v.charAt(0).toUpperCase() + v.slice(1); };
-
-function hintMarkets() {
-  const h = view.session.hint;
-  const ids = h.markets.map(m => m.market_id).join(",");
-  if (ids !== hintIds) {  // rebuild the picker only when the list changes, so typing is not lost
-    hintIds = ids;
-    if (!h.markets.some(m => m.market_id === hintPick)) hintPick = h.markets.length ? h.markets[0].market_id : null;
-    // a picker only for two markets or more: one market needs no choice (and no icons to load)
-    $("hintPick").innerHTML = h.markets.length < 2 ? "" : `<wa-select id="hintMarket" label="Market" size="small">${
-      h.markets.map(m => `<wa-option value="${esc(m.market_id)}">${esc(nameOf(m))} · ${esc(venueOf(m))}</wa-option>`).join("")}</wa-select>`;
-    const sel = $("hintMarket");
-    if (sel) {
-      sel.value = hintPick || "";
-      sel.addEventListener("change", () => { hintPick = sel.value; hintChosen = true; $("hintStop").value = stops[hintPick] ?? ""; hint(); });
-    }
-  }
-  // the market of the open position, unless the trader chose one or is typing a stop
-  const open = view.session.positions.map(p => p.market_id).filter(id => h.markets.some(m => m.market_id === id));
-  if (open.length && !open.includes(hintPick) && !hintChosen && !stops[hintPick] && document.activeElement !== $("hintStop")) {
-    hintPick = open[0];
-    if ($("hintMarket")) $("hintMarket").value = hintPick;
-  }
-  return h.markets.find(m => m.market_id === hintPick) || null;
-}
-
-function price(x) {  // 26 015.00, 0.123456: two decimals from 1 up, six significant below
-  const s = x >= 1 ? x.toFixed(2) : x.toPrecision(6);
-  const [a, b] = s.split(".");
-  return a.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (b ? "." + b : "");
-}
-
-function hint() {
-  const h = view.session.hint, note = $("hintNote");
-  $("hintRisk").innerHTML = h.risk_usd ? `${(view.settings || {}).locked !== false ? LOCK : ""}risk <span class="m tb-v">${usd(h.risk_usd, h.risk_usd < 100)}</span>` : "";
-  const m = hintMarkets();
-  $("hintHead").textContent = m ? `Position size · ${nameOf(m)}` : "Position size";
-  const say = (text, warn) => { note.textContent = text || ""; note.className = "tb-s" + (warn ? " is-warn" : ""); };
-  const only = text => { $("hintBody").hidden = true; say(text); };  // a message in place of the card
-  $("hintBody").hidden = false;
-  const over = view.session.closed_ms != null || view.session.signal.level === "limit";
-  document.body.classList.toggle("is-over", over);
-  $("hintPick").hidden = over;  // nothing to size on a day that is over
-  $("hintUsd").hidden = $("hintLabel").hidden = true;  // the amount comes with a stop
-  $("hintUsd").textContent = "—"; $("hintCheck").textContent = ""; $("hintDist").textContent = "";
-  say("");
-  if (view.session.signal.level === "limit") return only("resume_ms" in view.session.signal
-    ? "The session is over. The hint comes back with a new session." : "The day is over. The hint comes back on the next trading day.");
-  if (view.session.closed_ms != null) return only("The day is closed. The hint comes back on the next trading day.");
-  if (!h.risk_usd) return only("Set your base risk in Rules, under “Risk above the base”, to get a hint.");
-  if (!h.loaded) return only("Market sizes not loaded yet: the recorder reads them at start.");
-  if (!m) return only("No market to size: record a market or open a trade.");
-  if (m.contract_size !== 1) return only(`Contract size on ${nameOf(m)} is ${m.contract_size}, not 1: no hint.`);
-  if (m.price == null) return only(`No price for ${nameOf(m)} yet: the hint needs a tick.`);
-  const input = $("hintStop");
-  if (document.activeElement !== input && String(input.value ?? "") !== String(stops[m.market_id] ?? "")) input.value = stops[m.market_id] ?? "";
-  const stop = Number(String(stops[m.market_id] ?? "").replace(",", "."));  // a comma from a local keyboard
-  if (!(stop > 0)) return $("hintDist").textContent = `Type the stop price from the chart. Price now ${price(m.price)}.`;
-  const dist = Math.abs(m.price - stop);
-  if (dist === 0) return $("hintDist").textContent = `The stop is at the price now, ${price(m.price)}.`;
-  $("hintUsd").hidden = $("hintLabel").hidden = false;
-  const side = stop < m.price ? "below the price, long" : "above the price, short";
-  $("hintDist").textContent = `${price(dist)} from the price ${price(m.price)} · ${side}`;
-  const steps = Math.floor(h.risk_usd / dist / m.size_step + 1e-9);
-  const size = steps * m.size_step;
-  const notional = size * m.price;
-  if (steps < 1 || size < m.min_size - 1e-12)
-    return say(`Below the market minimum (size ${m.min_size}): this stop is too far for a ${usd(h.risk_usd, h.risk_usd < 100)} risk.`, true);
-  $("hintUsd").textContent = usd(notional, notional < 100);
-  $("hintCheck").textContent = `${size.toFixed(Math.max(0, m.size_decimals))} ${nameOf(m)} · if the stop is hit: \u2212${usd(size * dist, true)}`;
-  if (notional < m.min_notional) say(`Below the market minimum of ${usd(m.min_notional, true)}: this stop is too far for this risk.`, true);
-}
-$("hintStop").addEventListener("input", () => {
-  const m = view && view.session && view.session.hint.markets.find(x => x.market_id === hintPick);
-  if (m) { stops[m.market_id] = $("hintStop").value; hint(); }
-});
-
 // ---- the website's demo (stage H3 part B): a recorded sandbox day replayed as a live session
 let demoState = "";
 function demo() {
@@ -582,7 +480,7 @@ async function replay() {
 
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); today(); hint(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
+  casing(); signal(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
     : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Live from events_${view.day}.jsonl`;
 }

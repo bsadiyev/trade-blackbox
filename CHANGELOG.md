@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — No position size card, more alerts (D116)
+- The session screen has no "Position size" card any more, in the Windows program, on the website and in the demo. "Urge
+  to enter" and "End the day" move up; on a phone "Urge to enter" stands right after the open position.
+- "Alerts today" shows the latest 8 in place of 4; the rest open with "Show all".
+- The base risk stays in the rules and the day plan, and "Risk above the base" works as before. `record` still reads the
+  market list, for the website's market picker and the raw log.
+
 ### 2026-12-22 — "Pause kept" counts every broken pause (D115)
 - An entry during a pause counts against "Pause kept" at once, also when "I'm back" was never pressed. Before, only
   pauses ended by the press were counted, so the ones broken without it were missing from the figure.

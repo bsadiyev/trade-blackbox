@@ -59,7 +59,7 @@ changed during the author's beta.
 | 8. Telegram | Alerts and the day summary, `telegram chat-id` and `telegram test`, an optional second recipient (D38, D42) | built (2026-12-09); the owner's sandbox check is pending |
 | 9. Install without Python | `TradeBlackbox.exe`: setup, rules and the dashboard in the browser, key encrypted with DPAPI (D43, D45, D47) | done (2026-12-10), checked on a PC without Python |
 | 10. Beta | The author's beta (D51): the owner is the only tester until other traders join (see "Now"). Mechanics on the sandbox (`docs/testing.md`, "Author's beta"); behavior over weeks from the owner's own logs. No telemetry | in progress |
-| 10a. Session screen | Base style (D52); process mode, one large signal, pause screen, urge button (D53); size hint (D54) | done (v0.2.1) |
+| 10a. Session screen | Base style (D52); process mode, one large signal, pause screen, urge button (D53); size hint (D54, taken out by D116) | done (v0.2.1) |
 | 10b. Before the session | Day plan, risk zone, break on schedule (D55) | done (v0.2.2) |
 | 10c. After the session | "End the day", the check-out (D56); the day after a day of violations (D57) | done (v0.2.3) |
 | 10d. Day chronology | Chronology of the day and distribution of day results in the report (D58) | done (v0.2.4) |

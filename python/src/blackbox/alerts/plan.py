@@ -460,7 +460,6 @@ def form(
             "base", "Base risk per trade",
             [_input(spec, "base_usd", v, c, b, prefix="$", width=120, unit="usd")],
             [0], "off in your settings" if c == 0 else f"up to ${_num(c)}",
-            "Also the risk of the size hint.",
         )  # fmt: skip
     limits = sorted(
         by_template.get("daily_limit", []),
