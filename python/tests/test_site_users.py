@@ -255,7 +255,9 @@ def test_an_app_db_of_the_last_release_gains_the_new_step(tmp_path):
     )
     db.close()
     store = Store(tmp_path / "app.db")
-    assert store.one("PRAGMA user_version")[0] == 3
+    assert store.one("PRAGMA user_version")[0] == len(STEPS)
     assert store.one("SELECT blocked_ms FROM users WHERE email = 'a@x.com'")[0] is None
     assert store.all("SELECT * FROM waitlist") == []
+    assert store.one("SELECT deletion_ms FROM users WHERE email = 'a@x.com'")[0] is None
+    assert store.all("SELECT * FROM feedback") == []
     store.close()

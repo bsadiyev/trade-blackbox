@@ -49,7 +49,7 @@ from .limits import Limited, visitor
 COOKIE = "__Host-tb"
 DEMO_COOKIE = "__Host-tbdemo"
 MAX_BODY = 16_384
-PAGES = ("start", "create", "signin", "reset", "confirm", "app")
+PAGES = ("start", "create", "signin", "reset", "confirm", "app", "privacy")
 SECURITY = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -721,6 +721,19 @@ class Site:
         self.accounts.totp_disable(s, self._str(data, "password"), self._str(data, "code"))
         return self._json({"ok": True})
 
+    # ---- to the operator (D113)
+
+    def api_feedback(self, request, data, s) -> Response:
+        self.accounts.feedback(s, self._str(data, "text"))
+        return self._json({"ok": True})
+
+    def api_deletion_request(self, request, data, s) -> Response:
+        return self._json({"ok": True, "deletion_ms": self.accounts.request_deletion(s)})
+
+    def api_deletion_cancel(self, request, data, s) -> Response:
+        self.accounts.cancel_deletion(s)
+        return self._json({"ok": True})
+
     # ---- the API key (stage H4 part A, D70): write-only, the page sees the mask
 
     def api_key(self, request, data, s) -> Response:
@@ -777,6 +790,9 @@ API = {
     "second/qr": "GET",
     "second/enable": "POST",
     "second/disable": "POST",
+    "feedback": "POST",
+    "deletion/request": "POST",
+    "deletion/cancel": "POST",
     "key": "GET",
     "key/connect": "POST",
     "key/disconnect": "POST",

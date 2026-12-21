@@ -56,7 +56,7 @@ class Users:
 
     def rows(self) -> list[dict[str, Any]]:
         users = self.store.all(
-            "SELECT u.id, u.email, u.created_ms, u.confirmed_ms, u.blocked_ms, "
+            "SELECT u.id, u.email, u.created_ms, u.confirmed_ms, u.blocked_ms, u.deletion_ms, "
             "u.totp_secret IS NOT NULL AS second, k.env, k.added_ms, w.joined_ms, w.invited_ms, "
             "(SELECT MAX(seen_ms) FROM sessions s WHERE s.user_id = u.id) AS seen_ms "
             "FROM users u LEFT JOIN api_keys k ON k.user_id = u.id "
@@ -82,6 +82,8 @@ class Users:
                 state = "no key"
             else:
                 state = "unconfirmed"
+            if u["deletion_ms"]:
+                state += f", asks for deletion since {_day(u['deletion_ms'])}"
             out.append(
                 {
                     "id": u["id"],
@@ -128,6 +130,22 @@ class Users:
             for line in [head, *body]
         ]
         return "\n".join([*lines, "", self.summary()])
+
+    def feedback(self, count: int) -> str:
+        """The latest `count` messages of the traders, the newest last."""
+        if count < 1:
+            raise UsersError("show at least one")
+        rows = self.store.all(
+            "SELECT f.sent_ms, f.text, u.id, u.email FROM feedback f JOIN users u "
+            "ON u.id = f.user_id ORDER BY f.id DESC LIMIT ?",
+            count,
+        )
+        if not rows:
+            return "no feedback yet"
+        return "\n\n".join(
+            f"{_day(r['sent_ms'])}  account {r['id']} ({r['email']})\n{r['text']}"
+            for r in reversed(rows)
+        )
 
     # ---- what the operator does
 

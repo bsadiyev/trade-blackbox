@@ -55,6 +55,8 @@
     return d.toLocaleString("en-GB", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
   };
 
+  const day = (ms) => new Date(ms).toLocaleDateString("en-GB", {year: "numeric", month: "short", day: "numeric"});
+
   const pages = {
     create() {
       onSubmit("form", "go", async () => {
@@ -175,8 +177,43 @@
           list.append(li);
         }
         $("others").hidden = me.sessions.length < 2;
+        $("delOff").hidden = !!me.deletion_ms;
+        $("delOn").hidden = !me.deletion_ms;
+        if (me.deletion_ms) $("delWhen").textContent = day(me.deletion_ms);
       };
       await show();
+      // Feedback and the request to delete everything go to the operator (D113). No Enter to send:
+      // Enter is a new line in the message.
+      $("fbGo").addEventListener("click", async () => {
+        busy($("fbGo"), true);
+        const r = await call("feedback", {text: raw("fbText")});
+        busy($("fbGo"), false);
+        say("fbMsg", r.ok, r.ok ? "Sent. Thank you." : r.error);
+        if (r.ok) $("fbText").value = "";
+      });
+      $("delAsk").addEventListener("click", () => {
+        $("delAsk").hidden = true;
+        $("delSure").hidden = false;
+        say("delMsg", false, "The account, the key and every recorded day. After it is done, nothing can be restored.");
+      });
+      $("delSure").addEventListener("click", async () => {
+        busy($("delSure"), true);
+        const r = await call("deletion/request", {});
+        busy($("delSure"), false);
+        if (!r.ok) return say("delMsg", false, r.error);
+        $("delAsk").hidden = false;
+        $("delSure").hidden = true;
+        say("delMsg", true, "");
+        say("delCancelMsg", true, "");
+        show();
+      });
+      $("delCancel").addEventListener("click", async () => {
+        busy($("delCancel"), true);
+        const r = await call("deletion/cancel", {});
+        busy($("delCancel"), false);
+        if (!r.ok) return say("delCancelMsg", false, r.error);
+        show();
+      });
       $("others").addEventListener("click", async () => {
         const r = await call("sessions/revoke-others", {});
         if (r.ok) show();
@@ -225,7 +262,6 @@
         none: "Recording: not running yet. Reload the page in a minute.",
         unknown: "Recording: its state is not known right now. Reload the page in a minute.",
       };
-      const day = (ms) => new Date(ms).toLocaleDateString("en-GB",{year: "numeric", month: "short", day: "numeric"});
       const keyReady = () => {
         if (!keyState) return;
         const env = $("keyEnv2").value;

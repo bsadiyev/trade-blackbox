@@ -11,8 +11,10 @@ import json
 import queue
 import re
 import secrets
+import shlex
 import threading
 import time
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -37,6 +39,8 @@ TICKET_MS = 5 * MINUTE
 TICKET_TRIES = 5
 RECOVERY_CODES = 10
 DEVICE_NEW_AFTER_MS = 90 * DAY
+FEEDBACK_MAX = 3000  # characters; with 4 bytes each it still fits the largest request body
+DELETION_DAYS = 7  # the promise of the privacy page
 # the dot-atom of RFC 5322: no quotes, commas, semicolons or angle brackets, which a mail header
 # would read as more than one address; the domain in letters, digits and hyphens
 _ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
@@ -79,6 +83,15 @@ def normal_email(text: str, new: bool = True) -> str:
     if len(email) > 254 or len(local) > 64 or not rule.fullmatch(email):
         raise AccountError("Enter a valid email address.")
     return email
+
+
+def plain_text(text: str) -> str:
+    """What a trader wrote, without control characters: the operator reads it in a mail and in a
+    terminal, where an escape sequence would be a command."""
+    lines = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    return "".join(
+        c for c in lines if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs")
+    ).strip()
 
 
 def device_label(user_agent: str) -> str:
@@ -749,5 +762,65 @@ class Accounts:
             "confirmed": user["confirmed_ms"] is not None,
             "second_step": user["totp_secret"] is not None,
             "recovery_left": left,
+            "deletion_ms": user["deletion_ms"],
             "sessions": self.sessions(s),
         }
+
+    # ---- to the operator: feedback and a request to delete everything (D113)
+
+    def feedback(self, s: Session, text: str) -> None:
+        """Kept in `app.db` and sent to the operator: a mail that fails loses nothing."""
+        words = plain_text(text)
+        if not words:
+            raise AccountError("Write something first.")
+        if len(words) > FEEDBACK_MAX:
+            raise AccountError(f"Keep it under {FEEDBACK_MAX} characters.")
+        self._limit(f"feedback:{s.user_id}", 5, 3600)
+        with self.store.tx() as db:
+            db.execute(
+                "INSERT INTO feedback (user_id, sent_ms, text) VALUES (?,?,?)",
+                (s.user_id, self.now(), words),
+            )
+        self.tell_owner(
+            f"feedback from account {s.user_id}",
+            f"Account {s.user_id} ({s.email}) wrote:\n\n{words}",
+        )
+
+    def request_deletion(self, s: Session) -> int:
+        """Ask the operator to delete the account and all its data; the time of the request.
+        Nothing is deleted here. Asked again, the first request stands."""
+        self._limit(f"deletion:{s.user_id}", 5, 3600)
+        with self.store.tx() as db:
+            asked = db.execute(
+                "SELECT deletion_ms FROM users WHERE id = ?", (s.user_id,)
+            ).fetchone()[0]
+            if asked is not None:
+                return asked
+            now = self.now()
+            db.execute("UPDATE users SET deletion_ms = ? WHERE id = ?", (now, s.user_id))
+        self.mail.send(
+            s.email,
+            "You asked to delete your Trade Blackbox account",
+            "Your account, your key and all your recorded data will be deleted within "
+            f"{DELETION_DAYS} days. You will get a message when it is done.\n\n"
+            f"Changed your mind, or it was not you? Cancel the request: {self.site_url}/app",
+        )
+        self.tell_owner(
+            f"account {s.user_id} asks to be deleted",
+            f"Account {s.user_id} ({s.email}) asks for the deletion of everything, within "
+            f"{DELETION_DAYS} days. On the server: docker/users.sh delete {s.user_id} "
+            f"{shlex.quote(s.email)}",
+        )
+        return now
+
+    def cancel_deletion(self, s: Session) -> None:
+        with self.store.tx() as db:
+            had = db.execute(
+                "UPDATE users SET deletion_ms = NULL WHERE id = ? AND deletion_ms IS NOT NULL",
+                (s.user_id,),
+            ).rowcount
+        if had:
+            self.tell_owner(
+                f"account {s.user_id} stays",
+                f"Account {s.user_id} ({s.email}) cancelled the request to be deleted.",
+            )
