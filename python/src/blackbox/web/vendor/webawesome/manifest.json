@@ -2,7 +2,7 @@
   "package": "@awesome.me/webawesome",
   "version": "3.16.0",
   "license": "MIT",
-  "esbuild": "0.24.2",
+  "esbuild": "0.25.12",
   "bundled": [
     "@awesome.me/webawesome",
     "@floating-ui/core",
@@ -31,7 +31,7 @@
     "icons/solid-plus.svg": "da215798ea6394ca41bf606fef7cd8855f95e34d3da8693215498b6f7b506deb",
     "icons/solid-xmark.svg": "2a54e7e7cb2e53a0ec139af81241af162c6e908dbba5694bb201a3dddc5836ac",
     "LICENSES.md": "58309fdb399cc8f6debc38b83b6051756862fb7facb381762ba3665757b006a3",
-    "webawesome.css": "f18863dfca4667e09bed0cb822a11ce49d5638597d9fe40fa54c3682c0085091",
-    "webawesome.js": "6dd83ab71251665bca7be18a322e7ef3abe792d0bef4a6ed64a358fde00f36f2"
+    "webawesome.css": "8eb0fec2a1ad5e69d0a28f77bf98b3fce0767429bdf92c844e64cc60a66ca81f",
+    "webawesome.js": "b69bec639e2fcc235582facb18e1dd6d587d717b5aa3a98e4d3f293ae8646ef2"
   }
 }
