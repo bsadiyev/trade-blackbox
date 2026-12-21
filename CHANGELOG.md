@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — esbuild 0.25 for the Web Awesome build
+- The build recipe of the vendored Web Awesome (`python/packaging/webawesome`) pins esbuild 0.25.12 instead of 0.24.2
+  (GHSA-67mh-4wv8-2f99, which concerns esbuild's development server; the recipe only bundles). The vendored files are
+  rebuilt with it, and so is their copy in the GitHub Pages demo; Web Awesome stays 3.16.0.
+
 ### 2026-12-21 — A waiting list and account tools for the small beta
 - When the server takes no more keys, connecting one puts the trader on a waiting list; the account page shows the
   place, and an invited trader keeps it (D112).
