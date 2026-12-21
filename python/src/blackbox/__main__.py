@@ -723,6 +723,52 @@ def _worker(data_dir: Path, inputs_dir: Path | None = None) -> int:
     )
 
 
+def _users(args: argparse.Namespace) -> int:
+    """`blackbox users` (D112): the operator's tools, run where the website runs."""
+    from dotenv import find_dotenv, load_dotenv
+
+    try:
+        from .site.config import accounts_of, load_site_config
+        from .site.supervisor import SupervisorClient
+        from .site.users import Users, UsersError
+    except ImportError:
+        print('accounts need the server extra: pip install -e ".[server]"', file=sys.stderr)
+        return 2
+    load_dotenv(find_dotenv(usecwd=True), override=False)
+    try:
+        cfg = load_site_config()
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    if not cfg.db_path.exists():
+        print(f"no accounts here: {cfg.db_path} does not exist", file=sys.stderr)
+        return 2
+    quiet = lambda _msg: None  # noqa: E731
+    users = Users(
+        accounts_of(cfg, background=False, status=quiet),
+        SupervisorClient(cfg.supervisor) if cfg.keys else None,
+    )
+    try:
+        if args.action == "list":
+            print(users.table())
+        elif args.action == "block":
+            print(users.block(args.id))
+        elif args.action == "unblock":
+            print(users.unblock(args.id))
+        elif args.action == "admit":
+            print(users.admit(args.count))
+        elif args.action == "delete":
+            print(users.remove(args.id, args.email))
+            print(
+                f"Now erase its folders: in Docker docker/users.sh does it; with systemd: "
+                f"sudo rm -rf {cfg.traders_dir / str(args.id)} {cfg.inputs_dir / str(args.id)}"
+            )
+    except UsersError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
 def _status() -> int:
     """The state of the recorded days, from local files only: for a server (stage H2, D64)."""
     from .rebuild import open_trades, read_log
@@ -981,6 +1027,26 @@ def main(argv: list[str] | None = None) -> int:
     wrk.add_argument(
         "--inputs-dir", type=Path, help="what the website hands over for this trader (D75)"
     )
+    usr = sub.add_parser(
+        "users",
+        help="the accounts of the website, on the server (D112): list, block, admit, delete",
+    )
+    usr_sub = usr.add_subparsers(dest="action", required=True)
+    usr_sub.add_parser("list", help="every account: state, second step, created, last seen")
+    for name, text in (
+        ("block", "no sign-in, sessions ended, the key dropped; data stays"),
+        ("unblock", "allow sign-in again"),
+    ):
+        one = usr_sub.add_parser(name, help=text)
+        one.add_argument("id", type=int, help="the account's number, from `users list`")
+    adm = usr_sub.add_parser("admit", help="invite the first N of the waiting list by mail")
+    adm.add_argument("count", type=int, nargs="?", default=1, help="how many (default 1)")
+    dele = usr_sub.add_parser(
+        "delete",
+        help="delete an account and its key; then erase its folders (docker/users.sh does it)",
+    )
+    dele.add_argument("id", type=int, help="the account's number")
+    dele.add_argument("email", help="the account's address, to be sure of the number")
     sub.add_parser(
         "status",
         help="today's log, last account frame, open trades, days not closed; local files only",
@@ -1127,6 +1193,8 @@ def main(argv: list[str] | None = None) -> int:
         return _worker(args.data_dir, args.inputs_dir)
     if args.command == "status":
         return _status()
+    if args.command == "users":
+        return _users(args)
     if args.command == "dashboard":
         return _dashboard(args.day, args.port, not args.no_browser)
     if args.command == "rebuild":

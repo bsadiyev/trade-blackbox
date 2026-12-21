@@ -143,6 +143,23 @@ docker compose exec -T supervisor blackbox-keeper --check-isolation --worker-uid
 The check also needs the host's `fs.protected_hardlinks = 1` and `fs.protected_symlinks = 1`, the default of current
 distributions (`sysctl fs.protected_hardlinks fs.protected_symlinks` on the host).
 
+**Accounts** (D112). `users.sh` runs `blackbox users` in the website's container: the accounts and their state (key,
+waiting list, blocked), an invitation for the first of the waiting list, a block, a deletion. It never shows a key or a
+trader's trades:
+
+```bash
+/opt/blackbox/src/docker/users.sh list
+/opt/blackbox/src/docker/users.sh admit 2                          # invite the first two of the waiting list
+/opt/blackbox/src/docker/users.sh block 7                          # no sign-in, key dropped, data stays; unblock 7
+/opt/blackbox/src/docker/users.sh delete 7 trader@example.com      # the account, its key and its folders
+```
+
+`delete` needs the account's own address, so a wrong number deletes nothing. The website only drops the key; the
+trader's folders are erased by the supervisor's control socket, which only `docker compose exec` reaches. A trader
+joins the waiting list when every place (`BLACKBOX_WORKERS_MAX` in `keys.env`, 20 by default) is taken, and an invited
+trader keeps the place. With `BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account and
+of each trader joining the waiting list.
+
 Do not edit `compose.yaml` or `Caddyfile` on the server: an update replaces them. Every choice they need is an
 option of `setup.sh`.
 
