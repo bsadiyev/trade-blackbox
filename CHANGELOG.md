@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.12] — 2026-12-22
+
+### 2026-12-22 — New picture
+- The README's picture of a pause shows a loss of more than 1 R with its parts.
+
 ### 2026-12-22 — A loss of more than 1 R says why (D118)
 - A trade that lost more than its risk at the entry, with the stop in place, says where the rest went: "$80 past the stop ·
   $30 fees". It stands under the R on the session screen and in the last column of the day report.
@@ -1439,7 +1444,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.11...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.12...HEAD
+[0.4.12]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.12
 [0.4.11]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.11
 [0.4.10]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.10
 [0.4.9]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.9
