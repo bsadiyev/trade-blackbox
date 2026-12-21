@@ -1,14 +1,15 @@
 """Short day summary printed after `rebuild` and when `record` stops.
 
 Built from the same rows that go into `trades_<day>.csv`, so the console and the file agree.
-The console never shows account ids: with more than one account, accounts are numbered in the order
-of their first trade of the day.
+The console never shows account ids: with more than one account, each has its environment and
+the last digits of its number, or a number in the order of the first trade of the day (D114).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .accounts import Accounts
 from .rebuild import risk_grew
 
 
@@ -87,8 +88,14 @@ def _account_lines(rows: list[dict[str, str]]) -> list[str]:
     return lines
 
 
-def summary_lines(day: str, trade_rows: Iterable[dict[str, str]]) -> list[str]:
-    """Plain text lines for one trading day, from `trades_<day>.csv` rows."""
+def summary_lines(
+    day: str,
+    trade_rows: Iterable[dict[str, str]],
+    known: Accounts | None = None,
+    hide: bool = False,
+) -> list[str]:
+    """Plain text lines for one trading day, from `trades_<day>.csv` rows. `known`: which account is
+    which; `hide`: without the digits of their numbers."""
     rows = list(trade_rows)
     if not rows:
         return [f"day {day} (New York): no trades"]
@@ -99,8 +106,14 @@ def summary_lines(day: str, trade_rows: Iterable[dict[str, str]]) -> list[str]:
         body = _account_lines(rows)
         return [f"day {day} (New York): {body[0]}"] + [f"  {line}" for line in body[1:]]
     lines = [f"day {day} (New York): {len(accounts)} accounts"]
-    for n, acc_rows in enumerate(accounts.values(), start=1):
+    names = (known or Accounts()).names(accounts, hide)
+    envs = {no.env_name for no in names.values()}
+    for account_id, acc_rows in accounts.items():
+        no = names[account_id]
+        name = no.text(capital=False)
+        if no.label is None and len(envs) > 1:  # sandbox and live on one day
+            name = f"{no.env_name.lower()} {name}".strip()
         body = _account_lines(acc_rows)
-        lines.append(f"  account {n}: {body[0]}")
+        lines.append(f"  {name}: {body[0]}")
         lines.extend(f"    {line}" for line in body[1:])
     return lines

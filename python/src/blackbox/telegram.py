@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from .accounts import AccountNo, account_text, with_names, without_digits
 from .days import NEW_YORK
 from .sessions import resume_text
 
@@ -247,7 +248,9 @@ class Outbox:
 # --------------------------------------------------------------------------- texts
 
 
-def alert_text(alert: Alert, *, second: bool = False) -> str:
+def alert_text(
+    alert: Alert, *, second: bool = False, names: dict[int, AccountNo] | None = None
+) -> str:
     mark = SEVERITY_MARK.get(alert.severity, "•")
     head = f"{mark} {alert.severity.upper()} · {alert.code}"
     where = []
@@ -255,9 +258,12 @@ def alert_text(alert: Alert, *, second: bool = False) -> str:
         where.append(alert.symbol)
     if alert.trade_no is not None:
         where.append(f"trade {alert.trade_no}")
-    if alert.account != 1:
-        where.append(f"account {alert.account}")  # numbered in the day's order, never an id
-    lines = [head, alert.message]
+    # the last digits of the account number are for the trader only (D114); never an id
+    names = {} if second else names or {}
+    account = names.get(alert.account, alert.account)
+    if alert.account != 1 or getattr(account, "label", None):
+        where.append(account_text(account, capital=False))
+    lines = [head, with_names(alert.message, names)]
     if where:
         lines.append(", ".join(where))
     if more := resume_text(alert.data):
@@ -311,9 +317,11 @@ class Telegram:
     def second_reachable(self) -> bool:
         return self.second_on and bool(self.second_chat_id)
 
-    def alert(self, alert: Alert, *, to_trader: bool) -> None:
+    def alert(
+        self, alert: Alert, *, to_trader: bool, names: dict[int, AccountNo] | None = None
+    ) -> None:
         if to_trader and self.chat_id:
-            self.outbox.put(self.chat_id, alert_text(alert))
+            self.outbox.put(self.chat_id, alert_text(alert, names=names))
         if self.second_reachable and alert.severity == "limit":
             self.outbox.put(self.second_chat_id, alert_text(alert, second=True))
 
@@ -328,7 +336,7 @@ class Telegram:
         if self.summary and self.chat_id:
             targets.append(("you", self.chat_id, summary_text(summary, notes)))
         if self.second_reachable:
-            text = summary_text(summary, notes, second=True)
+            text = summary_text(without_digits(summary), notes, second=True)
             targets.append(("the second recipient", self.second_chat_id, text))
         return targets
 

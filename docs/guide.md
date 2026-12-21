@@ -111,6 +111,8 @@ firm's terminal.
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
 - **Alerts today:** every alert of the day.
+- **Accounts:** `Live ··4821` is the environment and the last digits of the account number. **Hide account numbers** in
+  the screen settings turns them into "Account 1", for a screenshot.
 
 At the number of rule breaks you chose, the screen says **Day over**. The program cannot block an order: every new
 entry that day is reported as a violation.
@@ -135,8 +137,11 @@ entry that day is reported as a violation.
 Open a day on **Reports**. It shows the result over time with its moments numbered: the peak, the first rule break,
 the last entry, the limit. Below are every trade and every alert, and links to the day before and after.
 
-On the PC the report is one file, `report_<day>.html`, in the data folder. It has no account ids, but look it over
-before you send it to anyone.
+A day with both a sandbox and a live key has two results at the top; press one to see its trades. Limits, pauses and
+rule breaks are counted for each on its own, so a practice trade never uses up a live limit.
+
+On the PC the report is one file, `report_<day>.html`, in the data folder. It has no account ids, only the last
+digits of the account number unless you hide them. Look it over before you send it to anyone.
 
 ## Questions
 

@@ -33,15 +33,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .accounts import DISPLAY_FILE, read_accounts
+from .days import trading_day
+from .logfiles import log_file
 from .presses import KINDS as PRESS_KINDS
 from .presses import day_close, press_path, read_presses, record_press
 
 INBOX = "inbox"
 WATCHING = "watching"
 VIEW_FILE = "view.json"
-DISPLAY_FILE = "display.json"
-# the screen settings kept in it: process mode (stage 10a), the day plan first (D79)
-DISPLAY_KEYS = ("process_mode", "day_plan")
+# the screen settings kept in it: process mode (stage 10a), the day plan first (D79), account
+# numbers hidden (D114)
+DISPLAY_KEYS = ("process_mode", "day_plan", "hide_accounts")
 RULES_FILE = "alerts.toml"
 WATCH_SEC = 10.0  # a page asks every 2 s; a closed page stops the view after this long
 ITEM_MAX = 65_536
@@ -151,13 +154,13 @@ def apply(data_dir: Path, item: Any, *, today: str) -> str:
             isinstance(server, bool) or not isinstance(server, (int, float))
         ):
             raise InputError("bad server time")
+        day = trading_day(recv).isoformat()
+        known = read_accounts(log_file(data_dir, day))
+        env = known.env_at(recv)
         if press == "close":
-            from .days import trading_day
-
-            day = trading_day(recv).isoformat()
-            if day_close(read_presses(press_path(data_dir, day))):
+            if day_close(known.presses(read_presses(press_path(data_dir, day)), env)):
                 return kind  # the first close stays, as on the PC
-        record_press(data_dir, press, recv, server)
+        record_press(data_dir, press, recv, server, env=env)
         return kind
     if kind == "plan":
         plan = item.get("plan")

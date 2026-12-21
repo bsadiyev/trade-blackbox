@@ -389,6 +389,7 @@ def test_rules_view_reads_the_trader_limits():
         "stop_within_sec": None,
         "day_closed": False,
         "marked": None,
+        "marks": [],
         "session_minutes": None,
         "sessions": [],
         "break_limit": None,

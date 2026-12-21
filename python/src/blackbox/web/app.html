@@ -163,6 +163,7 @@
     <p id="planLine"></p>
     <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen.">Show the day plan at the first Start</wa-switch>
     <wa-switch id="processMode" hint="The state large, the day result small.">Process mode on the session screen</wa-switch>
+    <wa-switch id="hideAccounts" hint="Without the last digits of the account number, for a screenshot. Reports made before keep them.">Hide account numbers</wa-switch>
   </section>
   <p class="tb-s" id="demoLine" hidden>Demo: a recorded sandbox day on the same screens · <a href="/demo/">Open the demo</a></p>
     </div></wa-tab-panel>
@@ -435,6 +436,8 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
 addEventListener("hashchange", showTab);
 
 function render(s) {
+  $("hideAccounts").hidden = s.settings.hide_accounts == null;  // the demo has a made-up account
+  $("hideAccounts").checked = s.settings.hide_accounts === true;
   if (s.site) return renderSite(s);
   $("processMode").checked = s.settings.process_mode !== false;
   $("dayPlanOn").checked = s.settings.day_plan !== false;
@@ -510,6 +513,11 @@ function drawReports(list) {
 
 $("processMode").addEventListener("change", async (e) => {
   const r = await post("api/display", {process_mode: e.target.checked});
+  say($("recMsg"), r.ok, r.message);
+});
+
+$("hideAccounts").addEventListener("change", async (e) => {
+  const r = await post("api/display", {hide_accounts: e.target.checked});
   say($("recMsg"), r.ok, r.message);
 });
 

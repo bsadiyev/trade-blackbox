@@ -17,6 +17,8 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
+from .accounts import META as ACCOUNTS_META
+
 ORDER_KEYS = {"order_id", "parent_order_id", "stop_loss_order_id", "take_profit_order_id"}
 ID_KIND_BY_PARENT = {
     "account": "acc",
@@ -94,6 +96,9 @@ def _collect(records: list[dict]) -> _Ids:
                 else:  # GET /v1/fills item: an Order object
                     ids.walk(item)
                     ids.add(item.get("id"), "ord")
+        elif src == "meta" and frame.get("type") == ACCOUNTS_META:
+            for account_id, number in (frame.get("numbers") or {}).items():
+                ids.account({"id": account_id, "account_number": number})
         elif src == "meta" and frame.get("type") == "resume":
             ids.add(frame.get("resume"), "str")
     return ids

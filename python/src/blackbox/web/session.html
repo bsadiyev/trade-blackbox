@@ -275,6 +275,7 @@ function accounts() {
   const s = view.session, tiles = s.accounts;
   const n = tiles.length;
   let head = n ? `${n} account${n === 1 ? "" : "s"}` : "Accounts";
+  if (view.env) head += ` · ${esc(view.env)}`;  // sandbox and live are apart (D114): this is the one shown
   const sig = s.signal;
   if (sig.level === "pause" && sig.pause && sig.pause.kind === "break") {
     head += ` · <span class="is-pause">on a break</span>`;
@@ -286,7 +287,7 @@ function accounts() {
   $("accounts").innerHTML = n ? tiles.map(t => {
     const frame = ["violation", "pause", "limit"].includes(t.level) ? ` is-${t.level}` : "";
     const state = t.since_sec != null ? `${esc(t.state)} <span class="m" data-tick="${t.since_sec}">${dur(t.since_sec + elapsed())}</span>` : esc(t.state);
-    return `<div class="tb-acc${frame}"><div class="n">Account ${t.no}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
+    return `<div class="tb-acc${frame}"><div class="n">${esc(t.name)}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
       t.lines.map(l => `<div class="p">${l ? esc(l) : "&nbsp;"}</div>`).join("") + "</div>";
   }).join("") : `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`;
 }
@@ -409,7 +410,7 @@ $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts
 function trades() {
   const rows = view.session.trades;
   $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(t => {
-    const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : "open"}`;
+    const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
     return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
       <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div>${tags}</div>

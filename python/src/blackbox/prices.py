@@ -24,7 +24,7 @@ from typing import Any
 from .days import trading_day
 from .logfiles import log_file
 from .market_stream import Market, MarketStream, parse_market
-from .presses import day_close, press_path, read_presses
+from .presses import day_close, press_path, presses_in, read_presses
 from .rawlog import now_ms
 from .session_markets import coin_of, read_markets, session_now
 
@@ -41,8 +41,10 @@ class Prices:
         *,
         status: Callable[[str], None],
         clock: Callable[[], int] = now_ms,
+        env: str = "",
     ) -> None:
         self.data_dir = Path(data_dir)
+        self.env = env  # of the key in use: a day closed in the other one goes on here (D114)
         self.stream = stream
         self.status = status
         self.clock = clock
@@ -84,7 +86,7 @@ class Prices:
 
     def _session(self, now: int) -> tuple[bool, list[str]]:
         day = trading_day(now).isoformat()
-        close = day_close(read_presses(press_path(self.data_dir, day)))
+        close = day_close(presses_in(read_presses(press_path(self.data_dir, day)), self.env))
         on, markets, _ = session_now(self.data_dir, day, close["recv_ms"] if close else None)
         return on, markets
 

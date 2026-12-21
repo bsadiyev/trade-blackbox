@@ -22,11 +22,20 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
+from ..accounts import (
+    AccountNo,
+    Accounts,
+    account_text,
+    accounts_before,
+    accounts_hidden,
+    read_accounts,
+    with_names,
+)
 from ..days import trading_day, trading_day_start_ms
 from ..marked import CODE as MARKED_CODE
 from ..marked import RULE as MARK_RULE
 from ..marked import consequence, mark, reason
-from ..presses import close_time, day_close, press_path, read_presses, record_press
+from ..presses import close_times, day_close, press_path, read_presses, record_press
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
@@ -49,10 +58,12 @@ PLAN_CHECK_MS = 1000  # how often the day plan file is read for a new version (s
 Status = Callable[[str], None]
 
 
-def console_line(alert: Alert) -> str:
+def console_line(alert: Alert, names: dict[int, AccountNo] | None = None) -> str:
+    names = names or {}
     trade = f", trade {alert.trade_no}" if alert.trade_no is not None else ""
-    where = f"account {alert.account}{trade}"
-    return f"ALERT {alert.severity.upper()} {alert.code}: {alert.message} ({where})"
+    where = f"{account_text(names.get(alert.account, alert.account), capital=False)}{trade}"
+    message = with_names(alert.message, names)
+    return f"ALERT {alert.severity.upper()} {alert.code}: {message} ({where})"
 
 
 class LiveAlerts:
@@ -74,15 +85,17 @@ class LiveAlerts:
         self.sound = sound
         self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
+        self.env = ""  # of the key `record` runs with (D114), known before its `start` is written
         self._begin(settings)
         self._read_settings()
         self.sessions_noted: set[str] = set()  # trading days whose carried sessions are written
-        self.marks: dict[tuple[str, int], dict[str, Any] | None] = {}
-        self.marks_noted: set[str] = set()  # trading days whose mark was looked at
-        self.marks_told: set[str] = set()  # marked days that had their first entry
+        # these three by trading day and environment (D114)
+        self.marks: dict[tuple[str, int, str], dict[str, Any] | None] = {}
+        self.marks_noted: set[tuple[str, str]] = set()  # days whose mark was looked at
+        self.marks_told: set[tuple[str, str]] = set()  # marked days that had their first entry
         self.plan_seen: dict[str, int] = {}  # trading day -> plan versions handed to the session
         self.plan_checked = 0  # PC time of the last look at the plan and presses files
-        self.closes_seen: set[str] = set()  # trading days whose close the session knows
+        self.closes_seen: set[tuple[str, str]] = set()  # days whose close the session knows
         self.notify_from: float | None = None  # None while catching up
         self.offset: int | None = None  # recv_ms - server time of the latest account frame
         self.batch_recv: int | None = None
@@ -151,8 +164,11 @@ class LiveAlerts:
         self._file(day)
         before = self.count
         self._load_plans(day)
-        self._load_close(day)
-        self._note_mark(day)
+        known = read_accounts(log_path)  # the presses of the day so far, by environment
+        self._load_close(day, known)
+        for env in sorted({env for _, env in known.starts} | {self.env or known.env}):
+            self._note_mark(day, env)
+        self.session.know(accounts_before(log_path))
         try:
             self.session.engine.sessions = sessions_before(self.data_dir, day)
         except (OSError, EOFError) as exc:  # a damaged old log must not stop today's rules
@@ -179,27 +195,30 @@ class LiveAlerts:
 
     # ---- the day closed by the trader (stage 10c, D56)
 
-    def _load_close(self, day: str) -> None:
-        """Hand the day's "Close the day" press to the session, once."""
-        if day in self.closes_seen:
+    def _load_close(self, day: str, accounts: Accounts) -> None:
+        """Hand the day's "Close the day" press to the session, once in each environment."""
+        if (day, accounts.env) in self.closes_seen:
             return
-        at = close_time(read_presses(press_path(self.data_dir, day)))
-        if at is None:
-            return
-        self.closes_seen.add(day)
-        self.session.engine.close_day(day, at)
-        if self.notify_from is not None:
-            self.status("day closed by you: a new entry today is reported as a violation")
+        presses = read_presses(press_path(self.data_dir, day))
+        for env, at in close_times(presses, accounts).items():
+            if (day, env) in self.closes_seen:
+                continue
+            self.closes_seen.add((day, env))
+            self.session.engine.close_day(day, at, env)
+            if self.notify_from is not None:
+                self.status("day closed by you: a new entry today is reported as a violation")
 
     def _close_by_limit(self, alert: Alert, day: str) -> None:
         """The limit on rule breaks closes the day (D99): the line a press would write."""
+        known = self.session.engine.accounts
         try:
-            if day_close(read_presses(press_path(self.data_dir, day))) is not None:
+            presses = read_presses(press_path(self.data_dir, day))
+            if day_close(known.presses(presses, alert.env)) is not None:
                 return  # closed already, or the day is read again after a restart
             recv = int(alert.time) + (self.offset or 0)
             if trading_day(recv).isoformat() != day:  # at midnight the clocks may name two days
                 recv = int(alert.time)
-            record_press(self.data_dir, "close", recv, alert.time, by="limit")
+            record_press(self.data_dir, "close", recv, alert.time, by="limit", env=alert.env)
         except OSError as exc:  # the rules go on: the entries after the limit are still reported
             self.status(f"alerts: the close of the day not written ({type(exc).__name__})")
             return
@@ -211,24 +230,26 @@ class LiveAlerts:
     def mark_action(self) -> str | None:
         return self.mark_rule["action"] if self.mark_rule else None
 
-    def _mark(self, day: str, threshold: int) -> dict[str, Any] | None:
-        key = (day, threshold)
+    def _mark(self, day: str, threshold: int, env: str) -> dict[str, Any] | None:
+        key = (day, threshold, env)
         if key not in self.marks:
-            self.marks[key] = mark(self.data_dir, day, threshold)
+            self.marks[key] = mark(self.data_dir, day, threshold, env)
         return self.marks[key]
 
-    def _note_mark(self, day: str) -> None:
-        """Write why the day is marked to its alert file, once, for the session screen. Only when
-        the day before is over: its own alert file is closed by the first line of this one."""
-        if day in self.marks_noted:
+    def _note_mark(self, day: str, env: str) -> None:
+        """Write why the day is marked to its alert file, once in each environment, for the session
+        screen. Only when the day before is over: its own alert file is closed by the first line of
+        this one."""
+        if (day, env) in self.marks_noted:
             return
-        self.marks_noted.add(day)
-        found = self._mark(day, self.mark_rule["violations"]) if self.mark_rule else None
+        self.marks_noted.add((day, env))
+        found = self._mark(day, self.mark_rule["violations"], env) if self.mark_rule else None
         if found is None:
             return
         told = self.telegram is not None and self.telegram.second_reachable
         row = {
             "type": "marked",
+            **({"env": env} if env else {}),
             **found,
             "action": self.mark_action,
             "message": self.mark_action == "message" and told,
@@ -236,7 +257,10 @@ class LiveAlerts:
         fh = self._file(day)
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()
-        self.status(f"today is marked: yesterday {reason(found)}; {consequence(self.mark_action)}")
+        if env == (self.env or env):
+            self.status(
+                f"today is marked: yesterday {reason(found)}; {consequence(self.mark_action)}"
+            )
 
     # ---- a session that runs past midnight (D93)
 
@@ -255,6 +279,7 @@ class LiveAlerts:
         row = {
             "type": "session",
             "trading_day": day,
+            **({"env": s.env} if s.env else {}),
             "account": account,
             "start_ms": s.start,
             "last_exit_ms": s.last_exit,
@@ -352,7 +377,7 @@ class LiveAlerts:
                 self.plan_checked = now
                 today = trading_day(int(now)).isoformat()
                 self._load_plans(today)
-                self._load_close(today)
+                self._load_close(today, self.session.engine.accounts)
                 self.session.apply_plans(now)
             if self.offset is not None:
                 self.session.advance(float(now - self.offset - MARGIN_MS))
@@ -361,7 +386,7 @@ class LiveAlerts:
                 day = trading_day(int(clock)).isoformat()
                 if day > self.day and trading_day(int(now)).isoformat() >= day:
                     self._new_day(day)  # both clocks: the raw log has changed its file as well
-                self._note_mark(day)
+                self._note_mark(day, self.session.engine.accounts.env)
                 self._note_sessions(day)
         except Exception as exc:
             self._fail(exc)
@@ -427,18 +452,20 @@ class LiveAlerts:
         self.count += 1
         if alert.code == "daily_limit" and alert.data.get("count") == "breaks":
             self._close_by_limit(alert, row["trading_day"])
-        first_marked = alert.code == MARKED_CODE and row["trading_day"] not in self.marks_told
+        marked_day = (row["trading_day"], alert.env)
+        first_marked = alert.code == MARKED_CODE and marked_day not in self.marks_told
         if first_marked:
-            self.marks_told.add(row["trading_day"])  # also when found in the log after a restart
+            self.marks_told.add(marked_day)  # also when found in the log after a restart
         if self.notify_from is None or alert.time < self.notify_from:
             return
         channels = self.channels.get(alert.rule, set())
+        names = self.session.engine.names(hide=accounts_hidden(self.data_dir))
         if "console" in channels:
-            self.status(console_line(alert))
+            self.status(console_line(alert, names))
         if "sound" in channels and self.sound is not None:
             self.sound.play(alert.severity)
         if self.telegram is not None:
-            self.telegram.alert(alert, to_trader="telegram" in channels)
+            self.telegram.alert(alert, to_trader="telegram" in channels, names=names)
             if first_marked and self.mark_action == "message":
                 self.telegram.marked_day(alert.time)
 
@@ -616,7 +643,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     trader set them (D35); the plan chips of the session screen (D53)."""
     config: dict = {}
     plan: dict = {}
-    marked = None
+    marks: list[dict] = []
     sessions: list[dict] = []
     looser: list[dict] = []  # limits loosened during the day (D105)
     for row in rows:
@@ -626,11 +653,11 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
                 for c in row.get("loosened") or []
             ]
         if row.get("type") == "config":
-            config, plan, marked, sessions, looser = row, {}, None, [], []
+            config, plan, marks, sessions, looser = row, {}, [], [], []
         elif row.get("type") == "settings":
             config, plan = row, {}  # the plan's line follows
         elif row.get("type") == "marked":
-            marked = {k: v for k, v in row.items() if k != "type"}
+            marks.append({k: v for k, v in row.items() if k != "type"})
         elif row.get("type") == "session":
             sessions.append({k: v for k, v in row.items() if k != "type"})
         elif row.get("type") == "plan" and isinstance(row.get("rules"), dict):
@@ -687,7 +714,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         "session_minutes": minutes if isinstance(minutes, nums) else None,
         "sessions": sessions,  # going on since the day before (D93)
         "loosened": looser,
-        "marked": marked,  # why today is marked after yesterday (stage 10c part B)
+        "marked": marks[-1] if marks else None,
+        "marks": marks,  # why today is marked after yesterday (stage 10c part B), by environment
         "plan": plan_chips(config.get("rules") or {}),
     }
 

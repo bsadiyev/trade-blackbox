@@ -91,7 +91,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 ### dashboard (v0.2, stages 5 and 7, `view.py`, `dashboard.py`, `web/dashboard.html`)
 - `view.py` builds one JSON-ready day view from the raw log with the same `rebuild` code and `trade_row` values
   as the CSV: per-account summary, trades, open positions (mark, unrealized, stop, risk, time without a stop now),
-  recorder and stream state. Accounts are numbered; no account, order or fill ids (D29).
+  recorder and stream state. No account, order or fill ids (D29).
+- `accounts.py` reads from the log which environment (sandbox or live) was recorded when, and names the accounts:
+  `Live ··4821` (D114). Each environment of a day is a day view of its own (`day_views`); the live page shows the one of
+  the key in use, the report and the check-out show each.
 - The view also carries the day's alert feed and two of the trader's own settings (trade limit, stop deadline)
   from `alerts_<day>.jsonl`, and each closed trade's outcome (win / loss / scratch) with the file's bands.
 - The page of the report is the glass cockpit (D35): an orange casing with hazard stripes; five figures (the largest risk at

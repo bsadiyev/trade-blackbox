@@ -33,6 +33,7 @@ import httpx
 from dotenv import dotenv_values, find_dotenv
 
 from . import __version__
+from .accounts import accounts_hidden, hide_accounts
 from .appstore import AppSettings, AppStore, SecretError, app_home, protection_name
 from .assets import PREFIX, asset
 from .config import (
@@ -378,6 +379,7 @@ class App:
                 "tg_second_chat_id": s.tg_second_chat_id,
                 "tg_name": s.tg_name,
                 "process_mode": s.process_mode,
+                "hide_accounts": accounts_hidden(s.data_path()),
                 "day_plan": s.day_plan,
             },
             "key": {"saved": bool(key), "masked": mask_key(key) if key else "", "error": key_error},
@@ -636,18 +638,18 @@ class App:
             "locked": locked,  # false: a value may be looser than the rules (D105)
             "state": {k: state.get(k) for k in STATE},
             "last_note": last_note(data, day),  # from the last check-out (stage 10c)
-            "marked": self._marked(ceiling, data, day),
+            "marked": self._marked(ceiling, data, day, self.store.settings().env),
             "error": error,
             "recording": self.recorder.state != "idle",
         }
 
     @staticmethod
-    def _marked(ceiling, data: Path, day) -> dict[str, Any] | None:
+    def _marked(ceiling, data: Path, day, env: str) -> dict[str, Any] | None:
         """Today marked after a day of violations (stage 10c part B, D57), for the plan screen."""
         from .marked import RULE, consequence, mark, reason
 
         rule = next((s.settings for s in ceiling if s.name == RULE), None)
-        found = mark(data, day.isoformat(), rule["violations"]) if rule else None
+        found = mark(data, day.isoformat(), rule["violations"], env) if rule else None
         if found is None:
             return None
         return {**found, "reason": reason(found), "consequence": consequence(rule["action"])}
@@ -695,10 +697,10 @@ class App:
         from datetime import date
 
         from .alerts.live import read_alert_file
-        from .checkout import checkout_path, facts, read_checkout
+        from .checkout import checkout_path, day_facts, read_checkout
         from .presses import press_path, read_presses
         from .rebuild import builder_for, read_log
-        from .view import day_view
+        from .view import day_views
 
         day = self._checkout_day(raw_day)
         if day is None:
@@ -706,25 +708,22 @@ class App:
         data = self.store.settings().data_path()
         today = self._rules_day()[0].isoformat()
         presses = read_presses(press_path(data, day))
-        if day == today:
-            view = self.live().current()
-        else:
-            alerts = read_alert_file(data / f"alerts_{day}.jsonl")
-            log = log_file(data, day)
-            view = day_view(  # the facts need no prices: the market data is skipped
-                read_log(log, market=False),
-                day,
-                alerts=alerts,
-                presses=presses,
-                builder=builder_for(log),
-            )
+        log = log_file(data, day)
+        views = day_views(  # the facts need no prices: the market data is skipped
+            read_log(log, market=False),
+            day,
+            read_alert_file(data / f"alerts_{day}.jsonl"),
+            presses,
+            builder_for(log),
+            accounts_hidden(data),
+        )
         return 200, {
             "ok": True,
             "day": day,
             "weekday": date.fromisoformat(day).strftime("%a"),
             "today": day == today,
             "recording": self.recorder.state != "idle",
-            "facts": facts(view, presses),
+            **day_facts(views),
             "saved": read_checkout(checkout_path(data, day)),
         }
 
@@ -773,13 +772,20 @@ class App:
             return self.rules_action(route.endswith("save"), body)
         if route == "/api/display":
             # screen settings, not rules: no settings lock, no need to stop recording (D53, D55)
-            names = {"process_mode": "process mode", "day_plan": "day plan before the session"}
+            names = {
+                "process_mode": "process mode",
+                "day_plan": "day plan before the session",
+                "hide_accounts": "hide account numbers",
+            }
             given = {k: body[k] for k in names if k in body}
             if not given or not all(isinstance(v, bool) for v in given.values()):
-                return 400, {"ok": False, "message": "process_mode or day_plan: true or false"}
+                return 400, {"ok": False, "message": f"{' or '.join(names)}: true or false"}
             s = self.store.settings()
             for k, v in given.items():
-                setattr(s, k, v)
+                if k == "hide_accounts":  # beside the days: the reports and the console read it too
+                    hide_accounts(s.data_path(), v)
+                else:
+                    setattr(s, k, v)
             self.store.save_settings(s)
             text = "; ".join(f"{names[k]} {'on' if v else 'off'}" for k, v in given.items())
             return 200, {"ok": True, "message": text}

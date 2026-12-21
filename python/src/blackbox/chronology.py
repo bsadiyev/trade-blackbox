@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .accounts import account_text
 from .breaks import BROKEN_TEXT, breaks
 from .checkout import facts
 from .session import COPY_MS, _group_copies, closed_text, pauses
@@ -287,7 +288,8 @@ def chronology(
         if limit
         else None,
         "flagged": [
-            {"account": t["account"], "trade_no": t["trade_no"]}
+            {"account": t["account"], "name": account_text(t["account"], capital=False)}
+            | {"trade_no": t["trade_no"]}
             for t in trades
             if UNSURE & set(t["incomplete"])
         ],
@@ -306,7 +308,8 @@ def _ms(text: str) -> float | None:
 
 def read_trades(path: Path) -> list[dict[str, Any]]:
     """The columns of `trades_<day>.csv` the distribution needs. Accounts are numbered in the
-    order of their first trade: no id leaves this function."""
+    order of their first trade: no id leaves this function. `env` is "" in a table made before it
+    had the column (D114)."""
     numbers: dict[str, int] = {}
     out = []
     with open(path, encoding="utf-8", newline="") as fh:
@@ -318,6 +321,7 @@ def read_trades(path: Path) -> list[dict[str, Any]]:
             out.append(
                 {
                     "account": numbers.setdefault(row.get("account_id") or "", len(numbers) + 1),
+                    "env": row.get("env") or "",
                     "symbol": row.get("symbol"),
                     "side": row.get("side"),
                     "entry_ms": entry,
@@ -357,11 +361,30 @@ def day_end(day: str, trades: list[dict], alert_rows: list[dict] | None) -> dict
     }
 
 
+def _only(
+    env: str, trades: list[dict], alert_rows: list[dict] | None
+) -> tuple[list[dict], list[dict] | None]:
+    """A day's trades and alert rows of `env` alone (D114). What carries no environment stays,
+    except an alert on an account whose trades say another one."""
+    if not env:
+        return trades, alert_rows
+    other = {t["account"] for t in trades if t["env"] not in ("", env)}
+    if alert_rows is not None:
+        alert_rows = [
+            r
+            for r in alert_rows
+            if r.get("type") != "alert"
+            or (r["env"] == env if r.get("env") else r.get("account") not in other)
+        ]
+    return [t for t in trades if t["account"] not in other], alert_rows
+
+
 def day_ends(
-    folder: Path, day: str, trades: list[dict], alert_rows: list[dict] | None
+    folder: Path, day: str, trades: list[dict], alert_rows: list[dict] | None, env: str = ""
 ) -> dict[str, Any] | None:
     """Every recorded day up to `day`, which comes from its own view. `missing`: days with a raw
-    log but no trades table (never rebuilt). None for a log that is not named after a day."""
+    log but no trades table (never rebuilt). None for a log that is not named after a day.
+    `env`: only the days and trades of that environment, as `trades` already are (D114)."""
     from .alerts.live import read_alert_rows
 
     if not DAY_NAME.fullmatch(day):
@@ -375,8 +398,12 @@ def day_ends(
             elif m[1] == "events":
                 logs.add(m[2])
     days = [
-        day_end(d, read_trades(path), read_alert_rows(Path(folder) / f"alerts_{d}.jsonl"))
+        day_end(
+            d, *_only(env, read_trades(path), read_alert_rows(Path(folder) / f"alerts_{d}.jsonl"))
+        )
         for d, path in sorted(tables.items())
     ]
+    if env and alert_rows is not None:
+        alert_rows = [r for r in alert_rows if r.get("type") != "alert" or r.get("env", env) == env]
     days.append(day_end(day, trades, alert_rows))
     return {"days": [d for d in days if d], "missing": sorted(logs - set(tables))}

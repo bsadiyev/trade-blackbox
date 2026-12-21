@@ -3,8 +3,11 @@
 The numbers come from the same `rebuild` code and the same `trade_row` values that go into
 `trades_<day>.csv`, so the page, the CSV and the console summary agree (D29).
 
-Nothing that identifies an account leaves this module: accounts are numbered in the order of their
-first trade, and order, fill and account ids are dropped. The report can be shared as a file.
+Nothing that identifies an account leaves this module but the last digits of its number, which the
+trader can hide (`accounts.py`, D114): accounts are numbered in the order of their first trade, and
+order, fill and account ids are dropped. The report can be shared as a file.
+
+A view shows one environment: the one of the key in use, or the one asked for (D114).
 
 Times are server times (epoch ms). "Now" for open positions is the newest server time in the log,
 moved forward by the PC time passed since that frame arrived (`recv_ms`): the PC clock may be off
@@ -17,6 +20,7 @@ import bisect
 from collections.abc import Iterable
 from typing import Any
 
+from .accounts import ENV_NAMES, with_names
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META
 from .alerts.words import change_text
@@ -179,6 +183,8 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     out["exit_ms"] = t.exit_time
     out["add_ms"] = sorted(t.add_orders.values())  # the first fill of every adding order
     out["open"] = t.exit_time is None
+    # closed while nobody watched: an outage (D26) or the key of another environment (D114)
+    out["unseen"] = t.exit_time is None and "gap" in t.incomplete and t.size <= EPS
     out["incomplete"] = [x for x in row["incomplete"].split(",") if x and x != "open"]
     out["entry_known"] = t.entry_order_id is not None
     out["carried"] = t.carried  # opened on an earlier trading day (D62)
@@ -327,6 +333,19 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def feed_of(feed: list[dict], accounts: Iterable[int], others: Iterable[int] = ()) -> list[dict]:
+    """The alerts on `accounts` (`AccountNo`), named as the screens name those accounts. Those on
+    `others`, the accounts of another environment, are left out."""
+    names, others = {int(no): no for no in accounts}, set(others)
+    return [
+        {**a, "account": names[a["account"]], "message": with_names(a.get("message"), names)}
+        if a.get("account") in names
+        else a
+        for a in feed
+        if a.get("account") not in others
+    ]
+
+
 def day_view(
     records: Iterable[dict],
     day: str,
@@ -335,16 +354,47 @@ def day_view(
     presses: list[dict] | None = None,
     process_mode: bool = True,
     builder: _Builder | None = None,
+    hide_accounts: bool = False,
 ) -> dict[str, Any]:
     """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log.
     `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day.
     `presses`: `read_presses` of `presses_<day>.jsonl` (stage 10a); None = no presses file.
     `builder`: `builder_for` the day's log, with the trades open across midnight (D62)."""
+    builder, status = _read(records, builder)
+    return view_of(builder, status, day, pc_now_ms, alerts, presses, process_mode, hide_accounts)
+
+
+def _read(records: Iterable[dict], builder: _Builder | None) -> tuple[_Builder, _Status]:
     builder, status = builder or _Builder(), _Status()
     for rec in records:
         builder.feed(rec)
         status.feed(rec)
-    return view_of(builder, status, day, pc_now_ms, alerts, presses, process_mode)
+    return builder, status
+
+
+def day_views(
+    records: Iterable[dict],
+    day: str,
+    alerts: dict[str, Any] | None = None,
+    presses: list[dict] | None = None,
+    builder: _Builder | None = None,
+    hide_accounts: bool = False,
+) -> list[dict[str, Any]]:
+    """A finished day, one view for each environment that was traded in it, the last one connected
+    first (D114). A day without a trade has the view of the last one."""
+    builder, status = _read(records, builder)
+    builder.flush()
+    known = builder.accounts
+    order = [env for _, env in reversed(known.starts)] + [known.env]
+    traded = {known.env_of(t.account_id) for t in builder.trades}
+    envs = [env for env in dict.fromkeys(order) if env in traded] or [known.env]
+    return [
+        view_of(
+            builder.snapshot(), status, day, None, alerts, presses,
+            hide_accounts=hide_accounts, env=env,
+        )
+        for env in envs
+    ]  # fmt: skip
 
 
 def view_of(
@@ -355,9 +405,12 @@ def view_of(
     alerts: dict[str, Any] | None = None,
     presses: list[dict] | None = None,
     process_mode: bool = True,
+    hide_accounts: bool = False,
+    env: str | None = None,
 ) -> dict[str, Any]:
     """The day view from a builder and a status that have read the day's records. The builder is
-    finished here: pass `builder.snapshot()` to keep reading a growing log into the original."""
+    finished here: pass `builder.snapshot()` to keep reading a growing log into the original.
+    `env`: the environment to show; None = the one of the key in use."""
     outcome = {p.name: p.default for p in OUTCOME_PARAMS}
     if alerts and alerts.get("outcome"):
         outcome.update(alerts["outcome"])
@@ -366,11 +419,14 @@ def view_of(
     result = builder.finish()
     now = status.now(pc_now_ms)
 
-    numbers: dict[str, int] = {}
+    known = result.accounts
+    env = known.env if env is None else env
+    names = known.names([t.account_id for t in result.trades], hide_accounts)
+    shown = [t for t in result.trades if known.env_of(t.account_id) == env]
     trades, positions = [], []
     waits: list[float] = []  # seconds without a price, by open position
-    for t in result.trades:
-        account_no = numbers.setdefault(t.account_id, len(numbers) + 1)
+    for t in shown:
+        account_no = names[t.account_id]
         trades.append(_trade_dict(trade_row(t), account_no, t, outcome))
         key = open_keys.get(id(t))
         if key is not None and t.size > EPS:
@@ -382,17 +438,22 @@ def view_of(
                 since = max(t.entry_time, ticks.times[-1] if ticks else t.entry_time)
                 waits.append(max(0.0, now - since) / 1000)
 
-    feed = alerts["feed"] if alerts else None
+    mine = {no for account_id, no in names.items() if known.env_of(account_id) == env}
+    feed = feed_of(alerts["feed"], mine, set(names.values()) - mine) if alerts else None
+    rows = {k: [r for r in (alerts or {}).get(k) or [] if r.get("env", env) == env]
+            for k in ("sessions", "marks")}  # fmt: skip
+    presses = known.presses(presses, env)
     offset = status.offset()
     pause_list = pauses(feed, presses, offset)
     mark_pause_entries(trades, pause_list, presses is not None)
 
     accounts = []
-    for no in sorted(numbers.values()):
-        mine = [t for t in trades if t["account"] == no]
-        accounts.append({"no": no, "summary": _summary(mine)})
+    for no in sorted(mine):
+        own = [t for t in trades if t["account"] == no]
+        accounts.append({"no": no, "name": no.text(), "summary": _summary(own)})
     view = {
         "day": day,
+        "env": ENV_NAMES.get(env, env.capitalize()),
         "now_ms": now,
         # `price_age_sec`: how long an open position has been without a price, from its entry at the
         # earliest: a market is subscribed only after the entry when no session runs (D95)
@@ -401,8 +462,9 @@ def view_of(
         "accounts": accounts,
         "trades": trades,
         "positions": positions,
-        "fills": len(result.fills),
+        "fills": sum(1 for f in result.fills if known.env_of(f.account_id) == env),
         "alerts": feed,
+        "presses": presses,  # those of this environment
         "settings": {
             "changes": status.settings_changes,
             "alerts_off": status.alerts_off,
@@ -422,16 +484,16 @@ def view_of(
             "base_risk_usd": alerts.get("base_risk_usd") if alerts else None,
             "risk_limit_usd": alerts.get("risk_limit_usd") if alerts else None,
             "day_closed": bool(alerts and alerts.get("day_closed")),
-            "marked": alerts.get("marked") if alerts else None,
+            "marked": rows["marks"][-1] if rows["marks"] else None,
             "session_minutes": alerts.get("session_minutes") if alerts else None,
-            "sessions": (alerts.get("sessions") or []) if alerts else [],
+            "sessions": rows["sessions"],
         },
         "plan": (alerts.get("plan") or []) if alerts else [],
     }
     # the size hint (D54): markets of open positions first, then today's trades newest first,
     # then the recorded markets; prices from the newest tick of each
-    order = [t.market_id for t in result.trades if open_keys.get(id(t)) and t.size > EPS]
-    order += [t.market_id for t in sorted(result.trades, key=lambda t: -(t.entry_time or 0))]
+    order = [t.market_id for t in shown if open_keys.get(id(t)) and t.size > EPS]
+    order += [t.market_id for t in sorted(shown, key=lambda t: -(t.entry_time or 0))]
     order += [m.replace(":", "|", 1) for m in status.markets]
     prices = {f"{p}|{s}": ticks.last for (p, s), ticks in builder.ticks.items() if ticks}
     base_risk = alerts.get("base_risk_usd") if alerts else None

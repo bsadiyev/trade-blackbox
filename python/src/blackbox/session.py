@@ -32,6 +32,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .accounts import account_text
 from .breaks import BROKEN_TEXT, COPY_MS, is_break, rule_breaks
 from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
@@ -165,10 +166,17 @@ def fmt_time(ms: float) -> str:
 
 
 def accounts_text(nos: list[int], capital: bool = True) -> str:
-    """[7] -> "Account 7"; [1, 2, 3, 5] -> "accounts 1–3, 5" (en dash for a range)."""
+    """[7] -> "Account 7"; [1, 2, 3, 5] -> "accounts 1–3, 5" (en dash for a range). Accounts with
+    a known number are named by it: "Live ··4821, ··0377" (D114)."""
     nos = sorted(set(nos))
     if len(nos) == 1:
-        return f"{'A' if capital else 'a'}ccount {nos[0]}"
+        return account_text(nos[0], capital)
+    if any(getattr(no, "label", None) for no in nos):
+        first = [no for no in nos if getattr(no, "label", None)]
+        tails = [first[0].label, *(f"··{no.tail}" for no in first[1:])]
+        rest = [account_text(no, capital=False) for no in nos if no not in first]
+        return ", ".join([*tails, *rest])
+    nos = [getattr(no, "nth", no) for no in nos]
     runs, start = [], nos[0]
     for prev, cur in zip(nos, [*nos[1:], None], strict=True):
         if cur != prev + 1:
@@ -483,6 +491,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 "entry_ms": first["entry_ms"],
                 "exit_ms": max(exits) if exits and len(closed) == len(g) else None,
                 "exit_reason": ", ".join(sorted(r for r in reasons if r)),
+                "unseen": any(t.get("unseen") for t in g),
                 "outcome": outcome,
                 "result": result,
                 "result_r": result_r,
@@ -1233,7 +1242,16 @@ def account_tiles(
         )  # fmt: skip
         if naked and len(lines) > 1:
             lines[1] = ""  # the state already says "No stop", with its timer
-        tiles.append({"no": no, "level": level, "state": state, "since_sec": since, "lines": lines})
+        tiles.append(
+            {
+                "no": no,
+                "name": account_text(no),
+                "level": level,
+                "state": state,
+                "since_sec": since,
+                "lines": lines,
+            }
+        )
     weight = {"violation": 0, "limit": 1, "pause": 2}
     tiles.sort(key=lambda t: (weight.get(t["level"], 3), t["no"]))
     return tiles
