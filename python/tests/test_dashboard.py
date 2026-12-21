@@ -84,6 +84,42 @@ def test_view_says_when_the_risk_grew():
     assert same["accounts"][0]["summary"]["risk_grew"] is None
 
 
+def _lost(exit_price, fee, *between, covered=20.0):
+    """`loss_parts` of 20 units bought at 1000 with a stop at 994 for `covered` of them: at most
+    $120 at risk. Sold by hand."""
+    records = [
+        stop_order(1, 0, "s1", "sell", covered, 994.0),
+        fill(2, 0, "f1", "buy", 20.0, 1000.0, "long", 20.0, fee=fee),
+        *between,
+        fill(9, 60_000, "f3", "sell", 20.0, exit_price, None, 0.0,
+             pnl=20 * (exit_price - 1000), fee=fee),
+    ]  # fmt: skip
+    [trade] = day_view(records, DAY)["trades"]
+    return trade["loss_parts"]
+
+
+def test_a_loss_of_more_than_one_r_has_its_parts():
+    """The risk at the entry is the distance to the stop: a fill past it and the fees come on top
+    (D118)."""
+    assert _lost(990.0, 15.0) == pytest.approx({"past_stop_usd": 80.0, "fees_usd": 30.0})
+    # closed at the stop, or before it: only the fees
+    assert _lost(994.0, 15.0) == pytest.approx({"past_stop_usd": 0.0, "fees_usd": 30.0})
+    assert _lost(995.0, 15.0) == pytest.approx({"past_stop_usd": 0.0, "fees_usd": 30.0})
+    # a part under 1% of the risk is rounding
+    assert _lost(993.95, 15.0)["past_stop_usd"] == 0.0
+    assert _lost(990.0, 0.5)["fees_usd"] == 0.0
+
+
+def test_a_loss_has_no_parts_when_the_stop_does_not_explain_it():
+    assert _lost(994.0, 2.0) is None  # -1.03 R: rounding or a normal fill
+    assert _lost(1010.0, 15.0) is None
+    assert _lost(990.0, 15.0, covered=10.0) is None  # half of the size had no stop
+    away = stop_order(3, 20_000, "s1", "sell", 20.0, 985.0, event="edited")
+    assert _lost(980.0, 15.0, away) is None  # "risk grew" says it
+    gone = stop_order(3, 20_000, "s1", "sell", 20.0, 994.0, event="canceled", status="canceled")
+    assert _lost(990.0, 15.0, gone) is None  # "manual no stop" says it
+
+
 def test_served_report_links_the_days_beside_it(tmp_path):
     names = [f"report_2026-12-{d}.html" for d in ("16", "17", "20")]
     for name in (*names, "report_x.html", "trades_2026-12-18.csv"):

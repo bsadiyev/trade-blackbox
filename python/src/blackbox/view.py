@@ -24,7 +24,7 @@ from .accounts import ENV_NAMES, with_names
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META
 from .alerts.words import change_text
-from .rebuild import EPS, _Builder, _risk, risk_grew, trade_row
+from .rebuild import EPS, _Builder, _risk, loss_parts, risk_grew, trade_row
 from .session import mark_pause_entries, pauses, session_view
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
@@ -170,6 +170,7 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
         value = row[key]
         out[key] = value if key in ("symbol", "side", "exit_reason") else _f(value)
     out["risk_grew"] = risk_grew(out["initial_risk_usd"], out["risk_usd_max"])
+    out["loss_parts"] = loss_parts(t)
     out["trade_no"] = t.no
     out["entry_ms"] = t.entry_time
     out["exit_ms"] = t.exit_time

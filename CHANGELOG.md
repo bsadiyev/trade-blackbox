@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — A loss of more than 1 R says why (D118)
+- A trade that lost more than its risk at the entry, with the stop in place, says where the rest went: "$80 past the stop ·
+  $30 fees". It stands under the R on the session screen and in the last column of the day report.
+- The risk at the entry is the distance to the stop, without the fees and without a fill worse than the stop, so such a
+  trade read as a mistake in the figures. R, the rules and the CSV files are unchanged.
+
 ### 2026-12-22 — The Overview shows the key in use (D117)
 - "Today" on the website's Overview names the environment of the key in use and counts only its alerts. Before, a day with
   a live and a sandbox key showed the alerts of both as one number.

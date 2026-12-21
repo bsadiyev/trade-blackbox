@@ -280,6 +280,7 @@ function num(x, d = 2, sign = false) {
   return (x < 0 && s.replace(/[0.\s]/g, "") ? "−" : sign && x > 0 ? "+" : "") + s;
 }
 const usd = (x, sign = false) => x == null ? DASH : (x < 0 ? "−$" : sign && x > 0 ? "+$" : "$") + num(Math.abs(x));
+const about = x => x >= 10 ? "$" + num(x, 0) : usd(x);  // beside the result it explains
 const rr = (x, sign = true) => x == null ? DASH : `${num(x, 2, sign)} R`;
 function price(x) {
   if (x == null) return DASH;
@@ -714,6 +715,10 @@ function table(trades, byTrade) {
     const move = (r, dollars) => dollars == null ? DASH
       : usd(dollars) + (t.risk_grew ? "<small>no R: risk grew</small>" : r != null ? `<small>${rr(r, false)}</small>` : "");
     if (t.risk_grew) tags.push(`<span class="tag info">${grew(t.risk_grew)} after the entry</span>`);
+    if (t.loss_parts) {  // why the loss is more than 1 R (D118)
+      const {past_stop_usd: past, fees_usd: fees} = t.loss_parts;
+      tags.push(`<span class="tag info">${[past && `${about(past)} past the stop`, fees && `${about(fees)} fees`].filter(Boolean).join(" · ")}</span>`);
+    }
     return `<tr><td class="m">${t.trade_no}</td><td class="m">${clock(t.entry_ms)}</td><td class="m">${t.open ? DASH : clock(t.exit_ms)}</td>
       <td>${esc(t.symbol)}</td><td>${t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side)}</td>
       <td class="m">${sz}</td><td class="m">${move(t.mae_r, t.mae_usd)}</td><td class="m">${move(t.mfe_r, t.mfe_usd)}</td><td class="m">${res}</td>

@@ -592,6 +592,26 @@ def test_a_grown_risk_puts_the_dollars_first():
     assert row["result_r"] == "+3.42 R · risk grew ×1.5"
 
 
+def test_a_loss_past_the_stop_says_what_it_is_made_of():
+    """More than 1 R with the stop in place is a worse fill and the fees, not a mistake (D118)."""
+
+    def result(*parts):
+        copies = [
+            trade(i + 1, 1, T, -1.92)
+            | {"loss_parts": p and dict(zip(("past_stop_usd", "fees_usd"), p, strict=True))}
+            for i, p in enumerate(parts)
+        ]
+        [row] = trade_rows(copies, [])
+        return row["result_r"]
+
+    assert result((80.4, 30.0)) == "\u22121.92 R · $80 past the stop · $30 fees"
+    assert result((0.0, 1234.5)) == "\u22121.92 R · $1 234 fees"
+    assert result((4.5, 0.0)) == "\u22121.92 R · $4.50 past the stop"
+    assert result(None) == "\u22121.92 R"
+    # copies on several accounts: the dollars of all of them, as in the result
+    assert result((80.0, 30.0), None, (10.0, 30.0)) == "\u22121.92 R · $90 past the stop · $60 fees"
+
+
 def test_a_position_with_no_r_says_why():
     p = position(1, initial_risk_usd=None, price_r=None)
     [row] = position_rows([p], [], set(), T)

@@ -201,6 +201,7 @@ class Trade:
     stop_far_before: float | None = None
     size_at_max_risk: float | None = None
     max_uncovered: float = 0.0
+    stop_short: float = 0.0  # the size its stops left uncovered, when it last had any
     no_stop_ms: float = 0.0
     last_t: float | None = None
     last_has_stop: bool = False
@@ -250,6 +251,8 @@ class Trade:
             self.risk_max = risk
             self.size_at_max_risk = self.size
         self.max_uncovered = max(self.max_uncovered, self.size - covered)
+        if stops:
+            self.stop_short = self.size - covered
         self.last_has_stop = bool(stops)
         self.last_t = t if self.last_t is None else max(self.last_t, t)
 
@@ -1140,6 +1143,23 @@ def risk_grew(at_entry: float | None, largest: float | None) -> float | None:
     if not at_entry or not largest or at_entry <= EPS or largest <= at_entry * RISK_GREW:
         return None
     return largest / at_entry
+
+
+def loss_parts(t: Trade) -> dict[str, float] | None:
+    """What a closed trade lost beyond its risk at the entry, in USD (D118): `past_stop_usd`, the
+    exits worse than the stop, and `fees_usd`, which that risk leaves out. None when it lost no
+    more than the risk, when the risk grew or the stop was gone at the exit (the screens name both),
+    and when the stop was for a part of the size or the exit was not recorded: then the split is
+    not known."""
+    risk = t.initial_risk
+    if t.exit_time is None or not risk or risk <= EPS or t.incomplete & {"gap", "restart"}:
+        return None
+    if t.fees - t.gross <= risk * RISK_GREW or risk_grew(risk, t.risk_max):
+        return None
+    if t.stop_short > EPS or exit_reason(t) == "MANUAL_NO_STOP":
+        return None
+    parts = {"past_stop_usd": -t.gross - risk, "fees_usd": t.fees}
+    return {k: v if v >= risk * 0.01 else 0.0 for k, v in parts.items()}  # less is rounding
 
 
 def trade_row(t: Trade) -> dict[str, str]:
