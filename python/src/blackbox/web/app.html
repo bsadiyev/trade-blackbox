@@ -790,7 +790,12 @@ const dayMonth = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {da
 function drawToday(t) {
   $("todayCard").hidden = !t;
   if (!t) { $("earlierCard").hidden = true; return; }
-  $("todayTitle").textContent = `Today · ${t.weekday} ${t.day}`;
+  const parts = ["Today", `${t.weekday} ${t.day}`, t.env].filter(Boolean);
+  $("todayTitle").replaceChildren(...parts.flatMap((part, i) => {  // on a phone it wraps between the parts
+    const last = i === parts.length - 1, span = el("span", "", last ? part : part + " ·");
+    span.style.whiteSpace = "nowrap";
+    return last ? [span] : [span, " "];
+  }));
   const list = $("todayList");
   list.replaceChildren();
   const line = (name, ...parts) => {
@@ -808,8 +813,14 @@ function drawToday(t) {
   else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : "");
   else line("Session", "Not started · ", link("start it with the plan", "plan/"));
   line("Alerts", String(t.alerts));
+  const others = t.others || [];  // the other environment of the day, when both keys were used (D117)
+  for (const o of others) {
+    const count = `${o.alerts} alert${o.alerts === 1 ? "" : "s"}`;
+    if (o.closed_ms != null) line(`${o.env} today`, "Closed at ", at(o.closed_ms), ` · ${count}`);
+    else line(`${o.env} today`, count);
+  }
   if (t.checkout_ms != null) line("Check-out", "Saved at ", at(t.checkout_ms), " · ", link("open", "checkout/"));
-  else if (ss.closed) line("Check-out", link("Fill in", "checkout/"));
+  else if (ss.closed || others.some(o => o.closed_ms != null)) line("Check-out", link("Fill in", "checkout/"));
   else line("Check-out", "Opens with “End the day”; the trading day runs to 00:00 New York");
   const o = t.open_checkout;  // in a card of its own: it is not about today (D102)
   $("earlierCard").hidden = !o;

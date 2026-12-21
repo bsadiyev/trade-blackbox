@@ -331,3 +331,46 @@ def test_the_app_hides_the_numbers(served):  # noqa: F811 (pytest fixture)
 def test_the_website_hides_the_numbers(tmp_path):
     item = {"kind": "display", "hide_accounts": True, "recv_ms": BASE}
     assert apply(tmp_path, item, today=DAY) == "display" and accounts_hidden(tmp_path)
+
+
+# --------------------------------------------------------------------------- the website's overview
+
+
+def overview(folder, env, at):
+    from blackbox.site.own import Own
+
+    own = Own(1, folder, folder / "in", lambda: {"state": "running"}, lambda: env)
+    own.clock = lambda: (BASE + at) / 1000
+    return own.today_state()
+
+
+def test_the_overview_counts_the_key_in_use(tmp_path):
+    """D117: the live day was closed by its limit, then a sandbox key came."""
+    trades = [*trade("lv_1", 1 * M, "a", -10.0), *trade("lv_1", 21 * M, "b", -10.0)]
+    write_day(tmp_path, live(0, *trades))
+    closed = BASE + 30 * M
+    record_press(tmp_path, "close", closed, float(closed), by="limit", env="live")
+
+    alone = overview(tmp_path, "live", 40 * M)
+    screen = LiveView(tmp_path, clock=lambda: BASE + 40 * M).current()["session"]
+    assert alone["env"] == "Live" and alone["others"] == []  # one key: no line for another
+    assert alone["session"]["closed"] and alone["alerts"] == len(screen["alerts"]) > 1
+
+    write_day(tmp_path, [*live(0, *trades), start(60 * M, "sandbox"), *stream(60 * M, "sb_1")])
+    after = overview(tmp_path, "sandbox", 61 * M)
+    screen = LiveView(tmp_path, clock=lambda: BASE + 61 * M).current()
+    assert (screen["env"], screen["session"]["alerts"]) == ("Sandbox", [])
+    assert (after["env"], after["alerts"], after["session"]["closed"]) == ("Sandbox", 0, False)
+    assert after["others"] == [{"env": "Live", "alerts": alone["alerts"], "closed_ms": closed}]
+
+
+def test_the_overview_without_an_environment_counts_everything(tmp_path):
+    """A day recorded before D114 has no environment in its files."""
+    write_day(tmp_path, live(0, *trade("lv_1", 1 * M, "a", -10.0)))
+    path = tmp_path / f"alerts_{DAY}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    for row in rows:
+        row.pop("env", None)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    today = overview(tmp_path, "live", 40 * M)
+    assert today["alerts"] == 1 and today["others"] == []
