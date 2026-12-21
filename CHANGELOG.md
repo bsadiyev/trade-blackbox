@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — An entry made while nothing was recorded (D119)
+- A position opened during a restart or an outage is on the session screen as soon as the recording is back. Its time,
+  price, size and costs come from the firm's own position. Before, it appeared with its next fill, at that fill's time.
+- The rules judge it: an entry after the day was closed, over a limit or during a pause is reported at its own time and
+  told when it is found. The time without a stop and the risk count from the moment the position was seen.
+- What nobody saw stays empty: the stop at the entry, R, MAE and MFE. The trade says "entry not recorded" in place of "no
+  stop at entry", and `incomplete` is `no_entry`. Its result is known, so it counts in a losing streak.
+- "Trades by your rules", "Stop within" and "Risk within" leave such a trade out unless a rule reported it: nobody knows
+  how it was opened.
+- A position closed and opened again in one outage is two trades, and events the firm sends again after an outage no
+  longer end a trade twice.
+- The flags `restart` and `gap` are said in words, and a trade without any price no longer says "some prices missed" too.
+
 ## [0.4.12] — 2026-12-22
 
 ### 2026-12-22 — New picture

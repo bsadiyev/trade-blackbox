@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .accounts import account_text
-from .breaks import BROKEN_TEXT, COPY_MS, is_break, rule_breaks
+from .breaks import BROKEN_TEXT, COPY_MS, by_rules, is_break, rule_breaks
 from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
 from .marked import reason
@@ -80,7 +80,10 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "cross_account": "Other account",
     "warmup": "Warm-up entry",
 }
-FLAG_TEXT = {  # why a trade's MAE and MFE cannot be fully trusted (`incomplete`)
+FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
+    "no_entry": "opened while not recording · no MAE and MFE",
+    "restart": "recording restarted · the result may be incomplete",
+    "gap": "recording was interrupted · the result may be incomplete",
     "tick_gap": "some prices missed · MAE and MFE may be low",
     "no_ticks": "no prices · no MAE and MFE",
 }
@@ -457,7 +460,10 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
             if len(g) > 1:
                 result += " in all"
             rs = [t["result_r"] for t in g if t["result_r"] is not None]
-            result_r = _span(rs, fmt_r) if len(rs) == len(g) else "" if rs else "no stop at entry"
+            no_r = "no stop at entry"
+            if not all(t.get("entry_known", True) for t in g):
+                no_r = "entry not recorded"
+            result_r = _span(rs, fmt_r) if len(rs) == len(g) else "" if rs else no_r
             grew = [t["risk_grew"] for t in g if t.get("risk_grew")]
             if rs and result_r and grew:
                 result_r += f" · risk grew {fmt_times(max(grew))}"
@@ -492,6 +498,8 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
             )
             tags.append({"level": "pause", "text": prefix + during})
         flags = sorted({f for t in g for f in t["incomplete"]})
+        if "no_ticks" in flags:  # no price at all: "some missed" would contradict it
+            flags = [f for f in flags if f != "tick_gap"]
         tags += [{"level": "data", "text": FLAG_TEXT.get(f, f"data: {f}")} for f in flags]
         reasons = {(t["exit_reason"] or "").lower().replace("_", " ") for t in closed}
         rows.append(
@@ -603,12 +611,11 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
     if view["alerts"] is None:
         return []
     breaks = rule_breaks(view["alerts"])
-    broken = {x for touched in breaks for x in touched}
     groups = _group_copies([t for t in view["trades"] if not t.get("carried")])
-    clean = sum(1 for g in groups if not any((t["account"], t["trade_no"]) in broken for t in g))
+    clean, counted = by_rules(groups, view["alerts"])
     out = []
-    if groups:
-        out.append({"label": "Trades by your rules", "value": f"{clean} of {len(groups)}"})
+    if counted:
+        out.append({"label": "Trades by your rules", "value": f"{clean} of {counted}"})
     if groups or breaks:
         most, value = (view.get("rules") or {}).get("break_limit"), str(len(breaks))
         if most:  # the daily limit on rule breaks (D99)

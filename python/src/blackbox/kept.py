@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .session import _group_copies, fmt_usd, pauses, press_time, rule_breaks
+from .breaks import by_rules
+from .session import _group_copies, fmt_usd, pauses, press_time
 
 URGE_WINDOW_MS = 10 * 60_000  # an entry this soon after an urge press follows it (D58)
 
@@ -56,9 +57,10 @@ def kept(
             a.get("code") in codes and (a.get("account"), a.get("trade_no")) in keys for a in feed
         )
 
-    broken = {x for touched in rule_breaks(feed) for x in touched}
-    clean = sum(1 for g in groups if not any((t["account"], t["trade_no"]) in broken for t in g))
-    fact("rules", "Trades by your rules", clean, len(groups))
+    # an entry nobody recorded (D119): neither kept nor missed, unless a rule reported the trade
+    seen = [all(t.get("entry_known", True) for t in g) for g in groups]
+
+    fact("rules", "Trades by your rules", *by_rules(groups, feed))
 
     # the trader's own deadline for a stop: `stop_within`, else when `no_stop` reports (D98)
     within = rules.get("stop_within_sec") or rules.get("no_stop_alert_sec")
@@ -66,16 +68,16 @@ def kept(
         # not counted: a trade still inside its time, one closed inside it that never had a stop
         late = ("stop_late", "no_stop")
         due = [
-            g for g in groups
+            g for g, known in zip(groups, seen, strict=True)
             if on(g, late)
-            or (g[0]["entry_ms"] + within * 1000 <= now if g[0]["open"]
+            or known and (g[0]["entry_ms"] + within * 1000 <= now if g[0]["open"]
                 else all(t.get("risk_usd_max") is not None for t in g))
         ]  # fmt: skip
         ok = sum(1 for g in due if not on(g, late))
         fact("stop", f"Stop within {_clock(within)}", ok, len(due))
     else:
         ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
-        fact("stop", "Stop at entry", ok, len(groups))
+        fact("stop", "Stop at entry", ok, sum(seen))
 
     # an entry breaks a pause at once, pressed "I'm back" or not; one still running and not broken
     # is not counted yet (D115)
@@ -95,8 +97,9 @@ def kept(
 
     most = rules.get("risk_limit_usd")
     if most:
-        ok = sum(1 for g in groups if not on(g, ("size_vs_base",)))
-        fact("size", f"Risk within {fmt_usd(most).removesuffix('.00')}", ok, len(groups))
+        over = [on(g, ("size_vs_base",)) for g in groups]
+        ok = sum(1 for known, o in zip(seen, over, strict=True) if known and not o)
+        fact("size", f"Risk within {fmt_usd(most).removesuffix('.00')}", ok, ok + sum(over))
 
     limits = [a["time_ms"] for a in feed if a.get("code") == "daily_limit" and a.get("time_ms")]
     if closed_ms is None:

@@ -670,7 +670,10 @@ def test_texts_of_the_screen():
     assert out["accounts"][0]["state"] == "Size raised"
     assert out["alerts"][0]["text"] == "Size raised 9 s after entry: 1 → 2"
     tags = [t["text"] for t in out["trades"][0]["tags"]]
-    assert tags[1:] == ["data: gap", "some prices missed · MAE and MFE may be low"]
+    assert tags[1:] == [
+        "recording was interrupted · the result may be incomplete",
+        "some prices missed · MAE and MFE may be low",
+    ]
 
 
 def test_today_is_there_in_every_state():

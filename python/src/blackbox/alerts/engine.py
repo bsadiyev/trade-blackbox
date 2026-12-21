@@ -92,6 +92,8 @@ class Alert:
     symbol: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     env: str = ""  # the environment of the account (D114); "" = not known
+    # server time at which an entry nobody watched was found (D119): it is announced then
+    seen: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         stamp = datetime.fromtimestamp(self.time / 1000, UTC).isoformat(timespec="milliseconds")
@@ -225,7 +227,7 @@ class Context:
 
     def update(self, ev: TradeEvent, outcome: Outcome | None) -> None:
         trade = ev.trade
-        if ev.fill is not None and self.first_fill is None:
+        if (ev.fill is not None or ev.kind == "entry") and self.first_fill is None:
             self.first_fill = ev.time
         if ev.kind == "entry":
             self.entries += 1
@@ -479,7 +481,7 @@ class Engine:
 
     def handle(self, ev: TradeEvent) -> None:
         trade = ev.trade
-        known = not trade.carried and trade.entry_order_id is not None
+        known = not trade.carried and trade.entry_known
         session = self.sessions.get(trade.account_id)
         if ev.kind == "entry" and known and (session is None or not session.goes_on(ev.time)):
             env = self.accounts.env_of(trade.account_id)
@@ -500,7 +502,7 @@ class Engine:
             return
         # numbered by first trade, as the dashboard numbers them, even when nothing is judged
         self.numbers.setdefault(trade.account_id, len(self.numbers) + 1)
-        if trade.entry_order_id is None:
+        if not trade.entry_known:
             return  # entry before this log (restart): nothing is known to judge
         self.advance(ev.time)
         day = self._day(trade.account_id, ev.time)
@@ -512,7 +514,7 @@ class Engine:
         day.ctx.update(ev, outcome)
         for rule in day.rules:
             rule.on_event(ev, day.ctx)
-            self._drain(day, rule)
+            self._drain(day, rule, ev.seen)
 
     def advance(self, now: float) -> None:
         """Move the clock to `now`, running every due timer in time order. An account keeps its
@@ -543,12 +545,12 @@ class Engine:
         for day in self.days.values():
             day.ctx.now = max(day.ctx.now, now)
 
-    def _drain(self, day: _Day, source: Rule) -> None:
+    def _drain(self, day: _Day, source: Rule, seen: float | None = None) -> None:
         pending = [(a, source) for a in source.out]
         source.out.clear()
         while pending:
             alert, origin = pending.pop(0)
-            alert.env = day.ctx.shared.env
+            alert.env, alert.seen = day.ctx.shared.env, seen
             self.alerts.append(alert)
             day.ctx.shared.note(alert, day.ctx.session)
             if "dashboard" in origin.p["channels"]:  # what the session screen shows and counts

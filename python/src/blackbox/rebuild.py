@@ -2,15 +2,18 @@
 
 Only frame fields confirmed in sandbox are read (docs/api-notes.md, scenarios of 2026-12-02 and
 2026-12-05): account frames `type`, `time`, `event`, `fill{...}`, `order{...}`, `position{...}`,
-snapshot `positions[]` (`market_id`, `side`, `size`), hello `server_time`; market `events[]` ticks
-`provider`, `symbol`, `price`, `time`; REST `GET /v1/fills` items (`id`, `account_id`, `market_id`,
-`side`, `size`, `fill_price`, `fee`, `realized_pnl`, `position_side_after`, `position_size_after`,
-`settled_at`, `type`). Meta `start` = recorder restart.
+snapshot `positions[]` (`market_id`, `side`, `size`, and for an entry nobody recorded `provider`,
+`symbol`, `opened_at`, `entry_price`, `fees`, `realized_pnl`), hello `server_time`; market
+`events[]` ticks `provider`, `symbol`, `price`, `time`; REST `GET /v1/fills` items (`id`,
+`account_id`, `market_id`, `side`, `size`, `fill_price`, `fee`, `realized_pnl`,
+`position_side_after`, `position_size_after`, `settled_at`, `type`). Meta `start` = a restart of
+the recorder.
 
 Gaps (D26): a trade whose position is missing from a later snapshot, or that is still open when a
 new entry arrives, is closed with `incomplete=gap`. A REST fill the stream never delivered, settled
 inside the gap, supplies the exit; without one the exit stays empty. Excursions stop where the
-stream stopped.
+stream stopped. A position in a snapshot with no trade was opened in the gap (D119): the trade
+starts from the position, with `incomplete=no_entry`.
 
 Tick gaps: while the market data socket is down (a market `disconnect` meta, or a restart, until the
 next tick) MAE/MFE cannot see the price. A trade open during such a gap gets `incomplete=tick_gap`.
@@ -50,6 +53,7 @@ from .days import trading_day
 from .logfiles import log_file
 
 EPS = 1e-9
+SAME_OPEN_MS = 1000  # `opened_at` of a position is the time of its first fill (api-notes)
 PRICE_SOURCE = "mark"
 MAX_DAYS_BACK = 14  # how far back the entry of a trade open across midnight is looked for
 CLOSED_STATUSES = {"filled", "canceled", "cancelled", "rejected", "expired"}
@@ -214,6 +218,14 @@ class Trade:
     gap_to: float | None = None
     env: str = ""  # the environment of its account (D114), set when the tables are made
     carried: bool = False  # opened before the New York midnight that starts this day's log
+    # opened while nobody watched: its time, price, size and costs come from the firm's position
+    # in the next snapshot, its stop at the entry is not known (D119)
+    from_position: bool = False
+
+    @property
+    def entry_known(self) -> bool:
+        """When and at which price the trade was opened: from its first fill or the position."""
+        return self.entry_order_id is not None or self.from_position
 
     @property
     def price_key(self) -> tuple[str | None, str | None]:
@@ -333,6 +345,8 @@ class TradeEvent:
     `has_stop`: an active stop covers the position after the batch (for exits: before the exit).
     `reversal`: the exit and the next entry came from one order.
     `gap`: the exit was seen only as a gap (D26).
+    `seen`: for an entry nobody watched (D119), when the position was first seen; whether it had a
+    stop before that is not known.
     """
 
     kind: str
@@ -342,6 +356,7 @@ class TradeEvent:
     has_stop: bool = False
     reversal: bool = False
     gap: bool = False
+    seen: float | None = None
 
 
 Listener = Callable[[TradeEvent], None]
@@ -370,6 +385,9 @@ class _Builder:
         self.last_stream_time: float | None = None  # newest server `time` on the account stream
         self.gap_from: float | None = None  # last stream `time` before the current stream began
         self.stream_start: float | None = None  # `hello.server_time` of the current stream
+        # snapshots of a new stream, compared once the events replayed with them are applied:
+        # (account, positions by market, last time before, start of the stream)
+        self.snapshots: list[tuple[str, dict[str, dict], float | None, float | None]] = []
         self.rest_fills: dict[str, dict] = {}  # REST fill items by id
         self.last_tick: float | None = None  # newest tick server `time`, any market
         self.market_down = False  # a market disconnect was logged and no tick came since
@@ -468,6 +486,7 @@ class _Builder:
         if not self.keep_ticks:
             raise RuntimeError("built without price ticks: no MAE/MFE")
         self.flush()
+        self._settle()
         self.listener = None  # REST exits applied below come after the stream: no events
         for key, trade in self.gap_trades:
             self._rest_exit(key, trade)
@@ -656,6 +675,8 @@ class _Builder:
         touched: dict[tuple[str, str], float] = {}
         for frame in self.batch:
             kind = frame.get("type")
+            if self.snapshots and kind != "snapshot" and frame.get("replay") is not True:
+                self._settle()  # nothing more is replayed
             if kind == "fill":
                 self._fill(frame, touched)
             elif kind == "order":
@@ -873,28 +894,85 @@ class _Builder:
 
     def _snapshot(self, frame: dict) -> None:
         """A snapshot replaces the account's working orders (new stream after a gap or restart).
-
-        An open trade whose market has no position in the snapshot was closed unseen (D26).
-        A position of another size or side is flagged `gap` and stays open.
-        """
+        Its positions wait for `_settle`: missed events may be replayed right after it."""
         account_id = frame.get("account_id")
-        held: dict[str, float] = {}
-        for p in frame.get("positions") or []:
-            if isinstance(p, dict) and p.get("market_id"):
-                held[p["market_id"]] = _signed(p.get("side"), _num(p.get("size")) or 0.0)
-        for key, trade in list(self.open.items()):
-            if key[0] != account_id:
-                continue
-            if key[1] not in held:
-                self._gap_close(key, trade, self.gap_from, self.stream_start)
-            elif abs(held[key[1]] - trade.direction * trade.size) > EPS:
-                trade.incomplete.add("gap")
+        held = {
+            p["market_id"]: p
+            for p in frame.get("positions") or []
+            if isinstance(p, dict) and p.get("market_id")
+        }
+        self.snapshots.append((account_id, held, self.gap_from, self.stream_start))
         for key in [k for k in self.orders if k[0] == account_id]:
             del self.orders[key]
         for o in frame.get("orders") or []:
             if isinstance(o, dict) and o.get("id"):
                 self.orders.setdefault((account_id, o.get("market_id")), {})[o["id"]] = o
                 self.order_index[o["id"]] = o
+
+    def _settle(self) -> None:
+        """Compare the open trades with the positions a new stream began with.
+
+        An open trade whose market has no position there was closed unseen (D26), and so was one
+        whose market has a position opened later. A position of another size or side is flagged
+        `gap` and stays open. A position with no trade was opened unseen (D119).
+        """
+        snapshots, self.snapshots = self.snapshots, []
+        for account_id, held, gap_from, seen in snapshots:
+            for key, trade in list(self.open.items()):
+                if key[0] != account_id:
+                    continue
+                p = held.get(key[1])
+                opened = _num(p.get("opened_at")) if p is not None else None
+                if p is None or (opened is not None and opened > trade.entry_time + SAME_OPEN_MS):
+                    self._gap_close(key, trade, gap_from, seen)
+                    continue
+                size = _signed(p.get("side"), _num(p.get("size")) or 0.0)
+                if abs(size - trade.direction * trade.size) > EPS:
+                    trade.incomplete.add("gap")
+            for market_id, p in held.items():
+                trade = self.open.get((account_id, market_id))
+                if trade is None or not trade.entry_known:
+                    self._opened_unseen((account_id, market_id), p, trade, seen)
+
+    def _opened_unseen(self, key, p: dict, trade: Trade | None, seen: float | None) -> None:
+        """A trade from a position whose entry nobody recorded (D119): `opened_at` is the time of
+        its first fill, `entry_price` the average so far, `fees` and `realized_pnl` cover every
+        fill so far (docs/api-notes.md). The stop at the entry, the size then and the path of the
+        price stay unknown. `trade`: one met before in a replayed fill of the same position."""
+        opened, price = _num(p.get("opened_at")), _num(p.get("entry_price"))
+        fees, gross = _num(p.get("fees")), _num(p.get("realized_pnl"))
+        signed = _signed(p.get("side"), _num(p.get("size")) or 0.0)
+        if opened is None or price is None or fees is None or gross is None or abs(signed) <= EPS:
+            return  # not the fields seen in the recordings: nothing is guessed
+        seen = max(opened, seen or self.last_stream_time or opened)
+        carried = trading_day(int(opened)) < trading_day(int(seen))
+        if trade is None:
+            trade = Trade(
+                no=0 if carried else len(self.trades) + 1,
+                account_id=key[0],
+                market_id=key[1],
+                provider=p.get("provider"),
+                symbol=p.get("symbol"),
+                direction=1 if signed > 0 else -1,
+                entry_order_id=None,
+                entry_time=opened,
+                first_entry_price=None,
+            )
+            self.open[key] = trade
+            if carried:  # enters this day's table with its first fill, as one held over midnight
+                self.waiting.add(id(trade))
+            else:
+                self.trades.append(trade)
+        trade.from_position, trade.carried = True, carried
+        trade.incomplete = (trade.incomplete - {"restart"}) | {"no_entry"}
+        trade.entry_time = opened
+        trade.size, trade.avg_entry = abs(signed), price
+        trade.max_size = max(trade.max_size, trade.size)
+        trade.fees, trade.gross = fees, gross
+        trade.initial_pending = False  # the stop seen now may not be the one at the entry
+        trade.observe(seen, self._active_stops(key, trade.direction))
+        self._event("entry", opened, trade, seen=seen)
+        self._event("stop", seen, trade)
 
     def _position(self, frame: dict) -> None:
         p = frame.get("position")
@@ -1024,7 +1102,7 @@ def logs_before(log_path: Path) -> list[Path]:
     first: dict[tuple[str, str], Trade] = {}
     for t in _without_prices(log_path).trades:
         first.setdefault((t.account_id, t.market_id), t)
-    wanted = {key for key, t in first.items() if t.entry_order_id is None}
+    wanted = {key for key, t in first.items() if not t.entry_known or t.carried}
     logs: list[Path] = []
     needed = 0
     while path is not None and len(logs) < MAX_DAYS_BACK:
@@ -1032,7 +1110,7 @@ def logs_before(log_path: Path) -> list[Path]:
         if not logs:  # also one closed unseen on the new day, in a gap: that log has no fill of it
             wanted |= set(still_open)
         logs.append(path)
-        found = {k for k in wanted if k in still_open and still_open[k].entry_order_id is not None}
+        found = {k for k in wanted if k in still_open and still_open[k].entry_known}
         if found:
             needed = len(logs)
             wanted -= found
@@ -1166,7 +1244,7 @@ def trade_row(t: Trade) -> dict[str, str]:
     net = t.gross - t.fees
     avg_exit = t.exit_value / t.exit_qty if t.exit_qty > EPS else None
     result_bps = None
-    if avg_exit is not None and t.avg_entry:
+    if avg_exit is not None and t.avg_entry and t.entry_known:
         result_bps = (avg_exit - t.avg_entry) / t.avg_entry * 1e4 * t.direction
     risk = t.initial_risk if t.initial_risk and t.initial_risk > EPS else None
     mae_usd = -t.mae[0] if t.mae and t.mae[0] < 0 else 0.0 if t.mae else None
@@ -1196,7 +1274,7 @@ def trade_row(t: Trade) -> dict[str, str]:
         "entry_fills": t.entry_fills,
         "exit_fills": t.exit_fills,
         "first_entry_price": t.first_entry_price,
-        "avg_entry": t.avg_entry if t.entry_order_id else None,
+        "avg_entry": t.avg_entry if t.entry_known else None,
         "avg_exit": avg_exit,
         "entry_notional_usd": t.entry_notional or None,
         "result_usd_gross": t.gross,

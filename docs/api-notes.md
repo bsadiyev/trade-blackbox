@@ -330,6 +330,9 @@ sections above, these win.
 - **Snapshot with an open position** (first time seen, after D1): `positions` items carry the same fields as the
   `position` event payload (`id`, `side`, `size`, `entry_price`, `opened_at`, `fees`, `funding`, ...).
   Snapshots still carry no `reason` and no `time`.
+  `opened_at` is the `time` of the position's first fill: the same number in all 69 `opened`, `changed` and snapshot
+  positions of the sandbox recordings of 2026-12-02 to 2026-12-19, also after adds, partial exits and reversals (counted
+  on 2026-12-22). A trade whose entry was not recorded starts from it (D119).
 - **Risk snapshot vs ticks** (Q10): for 34 snapshots with an open position and ticks in the second before,
   the price implied by `risk.unrealized_pnl` equals the one implied by `risk.gross_exposure`, and in 32 equals
   the last `mark` tick before `observed_at` exactly (the other two: a neighbouring tick within 40 ms).

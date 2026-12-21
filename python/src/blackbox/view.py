@@ -273,11 +273,11 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "symbol": t.symbol,
         "side": "long" if t.direction > 0 else "short",
         "size": t.size,
-        "avg_entry": t.avg_entry if t.entry_order_id else None,
+        "avg_entry": t.avg_entry if t.entry_known else None,
         "entry_ms": t.entry_time,
         "mark": mark,
         "unrealized_usd": (mark - t.avg_entry) * t.direction * t.size
-        if mark is not None and t.entry_order_id
+        if mark is not None and t.entry_known
         else None,
         "has_stop": bool(stops),
         "stop_price": stop_price,
@@ -407,9 +407,8 @@ def view_of(
     outcome = {p.name: p.default for p in OUTCOME_PARAMS}
     if alerts and alerts.get("outcome"):
         outcome.update(alerts["outcome"])
-    builder.flush()  # the last batch, so that `open` is current
-    open_keys = {id(t): key for key, t in builder.open.items()}
     result = builder.finish()
+    open_keys = {id(t): key for key, t in builder.open.items()}
     now = status.now(pc_now_ms)
 
     known = result.accounts
