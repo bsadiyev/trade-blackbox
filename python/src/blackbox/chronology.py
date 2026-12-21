@@ -257,9 +257,7 @@ def chronology(
         "events": _merge(events),
         "alerts_known": feed is not None,
         # from the first sign to the last entry or add; 0 = nothing was opened or added after it
-        "sign_to_last_sec": max(0.0, _gap(sign["time_ms"], last_add or last))
-        if sign
-        else None,
+        "sign_to_last_sec": max(0.0, _gap(sign["time_ms"], last_add or last)) if sign else None,
         "after_sign": {
             "entries": len(entries_after(groups, sign["time_ms"])),
             "adds": sum(1 for ms in added if ms > sign["time_ms"]),
@@ -282,9 +280,7 @@ def chronology(
             ),
             "entries_after": len(after),
             "adds_after": sum(1 for ms in added if ms > limit["time_ms"]),
-            "first_after_sec": _gap(limit["time_ms"], after[0][0]["entry_ms"])
-            if after
-            else None,
+            "first_after_sec": _gap(limit["time_ms"], after[0][0]["entry_ms"]) if after else None,
             "result_after": _net(t for g in after for t in g) if after else None,
             "open_after": sum(1 for g in after if any(t["exit_ms"] is None for t in g)),
         }
