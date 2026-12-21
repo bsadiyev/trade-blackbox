@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.11] — 2026-12-22
+
+### 2026-12-22 — New pictures
+- The pictures of the README, the guide and the website's start page show the session screen without the position size
+  card and an account by its name, `Sandbox ··0377` (an invented number).
+
 ### 2026-12-22 — No position size card, more alerts (D116)
 - The session screen has no "Position size" card any more, in the Windows program, on the website and in the demo. "Urge
   to enter" and "End the day" move up; on a phone "Urge to enter" stands right after the open position.
@@ -1418,7 +1424,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.10...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.11...HEAD
+[0.4.11]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.11
 [0.4.10]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.10
 [0.4.9]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.9
 [0.4.8]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.8

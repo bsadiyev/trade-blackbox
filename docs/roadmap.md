@@ -5,11 +5,11 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-22)
 
-- **Testing.** The author tests the released version (0.4.10) on the sandbox, on the website and in the Windows program
+- **Testing.** The author tests the released version (0.4.11) on the sandbox, on the website and in the Windows program
   (stage 10). What the tests find is fixed in short releases.
 - **Next: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the website.
-  What it needs is in 0.4.10: the privacy and beta terms page, feedback and a deletion request from the website, a
-  waiting list and account tools on the server (D112, D113). Backups, the shared bot and the rest of
+  What it needs is in the program since 0.4.10: the privacy and beta terms page, feedback and a deletion request from
+  the website, a waiting list and account tools on the server (D112, D113). Backups, the shared bot and the rest of
   H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). It is best opened with the firm's agreement: acceptance into the MyFundedPerps
@@ -119,6 +119,7 @@ has passed after parts D and E.
 | 0.4.0–0.4.2 | 2026-12-15 | Isolated workers, updates without stopping recording, security review fixes |
 | 0.4.3–0.4.9 | 2026-12-17 – 12-21 | Fixes and changes from the author's tests (D85–D110): one session across New York midnight, one count of rule breaks, limits of the website, the session screen in two columns, the user guide |
 | 0.4.10 | 2026-12-22 | The small beta of the website: privacy and beta terms, feedback, a deletion request, a waiting list, account tools (D111–D113); a calmer day report |
+| 0.4.11 | 2026-12-22 | Sandbox and live counted apart, accounts named by their last digits (D114); a broken pause counted at once (D115); no position size card, more alerts (D116) |
 
 ## Rules from a questionnaire — planned
 
