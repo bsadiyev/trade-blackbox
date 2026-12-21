@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-21 — A calmer day report
+- The day report's date line starts where the cards do. Rule breaks and limits have outlined tags on a light wash, as on
+  the session screen, and use its words: "Rule break · Risk $850, 4.3× your base of $200 · pause 120 s" is one tag.
+- MAE and MFE are in dollars for every trade, with R under them where the trade has one ("no R: risk grew" where the
+  risk grew after the entry). A size with an add reads "2 → 3" with an arrow that no longer looks like a plus.
+- One numbered moment when the limit on rule breaks closes the day. The seconds after the limit are counted as the clocks
+  on the page show them. A trade with a gap in its prices says "incomplete price data".
+- Kept in two columns on a wide screen. Session: "First entry to last exit", and the changes of the settings under the
+  rows, read from the left; a waiting change written again at a later start of the same day is listed once.
+
 ### 2026-12-21 — esbuild 0.25 for the Web Awesome build
 - The build recipe of the vendored Web Awesome (`python/packaging/webawesome`) pins esbuild 0.25.12 instead of 0.24.2
   (GHSA-67mh-4wv8-2f99, which concerns esbuild's development server; the recipe only bundles). The vendored files are
