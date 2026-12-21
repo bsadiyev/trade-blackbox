@@ -7,9 +7,12 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 - **Testing.** The author tests the released version (0.4.9) on the sandbox, on the website and in the Windows program
   (stage 10). What the tests find is fixed in short releases.
-- **The next large step: H5, ready for many users**, together with what is left of H4 (parts D and E). It opens a beta
-  with a wide circle of traders, with a channel for feedback and a short survey after two weeks (D51).
-- **The firm's agreement.** The wide beta is best opened with the firm's agreement: acceptance into the MyFundedPerps
+- **Next: a small beta (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the website. It
+  opens with what protects them and lets the owner hear them: the privacy and beta terms page, feedback and a deletion
+  request from the website, a waiting list and account tools on the server. Backups, the shared bot and the rest of
+  H4 parts D and E come after it.
+- **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
+  survey after two weeks (D51). It is best opened with the firm's agreement: acceptance into the MyFundedPerps
   Builders Program or the Approved API Partner status.
 
 ## Direction (2026-12-08)
@@ -82,7 +85,8 @@ alerts in the browser and, when linked, in Telegram. Design: [hosted.md](hosted.
 | H2. Server for one | Recording around the clock on a Linux server: compressed logs, trades across midnight, the day closed by itself, install and updates (D62–D64, D71; [server.md](server.md), [docker.md](docker.md)) | done (2026-12-20): five New York midnights and three restarts checked on the server |
 | H3. Website | Registration and sign-in by email, the demo, the app's tabs, HTTPS (D66–D69) | done: [traderbox.norm.kz](https://traderbox.norm.kz/) |
 | H4. Keys for every trader | Parts below | in progress |
-| H5. Ready for many users | The privacy page, the terms of use with the key notice, the plan for a leak, checked against the law on personal data. Opens the beta with a wide circle of traders | next |
+| H5a. Small beta | Up to 20 traders with their own keys (D111): the privacy and beta terms page, feedback and a deletion request on the website, a waiting list when the server is full, account tools on the server (`blackbox users`) | next |
+| H5b. Ready for many users | H4 parts D and E, the terms checked against the law on personal data, the plan for a leak. Opens the beta with a wide circle of traders | planned |
 
 H4 is done when every route is tested with a second user, a restore from backup has been tried and a security review
 has passed after parts D and E.
@@ -93,8 +97,8 @@ has passed after parts D and E.
 | B. A worker per trader | Started, restarted and stopped by the supervisor (D73) | done (2026-12-14) |
 | C. Screens on the trader's own recording | The app's pages under `/my/` (D75), "Start session" and prices (D76, D77), the day plan on the website (D78, D79) | done (2026-12-15) |
 | Isolation and updates | Each worker under its trader's own user (D81, D83); updates that do not stop recording (D80, D82); security review fixes (D84) | done (2026-12-15) |
-| D. Shared bot | Telegram through one bot, linked from the website; the second recipient | next |
-| E. Data | Download, "Delete everything", encrypted backups off the server, the disk quota, the partner key | next |
+| D. Shared bot | Telegram through one bot, linked from the website; the second recipient | planned, after H5a |
+| E. Data | Download, "Delete everything", encrypted backups off the server, the disk quota, the partner key | planned, after H5a |
 
 - Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the raw log stays
   the source of truth, per trader.
