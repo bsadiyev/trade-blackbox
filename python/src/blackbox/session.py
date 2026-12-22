@@ -89,6 +89,15 @@ FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
 }
 
 
+def no_price_text(gap: dict[str, Any] | None) -> str:
+    """The flag `tick_gap` with how long the prices were missing (D125)."""
+    if not gap:
+        return FLAG_TEXT["tick_gap"]
+    sec = gap["sec"]
+    span = f"{sec} s" if sec < 120 else f"{round(sec / 60)} min"
+    return f"no prices for {'the first ' if gap['first'] else ''}{span} · MAE and MFE may be low"
+
+
 def _group(text: str) -> str:
     whole, _, frac = text.partition(".")
     out = ""
@@ -525,7 +534,12 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         flags = sorted({f for t in g for f in t["incomplete"]})
         if "no_ticks" in flags:  # no price at all: "some missed" would contradict it
             flags = [f for f in flags if f != "tick_gap"]
-        tags += [{"level": "data", "text": FLAG_TEXT.get(f, f"data: {f}")} for f in flags]
+        gaps = [t["no_price"] for t in g if t.get("no_price")]
+        for f in flags:
+            text = FLAG_TEXT.get(f, f"data: {f}")
+            if f == "tick_gap":  # copies on several accounts: the longest
+                text = no_price_text(max(gaps, key=lambda x: x["sec"], default=None))
+            tags.append({"level": "data", "text": text})
         reasons = {(t["exit_reason"] or "").lower().replace("_", " ") for t in closed}
         rows.append(
             {
@@ -535,6 +549,8 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 "exit_ms": max(exits) if exits and len(closed) == len(g) else None,
                 "exit_reason": ", ".join(sorted(r for r in reasons if r)),
                 "unseen": any(t.get("unseen") for t in g),
+                # its market was not recorded yet at the entry: the screen says why (D125)
+                "late_prices": any(x["late"] for x in gaps),
                 "outcome": outcome,
                 "result": result,
                 "result_r": result_r,

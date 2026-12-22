@@ -811,8 +811,9 @@ function drawToday(t) {
   else line("Day plan", "Not set yet · ", link("set it", "plan/"));
   const ss = t.session, where = (ss.markets || []).map(m => String(m).split(":").pop()).join(", ");
   if (ss.closed) line("Session", "Closed at ", at(ss.closed_ms));
-  else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : "");
-  else line("Session", "Not started · ", link("start it with the plan", "plan/"));
+  else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : " · no markets · ", where ? "" : link("pick them", "plan/"));
+  else line("Session", "Not started · ", link("start the day with it", "plan/"),
+    t.no_session_ms != null ? "" : ": the prices of your markets are then on before the first entry");  // D125
   line("Alerts", String(t.alerts));
   const others = t.others || [];  // the other environment of the day, when both keys were used (D117)
   for (const o of others) {

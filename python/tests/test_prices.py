@@ -1,6 +1,7 @@
 """Stage H4 part C3 (D76): the session, the markets a worker records, and the per-market windows.
 
-A worker records prices while a session is on (its markets) or a position is open (its market).
+A worker records prices while a session is on (its markets), a position is open (its market) and,
+after a trade, in that market until New York midnight (D125).
 The market socket subscribes and drops markets one by one; the rebuild flags a trade on such a
 market that no subscription window covers whole.
 """
@@ -11,18 +12,19 @@ import asyncio
 import gzip
 import json
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
 from fakes import FAKE_KEY, FakeWs, wait_for
 from test_rebuild import T0, fill, rec, tick
 
-from blackbox.days import trading_day
+from blackbox.days import trading_day, trading_day_start_ms
 from blackbox.inbox import InputError, apply
 from blackbox.market_stream import Market, MarketStream
 from blackbox.prices import Prices
 from blackbox.rawlog import RawLog
-from blackbox.rebuild import rebuild, trade_row
+from blackbox.rebuild import NoPrice, rebuild, trade_row
 from blackbox.session_markets import (
     check_markets,
     coin_of,
@@ -171,7 +173,88 @@ def test_session_markets_then_a_position_then_the_close(tmp_path):
     prices.on_record(xyz_fill(2, clock[0] + 10, "o2", "sell", 1.0, "flat", 0.0))
     clock[0] += 2 * S
     prices.step()
-    assert stream.calls[-1] == ({}, clock[0] - 2 * S + 10)  # dropped, needed up to the exit
+    # closed, and the day is ended: the market goes on, for the next entry there (D125)
+    assert stream.calls[-1] == ({XYZ: "traded"}, clock[0] - 2 * S + 10)
+
+
+NOON = trading_day_start_ms(date(2026, 12, 22)) + 12 * 3600 * S
+
+
+def market_fill(seq, t, market, side, size_after, account="acc_1"):
+    row = xyz_fill(seq, t, f"o{seq}", side, 1.0, "long" if size_after else "flat", size_after)
+    provider, _, coin = market.partition(":")
+    row["frame"]["account_id"] = account
+    row["frame"]["fill"] |= {
+        "account_id": account, "coin": coin, "symbol": coin, "provider": provider,
+        "market_id": f"{provider}|{coin}",
+    }  # fmt: skip
+    return row
+
+
+def test_a_market_traded_today_is_recorded_until_new_york_midnight(tmp_path):
+    clock = [NOON]
+    stream = Wants()
+    prices = Prices(tmp_path, stream, status=print, clock=lambda: clock[0])
+    prices.start()
+    prices.on_record(market_fill(1, NOON, "composite:XYZ100", "buy", 1.0))
+    prices.on_record(market_fill(2, NOON + 60 * S, "composite:XYZ100", "sell", 0.0))
+    clock[0] = NOON + 63 * S
+    prices.step()
+    assert stream.calls[-1][0] == {XYZ: "traded"}
+    clock[0] = trading_day_start_ms(date(2026, 12, 23)) - 1  # the last moment of the day
+    assert prices.wanted(clock[0]) == {XYZ: "traded"}
+    assert prices.wanted(clock[0] + 1) == {}
+
+    # a restart in the afternoon knows it from the log
+    log = tmp_path / "events_2026-12-22.jsonl"
+    rows = [
+        market_fill(1, NOON, "composite:XYZ100", "buy", 1.0),
+        market_fill(2, NOON + 60 * S, "composite:XYZ100", "sell", 0.0),
+    ]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    again = Prices(tmp_path, Wants(), status=print, clock=lambda: NOON + 3600 * S)
+    again.start()
+    assert again.wanted(NOON + 3600 * S) == {XYZ: "traded"}
+
+
+def test_the_newest_three_traded_markets_are_recorded(tmp_path):
+    prices = Prices(tmp_path, Wants(), status=print, clock=lambda: NOON)
+    prices.start()
+    names = ["a:A", "b:B", "c:C", "d:D", "b:B"]
+    for i, name in enumerate(names):
+        t = NOON + i * 60 * S
+        prices.on_record(market_fill(2 * i + 1, t, name, "buy", 1.0))
+        prices.on_record(market_fill(2 * i + 2, t + 30 * S, name, "sell", 0.0))
+    prices.builder.flush()
+    assert [str(m) for m in prices.wanted(NOON + 600 * S)] == ["b:B", "d:D", "c:C"]
+    # an open position is one more, and a market of the session keeps its reason
+    prices.on_record(market_fill(20, NOON + 601 * S, "a:A", "buy", 1.0))
+    prices.builder.flush()
+    record_start(tmp_path, ["d:D"], NOON + 602 * S)
+    got = prices.wanted(NOON + 610 * S)
+    assert {str(m): why for m, why in got.items()} == {
+        "d:D": "session", "a:A": "position", "b:B": "traded", "c:C": "traded",
+    }  # fmt: skip
+
+
+def test_a_market_traded_with_the_other_key_is_not_recorded(tmp_path):
+    def start(env, t):
+        return {"recv_ms": t, "src": "meta", "frame": {"type": "start", "env": env}}
+
+    rows = [
+        start("sandbox", NOON),
+        market_fill(1, NOON + S, "composite:XYZ100", "buy", 1.0),
+        market_fill(2, NOON + 60 * S, "composite:XYZ100", "sell", 0.0),
+        start("live", NOON + 120 * S),
+    ]
+    (tmp_path / "events_2026-12-22.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    prices = Prices(tmp_path, Wants(), status=print, clock=lambda: NOON + 130 * S, env="live")
+    prices.start()
+    assert prices.wanted(NOON + 130 * S) == {}
+    prices.on_record(market_fill(3, NOON + 140 * S, "binance:BTCUSDT", "buy", 1.0, "acc_live"))
+    prices.on_record(market_fill(4, NOON + 150 * S, "binance:BTCUSDT", "sell", 0.0, "acc_live"))
+    prices.builder.flush()
+    assert prices.wanted(NOON + 160 * S) == {BTC: "traded"}
 
 
 def test_a_position_open_since_an_earlier_log_is_known_at_start(tmp_path):
@@ -298,10 +381,15 @@ def test_a_position_opened_before_its_market_was_recorded_is_flagged():
             sub_meta("subscribe", 100, reason="position"),
             tick(800, 99.0),  # the first price comes after the entry
             fill(2, 1000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
-            sub_meta("unsubscribe", 1100, until_ms=T0 + 1000),
+            tick(1100, 99.0),
+            fill(3, 5000, "o3", "buy", 1.0, 100.0, "long", 1.0),  # the market goes on (D125)
+            tick(5500, 99.0),
+            fill(4, 6000, "o4", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
         ]
     )
-    assert trade_row(res.trades[0])["incomplete"] == "tick_gap"
+    assert [trade_row(t)["incomplete"] for t in res.trades] == ["tick_gap", ""]
+    assert res.trades[0].no_price == NoPrice(ms=800, first=True, late=True)
+    assert res.trades[1].no_price is None
 
 
 def test_a_trade_across_a_dropped_and_resubscribed_market_is_flagged():
@@ -317,6 +405,83 @@ def test_a_trade_across_a_dropped_and_resubscribed_market_is_flagged():
         ]
     )
     assert trade_row(res.trades[0])["incomplete"] == "tick_gap"
+    assert res.trades[0].no_price == NoPrice(ms=450, first=False, late=False)
+
+
+def test_the_length_of_every_stretch_without_prices_counts():
+    def down(t):
+        return rec("meta", {"type": "disconnect", "stream": "market"}, t)
+
+    records = [
+        sub_meta("subscribe", 0, reason="session"),
+        tick(100, 100.0),
+        down(150),
+        fill(1, 1000, "o1", "buy", 1.0, 100.0, "long", 1.0),  # opened while the socket was down
+        sub_meta("subscribe", 2500, reason="session"),
+        tick(3000, 99.0),
+        tick(10_000, 99.0),
+        down(10_100),
+        sub_meta("subscribe", 14_000, reason="session"),
+        tick(15_000, 99.0),
+    ]
+    end = fill(2, 20_000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0)
+    # 2 s after the entry and 5 s in the middle; the session was on, so nobody forgot to start it
+    assert rebuild([*records, end]).trades[0].no_price == NoPrice(7000, False, False)
+    # only the first stretch
+    assert rebuild([*records[:7], end]).trades[0].no_price == NoPrice(2000, True, False)
+    # still open and still down: up to the newest time in the log
+    beat = rec("account", {"type": "heartbeat", "time": T0 + 12_000}, 12_000)
+    assert rebuild([*records[:8], beat]).trades[0].no_price == NoPrice(4000, False, False)
+
+
+def test_a_position_without_any_price_yet_is_late_from_its_entry():
+    res = rebuild(
+        [
+            fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            sub_meta("subscribe", 100, reason="position"),
+            fill(2, 4000, "o2", "buy", 1.0, 100.0, "long", 2.0),
+        ]
+    )
+    assert res.trades[0].no_price == NoPrice(ms=4000, first=True, late=True)
+
+
+def test_a_market_dropped_at_the_end_of_the_session_is_late_again():
+    res = rebuild(
+        [
+            sub_meta("subscribe", 0, reason="session"),
+            tick(100, 100.0),
+            sub_meta("unsubscribe", 300, until_ms=None),
+            rec("meta", {"type": "idle", "stream": "market"}, 300),
+            fill(1, 5000, "o1", "buy", 1.0, 100.0, "long", 1.0),
+            sub_meta("subscribe", 5600, reason="position"),
+            tick(7000, 99.0),
+            fill(2, 9000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        ]
+    )
+    assert res.trades[0].no_price == NoPrice(ms=2000, first=True, late=True)
+
+
+def test_the_view_says_how_long_the_prices_were_missing():
+    from blackbox.session import no_price_text, trade_rows
+
+    records = [
+        fill(1, 0, "o1", "buy", 1.0, 100.0, "long", 1.0),
+        sub_meta("subscribe", 100, reason="position"),
+        tick(2300, 99.0),
+        fill(2, 9000, "o2", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+        fill(3, 20_000, "o3", "buy", 1.0, 100.0, "long", 1.0),
+        tick(21_000, 99.0),
+        fill(4, 22_000, "o4", "sell", 1.0, 101.0, "flat", 0.0, pnl=1.0),
+    ]
+    trades = day_view(records, "2026-12-02")["trades"]
+    assert [t["no_price"] for t in trades] == [{"sec": 3, "first": True, "late": True}, None]
+    second, first = trade_rows(trades, [])
+    assert [t["text"] for t in first["tags"]] == [
+        "no prices for the first 3 s · MAE and MFE may be low"
+    ]
+    assert (first["late_prices"], second["late_prices"], second["tags"]) == (True, False, [])
+    assert no_price_text({"sec": 38, "first": False}).startswith("no prices for 38 s ·")
+    assert no_price_text({"sec": 600, "first": False}).startswith("no prices for 10 min ·")
 
 
 def test_logs_without_market_metas_are_unchanged():
@@ -368,7 +533,7 @@ def test_sandbox_frames_of_subscriptions_on_one_socket():
     assert status.markets == ["composite:XYZ100", "binance:BTCUSDT"]
     builder_windows = rebuild_windows(lines)
     btc = builder_windows[("binance", "BTCUSDT")]
-    assert len(btc) == 2 and btc[0][1] < btc[1][0] and btc[1][1] == float("inf")
+    assert len(btc) == 2 and btc[0].until < btc[1].since and btc[1].until == float("inf")
     assert len(builder_windows[("composite", "XYZ100")]) == 1
 
 

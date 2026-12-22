@@ -87,7 +87,8 @@ day. Without the lock a looser rule applies at once, but a limit already reached
 2. Check today's limits. With the settings lock on, each one can equal your rule or be stricter, not looser.
 3. If you like, answer the three state scales, before you open the chart.
 4. Press **Start with this plan** in the program. On the website choose the markets and press **Start session**: prices
-   are recorded from then on. If you will not trade, press **No session today**.
+   are recorded from then on. Do it before the first entry, or that trade misses its first seconds. If you will not
+   trade, press **No session today**.
 
 Until the first entry the plan can be changed, from the card **Today** on the session screen. After it the plan can only
 be made stricter, unless the settings lock is off.
@@ -169,8 +170,13 @@ and the VirusTotal scan in the release notes, then restore the file and allow th
 **The program's window closes at once.** Open a console in the program's folder and run `TradeBlackbox.exe self-test`:
 its `FAIL` line says why.
 
-**A trade says `incomplete` or `tick_gap`.** Part of the trade fell into a lost connection or a restart. The program
-does not guess what it missed; it marks the trade. Its MAE and MFE may miss the extreme.
+**A trade says "no prices for the first 3 s".** On the website the prices of a market start with your session. Without
+one, or in a market you did not choose, they start a few seconds after your first entry there and go on until midnight in
+New York. Start the day with **Plan**, **Start session** and your markets. Your result, R and the rules do not depend on
+these prices; only MAE and MFE may miss the extreme.
+
+**A trade says "no prices for 38 s", or `tick_gap` in the CSV.** Part of the trade fell into a lost connection or a
+restart. The program does not guess what it missed; it marks the trade. Its MAE and MFE may miss the extreme.
 
 **A trade says "entry not recorded".** You opened it while nothing was recorded, and the firm no longer had those events:
 it keeps about a minute and a half. Its time, price and costs come from the firm, and your rules apply to it. The stop you

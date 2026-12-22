@@ -61,7 +61,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `connect` | `stream` (`account` / `market`), `resume` (bool) | A socket is open |
 | `disconnect` | `stream`, `code` (close code or null), `http_status` (upgrade refused, else null; on `market` since 2026-12-03), `reason` (for a refused market upgrade: `HTTP <status> <error.code>`), `next` (`resume` / `new` / `stop`; `stop` on `market` means no more ticks in this run), `delay_s` | A socket is lost |
 | `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known); for a new stream, also after a restart, `stream` and `since` alone (D120) | Right before the connect; the same values go into the URL. `since` = the last server time heard, less 2 s |
-| `subscribe` | `stream`, `message` (the `sub` message sent); since D76 with markets changed while recording also `market` (`provider:COIN`) and `reason` (`session`, `position`) | After each subscribe on the market socket. With `market`: one market per `sub`, so it can be dropped alone |
+| `subscribe` | `stream`, `message` (the `sub` message sent); since D76 with markets changed while recording also `market` (`provider:COIN`) and `reason` (`session`, `position`, since D125 `traded`: why it was wanted when it was subscribed) | After each subscribe on the market socket. With `market`: one market per `sub`, so it can be dropped alone |
 | `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
 | `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
@@ -161,7 +161,7 @@ Definitions:
   a market subscribed and dropped while recording (D76): the trade is not inside one window of its market, from the
   first tick after a `subscribe` with `market` to the `until_ms` of its `unsubscribe` (or the market's last tick at a
   disconnect, an `idle` or a restart). So a position opened before its market was recorded is flagged. Logs without
-  such metas are read as before.
+  such metas are read as before. How long the trade had no price is on the screens, not in the CSV (D125).
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with
@@ -355,7 +355,7 @@ page is open; its time is all it carries.
 A session is on from the first start of the day to the first `close` press; the markets are those of the newest start
 before it, so a later start while it is on changes its markets ("Save markets", D78). A start after the
 `close` is kept and starts nothing. While a session is on, the worker records the prices of
-its markets; with or without it, the market of every open position.
+its markets; with or without it, the market of every open position and the three markets traded last that day (D125).
 
 `markets.json` (D76): `recv_ms` and `markets`, the list the website's picker offers, from the newest `GET /markets`:
 per market `market` (`provider:coin`), `provider`, `symbol` (the short name), `coin` (the stream name),

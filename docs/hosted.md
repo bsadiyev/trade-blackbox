@@ -105,7 +105,7 @@ status lines and go to the supervisor's log with the trader's number.
 | Supervisor stops | Every worker gets SIGTERM and 15 s to close its log |
 
 A worker records the account stream and the reads of `record`, with the trader's rules (the defaults until the
-trader saves some). Prices are recorded during a session and while a position is open (D76, section "Recording around the clock").
+trader saves some). Prices are recorded during a session, while a position is open and, after a trade, in its market until New York midnight (D76, D125, section "Recording around the clock").
 
 Every worker runs isolated from the others and from the keys at the level of the operating system (D81): under a user
 and group of its trader's own, id 300000 + the trader's number, with no capability and no other group. Its folder
@@ -224,10 +224,13 @@ the harder test. Recording them only during a session or an open position is bui
   started that day. It saves the plan and starts the session; the session screen says when none is on.
 - While the session is on, the same page changes its markets ("Save markets", D78); the session goes on.
 - Prices of the session's markets are recorded until "End the day" or New York midnight. The market of every open
-  position is recorded until the position is closed, in the list or not. After "End the day" only open positions.
+  position is recorded too, in the list or not. After the trade it goes on until New York midnight, with or without a
+  session and after "End the day", for the three markets traded last (D125): the next trade there has its prices from the
+  first second.
 - Each market is subscribed and dropped on its own, on one socket, and every change is in the raw log. With no market
   needed the socket is closed.
-- A trade on a market that was not recorded for all of its life is flagged `tick_gap`, never filled in.
+- A trade on a market that was not recorded for all of its life is flagged `tick_gap`, never filled in. The screens say
+  how long it had no price, and the session screen recommends "Start session" when that is what was missing (D125).
 
 Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`composite:XYZ100`,
 `binance:BTCUSDT`, `binance:ETHUSDT`):

@@ -672,7 +672,7 @@ def test_texts_of_the_screen():
     tags = [t["text"] for t in out["trades"][0]["tags"]]
     assert tags[1:] == [
         "recording was interrupted · the result may be incomplete",
-        "some prices missed · MAE and MFE may be low",
+        "some prices missed · MAE and MFE may be low",  # a view without the length (D125)
     ]
 
 
