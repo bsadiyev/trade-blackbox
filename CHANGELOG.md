@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.13] — 2026-12-22
+
+### 2026-12-22 — New pictures, and earlier reports on a server
+- The README's pictures of the day plan, the check-out and the day report show 0.4.13. The four pictures of the session
+  screen were taken again and did not change.
+- `docs/docker.md` has the command that writes a trader's earlier reports again after an update. CI runs it.
+
 ### 2026-12-22 — The notice before a key names the Builders Program (D123)
 - The notice before a key and "Privacy and beta terms" say that Trade Blackbox is in the MyFundedPerps Builders Program,
   is not the firm's software, and that the firm does not answer for it. Before, they said the firm does not support it.
@@ -1525,7 +1532,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.12...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.13...HEAD
+[0.4.13]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.13
 [0.4.12]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.12
 [0.4.11]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.11
 [0.4.10]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.10

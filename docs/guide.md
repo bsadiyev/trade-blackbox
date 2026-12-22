@@ -5,7 +5,7 @@ re-entry right after a loss, a position without a stop, size added to a loser, a
 reads: it never places, changes or cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.12. The same day in
+[runbook.md](runbook.md). Everything here is for version 0.4.13. The same day in
 six short steps is on the **Guide** tab of the program and the website.
 
 ## Three ways to start

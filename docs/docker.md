@@ -174,7 +174,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.12      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.13      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -187,7 +187,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.12 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.13 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -202,7 +202,18 @@ When a release needs setup that only root can do (a new folder or setting), `upd
 nothing and says so (exit 3). Then root runs `sudo /opt/blackbox/src/docker/setup.sh` once: it builds and restarts
 too. `setup.sh` records the level of setup it did in `docker/.env`; each release's `setup.sh` names the level it needs.
 
-**From 0.4.11 (or any version from 0.4.2) to 0.4.12.** The usual update above, no `--force` needed: no new folder or
+**Earlier reports in the new look.** A day report keeps the look of the version that wrote it. To write a trader's
+finished days again from the raw logs, run this after the update as a member of the group `docker`. Here for trader 1
+(`docker/users.sh list` shows the numbers), whose user is 300000 + 1:
+
+```bash
+cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 supervisor sh -c 'umask 027; export FP_DATA_DIR=/traders/1 PYTHONPATH=/releases/$(cat /releases/current); for f in /traders/1/events_*.jsonl.gz; do nice python -m blackbox rebuild --file "$f"; done'
+```
+
+It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
+the alerts and the day being recorded alone. It prints a summary of each day.
+
+**From 0.4.12 (or any version from 0.4.2) to 0.4.13.** The usual update above, no `--force` needed: no new folder or
 setting. The website restarts; each worker moves to the new code once its trader has no open position. Coming from a
 version before 0.4.10, read the next paragraph too: it names an optional setting.
 
