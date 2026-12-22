@@ -101,6 +101,7 @@ class LiveAlerts:
         self.batch_recv: int | None = None
         self.failed = False
         self.count = 0
+        self.told: set[tuple] = set()  # alerts of the run before, in its alert file
         # unattended (D63): the settings for a trading day that begins while recording, as
         # (settings, `alert_settings` record), or None to keep the ones in force
         self.day_settings: Callable[[str], tuple[Settings, dict[str, Any]] | None] | None = None
@@ -158,8 +159,13 @@ class LiveAlerts:
 
     # ---- start and stop
 
-    def catch_up(self, log_path: Path, day: str) -> int:
-        """Replay the day's log so far without notifying; return the number of alerts found."""
+    def catch_up(self, log_path: Path, day: str, heard: float | None = None) -> int:
+        """Replay the day's log so far without notifying; return the number of alerts found.
+        `heard`: the last server time of the run before, when the events missed since are asked for
+        (D120). What they show is told although it is older than this start."""
+        if heard is not None:
+            rows = read_alert_rows(self.data_dir / f"alerts_{day}.jsonl") or []
+            self.told = {_told_key(r) for r in rows if r.get("type") == "alert"}
         self._day_so_far(log_path)
         self._file(day)
         before = self.count
@@ -180,6 +186,8 @@ class LiveAlerts:
             if not self.failed:
                 self.session.flush_batch()  # the log's last action is earlier too
         self.notify_from = self.clock() - NOTIFY_GRACE_MS
+        if heard is not None:
+            self.notify_from = min(self.notify_from, heard)
         self._guard(lambda: self.session.apply_plans(self.clock()))
         return self.count - before
 
@@ -380,7 +388,7 @@ class LiveAlerts:
                 self._load_close(today, self.session.engine.accounts)
                 self.session.apply_plans(now)
             if self.offset is not None:
-                self.session.advance(float(now - self.offset - MARGIN_MS))
+                self.session.advance(float(now - self.offset - MARGIN_MS), now)
             clock = self.session.engine.now
             if clock:  # past midnight on the server's clock, with every earlier alert written
                 day = trading_day(int(clock)).isoformat()
@@ -459,6 +467,8 @@ class LiveAlerts:
         # an entry nobody watched is told when it is found, though it is older (D119)
         if self.notify_from is None or (alert.seen or alert.time) < self.notify_from:
             return
+        if self.told and _told_key(row) in self.told:
+            return
         channels = self.channels.get(alert.rule, set())
         names = self.session.engine.names(hide=accounts_hidden(self.data_dir))
         if "console" in channels:
@@ -493,6 +503,10 @@ class LiveAlerts:
 
 
 # --------------------------------------------------------------------------- dashboard feed
+
+
+def _told_key(row: dict) -> tuple:
+    return tuple(row.get(k) for k in ("time_utc", "rule", "code", "trade_no", "message"))
 
 
 def _ms(stamp: Any) -> float | None:

@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fakes import FAKE_KEY, FakeRest, FakeWs, frame, metas, no_sleep, read_log, wait_for
 
-from blackbox.account_stream import AccountStream
+from blackbox.account_stream import SINCE_MARGIN_MS, AccountStream
 from blackbox.market_stream import Market
 from blackbox.rawlog import RawLog
 from blackbox.record import EXIT_KEY_REFUSED, Endpoints, record
@@ -251,7 +251,8 @@ def test_resume_after_restart_close_code(tmp_path):
 
     account = asyncio.run(main())
     query = parse_qs(urlsplit(account.requests[1]["path"]).query)
-    assert query == {"resume": ["str_1"], "last_seq": ["3"], "since": [str(T0 + 500)]}
+    since = T0 + 500 - SINCE_MARGIN_MS
+    assert query == {"resume": ["str_1"], "last_seq": ["3"], "since": [str(since)]}
     lines = read_log(tmp_path)
     disc = metas(lines, "disconnect")[0]
     assert disc["code"] == 1012 and disc["next"] == "resume" and disc["delay_s"] == 0
@@ -260,7 +261,7 @@ def test_resume_after_restart_close_code(tmp_path):
         "stream": "account",
         "resume": "str_1",
         "last_seq": 3,
-        "since": T0 + 500,
+        "since": since,
     }
     assert [m["resume"] for m in metas(lines, "connect")] == [False, True]
     assert delays == []  # 1012 after hello: reconnect at once
@@ -327,7 +328,9 @@ def test_too_slow_close_starts_new_stream(tmp_path):
                 return account
 
     account = asyncio.run(main())
-    assert urlsplit(account.requests[1]["path"]).query == ""
+    # no `resume`, but what was missed since the last frame is asked for (D120)
+    since = T0 + 2 - SINCE_MARGIN_MS
+    assert urlsplit(account.requests[1]["path"]).query == f"since={since}"
     disc = metas(read_log(tmp_path), "disconnect")[0]
     assert disc["code"] == 4008 and disc["next"] == "new"
 

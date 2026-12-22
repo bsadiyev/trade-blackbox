@@ -14,6 +14,9 @@ new entry arrives, is closed with `incomplete=gap`. A REST fill the stream never
 inside the gap, supplies the exit; without one the exit stays empty. Excursions stop where the
 stream stopped. A position in a snapshot with no trade was opened in the gap (D119): the trade
 starts from the position, with `incomplete=no_entry`.
+Events replayed after a break (`replay: true`, D120) are applied at their own times before the
+snapshots of that stream: `fill`, `order` with `attached_stop_loss_price` and `stop_loss_order_id`,
+`position`; `snapshot_end` tells in `replay.complete` whether that was all.
 
 Tick gaps: while the market data socket is down (a market `disconnect` meta, or a restart, until the
 next tick) MAE/MFE cannot see the price. A trade open during such a gap gets `incomplete=tick_gap`.
@@ -44,6 +47,7 @@ from array import array
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +60,7 @@ EPS = 1e-9
 SAME_OPEN_MS = 1000  # `opened_at` of a position is the time of its first fill (api-notes)
 PRICE_SOURCE = "mark"
 MAX_DAYS_BACK = 14  # how far back the entry of a trade open across midnight is looked for
+ORDER_TIMES = {"created": "requested_at", "canceled": "canceled_at", "filled": "settled_at"}
 CLOSED_STATUSES = {"filled", "canceled", "cancelled", "rejected", "expired"}
 CLOSE_REASON_EXIT = {
     "stop_loss": "STOP",
@@ -347,6 +352,8 @@ class TradeEvent:
     `gap`: the exit was seen only as a gap (D26).
     `seen`: for an entry nobody watched (D119), when the position was first seen; whether it had a
     stop before that is not known.
+    `after`: for a stop found moved after a break (D120), when the break began: it was moved at some
+    time between then and `time`.
     """
 
     kind: str
@@ -357,9 +364,50 @@ class TradeEvent:
     reversal: bool = False
     gap: bool = False
     seen: float | None = None
+    after: float | None = None
 
 
 Listener = Callable[[TradeEvent], None]
+
+
+@dataclass
+class _Snapshot:
+    """What a new stream says of one account."""
+
+    account_id: str
+    held: dict[str, dict]  # positions by market
+    orders: list[dict]
+    gap_from: float | None  # last time heard before this stream
+    seen: float | None  # its start
+
+
+def _replayed(frame: dict) -> bool:
+    """An event sent again after a break. The frame's `time` and `seq` are those of the replay; the
+    times inside the event are its own."""
+    return frame.get("replay") is True
+
+
+def _missed_time(frame: dict) -> float | None:
+    """When a replayed event happened: events of one action have the same time."""
+    kind = frame.get("type")
+    inner = frame.get(kind) if isinstance(frame.get(kind), dict) else {}
+    name = "time" if kind == "fill" else None
+    if kind == "order":
+        name = ORDER_TIMES.get(frame.get("event"))
+    return _num(inner.get(name)) if name else None
+
+
+def _actions(missed: list[dict]) -> Iterator[list[dict]]:
+    """Replayed events by action, in the order they happened. A closed position carries no time of
+    its own and belongs to the fill before it."""
+    timed, last = [], float("-inf")
+    for frame in missed:
+        t = _missed_time(frame)
+        last = last if t is None else t
+        timed.append((last, frame))
+    timed.sort(key=lambda x: x[0])
+    for _, action in groupby(timed, key=lambda x: x[0]):
+        yield [frame for _, frame in action]
 
 
 class _Builder:
@@ -385,9 +433,13 @@ class _Builder:
         self.last_stream_time: float | None = None  # newest server `time` on the account stream
         self.gap_from: float | None = None  # last stream `time` before the current stream began
         self.stream_start: float | None = None  # `hello.server_time` of the current stream
-        # snapshots of a new stream, compared once the events replayed with them are applied:
-        # (account, positions by market, last time before, start of the stream)
-        self.snapshots: list[tuple[str, dict[str, dict], float | None, float | None]] = []
+        # snapshots of a new stream, used once the events replayed after them are applied, and those
+        # events (D120)
+        self.snapshots: list[_Snapshot] = []
+        self.missed: list[dict] = []
+        self.missed_roles: dict[str, str | None] = {}  # `bracket_role` of replayed orders
+        self.asked: float | None = None  # `since` of the latest `resume`
+        self.cut: list[Trade] = []  # open at the last restart, flagged until the replay is complete
         self.rest_fills: dict[str, dict] = {}  # REST fill items by id
         self.last_tick: float | None = None  # newest tick server `time`, any market
         self.market_down = False  # a market disconnect was logged and no tick came since
@@ -424,7 +476,9 @@ class _Builder:
                 self.flush()
             self.batch.append(frame)
             self.batch_time = t
-            if isinstance(t, int) and frame.get("type") != "hello":
+            if frame.get("type") == "snapshot_end":
+                self.flush()  # the missed events are out before anything else happens (D120)
+            if isinstance(t, int) and frame.get("type") != "hello" and not _replayed(frame):
                 self.last_stream_time = t
         elif src == "market":
             if self.keep_ticks:
@@ -434,11 +488,16 @@ class _Builder:
         elif src == "meta" and frame.get("type") == "start":
             self.flush()
             for trade in self.open.values():
-                trade.incomplete.add("restart")
+                if "restart" not in trade.incomplete:
+                    trade.incomplete.add("restart")
+                    self.cut.append(trade)
+            self.asked = None
             self.market_down = True  # no ticks while the recorder was not running
             self._close_windows()
             self.accounts.feed(rec)
             self._leave_env()
+        elif src == "meta" and frame.get("type") == "resume":
+            self.asked = _num(frame.get("since"))
         elif src == "meta" and frame.get("type") == ACCOUNTS_META:
             self.accounts.feed(rec)
         elif src == "meta" and frame.get("type") == "disconnect":
@@ -672,11 +731,18 @@ class _Builder:
     # ---- batches: frames with the same server `time` belong to one action
 
     def flush(self) -> None:
+        batch, self.batch, self.batch_time = self.batch, [], None
+        self._frames(batch)
+
+    def _frames(self, frames: list[dict]) -> None:
         touched: dict[tuple[str, str], float] = {}
-        for frame in self.batch:
+        for frame in frames:
             kind = frame.get("type")
-            if self.snapshots and kind != "snapshot" and frame.get("replay") is not True:
-                self._settle()  # nothing more is replayed
+            if self.snapshots and kind != "snapshot":
+                if _replayed(frame):
+                    self.missed.append(frame)
+                    continue
+                self._settle(frame)  # nothing more is replayed
             if kind == "fill":
                 self._fill(frame, touched)
             elif kind == "order":
@@ -694,8 +760,10 @@ class _Builder:
                 trade.advance(t)
                 trade.observe(t, self._active_stops(key, trade.direction))
                 self._event("stop", t, trade)
-        self.batch = []
-        self.batch_time = None
+        self._tell()
+
+    def _tell(self) -> None:
+        """Hand the events of one action to the listener, fills before stops."""
         if self.listener is not None:
             events, self.events = self.events, []
             fills_first = sorted(events, key=lambda e: e.kind == "stop")  # stable
@@ -741,7 +809,9 @@ class _Builder:
         self.order_fill_count[row.order_id] = self.order_fill_count.get(row.order_id, 0) + 1
         row.order_fill_no = self.order_fill_count[row.order_id]
         order = self.order_index.get(row.order_id)
-        row.bracket_role = order.get("bracket_role") if order else None
+        row.bracket_role = (
+            order.get("bracket_role") if order else self.missed_roles.get(row.order_id)
+        )
         key = (row.account_id, row.market_id)
         after = _signed(row.side_after, row.size_after)
         before = after - (size if row.side == "buy" else -size)
@@ -878,61 +948,144 @@ class _Builder:
         key = (o.get("account_id") or frame.get("account_id"), o.get("market_id"))
         self.orders.setdefault(key, {})[o["id"]] = o
         self.order_index[o["id"]] = o
-        event = frame.get("event")
-        if event == "created":
-            t = _num(o.get("requested_at"))
-        elif event == "canceled":
-            t = _num(o.get("canceled_at"))
-        elif event == "filled":
-            t = _num(o.get("settled_at"))
-        else:
-            t = None
+        t = _num(o.get(ORDER_TIMES.get(frame.get("event"), "")))
         if t is None:
             t = _num(frame.get("time"))
         if t is not None and _is_stop(o):
             touched[key] = min(touched.get(key, t), t)
+        if _replayed(frame):
+            self._stop_of_missed(key, o)
+
+    def _stop_of_missed(self, key, entry: dict) -> None:
+        """The stop sent with a missed entry (D120). The replay has no `created` order: a working
+        one is in the snapshot, at the price it has now. The entry order keeps the price it was
+        sent with, also after the stop was moved (docs/api-notes.md)."""
+        stop_id, price = entry.get("stop_loss_order_id"), entry.get("attached_stop_loss_price")
+        if entry.get("status") != "filled" or not stop_id or stop_id in self.order_index:
+            return
+        if _num(price) is None:
+            return
+        self.orders[key][stop_id] = self.order_index[stop_id] = {
+            "id": stop_id,
+            "type": "stop_market",
+            "bracket_role": "stop_loss",
+            "status": "resting",
+            "reduce_only": True,
+            "side": "sell" if entry.get("side") == "buy" else "buy",
+            "size": entry.get("size"),
+            "trigger_price": price,
+        }
 
     def _snapshot(self, frame: dict) -> None:
-        """A snapshot replaces the account's working orders (new stream after a gap or restart).
-        Its positions wait for `_settle`: missed events may be replayed right after it."""
-        account_id = frame.get("account_id")
+        """A snapshot waits for `_settle`: it is the state after the missed events, and those are
+        replayed after it."""
         held = {
             p["market_id"]: p
             for p in frame.get("positions") or []
             if isinstance(p, dict) and p.get("market_id")
         }
-        self.snapshots.append((account_id, held, self.gap_from, self.stream_start))
-        for key in [k for k in self.orders if k[0] == account_id]:
-            del self.orders[key]
-        for o in frame.get("orders") or []:
-            if isinstance(o, dict) and o.get("id"):
-                self.orders.setdefault((account_id, o.get("market_id")), {})[o["id"]] = o
-                self.order_index[o["id"]] = o
+        orders = [o for o in frame.get("orders") or [] if isinstance(o, dict) and o.get("id")]
+        self.snapshots.append(
+            _Snapshot(frame.get("account_id"), held, orders, self.gap_from, self.stream_start)
+        )
 
-    def _settle(self) -> None:
+    def _settle(self, end: dict | None = None) -> None:
+        """A new stream has told what it begins with: apply the missed events, then the snapshots.
+        `end`: the first frame after them, `snapshot_end`."""
+        snapshots, self.snapshots = self.snapshots, []
+        missed, self.missed = self.missed, []
+        self._uncut(snapshots, end)
+        for f in missed:
+            if isinstance(o := f.get("order"), dict):
+                self.missed_roles[o.get("id")] = o.get("bracket_role")
+        for action in _actions(missed + self._new_stops(snapshots, missed)):
+            self._frames(action)
+        for snap in snapshots:
+            self._working_orders(snap)
+            self._compare(snap)
+        self._tell()
+
+    def _uncut(self, snapshots: list[_Snapshot], end: dict | None) -> None:
+        """Trades open at a restart are whole when the firm replayed everything since the last
+        time heard before it."""
+        if end is None or end.get("type") != "snapshot_end":
+            return
+        cut, self.cut = self.cut, []
+        state = end.get("replay")
+        if not isinstance(state, dict) or state.get("complete") is not True or self.asked is None:
+            return
+        if state.get("incomplete_accounts"):
+            return
+        whole = {
+            s.account_id for s in snapshots if s.gap_from is not None and self.asked <= s.gap_from
+        }
+        for trade in cut:
+            if trade.account_id in whole:
+                trade.incomplete.discard("restart")
+
+    def _new_stops(self, snapshots: list[_Snapshot], missed: list[dict]) -> list[dict]:
+        """The replay has no `created` order. A stop placed in the break is in the snapshot, or it
+        was filled or canceled in the break too; either way it carries the time it was placed, and
+        it counts from then. One sent with a missed entry is left to `_stop_of_missed`."""
+        ended = [f["order"] for f in missed if isinstance(f.get("order"), dict)]
+        sent = {o.get("stop_loss_order_id") for o in ended}
+        gap_from = min((s.gap_from for s in snapshots if s.gap_from is not None), default=None)
+        if gap_from is None:
+            return []
+        return [
+            {
+                "type": "order",
+                "event": "created",
+                "replay": True,
+                "order": o | {"status": "resting"},
+            }
+            for o in [o for snap in snapshots for o in snap.orders] + ended
+            if _is_stop(o)
+            and o.get("id") not in self.order_index
+            and o.get("id") not in sent
+            and (_num(o.get("requested_at")) or 0.0) > gap_from
+        ]
+
+    def _working_orders(self, snap: _Snapshot) -> None:
+        """The snapshot's working orders replace those of the account. A stop moved in the break
+        counts from here on: when it was moved is not told."""
+        before = {k: self._active_stops(k, t.direction) for k, t in self.open.items()}
+        for key in [k for k in self.orders if k[0] == snap.account_id]:
+            del self.orders[key]
+        for o in snap.orders:
+            self.orders.setdefault((snap.account_id, o.get("market_id")), {})[o["id"]] = o
+            self.order_index[o["id"]] = o
+        for key, trade in self.open.items():
+            stops = self._active_stops(key, trade.direction)
+            held = key[1] in snap.held and key[0] == snap.account_id
+            if held and snap.seen is not None and sorted(stops) != sorted(before[key]):
+                trade.advance(snap.seen)
+                trade.observe(snap.seen, stops)
+                self._event("stop", snap.seen, trade, after=snap.gap_from)
+
+    def _compare(self, snap: _Snapshot) -> None:
         """Compare the open trades with the positions a new stream began with.
 
         An open trade whose market has no position there was closed unseen (D26), and so was one
         whose market has a position opened later. A position of another size or side is flagged
         `gap` and stays open. A position with no trade was opened unseen (D119).
         """
-        snapshots, self.snapshots = self.snapshots, []
-        for account_id, held, gap_from, seen in snapshots:
-            for key, trade in list(self.open.items()):
-                if key[0] != account_id:
-                    continue
-                p = held.get(key[1])
-                opened = _num(p.get("opened_at")) if p is not None else None
-                if p is None or (opened is not None and opened > trade.entry_time + SAME_OPEN_MS):
-                    self._gap_close(key, trade, gap_from, seen)
-                    continue
-                size = _signed(p.get("side"), _num(p.get("size")) or 0.0)
-                if abs(size - trade.direction * trade.size) > EPS:
-                    trade.incomplete.add("gap")
-            for market_id, p in held.items():
-                trade = self.open.get((account_id, market_id))
-                if trade is None or not trade.entry_known:
-                    self._opened_unseen((account_id, market_id), p, trade, seen)
+        for key, trade in list(self.open.items()):
+            if key[0] != snap.account_id:
+                continue
+            p = snap.held.get(key[1])
+            opened = _num(p.get("opened_at")) if p is not None else None
+            if p is None or (opened is not None and opened > trade.entry_time + SAME_OPEN_MS):
+                self._gap_close(key, trade, snap.gap_from, snap.seen)
+                continue
+            size = _signed(p.get("side"), _num(p.get("size")) or 0.0)
+            if abs(size - trade.direction * trade.size) > EPS:
+                trade.incomplete.add("gap")
+        for market_id, p in snap.held.items():
+            key = (snap.account_id, market_id)
+            trade = self.open.get(key)
+            if trade is None or not trade.entry_known:
+                self._opened_unseen(key, p, trade, snap.seen)
 
     def _opened_unseen(self, key, p: dict, trade: Trade | None, seen: float | None) -> None:
         """A trade from a position whose entry nobody recorded (D119): `opened_at` is the time of

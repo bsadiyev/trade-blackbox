@@ -30,9 +30,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 ### ingest (v0.1, stage 1 and 3)
 - Opens the account stream with the API key (`Authorization: Bearer`).
   Server speaks first: `hello` → one `snapshot` per account → `snapshot_end` → events.
-- Tracks `seq` and the `time` of the last sequenced frame. On disconnect it reconnects with
-  `resume`, `last_seq`, `since`; close codes decide between reconnecting at once, backing off,
-  a new stream or stopping (stage 1, `account_stream.py`). A dead link is detected by the
+- Tracks `seq` and the last server time heard, heartbeats included. On disconnect it reconnects with
+  `resume`, `last_seq`, `since`, and after a restart with `since` alone (D120); close codes decide
+  between reconnecting at once, backing off, a new stream or stopping (stage 1, `account_stream.py`).
+  A dead link is detected by the
   `websockets` keepalive ping and a 45 s watchdog (no frame at all: close and resume, stage 3).
   Network errors retry within 5 s, so a short outage can still resume; server refusals back off up to 30 s.
 - At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.

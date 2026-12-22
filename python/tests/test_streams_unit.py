@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from blackbox.account_stream import AccountStream, StreamState
+from blackbox.account_stream import SINCE_MARGIN_MS, AccountStream, StreamState
 from blackbox.market_stream import Market, parse_market, subscribe_messages
 from blackbox.rawlog import RawLog
 from blackbox.reconnect import NETWORK_CAP_S, Backoff
@@ -24,7 +24,20 @@ def test_resume_query_needs_stream_and_seq():
     assert StreamState().resume_query() is None
     assert StreamState(stream_id="s").resume_query() is None
     assert StreamState("s", 7).resume_query() == {"resume": "s", "last_seq": 7}
-    assert StreamState("s", 7, 99).resume_query() == {"resume": "s", "last_seq": 7, "since": 99}
+    since = {"since": 9000 - SINCE_MARGIN_MS}
+    assert StreamState("s", 7, 9000).resume_query() == {"resume": "s", "last_seq": 7, **since}
+    assert StreamState(heard=9000).since_query() == since and StreamState().since_query() == {}
+
+
+def test_a_quiet_account_is_asked_for_from_its_last_heartbeat(tmp_path):
+    """The firm replays about 100 s: the last event of a quiet account is older than that (D120)."""
+    s = AccountStream("ws://x", "k", RawLog(tmp_path))
+    s._handle({"type": "hello", "stream_id": "s", "server_time": 1})
+    s._handle({"type": "fill", "seq": 3, "time": 1_000_000})
+    s._handle({"type": "heartbeat", "time": 1_600_000})
+    s._handle({"type": "order", "seq": 4, "time": 1_700_000, "replay": True})  # sent again: no news
+    assert s.state.resume_query()["since"] == 1_600_000 - SINCE_MARGIN_MS
+    assert s.state.last_seq == 4
 
 
 def test_parse_market():

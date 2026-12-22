@@ -217,7 +217,9 @@ class StopWidened(Rule):
         if trade.no in self.fired or not ev.has_stop or stop is None or not trade.avg_entry:
             return
         after_sec = (ev.time - trade.entry_time) / 1000
-        settling = after_sec <= self.p["window_sec"]
+        # moved during a break in the recording: it may have been right after the entry (D120)
+        earliest = ev.time if ev.after is None else ev.after
+        settling = (earliest - trade.entry_time) / 1000 <= self.p["window_sec"]
         first = self.first.get(trade.no)
         if first is None and not settling:  # a trade held over midnight had its stop before
             first = self._first(trade, trade.stop_far_before)

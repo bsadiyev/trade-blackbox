@@ -15,14 +15,16 @@ from __future__ import annotations
 import base64
 import json
 import time
-from collections.abc import Callable
-from datetime import date
+from collections.abc import Callable, Iterator
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
 from .days import trading_day
 
 SOURCES = ("account", "market", "rest", "meta")
+HEARD_MAX_MS = 300_000  # `last_heard`: the firm replays about 100 s, older times are of no use
+BLOCK = 1 << 20
 
 
 def now_ms() -> int:
@@ -52,6 +54,53 @@ def embed(raw: str | bytes) -> tuple[str, Any]:
         return json.dumps(raw, ensure_ascii=False), None
     text = raw.replace("\r", " ").replace("\n", " ").strip()
     return text, parsed
+
+
+def last_heard(data_dir: Path, now: int, env: str) -> int | None:
+    """Server `time` of the newest account frame in the log: up to it a restarted recorder missed
+    nothing (D120). None when the log ends more than `HEARD_MAX_MS` ago, or when the last run had a
+    key of another environment. Replayed frames do not count: the replay may have been cut."""
+    newest = None
+    today = trading_day(now)
+    for day in (today, today - timedelta(days=1)):
+        path = Path(data_dir) / f"events_{day.isoformat()}.jsonl"
+        for line in _lines_from_end(path) if path.is_file() else ():
+            head = line[:60]
+            if newest is not None and b'"src":"meta"' not in head:
+                continue
+            try:
+                rec = json.loads(line)
+                src, frame, recv = rec["src"], rec["frame"], rec["recv_ms"]
+            except (ValueError, KeyError, TypeError):
+                continue  # a line cut by a crash
+            if newest is None and now - recv > HEARD_MAX_MS:
+                return None
+            if not isinstance(frame, dict):
+                continue
+            if src == "account" and newest is None:
+                if type(frame.get("time")) is int and frame.get("replay") is not True:
+                    newest = frame["time"]
+            elif src == "meta" and frame.get("type") == "start":
+                if frame.get("env") != env:
+                    return None
+                if newest is not None:
+                    return newest
+    return None
+
+
+def _lines_from_end(path: Path) -> Iterator[bytes]:
+    """The lines of a file, last one first, read in blocks."""
+    with open(path, "rb") as fh:
+        at, rest = fh.seek(0, 2), b""
+        while at:
+            size = min(BLOCK, at)
+            at -= size
+            fh.seek(at)
+            lines = (fh.read(size) + rest).split(b"\n")
+            rest = lines[0]
+            yield from (x for x in reversed(lines[1:]) if x)
+        if rest:
+            yield rest
 
 
 class RawLog:

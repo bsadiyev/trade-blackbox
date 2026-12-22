@@ -240,7 +240,8 @@ python -m blackbox alerts --replay --day 2026-12-02
 - `alerts --replay` without `--config` uses the settings `record` logged that day, each from when it applied, so it gives
   the alerts that ran; with `--config` it uses that file.
 - After a restart on the same day `record` replays the day's log first (`alerts: N earlier today, replayed from the
-  log (no sound)`), so streaks and counters continue and nothing sounds twice.
+  log (no sound)`), so streaks and counters continue and nothing sounds twice. An alert about something you did while
+  the recorder was off comes at the start (D120).
 - A timer alert (no stop, end of a countdown) comes about 1 s after it is due; an entry is judged about 0.5 s
   after its fills arrive.
 - If the alert engine fails, the console shows `alerts stopped: ...` and recording continues;
@@ -268,7 +269,7 @@ What arrives:
 
 - Each alert of a rule with `"telegram"` in `channels` (all rules by default), for example
   `⏸ PAUSE · fast_reentry` / `Entry 20 s after a loss` / `BTCUSDT, trade 4`. No account ids. Alerts found while
-  `record` replays the day after a restart are not sent again.
+  `record` replays the day after a restart are not sent again; those about what happened while it was off are sent then.
 - When `record` stops: the day summary (as printed in the console), with settings changes during the day and starts
   without alerts. `summary = false` under `[telegram]` in `alerts.toml` turns it off.
 - At most one message per second; when many alerts come at once, those beyond a short queue are not sent to
