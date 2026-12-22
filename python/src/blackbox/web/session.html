@@ -110,14 +110,19 @@ const SHAPES = {
   flat: '<circle class="o" cx="6" cy="6" r="4.5"/>',
 };
 const shape = (lv, xl) => `<svg class="tb-shape is-${lv}${xl ? " is-xl" : ""}" viewBox="0 0 12 12" aria-hidden="true">${SHAPES[lv] || SHAPES.flat}</svg>`;
+// how a trade ended: a sign of money, not of the side (a triangle up on a won short read as "long") nor of an
+// alert's level, and no check mark, which would praise a win with rule breaks (D126)
+const mark = (name, o) => `<svg class="tb-mark is-${name}" viewBox="0 0 14 14" role="img" aria-label="${name}">${o}</svg>`;
 const MARKS = {
-  win: '<svg class="tb-mark is-win" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z"/></svg>',
-  loss: '<svg class="tb-mark is-loss" viewBox="0 0 10 10" aria-label="loss"><path class="o" d="M1 1.5h8L5 9z"/></svg>',
-  scratch: '<svg class="tb-mark is-scratch" viewBox="0 0 10 10" aria-label="scratch"><path class="o" d="M5 1 9 5 5 9 1 5z"/></svg>',
-  open: '<svg class="tb-mark is-open" viewBox="0 0 10 10" aria-label="open"><circle class="o" cx="5" cy="5" r="3.5"/></svg>',
+  win: mark("win", '<path d="M7 2v10M2 7h10"/>'),
+  loss: mark("loss", '<path d="M2 7h10"/>'),
+  scratch: mark("scratch", '<path d="M2 5h10M2 9h10"/>'),
+  open: mark("open", '<circle cx="7" cy="7" r="4.5"/>'),
 };
+// a number stays on one line with its unit
+const words = text => esc(text).replace(/(\d) (s|min|h|R|adds|trades|rule breaks)\b/g, "$1\u00a0$2");
 function tag(level, text) {
-  const t = esc(text);
+  const t = words(text);
   if (level === "pause") return `<wa-badge variant="warning" appearance="filled" pill>${t}</wa-badge>`;
   if (level === "violation") return `<wa-badge variant="danger" appearance="filled-outlined" pill>${t}</wa-badge>`;
   if (level === "limit") return `<span class="tb-limit"><wa-badge variant="neutral" appearance="filled-outlined" pill>${t}</wa-badge></span>`;
@@ -212,7 +217,8 @@ function signal() {
   if (sig.level === "limit") {
     if (sig.resume_ms != null) next = `<div class="tb-sub"><b>A new session can start from <span class="m">${
       clockAt(sig.resume_ms).slice(0, 5)}</span> NY, in <span class="m" data-until="${sig.resume_ms}">${dur(Math.max(0, (sig.resume_ms - nowMs()) / 1000))}</span></b></div>`;
-    if (sig.at_ms != null) reached = `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>`;
+    // the line of the limit has its time (D126); a worker of an older version writes none
+    if (sig.at_ms != null && !/ at \d\d:\d\d:\d\d/.test((sig.sub || [])[0])) reached = `<div class="tb-sub tb-at">Reached at <span class="m">${clockAt(sig.at_ms)}</span>.</div>`;
   } else if (sig.at_ms != null) at = ` · <span class="m">${clockAt(sig.at_ms)}</span>`;
   const size = sig.level === "limit" ? "signal-xl" : sig.level === "pause" && !closedBroken ? "signal-m" : "signal-l";
   el.innerHTML = `${left}<div class="tb-copy"><div class="signal-label tb-label">${esc(sig.label)}</div>
@@ -224,11 +230,12 @@ function signal() {
 function today() {
   const s = view.session, sig = s.signal;
   const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
-  // rule breaks (D97, D99): in the colour of a pause, at the limit in the limit's
+  // rule breaks (D97, D99): in the colour of a pause, at the limit in the limit's; trades: only the latter (D126)
   const tone = f => {
-    if (!String(f.label).startsWith("Rule breaks") || f.value == null) return "";
+    const breaks = String(f.label).startsWith("Rule breaks");
+    if (!(breaks || /^Trades(, most| today)/.test(f.label)) || f.value == null) return "";
     const n = parseInt(f.value, 10), most = /(?:of|limit)\s(\d+)/.exec(f.value);
-    return !n ? "" : most && n >= Number(most[1]) ? " is-limit" : " is-pause";
+    return !n ? "" : most && n >= Number(most[1]) ? " is-limit" : breaks ? " is-pause" : "";
   };
   const facts = t.facts.map(f => `<div><span>${esc(f.label)}</span><b class="fact${tone(f)}"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
     f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
@@ -389,7 +396,7 @@ function alerts() {
   more.textContent = allAlerts ? `Show the latest ${ALERTS_SHORT}` : `Show all ${rows.length}`;
   more.setAttribute("aria-expanded", allAlerts);
   $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
-    `<div class="tb-row tb-alert is-${LEVEL_WORD[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${esc(a.text)}</div>` +
+    `<div class="tb-row tb-alert is-${LEVEL_WORD[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${words(a.text)}</div>` +
     `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, LEVEL_WORD[a.level] || "Info")}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
 }
@@ -402,11 +409,14 @@ function trades() {
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}</p>` : "";
   $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
-    const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
-    return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
-      <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div>${tags}</div>
+    // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)
+    const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");
+    const doubts = t.tags.filter(x => x.level === "data").map(x => `<div class="tb-doubt">${words(x.text[0].toUpperCase() + x.text.slice(1))}</div>`).join("");
+    return `<div class="tb-row is-top is-trade"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
+      <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div></div>
       <div class="tb-end"><div class="m tb-t">${esc(t.result)}</div>${
-        t.result_r ? t.result_r.split(" · ").map(x => `<div class="tb-s${x.endsWith("R") ? " m" : ""}">${esc(x)}</div>`).join("") : ""}</div></div>`;
+        t.result_r ? t.result_r.split(" · ").map(x => `<div class="tb-s${x.endsWith("R") ? " m" : ""}">${esc(x)}</div>`).join("") : ""}</div>${
+        rules ? `<div class="tb-tags">${rules}</div>` : ""}${doubts}</div>`;
   }).join("") : '<div class="tb-text">No trades yet today.</div>');
 }
 
@@ -428,7 +438,7 @@ function endDay() {
   endState = state;
   if (closed != null) {
     const out = view.plan_page
-      ? `<div class="tb-act"><wa-button variant="neutral" appearance="filled" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Day reports</div></div>` : "";
+      ? `<div class="tb-act"><wa-button variant="neutral" appearance="filled" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Reports</div></div>` : "";
     el.innerHTML = `<div class="tb-t">Day closed at <span class="m">${clockAt(closed)}</span>.</div>${out}`;
   } else if (asking) {
     el.innerHTML = `<div class="tb-t">Close the day now?</div>

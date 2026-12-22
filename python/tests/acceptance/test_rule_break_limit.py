@@ -13,6 +13,7 @@ from test_rebuild import T0, fill, heartbeat, stop_order
 from blackbox.alerts import parse, replay, write_alerts
 from blackbox.dashboard import LiveView
 from blackbox.days import trading_day
+from blackbox.session import fmt_time
 
 DAY = trading_day(T0).isoformat()
 MIN = 60 * S
@@ -104,7 +105,8 @@ def test_the_screen_shows_the_count_against_the_limit(tmp_path, most, value):
     assert {f["label"]: f["value"] for f in sig["facts"]}["Rule breaks today"] == value
     assert (sig["phrase"] == "Day over.") == (most == 2)
     if most == 2:
-        assert sig["sub"][0] == "Daily limit reached: 2 rule breaks."
+        at = fmt_time(T0 + 5 * MIN + 10 * S)  # the second break, with its time (D126)
+        assert sig["sub"][0] == f"Daily limit reached at {at}: 2 rule breaks."
         assert sig["sub"][1].startswith("A new entry today on any account")
 
 

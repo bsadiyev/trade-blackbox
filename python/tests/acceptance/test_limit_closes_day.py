@@ -13,6 +13,7 @@ from test_rule_break_limit import DAY, MIN, TWO, limit, trade
 
 from blackbox.dashboard import LiveView
 from blackbox.presses import press_path, read_presses, record_press
+from blackbox.session import fmt_time
 
 REACHED = T0 + 5 * MIN + 10 * S  # the second break of TWO
 OPEN = [  # a position still open when the limit is reached by its first add
@@ -115,7 +116,8 @@ def test_the_screen_says_the_limit_closed_the_day(view):
     s = view["session"]
     assert (s["closed_ms"], s["closed_by"]) == (REACHED, "limit")
     assert s["signal"]["phrase"] == "Day over."
-    assert s["signal"]["sub"][0] == "Daily limit reached: 2 rule breaks. The day is closed."
+    said = f"Daily limit reached at {fmt_time(REACHED)}: 2 rule breaks. The day is closed."
+    assert s["signal"]["sub"][0] == said  # with its time (D126)
     rows = [a["text"] for a in s["alerts"]]
     assert "Day closed by your limit on rule breaks" in rows and "Day closed by you" not in rows
     assert "you closed" not in json.dumps(s).lower() and 'closed by you"' not in json.dumps(s)

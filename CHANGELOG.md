@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — Session screen: a sign of money, and tags that fit (D126)
+- The sign of a trade's result is a plus, a minus or an equals sign, on the session screen and in the day report. A green
+  triangle on a won short read as "long", and the triangle and the diamond are the signs of a pause and a violation.
+- A trade on the session screen has its tags under the row, on a phone over the whole width, the gravest first as in the
+  day report. A doubt about the data ("no prices for the first 3 s") is a quiet line instead of the brightest tag.
+- "Trades today" past its limit says "11, limit 10" in the colour of a limit, not "11 of 10" in white.
+- "Day over." has the time in the line of the limit: "120 min since the first fill: session deadline on account 1,
+  reached at 14:31:36."
+- Words: "manual, no stop", "Loss of 2.1 R within 10 min", "Reports" as the tab is called; a number no longer parts from
+  its unit at the end of a line. The alert file and Telegram keep the old words.
+
 ### 2026-12-23 — Prices from the first second of the next trade (D125)
 - Website: after a trade the prices of its market are recorded until midnight in New York, also without "Start session"
   and after "End the day", for the three markets traded last. Before, they stopped with every trade, so each trade
