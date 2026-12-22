@@ -13,6 +13,7 @@
     /* the values of the base style (web/theme.css, D52); this page stays one file, so they are copied */
     --bg: #08090b; --panel: #14161a; --line: #262a30; --row: #1f2226; --axis: #727a85;
     --text: #f2f4f6; --dim: #a0a8b2;
+    --bar: #000000; --alt: #1b1e23;               /* this page's own: the switch, every second trade */
     --win: #3fd68b; --flat: #a9b3be;              /* a loss stays neutral: hollow marker, never red */
     --set: #5b9dff;                               /* a value the trader set: stop, limits */
     --plain: #262a30; --ok-wash: #12321f; --pause-wash: #2e2410; --limit-wash: #3a1f44; --violation-wash: #3a1513;
@@ -27,6 +28,7 @@
   :root[data-theme="light"] {
     --bg: #f4f5f7; --panel: #ffffff; --line: #e3e6ea; --row: #eef0f2; --axis: #7a828c;
     --text: #111317; --dim: #5f6873;
+    --bar: #ffffff; --alt: #f3f5f7;
     --win: #0d7a43; --flat: #5f6873; --set: #0b5fd6;
     --plain: #e9ebee; --ok-wash: #e3f6ec; --pause-wash: #fff6e3; --limit-wash: #f6e6fa; --violation-wash: #fdeaea;
     --pause: #8a5800; --violation: #c62828; --limit: #8e2ba3; --ink: #ffffff;
@@ -60,12 +62,21 @@
   .strip { padding: 10px max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px))); font-size: 13px; color: var(--dim); background: var(--plain); }
   .strip b { font-weight: 600; color: var(--text); }
 
-  /* sandbox and live traded on one day: a card with the totals of each, the pressed one is shown below */
-  .envs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-  .envs[hidden] { display: none; }
-  .envs button { font: inherit; color: var(--text); text-align: left; cursor: pointer; display: grid; gap: 4px; }
-  .envs button[aria-pressed="true"] { border-color: var(--text); }
-  .envs .v { font: 600 24px/1.2 var(--mono); } .envs .s { font-size: 13px; color: var(--dim); }
+  /* sandbox and live traded on one day: one switch, in sight while the page scrolls */
+  .envs { position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--axis);
+          padding: 8px max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px)));
+          background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(12px); }
+  .envs > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .envs button { font: inherit; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 10px; padding: 8px 16px;
+                 text-align: left; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+  .envs button:hover { color: var(--text); }
+  .envs button[aria-pressed="true"] { background: var(--plain); border-color: var(--axis); color: var(--text); }
+  .envs b { font-size: 16px; } .envs .v { font: 600 16px/1.3 var(--mono); white-space: nowrap; }
+  .envs .s { font-size: 13px; color: var(--dim); }
+  .envs .go { margin-left: auto; font-size: 13px; } .envs [aria-pressed="false"] .go { color: var(--set); }
+  .envs button:focus-visible, .tag.more:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
+  @media print { .envs { position: static; } }
+
   /* account switch */
   .accounts { display: flex; gap: 8px; flex-wrap: wrap; }
   .accounts button { font: 600 13px var(--sans); color: var(--dim); background: var(--panel); border: 1px solid var(--line);
@@ -130,11 +141,18 @@
   th { font-weight: 500; font-size: 12px; color: var(--dim); text-align: right; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   td { font-size: 14px; text-align: right; padding: 11px 12px; border-bottom: 1px solid var(--row); white-space: nowrap; }
   tbody tr:last-child td { border-bottom: 0; }
-  th:nth-child(-n+5), td:nth-child(-n+5), th:nth-last-child(-n+2), td:nth-last-child(-n+2) { text-align: left; }
+  th:nth-child(-n+5), td:nth-child(-n+5), th:last-child, td:last-child { text-align: left; }
+  /* a trade and the line of its tags under it are one block, every second one on a tint */
+  .table td { border-bottom-color: var(--line); }
+  tr.has td { border-bottom: 0; padding-bottom: 4px; }
+  tr.under td { padding: 0 12px 13px; }
+  tr.alt td { background: var(--alt); }
   td.dim { color: var(--dim); }
+  td.usd { font-weight: 600; }
+  .phone { display: none; }  /* the header of a trade on a phone, below */
   .arr { font-family: var(--sans); padding: 0 2px; }  /* the mono font draws "→" much like "+" */
   td small { display: block; font-size: 12px; color: var(--dim); }
-  td.tags { white-space: normal; min-width: 240px; }
+  td.tags { white-space: normal; }
   .mk { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; }
   .win { color: var(--win); } .flat { color: var(--flat); }
   .tag { display: inline-block; border-radius: 4px; padding: 3px 7px; font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0; }
@@ -142,6 +160,11 @@
   .tag.pause { border: 1px solid var(--pause); color: var(--pause); background: var(--pause-wash); padding: 2px 7px; }
   .tag.violation { border: 1px solid var(--violation); color: var(--violation); background: var(--violation-wash); padding: 2px 7px; }
   .tag.limit { border: 1px solid var(--limit); color: var(--limit); background: var(--limit-wash); padding: 2px 7px; }
+  /* past the first tags: a button in the colour of the gravest one behind it */
+  .tag.more { font: 600 12px var(--sans); color: var(--text); background: none; padding: 2px 9px; cursor: pointer; }
+  .tag.more:hover { background: var(--plain); }
+  .rest { display: none; } .all .rest { display: inline; }
+  @media print { .rest { display: inline; } .tag.more { display: none; } }
   .tag.data { border: 1px dashed var(--dim); color: var(--dim); font: 12px var(--mono); padding: 2px 7px; }
 
   /* lists and legend */
@@ -172,6 +195,7 @@
   .tick { stroke: var(--dim); stroke-width: 2; }
   .ball { fill: var(--panel); stroke-width: 2; stroke: var(--dim); }
   .ball.pause { stroke: var(--pause); } .ball.violation { stroke: var(--violation); } .ball.limit { stroke: var(--limit); }
+  .s-pause { fill: var(--pause); opacity: .55; }
   .w-pause { fill: var(--pause-wash); } .w-limit { fill: var(--limit-wash); }
   .chart .wt-pause { fill: var(--pause); } .chart .wt-limit { fill: var(--limit); }
   .events { list-style: none; margin: 0; padding: 0; }
@@ -217,6 +241,22 @@
     .casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
     #theme { margin-left: 0; }
     .strip { padding: 10px 16px; }
+    .envs { padding: 6px 14px; } .envs button { padding: 6px 12px; }
+    .envs .s, .envs [aria-pressed="true"] .go { display: none; } .envs .v { order: 3; width: 100%; }
+    /* a trade is a block: a header, then the same place for every figure in every trade */
+    .table thead, .table .wide { display: none; } .table .phone { display: inline; }
+    .table table, .table tbody { display: block; }
+    .table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; padding: 12px 12px 4px; }
+    .table tr.alt { background: var(--alt); } .table tr.alt td { background: none; }
+    .table tr:not(.under) + tr:not(.under), .table tr.under + tr { border-top: 1px solid var(--line); }
+    .table td { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 3px 0; text-align: right; }
+    .table td[data-l]::before { content: attr(data-l); color: var(--dim); font: 13px var(--sans); }
+    .table .c-no { order: -2; font: 600 16px/1.4 var(--sans); }
+    .table .usd { order: -1; justify-content: flex-end; font-size: 16px; line-height: 1.4; }
+    .table .c-line { grid-column: 1 / -1; justify-content: flex-start; gap: 0; }  /* what can be long */
+    .table .c-line::before { margin-right: auto; }
+    .table tr.under { display: block; padding: 0 12px 10px; } .table tr.under td:first-child { display: none; }
+    .table td.tags { display: block; padding: 0; text-align: left; }
   }
   @media (max-width: 520px) {
     .kpi .v { font-size: 24px; }
@@ -229,8 +269,8 @@
 <div class="stripes"></div>
 <div class="strip" id="meta"></div>
 
+<div class="envs" id="envs" role="group" aria-label="Environment" hidden></div>
 <main class="wrap">
-  <div class="envs" id="envs" role="group" aria-label="Environment" hidden></div>
   <div class="accounts" id="accounts"></div>
   <section class="grid5" id="kpis" aria-label="Day summary"></section>
   <section id="day" aria-label="Chronology of the day"></section>
@@ -240,7 +280,7 @@
     <div class="scroll"><table>
       <thead><tr>
         <th>#</th><th>Entry</th><th>Exit</th><th>Symbol</th><th>Side</th><th>Size</th><th>MAE</th><th>MFE</th>
-        <th>Result</th><th>USD</th><th>No stop</th><th>Exit reason</th><th>Rules and flags</th>
+        <th>Result</th><th>USD</th><th>No stop</th><th>Exit reason</th>
       </tr></thead>
       <tbody id="trades"></tbody>
     </table></div>
@@ -250,7 +290,7 @@
   <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. Same numbers as trades_&lt;day&gt;.csv</span></footer>
 </main>
 
-<script id="data" type="application/json">{"day":"2026-11-16","env":"Sandbox","now_ms":1794840600000,"status":{"mode":"report","recording":false,"stopped":true,"account_age_sec":null,"tick_age_sec":null,"market_down":false,"markets":["composite:XYZ100"],"clock_offset_ms":-120,"price_age_sec":null},"accounts":[{"no":1,"name":"Account 1","summary":{"closed":4,"open":0,"won":2,"lost":2,"outcomes":{"win":2,"loss":2,"scratch":0},"net_usd":35.526299000000016,"net_r":2.8663391799999998,"trades_with_r":2,"risk_grew":null,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":168.0,"no_stop_trades":3,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"risk_usd_max":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","risk_grew":null,"loss_parts":null,"entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"add_ms":[],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"win","pause_entry":false},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"risk_usd_max":68.4,"no_stop_sec":80.0,"exit_reason":"STOP","risk_grew":null,"loss_parts":null,"entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"add_ms":[1794839900000.0],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":26827.68,"duration_sec":125.0,"result_usd_net":-37.221905,"result_r":-0.9500231,"mae_usd":34.54,"mae_r":0.88157223,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"risk_usd_max":39.18,"no_stop_sec":85.0,"exit_reason":"MANUAL_NO_STOP","risk_grew":null,"loss_parts":null,"entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"add_ms":[],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"loss","pause_entry":false},{"account":1,"trade_no":4,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26830.39,"avg_exit":26806.88,"duration_sec":140.0,"result_usd_net":44.338137,"result_r":null,"mae_usd":9.46,"mae_r":null,"mfe_usd":34.6,"mfe_r":null,"initial_risk_usd":null,"risk_usd_max":29.22,"no_stop_sec":3.0,"exit_reason":"MANUAL","risk_grew":null,"loss_parts":null,"entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"add_ms":[],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"win","pause_entry":false}],"positions":[],"fills":10,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840225000.0,"account":1,"rule":"loss_streak","code":"loss_streak","severity":"pause","message":"Loss 2 in a row. Pause 120 s","trade_no":3,"symbol":"XYZ100","data":{"streak":2,"countdown_sec":120}},{"time_ms":1794840245000.0,"account":1,"rule":"fast_reentry","code":"fast_reentry","severity":"pause","message":"Entry 20 s after a loss","trade_no":4,"symbol":"XYZ100","data":{"after_sec":20.0,"loss_trade_no":3,"loss_usd":-37.221905}},{"time_ms":1794840245000.0,"account":1,"rule":"loss_streak","code":"entry_in_countdown","severity":"pause","message":"Entry during the pause, 100 s before it ended","trade_no":4,"symbol":"XYZ100","data":{"left_sec":100.0,"streak":2}}],"presses":null,"settings":{"changes":[],"alerts_off":[],"second_unreachable":[],"loosened":[],"locked":true},"rules":{"trade_limit":null,"stop_within_sec":null,"break_limit":null,"no_stop_alert_sec":60,"base_risk_usd":null,"risk_limit_usd":null,"day_closed":true,"marked":null,"session_minutes":120,"sessions":[]},"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"day":"Day result: +2.87 R on 2 of 4 trades \u00b7 +$35.53 on account 1","zone":null,"level":"ok","label":"Process mode \u00b7 calm","phrase":"In order","sub":["No alert is active. No open positions."],"facts":[{"label":"Trades by your rules","value":"1 of 4"},{"label":"Rule breaks today","value":"5"},{"label":"Since the last loss","since_ms":1794840225000.0}]},"today":{"facts":[{"label":"Trades by your rules","value":"1 of 4"},{"label":"Rule breaks today","value":"5"},{"label":"Since the last loss","since_ms":1794840225000.0}],"kept":[{"key":"stop","label":"Stop within 1:00","value":"2 of 4","since_ms":null,"missed":true},{"key":"pause","label":"Pause kept","value":"0 of 1","since_ms":null,"missed":true}]},"accounts":[{"no":1,"name":"Account 1","level":"flat","state":"Flat","since_sec":null,"lines":["no position",""]}],"attention":0,"positions":[],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"exit_reason":"manual","unseen":false,"outcome":"win","result":"+$44.34","result_r":"no stop at entry","tags":[{"level":"pause","text":"Entry 20 s after a loss"},{"level":"pause","text":"Entry during the pause, 100 s before it ended"}],"accounts":[1]},{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"exit_reason":"manual no stop","unseen":false,"outcome":"loss","result":"\u2212$37.22","result_r":"\u22120.95 R","tags":[{"level":"violation","text":"Position without a stop for 60 s"},{"level":"pause","text":"Loss 2 in a row. Pause 120 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","unseen":false,"outcome":"loss","result":"\u2212$77.23","result_r":"no stop at entry","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 \u2192 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","unseen":false,"outcome":"win","result":"+$106","result_r":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840245000.0,"text":"Entry during the pause, 100 s before it ended","accounts":"Account 1","level":"pause"},{"time_ms":1794840245000.0,"text":"Entry 20 s after a loss","accounts":"Account 1","level":"pause"},{"time_ms":1794840225000.0,"text":"Loss 2 in a row. Pause 120 s","accounts":"Account 1","level":"pause"},{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 \u2192 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null},"closed_ms":null,"closed_by":null,"hint":{"risk_usd":null,"loaded":false,"markets":[]}},"chronology":{"start_ms":1794839440000.0,"accounts":[1],"trades":4,"open":0,"result":35.526299000000016,"peak":105.636908,"path":[{"time_ms":1794839770000.0,"result":105.636908},{"time_ms":1794839990000.0,"result":28.410067000000012},{"time_ms":1794840225000.0,"result":-8.811837999999987},{"time_ms":1794840385000.0,"result":35.526299000000016}],"entries":[1794839440000.0,1794839850000.0,1794840100000.0,1794840245000.0],"pauses":[{"start_ms":1794840225000.0,"end_ms":1794840345000.0,"kind":"streak"}],"events":[{"time_ms":1794839770000.0,"kind":"peak","level":"flat","title":"Peak of the day","text":""},{"time_ms":1794839900000.0,"kind":"sign","level":"violation","title":"First sign, also the first rule break","text":"size increase, 50 s after the entry"},{"time_ms":1794840245000.0,"kind":"last","level":"flat","title":"Last entry","text":""}],"alerts_known":true,"sign_to_last_sec":345.0,"after_sign":{"entries":2,"adds":0},"rule_break":true,"pause_entries":[1794840245000.0],"break_entries":[],"urges":null,"kept":[{"key":"rules","label":"Trades by your rules","value":"1 of 4","since_ms":null,"missed":true},{"key":"stop","label":"Stop within 1:00","value":"2 of 4","since_ms":null,"missed":true},{"key":"pause","label":"Pause kept","value":"0 of 1","since_ms":null,"missed":true}],"limit":null,"flagged":[]},"day_ends":{"days":[{"day":"2026-11-16","result":35.526299000000016,"category":"unknown","flagged":false}],"missing":[]}}</script>
+<script id="data" type="application/json">{"day":"2026-11-16","env":"Sandbox","now_ms":1794840600000,"status":{"mode":"report","recording":false,"stopped":true,"account_age_sec":null,"tick_age_sec":null,"market_down":false,"markets":["composite:XYZ100"],"clock_offset_ms":-120,"price_age_sec":null},"accounts":[{"no":1,"name":"Account 1","summary":{"closed":4,"open":0,"won":2,"lost":2,"outcomes":{"win":2,"loss":2,"scratch":0},"net_usd":35.526299000000016,"net_r":2.8663391799999998,"trades_with_r":2,"risk_grew":null,"worst_mae_usd":73.2,"worst_mae_r":null,"worst_mae_trade":2,"no_stop_sec":168.0,"no_stop_trades":3,"flagged":0}}],"trades":[{"account":1,"trade_no":1,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26803.84,"avg_exit":26858.0,"duration_sec":330.0,"result_usd_net":105.636908,"result_r":3.81636228,"mae_usd":14.66,"mae_r":0.52962428,"mfe_usd":111.62,"mfe_r":4.03251445,"initial_risk_usd":27.68,"risk_usd_max":27.68,"no_stop_sec":0.0,"exit_reason":"TAKE","risk_grew":null,"loss_parts":null,"entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"add_ms":[],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"win","pause_entry":false,"tags":[]},{"account":1,"trade_no":2,"symbol":"XYZ100","side":"long","entry_size":2.0,"max_size":3.0,"adds":1.0,"avg_entry":26857.8,"avg_exit":26833.4,"duration_sec":140.0,"result_usd_net":-77.226841,"result_r":null,"mae_usd":73.2,"mae_r":null,"mfe_usd":0.34,"mfe_r":null,"initial_risk_usd":null,"risk_usd_max":68.4,"no_stop_sec":80.0,"exit_reason":"STOP","risk_grew":null,"loss_parts":null,"entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"add_ms":[1794839900000.0],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"loss","pause_entry":false,"tags":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0},"times":1},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0},"times":1}]},{"account":1,"trade_no":3,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26810.41,"avg_exit":26827.68,"duration_sec":125.0,"result_usd_net":-37.221905,"result_r":-0.9500231,"mae_usd":34.54,"mae_r":0.88157223,"mfe_usd":6.12,"mfe_r":0.15620214,"initial_risk_usd":39.18,"risk_usd_max":39.18,"no_stop_sec":85.0,"exit_reason":"MANUAL_NO_STOP","risk_grew":null,"loss_parts":null,"entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"add_ms":[],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"loss","pause_entry":false,"tags":[{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0},"times":1},{"time_ms":1794840225000.0,"account":1,"rule":"loss_streak","code":"loss_streak","severity":"pause","message":"Loss 2 in a row. Pause 120 s","trade_no":3,"symbol":"XYZ100","data":{"streak":2,"countdown_sec":120},"times":1}]},{"account":1,"trade_no":4,"symbol":"XYZ100","side":"short","entry_size":2.0,"max_size":2.0,"adds":0.0,"avg_entry":26830.39,"avg_exit":26806.88,"duration_sec":140.0,"result_usd_net":44.338137,"result_r":null,"mae_usd":9.46,"mae_r":null,"mfe_usd":34.6,"mfe_r":null,"initial_risk_usd":null,"risk_usd_max":29.22,"no_stop_sec":3.0,"exit_reason":"MANUAL","risk_grew":null,"loss_parts":null,"entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"add_ms":[],"open":false,"unseen":false,"incomplete":[],"entry_known":true,"carried":false,"outcome":"win","pause_entry":false,"tags":[{"time_ms":1794840245000.0,"account":1,"rule":"fast_reentry","code":"fast_reentry","severity":"pause","message":"Entry 20 s after a loss","trade_no":4,"symbol":"XYZ100","data":{"after_sec":20.0,"loss_trade_no":3,"loss_usd":-37.221905},"times":1},{"time_ms":1794840245000.0,"account":1,"rule":"loss_streak","code":"entry_in_countdown","severity":"pause","message":"Entry during the pause, 100 s before it ended","trade_no":4,"symbol":"XYZ100","data":{"left_sec":100.0,"streak":2},"times":1}]}],"positions":[],"fills":10,"alerts":[{"time_ms":1794839900000.0,"account":1,"rule":"size_increase","code":"size_increase","severity":"violation","message":"Size raised 50 s after entry: 2 -\u003e 3","trade_no":2,"symbol":"XYZ100","data":{"size_before":2.0,"size_after":3.0,"after_sec":50.0}},{"time_ms":1794839910000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":2,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840200000.0,"account":1,"rule":"no_stop","code":"no_stop","severity":"violation","message":"Position without a stop for 60 s","trade_no":3,"symbol":"XYZ100","data":{"no_stop_sec":60.0}},{"time_ms":1794840225000.0,"account":1,"rule":"loss_streak","code":"loss_streak","severity":"pause","message":"Loss 2 in a row. Pause 120 s","trade_no":3,"symbol":"XYZ100","data":{"streak":2,"countdown_sec":120}},{"time_ms":1794840245000.0,"account":1,"rule":"fast_reentry","code":"fast_reentry","severity":"pause","message":"Entry 20 s after a loss","trade_no":4,"symbol":"XYZ100","data":{"after_sec":20.0,"loss_trade_no":3,"loss_usd":-37.221905}},{"time_ms":1794840245000.0,"account":1,"rule":"loss_streak","code":"entry_in_countdown","severity":"pause","message":"Entry during the pause, 100 s before it ended","trade_no":4,"symbol":"XYZ100","data":{"left_sec":100.0,"streak":2}}],"presses":null,"settings":{"changes":[],"alerts_off":[],"second_unreachable":[],"loosened":[],"locked":true},"rules":{"trade_limit":null,"stop_within_sec":null,"break_limit":null,"no_stop_alert_sec":60,"base_risk_usd":null,"risk_limit_usd":null,"day_closed":true,"marked":null,"session_minutes":120,"sessions":[]},"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"session":{"process_mode":true,"signal":{"plan":[{"label":"Pause after 2 losses","value":"2:00"},{"label":"No stop alert at","value":"1:00"},{"label":"Session","value":"120 min"}],"day":"Day result: +2.87 R on 2 of 4 trades \u00b7 +$35.53 on account 1","zone":null,"level":"ok","label":"Process mode \u00b7 calm","phrase":"In order","sub":["No alert is active. No open positions."],"facts":[{"label":"Trades by your rules","value":"1 of 4"},{"label":"Rule breaks today","value":"5"},{"label":"Since the last loss","since_ms":1794840225000.0}]},"today":{"facts":[{"label":"Trades by your rules","value":"1 of 4"},{"label":"Rule breaks today","value":"5"},{"label":"Since the last loss","since_ms":1794840225000.0}],"kept":[{"key":"stop","label":"Stop within 1:00","value":"2 of 4","since_ms":null,"missed":true},{"key":"pause","label":"Pause kept","value":"0 of 1","since_ms":null,"missed":true}]},"accounts":[{"no":1,"name":"Account 1","level":"flat","state":"Flat","since_sec":null,"lines":["no position",""]}],"attention":0,"positions":[],"trades":[{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840245000.0,"exit_ms":1794840385000.0,"exit_reason":"manual","unseen":false,"outcome":"win","result":"+$44.34","result_r":"no stop at entry","tags":[{"level":"pause","text":"Entry 20 s after a loss"},{"level":"pause","text":"Entry during the pause, 100 s before it ended"}],"accounts":[1]},{"title":"XYZ100 short \u00b7 Account 1","entry_ms":1794840100000.0,"exit_ms":1794840225000.0,"exit_reason":"manual no stop","unseen":false,"outcome":"loss","result":"\u2212$37.22","result_r":"\u22120.95 R","tags":[{"level":"violation","text":"Position without a stop for 60 s"},{"level":"pause","text":"Loss 2 in a row. Pause 120 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839850000.0,"exit_ms":1794839990000.0,"exit_reason":"stop","unseen":false,"outcome":"loss","result":"\u2212$77.23","result_r":"no stop at entry","tags":[{"level":"violation","text":"Size raised 50 s after entry: 2 \u2192 3"},{"level":"violation","text":"Position without a stop for 60 s"}],"accounts":[1]},{"title":"XYZ100 long \u00b7 Account 1","entry_ms":1794839440000.0,"exit_ms":1794839770000.0,"exit_reason":"take","unseen":false,"outcome":"win","result":"+$106","result_r":"+3.82 R","tags":[],"accounts":[1]}],"alerts":[{"time_ms":1794840245000.0,"text":"Entry during the pause, 100 s before it ended","accounts":"Account 1","level":"pause"},{"time_ms":1794840245000.0,"text":"Entry 20 s after a loss","accounts":"Account 1","level":"pause"},{"time_ms":1794840225000.0,"text":"Loss 2 in a row. Pause 120 s","accounts":"Account 1","level":"pause"},{"time_ms":1794840200000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839910000.0,"text":"Position without a stop for 60 s","accounts":"Account 1","level":"violation"},{"time_ms":1794839900000.0,"text":"Size raised 50 s after entry: 2 \u2192 3","accounts":"Account 1","level":"violation"}],"urges":{"count":0,"last_ms":null},"closed_ms":null,"closed_by":null,"hint":{"risk_usd":null,"loaded":false,"markets":[]}},"chronology":{"start_ms":1794839440000.0,"accounts":[1],"trades":4,"open":0,"result":35.526299000000016,"peak":105.636908,"path":[{"time_ms":1794839770000.0,"result":105.636908},{"time_ms":1794839990000.0,"result":28.410067000000012},{"time_ms":1794840225000.0,"result":-8.811837999999987},{"time_ms":1794840385000.0,"result":35.526299000000016}],"entries":[1794839440000.0,1794839850000.0,1794840100000.0,1794840245000.0],"pauses":[{"start_ms":1794840225000.0,"end_ms":1794840345000.0,"kind":"streak"}],"events":[{"time_ms":1794839770000.0,"kind":"peak","level":"flat","title":"Peak of the day","text":""},{"time_ms":1794839900000.0,"kind":"sign","level":"violation","title":"First sign, also the first rule break","text":"size increase, 50 s after the entry"},{"time_ms":1794840245000.0,"kind":"last","level":"flat","title":"Last entry","text":""}],"alerts_known":true,"sign_to_last_sec":345.0,"after_sign":{"entries":2,"adds":0},"rule_break":true,"pause_entries":[1794840245000.0],"break_entries":[],"urges":null,"kept":[{"key":"rules","label":"Trades by your rules","value":"1 of 4","since_ms":null,"missed":true},{"key":"stop","label":"Stop within 1:00","value":"2 of 4","since_ms":null,"missed":true},{"key":"pause","label":"Pause kept","value":"0 of 1","since_ms":null,"missed":true}],"limit":null,"flagged":[]},"day_ends":{"days":[{"day":"2026-11-16","result":35.526299000000016,"category":"unknown","flagged":false}],"missing":[]}}</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -354,10 +394,10 @@ function render() {
   const days = [day, ...(day.others || [])];
   view = days.find(d => d.env === env) || day;
   $("envs").hidden = days.length < 2;
-  $("envs").innerHTML = days.length < 2 ? "" : days.map(d => {
+  $("envs").innerHTML = days.length < 2 ? "" : `<div>${days.map(d => {
     const closed = d.accounts.reduce((n, a) => n + a.summary.closed, 0), net = d.accounts.reduce((n, a) => n + a.summary.net_usd, 0);
-    return `<button type="button" class="card" data-env="${esc(d.env)}" aria-pressed="${d === view}"><span class="cap">${esc(d.env)}</span><span class="v">${usd(net, true)}</span><span class="s">${plural(closed, "trade")} closed · limits and rule breaks of its own</span></button>`;
-  }).join("");
+    return `<button type="button" data-env="${esc(d.env)}" aria-pressed="${d === view}"><b>${esc(d.env)}</b><span class="v">${usd(net, true)}</span><span class="s">${plural(closed, "trade")}</span><span class="go">${d === view ? "shown below" : "show"}</span></button>`;
+  }).join("")}</div>`;
   const st = view.status, rules = view.rules || {};
   const accounts = view.accounts;
   if (!accounts.some(a => a.no === account)) account = accounts.length ? accounts[0].no : 1;
@@ -382,7 +422,7 @@ function render() {
   // a position still open at the end of the log (or now, in a live view); nothing when flat
   $("live").hidden = !positions.length;
   $("live").innerHTML = positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no))).join("");
-  table(trades, byTrade);
+  table(trades);
   alertList(feed);
   $("more").innerHTML = sessionCard(st, trades) + legendCard();
   $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Updating from events_${view.day}.jsonl`;
@@ -420,8 +460,16 @@ function pathChart(c) {
     o += `<rect x="${x}" y="${T}" width="${w}" height="${B - T}" class="w-${cls}"><title>${text}</title></rect>`;
     if (w > text.length * 6.1) o += `<text x="${x + w / 2}" y="${T + 16}" text-anchor="middle" class="wt-${cls}">${text}</text>`;
   };
-  if (c.limit) band(c.limit.time_ms, b, "limit", "after the daily limit");
-  for (const p of c.pauses) band(p.start_ms, p.end_ms ?? b, "pause", p.kind === "break" ? "break" : "pause");
+  // from the limit on the band is the limit's; a pause that still goes on there is a strip at its foot
+  const until = c.limit ? c.limit.time_ms : b, named = p => p.kind === "break" ? "break" : "pause";
+  for (const p of c.pauses) if (p.start_ms < until) band(p.start_ms, Math.min(p.end_ms ?? b, until), "pause", named(p));
+  if (c.limit) {
+    band(until, b, "limit", "after the daily limit");
+    for (const p of c.pauses) if ((p.end_ms ?? b) > until) {
+      const x = X(Math.max(p.start_ms, until));
+      o += `<rect x="${x}" y="${B - 5}" width="${Math.max(2, X(p.end_ms ?? b) - x)}" height="5" class="s-pause"><title>${named(p)}</title></rect>`;
+    }
+  }
   for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
     const v = Math.round((lo + i * step) / step) * step;
     o += `<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? "ax" : "gl"}"/>` +
@@ -513,10 +561,12 @@ function endsChart(days) {
   let o = `<line x1="${X(0)}" x2="${X(0)}" y1="10" y2="${B}" class="gl"/><line x1="${L}" x2="${R}" y1="${B}" y2="${B}" class="ax"/>`;
   for (let i = lo; i <= hi; i++) o += `<line x1="${X(i)}" x2="${X(i)}" y1="${B}" y2="${B + 5}" class="ax"/>`;
   // a block stands for its whole range, not for a point on the scale
-  const part = x => num(Math.abs(x), Number.isInteger(x) ? 0 : Math.abs(x) < 1 ? 2 : 1);
+  const unit = Math.max(-lo, hi) * step >= 1000 ? 1000 : 1;  // "−$3–4k": eight ranges have to fit
+  const places = Math.max(0, Math.ceil(-Math.log10(step / unit) - 1e-9));
+  const part = x => { const v = Math.abs(x) / unit; return num(v, Number.isInteger(v) ? 0 : places); };
   for (let i = lo; i < hi; i++) {
     const [a, b] = [i, i + 1].map(k => +(k * step).toFixed(6));
-    o += `<text x="${X(i) + bw / 2}" y="${B + 22}" text-anchor="middle" class="mono">${a < 0 ? `−$${part(b)}–${part(a)}` : `$${part(a)}–${part(b)}`}</text>`;
+    o += `<text x="${X(i) + bw / 2}" y="${B + 22}" text-anchor="middle" class="mono">${a < 0 ? `−$${part(b)}–${part(a)}` : `$${part(a)}–${part(b)}`}${unit > 1 ? "k" : ""}</text>`;
   }
   o += `<text x="${(L + R) / 2}" y="${H - 6}" text-anchor="middle">day result after fees${view.accounts.length > 1 ? ", all accounts" : ""}</text>`;
   for (const [i, list] of bins) list.forEach((d, n) => {
@@ -698,18 +748,39 @@ function alertList(feed) {
   }).join("") : '<li class="info">No alerts.</li>';
 }
 
-function table(trades, byTrade) {
-  $("trades").innerHTML = trades.length ? trades.map(t => {
-    const mine = byTrade.get(t.trade_no) || [];
-    // risk above the base and the pause it started are one story: one tag (D104)
-    const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
-    const tags = mine.filter(a => a !== paused).map(a => {
-      const lv = level(a.severity);
-      const sec = a.code === "size_vs_base" && paused ? paused.data?.countdown_sec : null;
-      return `<span class="tag ${lv}">${alertName(a)} · ${esc(say(a.message))}${sec ? ` · pause ${sec} s` : ""}</span>`;
-    }).concat(t.pause_entry ? [`<span class="tag pause">Pause · Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back</span>`] : [])
-      .concat(t.carried ? [`<span class="tag data">opened on an earlier day</span>`] : [])
+const GRAVE = ["limit", "violation", "pause", "info"], TAGS = 4;
+const tag = (lv, text) => `<span class="tag ${lv}">${text}</span>`;
+// the rules of a trade, the gravest first; past the first four a button opens the rest
+function ruleTags(t) {
+  const mine = t.tags || [];  // one for a rule that fired more than once (session.fold_alerts)
+  // risk above the base and the pause it started are one story: one tag (D104)
+  const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
+  const all = mine.filter(a => a !== paused).map(a => {
+    const sec = a.code === "size_vs_base" && paused ? paused.data?.countdown_sec : null;
+    return [level(a.severity), `${alertName(a)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${sec ? ` · pause ${sec} s` : ""}`];
+  });
+  if (t.pause_entry) all.push(["pause", `Pause · Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
+  all.sort((a, b) => GRAVE.indexOf(a[0]) - GRAVE.indexOf(b[0]));
+  const said = all.map(x => tag(...x)), more = all.length > TAGS + 1 ? all.length - TAGS : 0;
+  if (!more) return said;
+  return [...said.slice(0, TAGS), `<span class="rest">${said.slice(TAGS).join("")}</span>`,
+    `<button type="button" class="tag ${all[TAGS][0]} more" aria-expanded="false" data-n="${more}">+${more} more</button>`];
+}
+$("trades").addEventListener("click", e => {
+  const b = e.target.closest(".more");
+  if (!b) return;
+  const open = b.parentElement.classList.toggle("all");
+  b.setAttribute("aria-expanded", open);
+  b.textContent = open ? "show less" : `+${b.dataset.n} more`;
+});
+
+function table(trades) {
+  $("trades").innerHTML = trades.length ? trades.map((t, n) => {
+    // what explains or doubts the numbers always shows, after the rules
+    const tags = ruleTags(t)
+      .concat(t.carried ? [tag("data", "opened on an earlier day")] : [])
       .concat(t.incomplete.filter(f => f !== "tick_gap" || !t.incomplete.includes("no_ticks")).map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagName(f))}</span>`));
+    const side = t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side);
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);
     const res = t.open ? `<span class="dim">${t.unseen ? "exit not seen" : "open"}</span>`
       : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : rr(t.result_r)}`;
@@ -717,31 +788,41 @@ function table(trades, byTrade) {
     // one unit in the column: dollars, and R under them where it is honest
     const move = (r, dollars) => dollars == null ? DASH
       : usd(dollars) + (t.risk_grew ? "<small>no R: risk grew</small>" : r != null ? `<small>${rr(r, false)}</small>` : "");
-    if (t.risk_grew) tags.push(`<span class="tag info">${grew(t.risk_grew)} after the entry</span>`);
+    if (t.risk_grew) tags.push(tag("info", `${grew(t.risk_grew)} after the entry`));
     if (t.loss_parts) {  // why the loss is more than 1 R (D118)
       const {past_stop_usd: past, fees_usd: fees} = t.loss_parts;
-      tags.push(`<span class="tag info">${[past && `${about(past)} past the stop`, fees && `${about(fees)} fees`].filter(Boolean).join(" · ")}</span>`);
+      tags.push(tag("info", [past && `${about(past)} past the stop`, fees && `${about(fees)} fees`].filter(Boolean).join(" · ")));
     }
-    return `<tr><td class="m">${t.trade_no}</td><td class="m">${clock(t.entry_ms)}</td><td class="m">${t.open ? DASH : clock(t.exit_ms)}</td>
-      <td>${esc(t.symbol)}</td><td>${t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side)}</td>
-      <td class="m">${sz}</td><td class="m">${move(t.mae_r, t.mae_usd)}</td><td class="m">${move(t.mfe_r, t.mfe_usd)}</td><td class="m">${res}</td>
-      <td class="m dim">${t.open ? DASH : num(t.result_usd_net, 2, true)}</td>
-      <td class="m ${t.no_stop_sec ? "" : "dim"}">${t.no_stop_sec ? dur(t.no_stop_sec) : "0:00"}</td>
-      <td class="dim">${t.exit_reason ? esc(t.exit_reason.toLowerCase().replace(/_/g, " ")) : ""}</td>
-      <td class="tags">${tags.length ? tags.join("") : DASH}</td></tr>`;
-  }).join("") : `<tr><td colspan="13" class="dim" style="text-align:left">No trades.</td></tr>`;
+    // `phone`: the header of the block a trade is on a narrow screen; `data-l`: the name of a figure there
+    const alt = n % 2 ? "alt" : "", cell = (l, cls, html) => `<td data-l="${l}" class="${cls}">${html}</td>`;
+    return `<tr class="${alt}${tags.length ? " has" : ""}"><td class="m c-no"><span class="wide">${t.trade_no}</span><span class="phone">#${t.trade_no} · ${esc(t.symbol)} ${side}</span></td>`
+      + cell("Entry", "m", clock(t.entry_ms)) + cell("Exit", "m", t.open ? DASH : clock(t.exit_ms))
+      + `<td class="wide">${esc(t.symbol)}</td><td class="wide">${side}</td>` + cell("Size", "m c-line", sz)
+      + cell("MAE", "m", `<span>${move(t.mae_r, t.mae_usd)}</span>`) + cell("MFE", "m", `<span>${move(t.mfe_r, t.mfe_usd)}</span>`)
+      + cell("Result", "m", `<span>${res}</span>`)
+      + (t.open ? `<td class="m usd dim"><span class="wide">${DASH}</span><span class="phone">open</span></td>`
+        : `<td class="m usd${t.result_usd_net > 0 ? " win" : ""}"><span class="wide">${num(t.result_usd_net, 2, true)}</span><span class="phone">${usd(t.result_usd_net, true)}</span></td>`)
+      + cell("No stop", t.no_stop_sec ? "m" : "m dim", t.no_stop_sec ? dur(t.no_stop_sec) : "0:00")
+      + cell("Exit reason", "dim c-line", t.exit_reason ? esc(t.exit_reason.toLowerCase().replace(/_/g, " ")) : "") + "</tr>"
+      + (tags.length ? `<tr class="${alt} under"><td></td><td colspan="11" class="tags">${tags.join("")}</td></tr>` : "");
+  }).join("") : `<tr><td colspan="12" class="dim" style="text-align:left">No trades.</td></tr>`;
 }
 
+// each flag once, with the trades that have it
+function flags(trades) {
+  const by = new Map();
+  for (const t of trades) for (const f of t.incomplete) by.set(f, [...(by.get(f) || []), t.trade_no]);
+  return [...by].map(([f, nos]) => `${esc(flagName(f))}: ${nos.length > 1 ? "trades" : "trade"} ${nos.join(", ")}`).join("<br>") || "none";
+}
 function sessionCard(st, trades) {
   const today = trades.filter(t => !t.carried);
   const first = today.length ? Math.min(...today.map(t => t.entry_ms)) : null;
-  const flagged = trades.filter(t => t.incomplete.length);
   const rows = [
     ["First entry", `<span class="m">${clock(first)}</span>`],
     st.mode === "report" ? reportSpan(today, first) : ["Since first entry", first != null && view.now_ms != null ? words((view.now_ms - first) / 1000) : DASH],
     ["Markets recorded", st.markets.length ? `<span class="m">${esc(st.markets.join(", "))}</span>` : DASH],
     ["Fills in the log", `<span class="m">${view.fills}</span>`],
-    ["Flagged trades", flagged.length ? flagged.map(t => `Trade ${t.trade_no}: ${esc(t.incomplete.map(flagName).join(", "))}`).join(" · ") : "none"],
+    ["Flagged trades", flags(trades)],
     ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${view.alerts.length}</span>`],
   ];
   // settings lock (D38): changes during the trading day and starts without alerts (PC clock)

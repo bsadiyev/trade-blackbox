@@ -162,6 +162,26 @@ def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def fold_alerts(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One trade's alerts as its tags: one for a rule that fired more than once (D121). Adds are
+    counted in words; an alert that says the same again adds to `times` of the first. Alerts that
+    say different things, as two limits reached by one entry, stay apart."""
+    losers = [a for a in rows if a.get("code") == "add_to_loser"]
+    out: dict[tuple, dict[str, Any]] = {}
+    for a in fold_adds(rows):
+        text = a.get("message")
+        if len(losers) > 1 and a.get("code") == "add_to_loser":  # each at a price of its own
+            if a is not losers[0]:
+                continue
+            text = f"{len(losers)} adds to a losing position"
+        key = (a.get("code"), text)
+        if key in out:
+            out[key]["times"] += 1
+        else:
+            out[key] = {**a, "message": text, "times": 1}
+    return list(out.values())
+
+
 def fmt_clock(sec: float) -> str:
     sec = max(0, int(sec))
     h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
@@ -473,21 +493,26 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                     if usd := sum(p[key] for p in lost):
                         result_r += f" · {_about(usd)} {name}"
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
-        tags, seen = [], set()
+        tags, seen = [], {}
         for t in g:
-            for a in fold_adds(by_trade.get((t["account"], t["trade_no"]), [])):
+            for a in fold_alerts(by_trade.get((t["account"], t["trade_no"]), [])):
                 if a.get("severity") not in ("pause", "violation", "limit", "info"):
                     continue
                 key = (a.get("code"), a.get("message"))
-                if key in seen:
+                if key in seen:  # a copy of the trade: the count of the account with the most
+                    seen[key]["times"] = max(seen[key]["times"], a["times"])
                     continue
-                seen.add(key)
                 on = [x["account"] for x in g if any(
                     b.get("code") == a.get("code")
                     for b in by_trade.get((x["account"], x["trade_no"]), [])
                 )]  # fmt: skip
                 prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
-                tags.append({"level": a["severity"], "text": prefix + say(a.get("message"))})
+                seen[key] = {"level": a["severity"], "text": prefix + say(a.get("message"))}
+                seen[key]["times"] = a["times"]
+                tags.append(seen[key])
+        for tag in tags:
+            if (n := tag.pop("times")) > 1:
+                tag["text"] += f" ×{n}"
         if any(t.get("pause_entry") for t in g):
             on = [t["account"] for t in g if t.get("pause_entry")]
             prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""

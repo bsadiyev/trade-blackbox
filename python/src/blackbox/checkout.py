@@ -37,6 +37,26 @@ _write_lock = threading.Lock()
 # --------------------------------------------------------------------------- the facts
 
 
+def limit_text(alert: dict[str, Any] | None) -> str:
+    """ "4 rule breaks": the limit as its alert names it."""
+    return ((alert or {}).get("message") or "").partition(": ")[2]
+
+
+def closing_limit(
+    feed: list[dict] | None, closed_ms: float | None, closed_by: str | None
+) -> dict[str, Any] | None:
+    """The alert of the limit that closed the day. Only one on rule breaks does (D99), so it need
+    not be the first limit reached that day."""
+    if closed_by != "limit" or closed_ms is None:
+        return None
+    hits = [
+        a
+        for a in feed or []
+        if a.get("code") == "daily_limit" and (a.get("data") or {}).get("count") == "breaks"
+    ]
+    return min(hits, key=lambda a: abs((a.get("time_ms") or 0) - closed_ms), default=None)
+
+
 def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0) -> dict[str, Any]:
     """The facts of the day, from its day view. Copies of one entry count as one trade."""
     trades, feed = view["trades"], view["alerts"]
@@ -64,6 +84,7 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
     limits = [a for a in feed or [] if a.get("code") == "daily_limit" and a.get("time_ms")]
     closes = view.get("session") or {}
     reached = min(limits, key=lambda a: a["time_ms"]) if limits else {}
+    closing = closing_limit(feed, closes.get("closed_ms"), closes.get("closed_by"))
     ends = [x for x in (reached.get("time_ms"), closes.get("closed_ms")) if x is not None]
     from .kept import kept
 
@@ -87,9 +108,9 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         "no_stop_on": f"in all, {where}" if len(nos) > 1 else "",
         "closed_ms": closes.get("closed_ms"),
         "closed_by": closes.get("closed_by"),
+        "closed_limit": limit_text(closing),
         "limit_ms": reached.get("time_ms"),
-        # "4 rule breaks": the limit as its alert names it
-        "limit_text": (reached.get("message") or "").partition(": ")[2],
+        "limit_text": limit_text(reached),
         "late_entries": [
             g[0]["entry_ms"] for g in groups if ends and (g[0]["entry_ms"] or 0) > min(ends)
         ],

@@ -29,6 +29,23 @@ Every entry carries the date the change was made.
   the other timers wait for them, up to 30 seconds. An alert told before the restart is not told again.
 - Not known: where a stop was in between, when it was moved during the break. The new place is known.
 
+### 2026-12-22 — The day report with two environments and many adds (D121)
+- A day with a sandbox and a live key has a switch "Sandbox | Live" with both results at the top of the report. It says
+  which one is shown and stays in sight while the page scrolls. Before, two cards did this and did not look like buttons.
+- The tags of a trade are on a line under it, over the whole width: nothing is cut off and the table does not scroll
+  sideways. Every second trade is on a tint together with its tags.
+- A rule that fired more than once in a trade is one tag: "3 adds: 1 → 4 (×4.0)", "Added to a position after the
+  day was closed ×3". The gravest come first; with more than five the rest is behind "+4 more". What explains or doubts
+  the numbers is always shown. "All alerts" keeps every alert. The session screen counts repeated alerts the same way.
+- Dollars in the table: a gain is green, a loss in full contrast. Red stays for a broken rule.
+- On a phone a trade is a block with a header, "#2 · XYZ100 Long" and its dollars, and every figure has one place.
+- "The day, minute by minute": after a daily limit the band is the limit's, a pause that goes on is a strip at its foot.
+  Before, the pause covered it.
+- "Where your days end": ranges in thousands are short ("−$1–2k") and no longer run into each other.
+- "Flagged trades" names each flag once, with its trades.
+- Check-out: "Day closed by your limit of …" names the limit on rule breaks, the only one that closes the day. Before, it
+  named the first limit reached that day. The entries after the limit and after the close are counted apart.
+
 ### 2026-12-22 — An entry made while nothing was recorded (D119)
 - A position opened during a restart or an outage is on the session screen as soon as the recording is back. Its time,
   price, size and costs come from the firm's own position. Before, it appeared with its next fill, at that fill's time.

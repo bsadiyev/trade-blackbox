@@ -19,7 +19,7 @@ from typing import Any
 
 from .accounts import account_text
 from .breaks import BROKEN_TEXT, breaks
-from .checkout import facts
+from .checkout import closing_limit, facts, limit_text
 from .session import COPY_MS, _group_copies, closed_text, pauses
 
 SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is the earliest of these
@@ -195,15 +195,13 @@ def chronology(
         event(broken[0]["time_ms"], "break", "violation", "First rule break", text, True)
     limit = first_limit(feed)
     after = entries_after(groups, limit["time_ms"]) if limit else []
-    limit_text = ""
     if limit:
-        limit_text = (limit.get("message") or "").partition(": ")[2]
         event(
             limit["time_ms"],
             "limit",
             "limit",
             "Daily limit reached",
-            f"your limit: {limit_text}" if limit_text else "",
+            f"your limit: {limit_text(limit)}" if limit_text(limit) else "",
             True,
         )
     text = f"{_words(_gap(limit['time_ms'], last))} after the limit" if after else ""
@@ -226,7 +224,9 @@ def chronology(
             (e for e in events if e["kind"] == "limit" and abs(e["time_ms"] - closed_ms) < SAME_MS),
             None,
         )
-        if by == "limit" and same is not None:  # one moment: the limit that closed the day
+        closing = closing_limit(feed, closed_ms, by)
+        # one moment: the limit that closed the day; not another one reached a moment before (D121)
+        if by == "limit" and same is not None and (closing is None or closing is limit):
             same["title"] = "Daily limit reached, day closed"
         else:
             event(closed_ms, "close", "flat", closed_text(by), tail)
@@ -272,7 +272,7 @@ def chronology(
         "kept": day["kept"] if feed is not None else None,
         "limit": {
             "time_ms": limit["time_ms"],
-            "text": limit_text,
+            "text": limit_text(limit),
             # copies on other accounts close within seconds: the result once all of them did
             "result_then": _net(
                 t

@@ -39,7 +39,7 @@ from .presses import (
     start_presses,
 )
 from .rebuild import _Builder, builder_for, read_log
-from .session import PAUSE_CODES
+from .session import PAUSE_CODES, fold_alerts
 from .view import _Status, day_views, feed_of, view_of
 
 PLACEHOLDER = "__BLACKBOX_DATA__"
@@ -101,6 +101,11 @@ def report_html(
         mine = None if every is None else feed_of(every, nos, others)
         view["chronology"] = chronology(view, mine, view["presses"])
         view["day_ends"] = day_ends(folder, day, view["trades"], rows, view["env"].lower())
+        by_trade: dict[tuple, list[dict]] = {}
+        for a in view["alerts"] or []:
+            by_trade.setdefault((a.get("account"), a.get("trade_no")), []).append(a)
+        for t in view["trades"]:  # the tags of its row; the list of alerts keeps each one
+            t["tags"] = fold_alerts(by_trade.get((t["account"], t["trade_no"]), []))
     # sandbox and live traded on one day: two days on one page, each with its own totals (D114)
     return page({**views[0], "others": views[1:]} if len(views) > 1 else views[0])
 
