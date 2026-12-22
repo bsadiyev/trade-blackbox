@@ -147,17 +147,20 @@ Definitions:
 - `exit_reason`: from the firm's `close_reason` (`stop_loss` → `STOP`, `take_profit` → `TAKE`, `liquidation`,
   `reversal`, `system`); `user` → `MANUAL`, or `MANUAL_NO_STOP` if no stop was working at the exit.
   Without a `position/closed` frame: from the exit order type.
-- `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in the
-  recorded logs), `no_ticks` (no tick for the market during the trade), `open` (still open at the end of the log),
-  `gap` (the stream missed part of the trade during an outage, D26: the position vanished from a later snapshot,
-  changed size there, or a new entry arrived while it was open). A `gap` trade has its exit from a REST fill when
-  one exists, otherwise empty exit columns; its excursions stop at the last stream frame before the gap.
-  `tick_gap` (D27: the market data socket was down while the trade was open, from the last tick before a market
-  `disconnect` or a restart to the first tick after it; MAE/MFE miss that stretch). Also, on a market subscribed and
-  dropped while recording (D76): the trade is not inside one window of its market, from the first tick after a
-  `subscribe` with `market` to the `until_ms` of its `unsubscribe` (or the market's last tick at a disconnect, an
-  `idle` or a restart). So a position opened before its market was recorded is flagged. Logs without such metas are
-  read as before.
+- `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in the recorded
+  logs), `no_entry` (D119: opened while nothing was recorded, during a restart or an outage; the trade starts from the
+  firm's position in the next snapshot: `entry_time_utc` = `opened_at`, `avg_entry` = `entry_price`, fees and gross
+  result so far from the position; `entry_order_id`, `entry_size`, `first_entry_price`, `stop_at_entry`, R and MAE/MFE
+  are empty, `no_stop_sec` and `risk_usd_max` count from the moment it was seen), `no_ticks` (no tick for the market
+  during the trade), `open` (still open at the end of the log), `gap` (the stream missed part of the trade during an
+  outage, D26: the position vanished from a later snapshot, changed size there, or a new entry arrived while it was
+  open). A `gap` trade has its exit from a REST fill when one exists, otherwise empty exit columns; its excursions
+  stop at the last stream frame before the gap. `tick_gap` (D27: the market data socket was down while the trade was
+  open, from the last tick before a market `disconnect` or a restart to the first tick after it; MAE/MFE miss that
+  stretch). Also, on a market subscribed and dropped while recording (D76): the trade is not inside one window of its
+  market, from the first tick after a `subscribe` with `market` to the `until_ms` of its `unsubscribe` (or the
+  market's last tick at a disconnect, an `idle` or a restart). So a position opened before its market was recorded is
+  flagged. Logs without such metas are read as before.
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with
@@ -291,7 +294,11 @@ context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation`, 
 Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
 by default the gross result within ±`fee_multiple` × the trade's own fees is a scratch, so the band follows the
 instrument and the position size; `scratch_mode = "usd"` uses a fixed `usd_band` on the net result instead.
-A trade flagged `gap` or `restart` has an unknown outcome and does not change the streak.
+A trade flagged `gap` or `restart` has an unknown outcome and does not change the streak. One flagged `no_entry` alone
+has a known result (D119) and counts.
+
+An alert about an entry found after a restart (D119) carries the time of the entry in `time_utc`, so it can be older than
+the line before it.
 
 ## Day report: `report_<day>.html`
 

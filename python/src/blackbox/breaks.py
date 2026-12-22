@@ -91,3 +91,15 @@ def breaks(feed: list[dict] | None) -> list[dict[str, Any]]:
 def rule_breaks(feed: list[dict] | None) -> list[set[tuple[Any, Any]]]:
     """The day's rule breaks, each as the set of (account, trade) it touched."""
     return [b["touched"] for b in breaks(feed)]
+
+
+def by_rules(groups: list[list[dict]], feed: list[dict]) -> tuple[int, int]:
+    """(trades by the rules, trades that count). One whose entry nobody recorded counts only when
+    a rule reported it: nobody knows how it was opened (D119)."""
+    broken = {x for touched in rule_breaks(feed) for x in touched}
+    hit = [any((t["account"], t["trade_no"]) in broken for t in g) for g in groups]
+    clean = sum(
+        1 for g, h in zip(groups, hit, strict=True)
+        if not h and all(t.get("entry_known", True) for t in g)
+    )  # fmt: skip
+    return clean, clean + sum(hit)

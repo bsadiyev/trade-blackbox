@@ -150,7 +150,7 @@ class NoStop(Rule):
         elif ev.has_stop:
             self._end(no, ev, ctx)
         elif no not in self.since:
-            self.since[no] = ev.time
+            self.since[no] = ev.seen or ev.time  # before it was seen it may have had a stop (D119)
 
     def _end(self, no: int, ev: TradeEvent, ctx: Context) -> None:
         since = self.since.pop(no, None)
@@ -516,6 +516,8 @@ class SizeVsBase(Rule):
                 f"Entry during the pause, {left:.0f} s before it ended", trade,
                 severity="pause", left_sec=left,
             )  # fmt: skip
+        if ev.seen is not None:
+            return  # the risk is known from the moment the position was seen, not at its entry
         risk, before = trade.risk_now, trade.risk_before
         if trade.no in self.fired:
             most, base = self.fired[trade.no]
@@ -1157,7 +1159,9 @@ class StopWithin(Rule):
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         no = ev.trade.no
         if ev.kind == "entry" and not ev.has_stop:
-            self.waiting[no] = ev.time
+            # seen later than that (D119): a stop may have been there in time
+            if ev.seen is None or ev.seen <= ev.time + self.p["seconds"] * 1000:
+                self.waiting[no] = ev.time
         elif ev.kind == "exit" or ev.has_stop:
             self.waiting.pop(no, None)
 

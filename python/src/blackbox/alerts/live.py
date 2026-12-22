@@ -456,7 +456,8 @@ class LiveAlerts:
         first_marked = alert.code == MARKED_CODE and marked_day not in self.marks_told
         if first_marked:
             self.marks_told.add(marked_day)  # also when found in the log after a restart
-        if self.notify_from is None or alert.time < self.notify_from:
+        # an entry nobody watched is told when it is found, though it is older (D119)
+        if self.notify_from is None or (alert.seen or alert.time) < self.notify_from:
             return
         channels = self.channels.get(alert.rule, set())
         names = self.session.engine.names(hide=accounts_hidden(self.data_dir))

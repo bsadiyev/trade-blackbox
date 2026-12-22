@@ -324,8 +324,11 @@ const LEVEL_NAME = {info: "Info", pause: "Pause", violation: "Violation", limit:
 // as the session screen says them (D108): a pause that broke a rule is a rule break; "->" and "2x" in signs
 const alertName = a => broke(a) && level(a.severity) === "pause" ? "Rule break" : LEVEL_NAME[level(a.severity)];
 const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×");
-// why a trade's MAE and MFE cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
+// why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {
+  no_entry: ["entry not recorded", "Opened while nothing was recorded. Its time, price and costs come from the firm: no R, no MAE and MFE."],
+  restart: ["recording restarted", "The recording started again while the trade was open: the result may be incomplete."],
+  gap: ["recording interrupted", "Part of the trade was not recorded: the result may be incomplete."],
   tick_gap: ["incomplete price data", "Some prices were not recorded while the trade was open: MAE and MFE may be low."],
   no_ticks: ["no price data", "No prices were recorded while the trade was open: no MAE and MFE."],
 };
@@ -706,7 +709,7 @@ function table(trades, byTrade) {
       return `<span class="tag ${lv}">${alertName(a)} · ${esc(say(a.message))}${sec ? ` · pause ${sec} s` : ""}</span>`;
     }).concat(t.pause_entry ? [`<span class="tag pause">Pause · Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back</span>`] : [])
       .concat(t.carried ? [`<span class="tag data">opened on an earlier day</span>`] : [])
-      .concat(t.incomplete.map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagName(f))}</span>`));
+      .concat(t.incomplete.filter(f => f !== "tick_gap" || !t.incomplete.includes("no_ticks")).map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagName(f))}</span>`));
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);
     const res = t.open ? `<span class="dim">${t.unseen ? "exit not seen" : "open"}</span>`
       : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : rr(t.result_r)}`;
