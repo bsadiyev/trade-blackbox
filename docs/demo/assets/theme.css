@@ -399,6 +399,7 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-signal.is-limit { background: var(--limit-wash); box-shadow: inset 0 0 0 2px var(--limit); }
 .tb-signal.is-limit .tb-label { color: var(--limit); }
 .tb-signal.is-limit .tb-sub { color: var(--limit-sub); font-size: 17px; }
+.tb-signal.is-limit .tb-phrase { margin-bottom: 8px; }
 @media (max-width: 640px) {
   .tb-signal { flex-wrap: wrap; gap: 14px; padding: 20px 18px; }
   .tb-signal .tb-copy { flex-basis: calc(100% - 60px); }
@@ -459,6 +460,12 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: 6px; }
 /* a sign taken from another font ("×", "→") must not make one tag taller than the next */
 .tb-tags wa-badge { min-height: 24px; padding-block: 3px; line-height: 1.25; white-space: normal; }  /* a long one wraps on a phone */
+/* a trade: its tags under the row, on a phone over the whole width (D126) */
+.tb-row.is-trade { flex-wrap: wrap; row-gap: 0; }
+.tb-row.is-trade :is(.tb-tags, .tb-doubt) { flex-basis: 100%; padding-left: calc(36px + var(--space-m)); }
+.tb-row.is-trade .tb-tags { margin-top: 8px; }
+.tb-doubt { margin-top: 6px; font-size: 13px; color: var(--text-2); }
+@media (max-width: 640px) { .tb-row.is-trade :is(.tb-tags, .tb-doubt) { padding-left: 0; } }
 .tb-limit { display: inline-flex; }
 /* the level of an alert at its left edge; the word at the right says the same */
 .tb-alert { position: relative; padding-left: 12px; }
@@ -467,11 +474,10 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-alert.is-violation::before { background: var(--violation); }
 .tb-alert.is-limit::before { background: var(--limit); }
 .tb-time { flex: none; width: 64px; font: 13px/1.4 var(--font-mono); color: var(--text-2); }
-.tb-mark { width: 12px; height: 12px; fill: currentColor; }
-.tb-mark .o { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.tb-mark { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .tb-mark.is-win { color: var(--ok); }
 .tb-mark.is-loss, .tb-mark.is-scratch { color: var(--loss); }
-.tb-mark.is-open { color: var(--text-2); }
+.tb-mark.is-open { color: var(--text-2); stroke-width: 1.75; }
 .tb-v { color: var(--value); }
 
 /* ---- Accounts: every account visible at once, two per row in the column, attention first ---- */

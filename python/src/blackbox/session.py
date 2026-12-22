@@ -80,6 +80,7 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "cross_account": "Other account",
     "warmup": "Warm-up entry",
 }
+GRAVE = ("limit", "violation", "pause", "info")  # a trade's tags, the gravest first (D121)
 FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
     "no_entry": "opened while not recording · no MAE and MFE",
     "restart": "recording restarted · the result may be incomplete",
@@ -136,9 +137,10 @@ def fmt_size(x: float) -> str:
 
 
 def say(text: str | None) -> str:
-    """An alert's message as the screen shows it: "→" and "1.12×". The alert file and Telegram keep
-    the plain characters."""
-    return re.sub(r"(?<=\d)x(?= )", "×", (text or "").replace(" -> ", " → "))
+    """An alert's message as the screen shows it: "→", "1.12×", "Loss of". The alert file and
+    Telegram keep the text as written: after a restart the recorder knows a told alert by it."""
+    text = re.sub(r"(?<=\d)x(?= )", "×", (text or "").replace(" -> ", " → "))
+    return re.sub(r"^a loss of\b", "Loss of", text)
 
 
 def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -531,6 +533,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 else "Entry during a pause, before I'm back"
             )
             tags.append({"level": "pause", "text": prefix + during})
+        tags.sort(key=lambda x: GRAVE.index(x["level"]))  # as in the day report (D121, D126)
         flags = sorted({f for t in g for f in t["incomplete"]})
         if "no_ticks" in flags:  # no price at all: "some missed" would contradict it
             flags = [f for f in flags if f != "tick_gap"]
@@ -540,14 +543,17 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
             if f == "tick_gap":  # copies on several accounts: the longest
                 text = no_price_text(max(gaps, key=lambda x: x["sec"], default=None))
             tags.append({"level": "data", "text": text})
-        reasons = {(t["exit_reason"] or "").lower().replace("_", " ") for t in closed}
+        reasons = {
+            (t["exit_reason"] or "").lower().replace("_no_", ", no ").replace("_", " ")
+            for t in closed
+        }
         rows.append(
             {
                 "title": f"{first['symbol']} {first['side']} · "
                 + (accounts_text(nos) if len(g) == 1 else f"{len(g)} accounts"),
                 "entry_ms": first["entry_ms"],
                 "exit_ms": max(exits) if exits and len(closed) == len(g) else None,
-                "exit_reason": ", ".join(sorted(r for r in reasons if r)),
+                "exit_reason": " / ".join(sorted(r for r in reasons if r)),
                 "unseen": any(t.get("unseen") for t in g),
                 # its market was not recorded yet at the entry: the screen says why (D125)
                 "late_prices": any(x["late"] for x in gaps),
@@ -658,11 +664,15 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
     if counted:
         out.append({"label": "Trades by your rules", "value": f"{clean} of {counted}"})
     if groups or breaks:
-        most, value = (view.get("rules") or {}).get("break_limit"), str(len(breaks))
-        if most:  # the daily limit on rule breaks (D99)
-            value += f" of {most:g}" if len(breaks) <= most else f", limit\u00a0{most:g}"
+        most = (view.get("rules") or {}).get("break_limit")  # the daily limit on them (D99)
+        value = _of_limit(len(breaks), most) if most else str(len(breaks))
         out.append({"label": "Rule breaks today", "value": value})
     return out
+
+
+def _of_limit(n: int, most: float) -> str:
+    """ "3 of 7"; past the limit "11, limit 10": "11 of 10" reads as a mistake (D99, D126)."""
+    return f"{n} of {most:g}" if n <= most else f"{n}, limit\u00a0{most:g}"
 
 
 def _zone(feed: list[dict]) -> dict[str, Any] | None:
@@ -743,6 +753,7 @@ def signal(
         everywhere = (a.get("data") or {}).get("count") == "breaks"  # all accounts together
         if a.get("account") is not None and not everywhere:
             sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
+        sub[0] = _with_time(sub[0], a)
         sub.append(_entries_after(view, a["time_ms"]) or FOLLOW_UP.get(a.get("code")) or "")
         if everywhere:
             sub[1] = sub[1].replace("A new entry today is", "A new entry today on any account is")
@@ -995,11 +1006,19 @@ def _day_facts(
         for t in trades:
             per_account[t["account"]] = per_account.get(t["account"], 0) + 1
         label = "Trades today" if len(per_account) == 1 else "Trades, most on one account"
-        facts.append({"label": label, "value": f"{max(per_account.values())} of {limit:g}"})
+        facts.append({"label": label, "value": _of_limit(max(per_account.values()), limit)})
     facts += _rule_figures(view)
     if losses and now is not None and not over:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
     return facts
+
+
+def _with_time(text: str, a: dict) -> str:
+    """The line of a reached limit with its time (D126), beside what was reached."""
+    at = f"at {fmt_time(a['time_ms'])}"
+    if " reached: " in text:
+        return text.replace(" reached: ", f" reached {at}: ", 1)
+    return f"{text[:-1]}{', reached' if a.get('code') == 'session_deadline' else ''} {at}."
 
 
 def _entries_after(view: dict, ms: float) -> str:

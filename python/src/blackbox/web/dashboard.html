@@ -154,7 +154,8 @@
   .arr { font-family: var(--sans); padding: 0 2px; }  /* the mono font draws "→" much like "+" */
   td small { display: block; font-size: 12px; color: var(--dim); }
   td.tags { white-space: normal; }
-  .mk { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; }
+  .mk { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; }
+  .mk circle { fill: currentColor; opacity: .16; } .mk path { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
   .win { color: var(--win); } .flat { color: var(--flat); }
   .tag { display: inline-block; border-radius: 4px; padding: 3px 7px; font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0; }
   .tag.info { border: 1px solid var(--line); color: var(--dim); padding: 2px 7px; font-weight: 500; }
@@ -367,7 +368,7 @@ const ICON = {
 const LEVEL_NAME = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
 // as the session screen says them (D108): a pause that broke a rule is a rule break; "->" and "2x" in signs
 const alertName = a => broke(a) && level(a.severity) === "pause" ? "Rule break" : LEVEL_NAME[level(a.severity)];
-const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×");
+const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of");
 // why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {
   no_entry: ["entry not recorded", "Opened while nothing was recorded. Its time, price and costs come from the firm: no R, no MAE and MFE."],
@@ -383,11 +384,12 @@ function flagOn(f, t) {
   if (!gap) return flagName(f);
   return `no prices for ${gap.first ? "the first " : ""}${gap.sec < 120 ? `${gap.sec} s` : `${Math.round(gap.sec / 60)} min`}`;
 }
-// result markers: filled triangle = win, hollow triangle down = loss, hollow diamond = scratch
+// how a trade ended (D126): plus, minus, equals, in a disc so that they do not read as the sign of the number beside
+const mark = (name, cls, d) => `<span class="${cls}"><svg class="mk" viewBox="0 0 16 16" role="img" aria-label="${name}"><circle cx="8" cy="8" r="8"/><path d="${d}"/></svg></span>`;
 const MARK = {
-  win: '<span class="win"><svg class="mk" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z" fill="currentColor"/></svg></span>',
-  loss: '<span class="flat"><svg class="mk" viewBox="0 0 10 10" aria-label="loss"><path d="M1 1.5h8L5 9z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>',
-  scratch: '<span class="flat"><svg class="mk" viewBox="0 0 10 10" aria-label="scratch"><path d="M5 1 9 5 5 9 1 5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>',
+  win: mark("win", "win", "M8 4.5v7M4.5 8h7"),
+  loss: mark("loss", "flat", "M4.5 8h7"),
+  scratch: mark("scratch", "flat", "M4.5 6.3h7M4.5 9.7h7"),
 };
 
 function setTheme() {
@@ -835,7 +837,7 @@ function table(trades) {
       + (t.open ? `<td class="m usd dim"><span class="wide">${DASH}</span><span class="phone">open</span></td>`
         : `<td class="m usd${t.result_usd_net > 0 ? " win" : ""}"><span class="wide">${num(t.result_usd_net, 2, true)}</span><span class="phone">${usd(t.result_usd_net, true)}</span></td>`)
       + cell("No stop", t.no_stop_sec ? "m" : "m dim", t.no_stop_sec ? dur(t.no_stop_sec) : "0:00")
-      + cell("Exit reason", "dim c-line", t.exit_reason ? esc(t.exit_reason.toLowerCase().replace(/_/g, " ")) : "") + "</tr>"
+      + cell("Exit reason", "dim c-line", t.exit_reason ? esc(t.exit_reason.toLowerCase().replace("_no_", ", no ").replace(/_/g, " ")) : "") + "</tr>"
       + (tags.length ? `<tr class="${alt} under"><td></td><td colspan="11" class="tags">${tags.join("")}</td></tr>` : "");
   }).join("") : `<tr><td colspan="12" class="dim" style="text-align:left">No trades.</td></tr>`;
 }
@@ -885,8 +887,8 @@ function legendCard() {
     <div class="lvl pause">${ICON.pause}<b>Pause</b><span>think before the next entry</span></div>
     <div class="lvl violation">${ICON.violation}<b>Violation</b><span>a rule is broken now</span></div>
     <div class="lvl limit">${ICON.limit}<b>Limit</b><span>the session is over</span></div>
-    <div class="row">${MARK.win}<span>Win</span><span class="r">filled</span></div>
-    <div class="row">${MARK.loss}<span>Loss</span><span class="r">hollow, never red</span></div>
+    <div class="row">${MARK.win}<span>Win</span></div>
+    <div class="row">${MARK.loss}<span>Loss</span><span class="r">never red</span></div>
     <div class="row">${MARK.scratch}<span>Scratch</span><span class="r">within the band</span></div>
     <div class="small"><span class="set">Blue</span> = a value you set: stop, limits.</div></article>`;
 }

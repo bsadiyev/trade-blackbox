@@ -24,6 +24,7 @@ from blackbox.session import (
     accounts_text,
     alert_rows,
     fmt_r,
+    fmt_time,
     fmt_usd,
     fold_adds,
     mark_pause_entries,
@@ -176,6 +177,9 @@ def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
                     "severity": "pause", "message": "Entry 18 s after a loss"}]  # fmt: skip
     facts = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert facts["Trades, most on one account"] == "2 of 15"
+    v["rules"]["trade_limit"] = 1  # past the limit it is not "2 of 1" (D126)
+    past = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
+    assert past["Trades, most on one account"] == "2, limit\u00a01"
     # the entry copied on both accounts is one trade
     assert facts["Trades by your rules"] == "1 of 2" and facts["Rule breaks today"] == "1"
     v["rules"] = {"trade_limit": None}
@@ -211,6 +215,56 @@ def test_limit_holds_for_the_rest_of_the_day():
     sig = signal(view_of(feed=[limit]), [], set(), T + 5 * 3600 * S)
     assert sig["level"] == "limit" and sig["phrase"] == "Day over."
     assert sig["label"] == "Limit · daily limit" and "violation" in sig["sub"][1]
+
+
+def test_a_reached_limit_has_its_time_in_its_line():
+    """D126: "Reached at" was the last line, far from the limit it belongs to."""
+
+    def first(message, code="daily_limit", **data):
+        a = alert(T, code, "limit", trade_no=None, message=message, **data)
+        sig = signal(view_of(feed=[a]), [], set(), T + 3600 * S, closed_by=data.get("by"))
+        return sig["sub"][0].replace(fmt_time(T), "TIME")
+
+    deadline = first("120 min since the first fill: session deadline", "session_deadline")
+    assert deadline == (
+        "120 min since the first fill: session deadline on account 1, reached at TIME."
+    )
+    assert first("Daily limit reached: 10 trades") == (
+        "Daily limit reached at TIME: 10 trades on account 1."
+    )
+    closed = first("Daily limit reached: 7 rule breaks", count="breaks", by="limit")
+    assert closed == "Daily limit reached at TIME: 7 rule breaks. The day is closed."
+    # a rule that the trader set to the level of a limit
+    assert first("Entry 9 s after a loss", "fast_reentry") == (
+        "Entry 9 s after a loss on account 1 at TIME."
+    )
+
+
+def test_a_trade_has_its_gravest_tag_first_and_its_doubts_last():
+    """As in the day report (D121, D126); the tags of one level stay in the order of time."""
+    t = trade(1, 1, T) | {
+        "incomplete": ["gap"], "pause_entry": "pause", "exit_reason": "MANUAL_NO_STOP",
+    }  # fmt: skip
+    feed = [
+        alert(T, "fast_reentry", "pause", message="Entry 9 s after a loss"),
+        alert(T + S, "late", message="Entry 8 min after the session deadline"),
+        alert(T + 2 * S, "daily_limit", "limit", message="Daily limit reached: 3 trades"),
+        alert(T + 3 * S, "no_stop", message="Position without a stop for 60 s"),
+        alert(T + 4 * S, "tilt_burst", "pause", message="a loss of 2.1 R within 10 min"),
+    ]
+    [row] = trade_rows([t], feed)
+    assert [x["text"] for x in row["tags"]] == [
+        "Daily limit reached: 3 trades",
+        "Entry 8 min after the session deadline",
+        "Position without a stop for 60 s",
+        "Entry 9 s after a loss",
+        "Loss of 2.1 R within 10 min",
+        "Entry during a pause, before I'm back",
+        "recording was interrupted · the result may be incomplete",
+    ]
+    assert row["tags"][-1]["level"] == "data" and row["exit_reason"] == "manual, no stop"
+    [both] = trade_rows([t, trade(2, 1, T) | {"exit_reason": "MANUAL"}], [])
+    assert both["exit_reason"] == "manual / manual, no stop"
 
 
 def alert(t, code, severity="violation", account=1, trade_no=1, message=None, **data):
