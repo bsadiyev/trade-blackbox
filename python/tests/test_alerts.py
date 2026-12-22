@@ -218,6 +218,22 @@ def test_daily_limit_on_loss_in_r():
     assert alerts[0].data["value"] == pytest.approx(2.4)
 
 
+@pytest.mark.parametrize("count", ["loss_usd", "loss_r"])
+def test_daily_limit_reached_exactly(count):
+    """Three losses of 1.2 add up to 3.5999999999999996: a limit of 3.6 is reached."""
+    recs = []
+    for n, oid in enumerate("abc"):
+        e, x = loss(n * 100 * S, oid)  # stop 99 -> 1 R is 1 USD, net -1.2
+        recs += [e, with_stop(n * 100 * S, oid), x]
+    recs += win(400 * S, "d")
+    for limit, first in ((3.6, 3), (3.61, None), (2.3, 2)):
+        rules = {"limit": {"template": "daily_limit", "count": count, "max": limit}}
+        alerts = [a for a in run(recs, rules) if a.rule == "limit"]
+        assert [a.trade_no for a in alerts if a.code == "daily_limit"] == ([first] if first else [])
+        over = [a.trade_no for a in alerts if a.code == "entry_over_limit"]
+        assert over == (list(range(first + 1, 5)) if first else [])
+
+
 def test_stop_within_seconds():
     rules = {"stop10": {"template": "stop_within", "seconds": 10}}
     entry = fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0)
