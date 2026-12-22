@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — Keeping the working rules current
+- `CLAUDE.md`: a correction that comes a second time becomes a test, a check or a rule; a release also compares the
+  roadmap and the testing steps with what is released.
+
 ### 2026-12-22 — Faster checks and one preview of the screens (D124)
 - `scripts/check.sh` runs the test files side by side: about 40 s in place of 105 s on the author's PC, the same tests.
 - `scripts/preview.py` starts the website on recorded days, with a link to every entry, exit and alert, and with a test
