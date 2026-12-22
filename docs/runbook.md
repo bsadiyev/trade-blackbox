@@ -343,8 +343,8 @@ python -m blackbox app
 - "Hide account numbers" beside it: on, the screens, messages and new reports say `Account 1` instead of
   `Live ··4821`, for a screenshot. Reports made before keep the digits.
 - Sandbox and live on one day (D114): each has its own limits, pauses, rule breaks and "End the day". The session screen
-  shows the environment of the key in use, the report and the check-out show both. A position left open when the key
-  changes is no longer watched; its trade is marked "exit not seen".
+  shows the environment of the key in use, the check-out shows both, and the report has a switch between them at the
+  top (D121). A position left open when the key changes is no longer watched; its trade is marked "exit not seen".
 - Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Today's plan" screen, filled in
   from yesterday's plan (or your alert rules). Change a number to make it stricter for today; a value above your
   rule keeps "Start with this plan" off until it is fixed. Set the session start (New York time) or leave it empty

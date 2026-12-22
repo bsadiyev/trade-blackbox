@@ -102,7 +102,11 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the stop, or the open risk when a position is left; time without a stop, day result, clean trades, trades against
   the limit); open positions as a tape in R;
   the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Light by
-  default, with a switch. A loss stays neutral; colour means an alert level or a value the trader set.
+  default, with a switch. A loss stays neutral, a gain is green; other colour means an alert level or a value the trader
+  set. A day with two environments has a switch between them that stays in sight (D121).
+- The tags of a trade come from `session.fold_alerts`, for the report and the session screen: one for a rule that fired
+  more than once. The report embeds them as `tags` of each trade; the page sorts them and hides what is past the first
+  four (D121).
 - `rebuild` embeds the view into `report_<day>.html`, a self-contained page. `reports.py` adds the links to the days
   beside it when the app or the website serves the page (D103); the file on the disk has none.
 - `chronology.py` (stage 10d, D58) adds two parts to the report's view, computed each time and never stored:
@@ -163,7 +167,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the close itself as a row in the alerts. A closed day has no pause to wait for.
 - The check-out (`web/checkout.html`, served by the app at `/checkout/`, `?day=` for an earlier recorded day) reads
   `GET /api/checkout`: `checkout.facts` computes the facts from the day view every time, and the saved answers come
-  from `checkout_<day>.jsonl`. `POST /api/checkout/save` appends one line. The plan screen shows the line for the
+  from `checkout_<day>.jsonl`. `limit_*` is the first daily limit reached, `closed_limit` the one that closed the day
+  (`checkout.closing_limit`, D121). `POST /api/checkout/save` appends one line. The plan screen shows the line for the
   next session (`checkout.last_note`: the latest check-out of the previous 14 days).
 
 ### after a day of violations (v0.2, stage 10c, `marked.py`, D57)

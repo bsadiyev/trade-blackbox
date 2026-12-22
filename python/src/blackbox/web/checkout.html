@@ -97,12 +97,18 @@ function dayFacts(f) {
     // D105: a fact of the day, not a rule break; only when there was one
     + ((f.loosened || []).length ? row("Limits loosened", f.loosened.length,
       f.loosened.map(c => `<span class="m">${clockAt(c.time_ms).slice(0, 5)}</span> ${esc(c.text)}`).join("<br>")) : "");
-  const lines = [];
-  // a limit that closed the day is one event, so one line
-  const at = ms => `<span class="m">${clockAt(ms)}</span>`, byLimit = f.closed_ms != null && f.closed_by === "limit", late = f.late_entries || [];
-  if (f.limit_ms != null && !(byLimit && f.limit_ms === f.closed_ms)) lines.push(`Daily limit${f.limit_text ? ` of ${esc(f.limit_text)}` : ""} reached at ${at(f.limit_ms)}.`);
-  if (f.closed_ms != null) lines.push(`Day closed by ${!byLimit ? "you" : f.limit_text ? `your limit of ${esc(f.limit_text)}` : "your limit on rule breaks"} at ${at(f.closed_ms)}.`);
-  if (late.length) lines.push(late.length === 1 ? `1 entry after it, at ${at(late[0])}.` : `${late.length} entries after it, the last at ${at(Math.max(...late))}.`);
+  // the moments that ended the day, each with the entries after it: a limit, and the close by the trader or by
+  // the limit on rule breaks, which need not be the first limit reached; the limit that closed the day is one moment
+  const moments = [];
+  const at = ms => `<span class="m">${clockAt(ms)}</span>`, byLimit = f.closed_ms != null && f.closed_by === "limit";
+  if (f.limit_ms != null && !(byLimit && f.limit_ms === f.closed_ms && f.limit_text === (f.closed_limit || f.limit_text)))
+    moments.push([f.limit_ms, `Daily limit${f.limit_text ? ` of ${esc(f.limit_text)}` : ""} reached at ${at(f.limit_ms)}.`]);
+  if (f.closed_ms != null)
+    moments.push([f.closed_ms, `Day closed by ${!byLimit ? "you" : f.closed_limit ? `your limit of ${esc(f.closed_limit)}` : "your limit on rule breaks"} at ${at(f.closed_ms)}.`]);
+  const lines = moments.sort((a, b) => a[0] - b[0]).map(([ms, text]) => {
+    const late = (f.late_entries || []).filter(t => t > ms);
+    return text + (!late.length ? "" : late.length === 1 ? ` 1 entry after it, at ${at(late[0])}.` : ` ${late.length} entries after it, the last at ${at(Math.max(...late))}.`);
+  });
   return `${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div></div>`;
 }
 
