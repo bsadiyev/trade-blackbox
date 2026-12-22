@@ -4,8 +4,8 @@
 [![Release](https://img.shields.io/github/v/release/bsadiyev/trade-blackbox)](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
 **A flight recorder and live discipline alerts for traders on MyFundedPerps.** It records every fill and price tick,
-rebuilds each trade, and speaks up while a bad habit is happening, not after the day is lost. A read-only key is all it
-needs: the trades and the decisions stay yours.
+rebuilds each trade, and speaks up while a bad habit is happening, not after the day is lost. You trade in the
+firm's terminal as usual, and the decisions stay yours.
 
 ### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
