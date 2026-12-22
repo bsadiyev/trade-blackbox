@@ -144,7 +144,7 @@ def with_nav(html: str, base: str, current: str) -> str:
     """`html` with the website's navigation under its casing and the stripes below it (D86), or at
     the top of its body when it has neither. A page with none of them is served as it is."""
     found = (
-        re.search(r'<div class="tb-stripes[^"]*"[^>]*></div>', html)
+        re.search(r'<div class="(?:tb-)?stripes[^"]*"[^>]*></div>', html)
         or re.search(r"</header>", html)
         or re.search(r"<body[^>]*>", html)
     )

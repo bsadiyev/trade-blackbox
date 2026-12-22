@@ -103,12 +103,14 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the limit); open positions as a tape in R;
   the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Light by
   default, with a switch. A loss stays neutral, a gain is green; other colour means an alert level or a value the trader
-  set. A day with two environments has a switch between them that stays in sight (D121).
+  set. One bar under the casing has the day on the left and the environment on the right; a day with two has a switch
+  between them (D121, D122).
 - The tags of a trade come from `session.fold_alerts`, for the report and the session screen: one for a rule that fired
   more than once. The report embeds them as `tags` of each trade; the page sorts them and hides what is past the first
   four (D121).
 - `rebuild` embeds the view into `report_<day>.html`, a self-contained page. `reports.py` adds the links to the days
-  beside it when the app or the website serves the page (D103); the file on the disk has none.
+  beside it when the app or the website serves the page (D103), and the mark `data-served`: such a page asks
+  `../api/state` whether the recorder runs, for REC in its casing (D122). The file on the disk has neither.
 - `chronology.py` (stage 10d, D58) adds two parts to the report's view, computed each time and never stored:
   `chronology`, the day over all accounts (closed result over time, entries, pauses, events, the facts after a daily
   limit, urges against entries), from the day view, every alert of the day and the presses; `day_ends`, how each

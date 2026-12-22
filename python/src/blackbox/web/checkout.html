@@ -29,7 +29,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 
 <main class="tb-dayplan" id="page" hidden>
@@ -162,6 +162,7 @@ async function load() {
     $("stripes").classList.remove("is-loading");
   }
   $("rec").classList.toggle("is-off", !out.recording);
+  $("rec").querySelector(".rec-label").textContent = location.pathname.startsWith("/demo/") ? "DEMO" : out.recording ? "REC" : "OFF";
   if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
   if (out.site) $("stored").textContent = out.stored || "Kept with this demo replay.";
   $("day").innerHTML = `${esc(out.weekday)} <span class="m">${esc(out.day)}</span>`;

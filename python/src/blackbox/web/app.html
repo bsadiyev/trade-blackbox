@@ -116,7 +116,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">IDLE</span></span><span class="tb-clock" id="clock"></span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">…</span></span><span class="tb-clock" id="clock"></span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <main class="tb-dayplan app">
 
@@ -449,7 +449,7 @@ function render(s) {
   toFill.clear();
   const rec = s.recording.state;
   $("rec").classList.toggle("is-off", rec !== "recording");
-  $("recText").textContent = rec === "recording" ? "REC" : rec === "stopping" ? "STOPPING" : "IDLE";
+  $("recText").textContent = rec === "recording" ? "REC" : rec === "stopping" ? "STOPPING" : "OFF";
   $("envText").textContent = (s.settings.env === "live" ? "Live" : "Sandbox") + " · v" + s.version;
   $("protection").textContent = "encryption: " + s.protection;
   $("startBtn").disabled = rec !== "idle";
@@ -532,6 +532,7 @@ async function refresh() {
     }
     render(await r.json());
   } catch (e) {
+    $("rec").classList.add("is-off");
     $("recText").textContent = "NO CONNECTION";
   } finally {
     $("stripes").classList.remove("is-loading");
