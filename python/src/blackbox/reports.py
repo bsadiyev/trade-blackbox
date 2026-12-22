@@ -1,7 +1,7 @@
-"""The day reports of a folder: their names, and the strip over a served report that leads to the
-days beside it (D103). A report is one finished file (D52), so a link written into it when it was
-made would not know the later days: the server adds the strip each time it serves the page. A
-report opened from the disk has none."""
+"""The day reports of a folder: their names, and the links of a served report to the days beside it
+(D103). A report is one finished file (D52), so a link written into it when it was made would not
+know the later days: the server adds the links each time it serves the page, in the bar at its top
+(D122). A report opened from the disk has none."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from datetime import date
 from pathlib import Path
 
 REPORT_NAME = re.compile(r"report_\d{4}-\d{2}-\d{2}\.html")
+DAYS = '<nav class="days" aria-label="Days">'
+DATE = '<b id="date"></b>'
+# a report written before D122: the links are a strip under the line with the day and the account
 META = '<div class="strip" id="meta"></div>'
 STYLE = (
     "display:flex;flex-wrap:wrap;gap:6px 24px;font-size:14px;"
@@ -37,22 +40,27 @@ def _day(name: str) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
-def with_days(html: str, name: str, names: list[str]) -> str:
-    """`html` of the report `name` with links to the report before it and the one after it."""
+def with_days(html: str, name: str, names: list[str], *, all_reports: bool = True) -> str:
+    """`html` of the report `name` with links to the report before it and the one after it.
+    `data-served` tells the page that the app's or the website's `../api/state` can say whether the
+    recorder runs. `all_reports=False`: the website's tabs over the page lead to the list."""
+    new = f"{DAYS}{DATE}" in html
 
-    def link(to: str, text: str) -> str:
-        return f'<a href="{to}" style="color:var(--set)">{text}</a>'
+    def link(to: str, text: str, kind: str = "") -> str:
+        look = f' class="{kind}"' if new and kind else "" if new else ' style="color:var(--set)"'
+        return f'<a href="{to}"{look}>{text}</a>'
 
     before = max((n for n in names if n < name), default=None)
     after = min((n for n in names if n > name), default=None)
-    links = [
-        link(before, f"← {_day(before)}") if before else "",
-        link("../#reports", "All reports"),
-        link(after, f"{_day(after)} →") if after else "",
-    ]
-    strip = f'<nav aria-label="Other days" style="{STYLE}">{"".join(links)}</nav>'
+    every = link("../#reports", "All reports", "all") if all_reports else ""
+    back = link(before, f"← {_day(before)}") if before else ""
+    on = link(after, f"{_day(after)} →") if after else ""
+    if new:
+        served = f"{DAYS[:-1]} data-served>{every}{back}{DATE}{on}"
+        return html.replace(f"{DAYS}{DATE}", served, 1)
+    strip = f'<nav aria-label="Other days" style="{STYLE}">{back}{every}{on}</nav>'
     at = html.find(META)
-    if at < 0:
+    if at < 0 or not (back or every or on):
         return html
     at += len(META)
     return html[:at] + strip + html[at:]

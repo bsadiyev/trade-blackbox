@@ -27,6 +27,7 @@ from blackbox.alerts.plan import plan_path, read_plans
 from blackbox.checkout import checkout_path, read_checkout
 from blackbox.checkout import facts as checkout_facts
 from blackbox.companion import Companion, process_mode
+from blackbox.dashboard import page
 from blackbox.days import trading_day
 from blackbox.inbox import (
     INBOX,
@@ -42,6 +43,7 @@ from blackbox.inbox import (
     watched,
 )
 from blackbox.presses import press_path, read_presses
+from blackbox.reports import META
 
 S = 1000
 
@@ -555,6 +557,18 @@ def test_every_own_page_carries_the_navigation(own):
     )
     report = a.get("/my/reports/report_2026-12-01.html").text
     assert "<body><style>" in report and 'aria-current="page">Reports</a>' in report
+    # a report, also one written before D122: the stripes, then the tabs, then the day; the state of
+    # the recorder comes from the trader's own `/my/api/state`
+    old = f'<body><header></header><div class="stripes"></div>{META}<script>1;</script></body>'
+    for day, html in (("2026-12-02", old), ("2026-12-03", page({"day": "2026-12-03"}))):
+        (folder / f"report_{day}.html").write_text(html, encoding="utf-8")
+    for day, first in (("2026-12-02", META), ("2026-12-03", '<nav class="days"')):
+        html = a.get(f"/my/reports/report_{day}.html").text
+        order = [html.index(x) for x in ("</header>", 'class="stripes"', 'tb-sitenav"', first)]
+        assert order == sorted(order) and "All reports" not in html
+        assert 'href="report_2026-12-0' in html
+    assert "data-served" in html
+    assert a.get("/my/api/state").json()["recording"]["state"] in ("recording", "idle")
 
 
 def test_the_casing_address_is_escaped(own):

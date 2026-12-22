@@ -16,7 +16,7 @@ from test_rebuild import T0, fill, stop_order, tick
 from blackbox.dashboard import PLACEHOLDER, LiveView, LogTail, make_server, page, write_report
 from blackbox.days import trading_day
 from blackbox.rebuild import read_log
-from blackbox.reports import report_names, with_days
+from blackbox.reports import META, report_names, with_days
 from blackbox.view import day_view
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -120,20 +120,38 @@ def test_a_loss_has_no_parts_when_the_stop_does_not_explain_it():
     assert _lost(990.0, 15.0, gone) is None  # "manual no stop" says it
 
 
-def test_served_report_links_the_days_beside_it(tmp_path):
+OLD_REPORT = '<header class="casing"></header><div class="stripes"></div>' + META + "<main></main>"
+
+
+@pytest.mark.parametrize("html", [page({"day": "2026-12-17"}), OLD_REPORT], ids=["now", "old"])
+def test_served_report_links_the_days_beside_it(tmp_path, html):
     names = [f"report_2026-12-{d}.html" for d in ("16", "17", "20")]
     for name in (*names, "report_x.html", "trades_2026-12-18.csv"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     assert report_names(tmp_path) == names[::-1]
     assert report_names(tmp_path / "nothing") == []
-    html = page({"day": "2026-12-17"})
     mid = with_days(html, names[1], names)
     assert f'href="{names[0]}"' in mid and "← Wed 16 Dec" in mid
     assert f'href="{names[2]}"' in mid and "Sun 20 Dec →" in mid
-    assert 'href="../#reports"' in mid and "Other days" not in html
+    assert 'href="../#reports"' in mid and "All reports" not in html
+    on_the_site = with_days(html, names[1], names, all_reports=False)  # its tabs lead to the list
+    assert "All reports" not in on_the_site and "← Wed 16 Dec" in on_the_site
     first = with_days(html, names[0], names)
     assert "←" not in first and "Thu 17 Dec →" in first
     assert with_days("<p>other</p>", names[0], names) == "<p>other</p>"
+
+
+def test_only_a_served_report_asks_for_the_state_of_the_recorder():
+    """A file opened from the disk cannot know whether a recording runs: no lamp (D122)."""
+    name, html = "report_2026-12-17.html", page({"day": "2026-12-17"})
+    assert '<i id="lamp" hidden></i><span id="rec-text">DAY REPORT</span>' in html
+    bar = '<nav class="days" aria-label="Days" data-served>'
+    assert bar not in html
+    assert with_days(html, name, [name], all_reports=False).count(f'{bar}<b id="date"></b>') == 1
+    # one bar: the date is between the days beside it, and nothing else names the day over the page
+    served = with_days(html, name, ["report_2026-12-16.html", name, "report_2026-12-18.html"])
+    order = [served.index(x) for x in ("All reports", "← Wed 16", '<b id="date">', "Fri 18 Dec →")]
+    assert order == sorted(order) and META not in served
 
 
 def test_view_has_no_ids():

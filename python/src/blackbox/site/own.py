@@ -624,4 +624,4 @@ class Own:
             html = (self.folder / name).read_text("utf-8")
         except OSError:
             return None
-        return with_days(html, name, report_names(self.folder))
+        return with_days(html, name, report_names(self.folder), all_reports=False)

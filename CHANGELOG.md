@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — One bar at the top of the report, and the real state of the recorder (D122)
+- The day report on the website and in the app shows whether the recorder runs, as every other page: "REC" with a red
+  lamp, or "OFF" with a grey one. It is asked again every 10 s while the page is in view, and the clock runs. Before, the
+  report always had a grey lamp with "REPORT", also during a recording. A report opened from the disk says "DAY REPORT"
+  and has no lamp: a file cannot know.
+- One bar in place of three rows: the day with the days beside it on the left, the environment on the right. The switch
+  between sandbox and live now has the account's last digits. The bar stays in sight while the page scrolls; on a phone
+  the switch does.
+- "All reports" is gone on the website, where the tab "Reports" leads to the same list; the app keeps it.
+- On the website the tabs over a report begin where its cards do and stand under the stripes, as on the other pages.
+- The word beside the lamp is the same on every page: "REC", "OFF", "NO CONNECTION" when the page gets no answer, "DEMO"
+  in the demo. Before, the plan, the check-out and the session screen said "REC" with a grey lamp while nothing was
+  recorded, and the app page said "IDLE".
+
 ### 2026-12-22 — Limits reached exactly, and tests on random days
 - A daily loss of exactly the limit reaches it. Results added up are off by a rounding error in the last digit, so a loss
   of $25.00 against a limit of $25 could be reported one trade later. The same holds for the limit in R.

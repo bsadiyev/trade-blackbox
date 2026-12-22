@@ -46,6 +46,7 @@ from ..dashboard import report_html
 from ..days import trading_day_start_ms
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
 from ..rebuild import read_log
+from ..reports import with_days
 from ..session import PAUSE_CODES
 from ..view import day_view
 from .limits import Limited, Limits
@@ -471,7 +472,8 @@ class Demo:
             rows = read_alert_rows(self.data / f"alerts_{day}.jsonl")
             presses = read_presses(press_path(self.data, day))
             records = self.day.records[: self.next]
-            return report_html(records, self.data, day, rows, presses)
+            html = report_html(records, self.data, day, rows, presses)
+        return with_days(html, name, [name], all_reports=False)
 
 
 class Demos:

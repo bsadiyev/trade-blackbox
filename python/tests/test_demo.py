@@ -447,6 +447,7 @@ def test_the_screens_over_http(web, day):
         c.get("/demo/api/state")
     r = c.get(f"/demo/reports/{name}")
     assert r.status_code == 200
+    assert "data-served" in r.text and "All reports" not in r.text  # DEMO beside the name (D122)
     inline = re.findall(r"<script>(.*?)</script>", r.text, flags=re.S)
     sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode()
     assert f"'sha256-{sha}'" in r.headers["content-security-policy"]
