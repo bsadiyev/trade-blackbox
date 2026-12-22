@@ -24,15 +24,16 @@ Not in this version: payments, a mobile app, other firms, the review layers ([ro
   check-out and the report of the day. Saved rules apply when the day is replayed; a signed-in trader's rules are kept
   with the account (`users/<id>/`), a guest's go with the demo.
 - **Connecting a key.** Before the field for the key, a notice the trader must read and confirm with a tick box:
-  - Trade Blackbox is an independent tool, not made, endorsed or supported by the firm.
+  - Trade Blackbox is an independent tool. It is in the MyFundedPerps Builders Program, but it is not the firm's
+    software, and the firm does not answer for it.
   - Use a **Read Only** key. The tool only reads; it never places, changes or cancels orders.
   - The trader is responsible for using the key within the terms of the firm that issued it.
   - The key is stored encrypted and is in the server's memory while recording runs; whoever fully controls the server
     could read it. How to revoke the key at the firm, and that revoking it stops recording within a minute.
   - No promise of results: the tool records and warns; it does not trade and does not decide.
 
-  The confirmation is stored with its time and the version of the notice; a new version asks again. A second tick box
-  confirms that the key is Read Only.
+  The confirmation is stored with its time and the version of the notice. A new version is asked the next time a key is
+  connected; a key connected before keeps recording (D123). A second tick box confirms that the key is Read Only.
 - Which keys can be connected (sandbox, live) is a setting of the server, so either can be stopped at once if needed.
 
 ## Parts

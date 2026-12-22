@@ -23,7 +23,7 @@ from ..config import ENVIRONMENTS, KEY_PREFIX, mask_key
 # The notice a trader confirms before connecting a key (docs/hosted.md). Its text is in
 # web/site/app.html with this number in `data-notice`; a change of the text gets a new number, and
 # a new number asks every trader again.
-NOTICE_VERSION = 1
+NOTICE_VERSION = 2
 
 KEY_MAX = 256
 # The firm documents only the prefixes; anything printable without spaces after them is accepted.

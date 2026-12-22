@@ -415,8 +415,27 @@ def test_the_notice_on_the_page_has_the_version_the_server_checks(env):
     c = trader(env, "a@example.com")
     page = c.get("/app").text
     assert f'data-notice="{NOTICE_VERSION}"' in page
-    for point in ("independent tool", "Read Only", "terms of the firm", "revoke", "No promise"):
+    for point in (
+        "independent tool",
+        "not the firm's software",
+        "Read Only",
+        "terms of the firm",
+        "revoke",
+        "No promise",
+    ):
         assert point in page
+
+
+def test_a_new_notice_asks_again_and_leaves_a_connected_key(env, monkeypatch):
+    c = trader(env, "a@example.com")
+    assert connect(c).status_code == 200
+    monkeypatch.setattr("blackbox.site.connect.NOTICE_VERSION", NOTICE_VERSION + 1)
+    state = c.get("/api/key").json()
+    assert state["key"]["env"] == "sandbox"  # recording with the key goes on
+    assert state["notice_confirmed_ms"] is None  # the old notice does not count for the new one
+    assert post(c, "key/disconnect").status_code == 200
+    assert connect(c, notice=NOTICE_VERSION).status_code == 409
+    assert connect(c, notice=NOTICE_VERSION + 1).status_code == 200
 
 
 # ---- the supervisor itself
