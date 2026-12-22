@@ -12,8 +12,8 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
   the website, a waiting list and account tools on the server (D112, D113). Backups, the shared bot and the rest of
   H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
-  survey after two weeks (D51). It is best opened with the firm's agreement: acceptance into the MyFundedPerps
-  Builders Program or the Approved API Partner status.
+  survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
+  [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.
 
 ## Direction (2026-12-08)
 

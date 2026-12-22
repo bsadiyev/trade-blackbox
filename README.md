@@ -4,20 +4,20 @@
 [![Release](https://img.shields.io/github/v/release/bsadiyev/trade-blackbox)](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
 **A flight recorder and live discipline alerts for traders on MyFundedPerps.** It records every fill and price tick,
-rebuilds each trade, and speaks up while a bad habit is happening. Read-only: it never places, changes or cancels
-orders.
+rebuilds each trade, and speaks up while a bad habit is happening, not after the day is lost. A read-only key is all it
+needs: the trades and the decisions stay yours.
 
 ### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
-> **Status: a working product on the MyFundedPerps API, v0.4.12 (2026-12-22).** A Windows program: unzip, double-click,
-> paste a read-only key. The first prototype ran in Quantower; the port to the MyFundedPerps API is done and has been
-> released since v0.1.0. Recording, live alerts and Telegram were used on sandbox accounts.
+> **In the [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.**
+> Thank you to the MyFundedPerps team for this opportunity ([more below](#thank-you-myfundedperps)).
 >
-> **Hosted version (beta):** [traderbox.norm.kz](https://traderbox.norm.kz/). The demo replays a recorded sandbox day
-> on the session screen, no account needed. Registration is open. Recording with a connected key on the server is
-> a small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
-> **The confirmation email may land in spam for now:** check the spam folder. If the site is down,
-> the same session screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
+> **On the website (beta), nothing to install:** [traderbox.norm.kz](https://traderbox.norm.kz/). The demo replays a
+> recorded sandbox day on the session screen, no account needed. Registration is open. Recording your own account is a
+> small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
+>
+> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.12 (2026-12-22); new
+> ones have come out several times a week ([changelog](CHANGELOG.md)).
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
 
@@ -43,7 +43,8 @@ stricter. Looser works only with the settings lock turned off, and then the day'
 ![Day plan: base risk, daily loss limit, trade limit, rule breaks, pause and session length, each with its ceiling from the settings](docs/images/screen-day-plan.png)
 
 **2. During: one large signal.** Fast re-entry after a loss, a losing streak, no stop, a stop moved away, size added
-after the entry, your daily limits. On the screen, by sound and in Telegram with your own bot.
+after the entry, your daily limits. On the screen, and from the Windows program also by sound and in Telegram with your
+own bot.
 
 *Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
 before that is recorded as an entry during a pause.
@@ -65,8 +66,8 @@ answers.
 ![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
 
 **Your rules stay where you set them.** A change that tightens a rule applies at the next start of recording, on the
-website at once; one that loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad session. The lock is
-yours to turn off, from the next trading day. Every change is logged and shown in the day report.
+website at once; one that loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad
+session. The lock is yours to turn off, from the next trading day. Every change is logged and shown in the day report.
 
 ## On the website and on a phone
 
@@ -74,7 +75,7 @@ yours to turn off, from the next trading day. Every change is logged and shown i
 
 The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/), on a phone too. The
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
-the server, the same pages work on the trader's own recording. A bar under the casing leads to every page.
+the server, the same pages work on the trader's own recording.
 
 *All pictures: v0.4.12, taken on 2026-12-22. The day, the prices and the account are synthetic: no real account is
 shown.*
@@ -92,9 +93,32 @@ shown.*
 | **REST** `GET /markets` | The market picker |
 | **Sandbox** | Development and checks: the rebuild is tested on anonymized recordings of sandbox sessions |
 
-It needs only a **read-only key**. The code has a fixed list of these addresses and sends only `GET` requests: there is
-no code for placing or canceling an order. The key stays on your PC, encrypted with Windows DPAPI for your Windows
-user. No server, no telemetry.
+It needs only a **read-only key**. The code has a fixed list of these addresses and sends the firm only `GET` requests:
+there is no code for placing, changing or canceling an order. Where the key is kept:
+[Privacy and your key](#privacy-and-your-key).
+
+## Thank you, MyFundedPerps
+
+Trade Blackbox was accepted into the [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) in
+December 2026. Thank you to the team for opening the platform to independent builders, and for the time they took to
+look at this project.
+
+Their API is what turned a personal tool into something other traders can use: a key that can only read, an account stream
+that reports every order and fill and does not depend on the terminal, and a sandbox to build on from the first day. The
+program also encourages tools that serve traders at other firms, and other firms and platforms are on this project's
+[roadmap](docs/roadmap.md#later).
+
+## Quick start (website)
+
+1. Look around first: the [demo](https://traderbox.norm.kz/demo/) needs no account and saves nothing.
+2. Press **Create account** on [traderbox.norm.kz](https://traderbox.norm.kz/), open the link in the confirmation email
+   and sign in. For now the email may land in spam.
+3. To record your own account, read the notice on the account page and connect a **read-only** key, sandbox or live. A
+   live key needs the second step at sign-in, on the same page. When every place is taken, you join a waiting list.
+4. Set your limits on **Rules**. Before you trade, open **Plan**, choose the markets and press **Start session**.
+
+If the website is down, the session screen also runs as a
+[static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 
 ## Quick start (Windows program)
 
@@ -164,26 +188,26 @@ session screen on a local page. When `record` stops, and on `rebuild`, the day r
 the day minute by minute, what happened after a daily limit, where your recorded days ended and every alert. One local
 file, no key in it and no network.
 
-**Alerts.** `record` runs them live: a console line, a Windows sound per level and the dashboard feed;
-`alerts_<day>.jsonl` keeps every alert. The behavior patterns are ported from the
-Quantower version (fast re-entry after
-a loss, losing streak, no stop, size increase, state counter, session deadline). On top of them, habits on any side of
-the day: a stop moved away from the entry, risk above your base and a pause after such a trade, giveback from the day's peak, bursts of entries or losses, re-entries on the same
-side at worse prices, a warm-up window (off by default) and an entry on one account during a pause or after a limit
-on another. Your own rules are daily limits (trades, losses, rule breaks), stop within N seconds, no adding to a loser and trading hours. Settings: `alerts.toml`, template
-[alerts.example.toml](alerts.example.toml). `python -m blackbox alerts --replay --day YYYY-MM-DD` runs the same rules
-over a recorded day.
+**Alerts.** `record` runs the rules live: a console line, a Windows sound per level, the dashboard feed and, once set up,
+Telegram; `alerts_<day>.jsonl` keeps every alert. What they watch:
 
-The key stays on your machine and is never printed or logged: in the program it is encrypted with Windows DPAPI
-for your Windows user (`%APPDATA%\TradeBlackbox`), from source it sits in `.env` (ignored by git). No server, no
-telemetry. The output files contain your account ids: do not commit or share them as they are.
+- **After a loss:** a fast re-entry, a losing streak, re-entries on the same side at worse prices, a burst of entries or
+  losses.
+- **Risk:** no stop, a stop moved away from the entry, size added after the entry, risk above your base, with a pause
+  after such a trade.
+- **The day:** giveback from the day's peak, the number of alerts in one day, the session deadline, an entry on one
+  account during a pause or after a limit on another, a warm-up window (off by default).
+- **Your own limits:** trades, losses and rule breaks a day, a stop within N seconds, no adding to a loser, trading
+  hours.
+
+Every rule and its numbers: `alerts.toml`, template [alerts.example.toml](alerts.example.toml).
+`python -m blackbox alerts --replay --day YYYY-MM-DD` runs the same rules over a recorded day.
 
 ## Where it comes from
 
 The author trades futures on prop-firm accounts and found that the bad days rarely came from bad entries. The first
 version, two C# strategies for Quantower, has run in the author's own sessions since August 2026:
-[docs/quantower.md](docs/quantower.md). The MyFundedPerps API made it possible to turn it into something other traders
-can use: a key that cannot trade, a live account stream that does not depend on the terminal, and a sandbox.
+[docs/quantower.md](docs/quantower.md). The version for the MyFundedPerps API has been out since 2026-12-06 (v0.1.0).
 
 The goal is a record of what the journal leaves out and a prompt at the moment a habit starts to repeat. It does not
 suggest trades and does not promise better results. When a trader can see what each habit cost, a bad run becomes
@@ -194,15 +218,14 @@ plan, reviews every change and runs it on the sandbox. The working rules are in 
 
 ## Roadmap
 
-**Working now.** The Windows program: recording, live alerts, the day plan, the check-out and the day report. The website
-with the demo, open to everyone; recording with a connected key on the server, a small beta with a limited
-number of places.
+**Working now.** The Windows program: recording, live alerts, the day plan, the check-out and the day report. The website:
+the demo, open to everyone, and recording with a connected key, a small beta with a limited number of places.
 
-**Now:** the author tests the released version; what the tests find is fixed in short releases.
+**Now:** the author tests every version on sandbox accounts; what the tests find is fixed in short releases.
 
-**Next, a small beta of the website:** up to 20 traders with their own keys, a privacy and beta terms page, feedback
-from the website. **Then, ready for many users:** alerts in Telegram through one shared bot, a download of your data,
-"Delete everything", encrypted backups, and a beta with a wide circle of traders.
+**Next, other traders in the small beta:** up to 20, with their own keys and feedback from the website. **Then, ready for
+many users:** alerts in Telegram through one shared bot, a download of your data, "Delete everything", encrypted backups,
+and a beta with a wide circle of traders.
 
 **After that:**
 
@@ -234,16 +257,26 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
 | [docs/server.md](docs/server.md), [docs/docker.md](docs/docker.md) | Running it on a Linux server, the website included: with Python 3.12, or in Docker |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, by date and version |
 
-## Privacy
+## Privacy and your key
 
-The output files contain your account ids. The included `.gitignore` excludes them (`*.csv`, `*.jsonl`, `.env`); strip
-the ids before sharing a file. The screens number the accounts and show no ids.
+- **On your PC.** The key stays there and is never printed or logged. The Windows program encrypts it with Windows DPAPI
+  for your Windows user (`%APPDATA%\TradeBlackbox`); from source it sits in `.env`, ignored by git. The program talks to
+  the firm directly and sends no telemetry.
+- **On the website.** The key is stored encrypted, and the part of the service that shows the pages cannot open it. Every
+  trader's recording runs apart from the others. You can revoke the key at the firm at any time, and "Request deletion"
+  is on the account page. Read the notice before you connect a key; what is kept and why is in the
+  [privacy and beta terms](https://traderbox.norm.kz/privacy), the design in [docs/hosted.md](docs/hosted.md).
+- **The files.** The raw log and the CSV files contain your account ids. `.gitignore` excludes them (`*.csv`, `*.jsonl`,
+  `.env`); strip the ids before you share a file. The screens and the report show only the last digits of an account
+  number, and a setting hides those too.
 
 ## Disclaimer
 
-Independent open-source project. Not affiliated with, endorsed by or supported by MyFundedPerps or Quantower.
+An independent open-source project. A place in the MyFundedPerps Builders Program does not make it official MyFundedPerps
+software: the firm does not make it and does not answer for it. Not affiliated with Quantower.
 
-This is a personal tool shared as-is. It is not financial advice and gives no guarantee that the numbers are correct for your platform or broker. Always check against your broker's statements.
+This is a personal tool shared as-is. It is not financial advice, promises no results and gives no guarantee that the
+numbers are correct for your platform or broker. Always check against your broker's statements.
 
 ## License
 
