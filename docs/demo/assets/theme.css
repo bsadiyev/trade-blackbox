@@ -350,10 +350,16 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 @media (prefers-reduced-motion: reduce) { .tb-stripes.is-loading { animation: none; } }
 .tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }
+@media (max-width: 640px) { .tb-strip { padding: 10px 16px; } }  /* as the header */
 .tb-strip.is-gap { background: var(--pause-wash); }
 .tb-strip.is-gap b { color: var(--pause-ink); }
 .tb-strip.is-off { background: var(--status-off); }
 .tb-strip.is-off b { color: var(--status-off-ink); }
+/* nothing is wrong: what to do so that the prices are complete (D125) */
+.tb-strip.is-tip { flex-wrap: wrap; row-gap: 2px; background: var(--value-chip); color: var(--text-soft); }
+.tb-strip.is-tip b { flex: none; color: var(--value-ink); }
+.tb-strip.is-tip span { flex: 1; min-width: 260px; }  /* on a phone under the title */
+.tb-strip.is-tip a { color: var(--value-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- Shapes: one per level, so a state never rests on colour alone ---- */
 .tb-shape { width: 12px; height: 12px; flex: none; fill: currentColor; }
@@ -438,6 +444,11 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-sec { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .tb-text { font-size: 15px; color: var(--text-soft); margin-top: 6px; }
 .tb-row { display: flex; align-items: center; gap: var(--space-m); padding: 11px 0; border-top: 1px solid var(--divider); }
+/* why something in the list below is as it is, and what to do about it (D125) */
+.tb-why { margin: 6px 0 4px; padding: 10px 14px; border-radius: var(--radius-tile); background: var(--surface-2);
+          font-size: 13px; line-height: 1.5; color: var(--text-soft); }
+.tb-why a { color: var(--value); text-decoration: underline; text-underline-offset: 3px; }
+.tb-why + .tb-row { border-top: 0; }
 .tb-sec + .tb-row, #posList > .tb-row:first-child { border-top: 0; }
 .tb-row.is-top { align-items: flex-start; }
 .tb-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text);

@@ -188,8 +188,8 @@ trader's number, which keeps none of them (D81). The website reaches it only thr
 
 **Recording** (part B, D73). For every stored key the supervisor runs a **worker**, `blackbox worker`: the same
 recording as `record --unattended` (section 3), into the trader's own folder `/var/lib/blackbox/traders/<id>`, with
-the trader's own rules (the defaults until some are saved). Prices are recorded during a session started on the website and
-while a position is open (part C3, D76). Workers start with the supervisor, a few seconds apart; a new key restarts the
+the trader's own rules (the defaults until some are saved). Prices are recorded during a session started on the website,
+while a position is open and in the markets traded that day (part C3, D76, D125). Workers start with the supervisor, a few seconds apart; a new key restarts the
 trader's worker, a disconnected key stops it, and the recorded data stays. A worker that ends is started again after
 5 s, then after longer pauses up to 5 minutes; a key the firm refuses stops it until the trader connects a new one.
 The trader sees on the website whether the recording is on.

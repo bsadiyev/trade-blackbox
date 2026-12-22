@@ -46,8 +46,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   with `429` is read again after the pause.
 - Opens the market data socket with the same key (`Authorization: Bearer`, required since 2026-12-01, D22)
   and subscribes to `ticks`. A refused key stops only this socket; recording goes on. On the PC: the markets given with
-  `record --market` or picked on the app page (D19). On the server: the markets of the session and of every open position,
-  each subscribed and dropped on its own (`prices.py`, D76).
+  `record --market` or picked on the app page (D19). On the server: the markets of the session, of every open position
+  and of the trades of the day, each subscribed and dropped on its own (`prices.py`, D76, D125).
 - After every new stream (start-up, or a gap the server could not replay) reads the first page of
   `GET /v1/fills` per account again, so fills missed during an outage reach the log (stage 3, D26).
   `rebuild` uses them to close trades flagged `gap`.

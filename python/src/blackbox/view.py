@@ -17,6 +17,7 @@ against the server, but the time passed on one clock is fine (D24).
 from __future__ import annotations
 
 import bisect
+import math
 from collections.abc import Iterable
 from typing import Any
 
@@ -171,6 +172,10 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
         out[key] = value if key in ("symbol", "side", "exit_reason") else _f(value)
     out["risk_grew"] = risk_grew(out["initial_risk_usd"], out["risk_usd_max"])
     out["loss_parts"] = loss_parts(t)
+    gap = t.no_price if "tick_gap" in t.incomplete else None  # how long it had no price (D125)
+    out["no_price"] = gap and {
+        "sec": max(1, math.ceil(gap.ms / 1000)), "first": gap.first, "late": gap.late,
+    }  # fmt: skip
     out["trade_no"] = t.no
     out["entry_ms"] = t.entry_time
     out["exit_ms"] = t.exit_time

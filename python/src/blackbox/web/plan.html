@@ -73,7 +73,7 @@
   </section>
   <section class="tb-card" aria-label="Markets" id="marketsCard" hidden>
     <h2 class="tb-sec" style="margin:0">Markets · prices recorded during the session, up to <span id="mkMax">3</span></h2>
-    <p class="tb-scale-rule">MAE and MFE come from these prices. The market of any open position is recorded as well, until it is closed.</p>
+    <p class="tb-scale-rule">MAE and MFE come from these prices. A market you trade without choosing it is recorded from a few seconds after your first entry until midnight in New York.</p>
     <div class="tb-mk-chosen" id="mkChosen"></div>
     <wa-input class="tb-mk-find" id="mkFind" placeholder="Find a market" size="small" with-clear></wa-input>
     <div class="tb-mk-list" id="mkList"></div>
@@ -326,7 +326,7 @@ function actions(fine) {
     const startLabel = !plan.markets ? "Start with this plan" : bare ? "Start without markets" : "Start session";
     const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>${startLabel}</wa-button>`;
     const note = !fine ? "Start waits until every value is within its ceiling; “Use” sets it there."
-      : bare ? "No market chosen: prices are recorded only for open positions, from a few seconds after the entry."
+      : bare ? "No market chosen: prices of a market start a few seconds after your first entry in it. Pick your markets above to have them before."
       : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
     // the website's own recording opens this page first on a day with no plan (D79): the screen stays one link away
     const away = plan.markets && !plan.entered ? '<a href="../dashboard/">Look at the session screen first</a>' : '<a href="../">Back to the app page</a>';
@@ -386,7 +386,7 @@ function renderMarkets() {
   const name = m => (mk.choices.find(c => c.market === m) || {}).symbol || m.split(":")[1];
   $("mkChosen").innerHTML = chosen.length
     ? chosen.map(m => `<button type="button" class="tb-mk-chip" data-m="${esc(m)}" title="Remove">${esc(name(m))}</button>`).join("")
-    : '<span class="tb-mk-none">No market chosen: prices only for open positions.</span>';
+    : '<span class="tb-mk-none">No market chosen yet.</span>';
   const find = ($("mkFind").value || "").trim().toUpperCase();
   const full = chosen.length >= mk.max;
   const rest = mk.choices.filter(c => !chosen.includes(c.market) && (!find || c.symbol.toUpperCase().includes(find)));

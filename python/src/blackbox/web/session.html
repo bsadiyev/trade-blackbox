@@ -156,11 +156,15 @@ function casing() {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     const quiet = st.price_age_sec ?? st.tick_age_sec;  // an open position's own market first
     title = quiet == null ? "Market data down" : `Market data down · <span class="m">${dur(quiet + elapsed())}</span>`;
-    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap are marked “some prices missed”.";
-  } else if (view.own && view.prices && !view.prices.on && !view.prices.closed) {
-    // the website's own recording: prices start with the session (stage H4 part C3)
-    strip.innerHTML = '<b>No session started</b><span>Prices are recorded for open positions only. '
-      + '<a href="../plan/">Start the session</a> with today\'s plan and markets.</span>';
+    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap say for how long.";
+  } else if (view.own && view.prices && !view.prices.closed && !(view.prices.on && (view.prices.markets || []).length)) {
+    // the website's own recording: prices start with the session and its markets (stage H4 part C3, D125)
+    strip.classList.add("is-tip");
+    strip.innerHTML = view.prices.on
+      ? '<b>No markets in this session</b><span>Prices of a market start a few seconds after your first entry in it. '
+        + '<a href="../plan/">Pick your markets</a> to have them before.</span>'
+      : '<b>No session started</b><span>Start the day with <a href="../plan/">Start session</a>, before the first entry: '
+        + 'it turns the prices of your markets on. Without it they start a few seconds after your first entry.</span>';
     strip.hidden = false;
     return;
   } else return;
@@ -391,9 +395,12 @@ function alerts() {
 }
 $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });
 
+// why the first trade in a market has no prices at its entry, and what to do about it (D125)
+const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may show a low MAE and MFE. Start the day with <a href="../plan/">Start session</a> and pick your markets there: their prices are then on before the first entry.';
 function trades() {
   const rows = view.session.trades;
-  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? rows.slice(0, 40).map(t => {
+  const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}</p>` : "";
+  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     const tags = t.tags.length ? `<div class="tb-tags">${t.tags.map(x => tag(x.level, x.text)).join("")}</div>` : "";
     return `<div class="tb-row is-top"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">

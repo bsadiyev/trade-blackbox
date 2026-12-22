@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — Prices from the first second of the next trade (D125)
+- Website: after a trade the prices of its market are recorded until midnight in New York, also without "Start session"
+  and after "End the day", for the three markets traded last. Before, they stopped with every trade, so each trade
+  outside a session missed its first seconds.
+- A trade says how long it had no price: "no prices for the first 3 s · MAE and MFE may be low" in place of "some prices
+  missed". Three seconds and a lost connection of ten minutes looked the same. The day report says it too.
+- The session screen says why the first seconds are missing and what helps: start the day with "Start session" and pick
+  the markets there. It says so when no session was started and also when the session has no market. The Overview
+  recommends it as well.
+
 ### 2026-12-22 — Keeping the working rules current
 - `CLAUDE.md`: a correction that comes a second time becomes a test, a check or a rule; a release also compares the
   roadmap and the testing steps with what is released.

@@ -701,7 +701,7 @@ def test_the_markets_of_a_session_that_is_on_can_be_changed(own):
     assert a.get("/my/api/plan").json()["markets"]["on"] is False
 
     r = mypost(a, "plan/save", {"rules": {}, "record": True, "markets": []})
-    assert r.json()["message"].startswith("Session started. Prices: no market")
+    assert r.json()["message"].startswith("Session started. Prices: the markets you trade.")
     assert a.get("/my/api/plan").json()["markets"]["on"] is True
     r = mypost(a, "plan/markets", {"markets": ["binance:ETH"]})
     assert r.status_code == 400 and "not in the firm's list" in r.json()["message"]

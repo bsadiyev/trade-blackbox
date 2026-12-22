@@ -57,6 +57,12 @@ REPORTS_SHOWN = 14
 NO_KEY = "Connect a read-only API key on the account page: recording starts with it."
 
 
+def _prices_of(markets: list[str]) -> str:
+    """The prices a session records: its markets, and those traded on the day (D125)."""
+    names = ", ".join(m.split(":", 1)[1] for m in markets)
+    return f"{names}, and the markets you trade" if names else "the markets you trade"
+
+
 class Own:
     """The screens of one signed-in trader. `recording`: what the supervisor says of the trader's
     worker, {"state": ...} or None when it does not answer."""
@@ -515,10 +521,10 @@ class Own:
         if not start:
             return 200, {"ok": True, "message": self._later(done, "Day plan saved.")}
         done = self._hand({"kind": "session", "markets": markets, "recv_ms": now}) and done
-        prices = ", ".join(m.split(":", 1)[1] for m in markets) or "no market"
+        prices = _prices_of(markets)
         return 200, {
             "ok": True,
-            "message": self._later(done, f"Session started. Prices: {prices}, and open positions."),
+            "message": self._later(done, f"Session started. Prices: {prices}."),
         }
 
     def _check_markets(self, body: dict[str, Any], errors: list[str]) -> list[str]:
@@ -546,10 +552,10 @@ class Own:
         if errors:
             return 400, {"ok": False, "message": "; ".join(errors)}
         done = self._hand({"kind": "session", "markets": markets, "recv_ms": self._now_ms()})
-        prices = ", ".join(m.split(":", 1)[1] for m in markets) or "no market"
+        prices = _prices_of(markets)
         return 200, {
             "ok": True,
-            "message": self._later(done, f"Markets saved. Prices: {prices}, and open positions."),
+            "message": self._later(done, f"Markets saved. Prices: {prices}."),
         }
 
     def plan_no_session(self) -> tuple[int, dict[str, Any]]:

@@ -377,6 +377,12 @@ const FLAG = {
   no_ticks: ["no price data", "No prices were recorded while the trade was open: no MAE and MFE."],
 };
 const flagName = f => (FLAG[f] || [`data: ${f}`])[0];
+// on a trade the flag says how long the prices were missing (D125), as session.no_price_text
+function flagOn(f, t) {
+  const gap = f === "tick_gap" && t.no_price;
+  if (!gap) return flagName(f);
+  return `no prices for ${gap.first ? "the first " : ""}${gap.sec < 120 ? `${gap.sec} s` : `${Math.round(gap.sec / 60)} min`}`;
+}
 // result markers: filled triangle = win, hollow triangle down = loss, hollow diamond = scratch
 const MARK = {
   win: '<span class="win"><svg class="mk" viewBox="0 0 10 10" aria-label="win"><path d="M5 1 9.5 9H.5z" fill="currentColor"/></svg></span>',
@@ -805,7 +811,7 @@ function table(trades) {
     // what explains or doubts the numbers always shows, after the rules
     const tags = ruleTags(t)
       .concat(t.carried ? [tag("data", "opened on an earlier day")] : [])
-      .concat(t.incomplete.filter(f => f !== "tick_gap" || !t.incomplete.includes("no_ticks")).map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagName(f))}</span>`));
+      .concat(t.incomplete.filter(f => f !== "tick_gap" || !t.incomplete.includes("no_ticks")).map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagOn(f, t))}</span>`));
     const side = t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side);
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);
     const res = t.open ? `<span class="dim">${t.unseen ? "exit not seen" : "open"}</span>`

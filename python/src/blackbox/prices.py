@@ -1,11 +1,13 @@
-"""Which markets a worker of the hosted version records (stage H4 part C3, D76).
+"""Which markets a worker of the hosted version records (stage H4 part C3, D76, D125).
 
 Prices are recorded while they are needed, not around the clock:
 - the markets of the session (up to three, `session_markets.py`), from "Start session" until
   "End the day" or midnight in New York;
-- the market of every open position, whether in the session's list or not, until it is closed.
+- the market of every open position, whether in the session's list or not.
   A position opened when its market was not recorded has no price in its first moments: the
-  rebuild flags that stretch (`tick_gap`), it is never filled in.
+  rebuild flags that stretch (`tick_gap`), it is never filled in;
+- the markets traded today, up to three, the newest first, until midnight in New York, also after
+  "End the day": the next trade there has its prices from the first second (D125).
 
 The open positions come from the rebuild's own model of trades, fed with the account frames as
 they are written and started from the logs of the days before (`open_trades`), so a position
@@ -21,12 +23,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .days import trading_day
+from .days import trading_day, trading_day_start_ms
 from .logfiles import log_file
 from .market_stream import Market, MarketStream, parse_market
 from .presses import day_close, press_path, presses_in, read_presses
 from .rawlog import now_ms
-from .session_markets import coin_of, read_markets, session_now
+from .session_markets import MAX_MARKETS, coin_of, read_markets, session_now
 
 STEP_SEC = 0.5
 QUIET_MS = 1_500  # an account batch with nothing after it for this long is complete
@@ -99,16 +101,44 @@ class Prices:
         if on:
             for text in markets:
                 out[parse_market(text)] = "session"
-        for trade in list(self.builder.open.values()) if self.builder is not None else []:
-            provider, symbol = trade.price_key
-            if not (isinstance(provider, str) and isinstance(symbol, str)):
-                continue
-            try:
-                market = parse_market(f"{provider}:{coin_of(self.choices, provider, symbol)}")
-            except ValueError:
-                continue
-            out.setdefault(market, "position")
+        if self.builder is None:
+            return out
+        for trade in list(self.builder.open.values()):
+            market = self._market(trade)
+            if market is not None:
+                out.setdefault(market, "position")
+        for market in self._traded(now):
+            out.setdefault(market, "traded")
         return out
+
+    def _market(self, trade: Any) -> Market | None:
+        provider, symbol = trade.price_key
+        if not (isinstance(provider, str) and isinstance(symbol, str)):
+            return None
+        try:
+            return parse_market(f"{provider}:{coin_of(self.choices, provider, symbol)}")
+        except ValueError:
+            return None
+
+    def _traded(self, now: int) -> list[Market]:
+        """The markets of the trades closed on this trading day with the key in use, the newest
+        first (D125). At most MAX_MARKETS: a trader who goes through many does not record all."""
+        midnight, accounts = trading_day_start_ms(trading_day(now)), self.builder.accounts
+        ends = []
+        for trade in self.builder.trades:  # of every day since the start: this model has no days
+            end = trade.exit_time or trade.gap_to or trade.gap_from
+            if end is None or end < midnight:
+                continue
+            if accounts.env_of(trade.account_id) == accounts.env:
+                ends.append((end, trade))
+        found: list[Market] = []
+        for _, trade in sorted(ends, key=lambda x: x[0], reverse=True):
+            market = self._market(trade)
+            if market is not None and market not in found:
+                found.append(market)
+            if len(found) == MAX_MARKETS:
+                break
+        return found
 
     def step(self) -> None:
         now = self.clock()
