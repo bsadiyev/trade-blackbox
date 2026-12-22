@@ -14,12 +14,17 @@ product, `quantower/` the original C# modules. `docs/roadmap.md` says which stag
   what counts as a violation: the owner trades with the tool and often corrects the mechanics at this point.
 - One stage or fix is one branch and one pull request: `stage-<n>-<slug>`, `fix-<slug>`, `docs-<slug>`,
   `release-<version>`. The owner reviews and merges; the merge is the approval.
+- When a task comes with a mock-up, a screenshot or several sources, first name what in them does not agree, with each
+  other or with the code.
+- Do what was agreed. List other things worth doing at the end and leave them alone.
 - Keep status messages short. When something breaks, say what broke, the cause and the fix.
 
 ## Done means
 
 - `bash scripts/check.sh` passes: `ruff check`, `ruff format --check`, `pytest` and the pull request rules. For one
   test file: `python -m pytest tests/test_x.py` in `python/`.
+- While working, run the tests of the part you change, and `check.sh` once, before the commit. Check more than that for a
+  bug that is hard to reproduce and for a change to the rebuild or the alerts: the trader relies on their numbers.
 - `CHANGELOG.md` has an entry under `[Unreleased]` with today's date. Older entries keep their dates, because the
   dates are the project's history.
 - The docs the change touches are updated in the same PR. A choice between alternatives, and every new dependency,
