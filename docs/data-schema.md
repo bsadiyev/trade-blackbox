@@ -60,7 +60,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `stop` | `reason` (`interrupted` for Ctrl+C, `key refused (...)`, `error: ...`) | The recorder stops normally. A killed process leaves no `stop` |
 | `connect` | `stream` (`account` / `market`), `resume` (bool) | A socket is open |
 | `disconnect` | `stream`, `code` (close code or null), `http_status` (upgrade refused, else null; on `market` since 2026-12-03), `reason` (for a refused market upgrade: `HTTP <status> <error.code>`), `next` (`resume` / `new` / `stop`; `stop` on `market` means no more ticks in this run), `delay_s` | A socket is lost |
-| `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known) | Right before a resume connect; the same values go into the URL |
+| `resume` | `stream`, `resume` (stream id), `last_seq`, `since` (if known); for a new stream, also after a restart, `stream` and `since` alone (D120) | Right before the connect; the same values go into the URL. `since` = the last server time heard, less 2 s |
 | `subscribe` | `stream`, `message` (the `sub` message sent); since D76 with markets changed while recording also `market` (`provider:COIN`) and `reason` (`session`, `position`) | After each subscribe on the market socket. With `market`: one market per `sub`, so it can be dropped alone |
 | `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
 | `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
@@ -147,20 +147,21 @@ Definitions:
 - `exit_reason`: from the firm's `close_reason` (`stop_loss` → `STOP`, `take_profit` → `TAKE`, `liquidation`,
   `reversal`, `system`); `user` → `MANUAL`, or `MANUAL_NO_STOP` if no stop was working at the exit.
   Without a `position/closed` frame: from the exit order type.
-- `incomplete` values: `restart` (the recorder restarted while the trade was open, or the entry is not in the recorded
-  logs), `no_entry` (D119: opened while nothing was recorded, during a restart or an outage; the trade starts from the
-  firm's position in the next snapshot: `entry_time_utc` = `opened_at`, `avg_entry` = `entry_price`, fees and gross
-  result so far from the position; `entry_order_id`, `entry_size`, `first_entry_price`, `stop_at_entry`, R and MAE/MFE
-  are empty, `no_stop_sec` and `risk_usd_max` count from the moment it was seen), `no_ticks` (no tick for the market
-  during the trade), `open` (still open at the end of the log), `gap` (the stream missed part of the trade during an
-  outage, D26: the position vanished from a later snapshot, changed size there, or a new entry arrived while it was
-  open). A `gap` trade has its exit from a REST fill when one exists, otherwise empty exit columns; its excursions
-  stop at the last stream frame before the gap. `tick_gap` (D27: the market data socket was down while the trade was
-  open, from the last tick before a market `disconnect` or a restart to the first tick after it; MAE/MFE miss that
-  stretch). Also, on a market subscribed and dropped while recording (D76): the trade is not inside one window of its
-  market, from the first tick after a `subscribe` with `market` to the `until_ms` of its `unsubscribe` (or the
-  market's last tick at a disconnect, an `idle` or a restart). So a position opened before its market was recorded is
-  flagged. Logs without such metas are read as before.
+- `incomplete` values: `restart` (the recorder restarted while the trade was open and the firm did not replay
+  everything since the last time heard, D120, or the entry is not in the recorded logs), `no_entry` (D119: opened
+  while nothing was recorded, during a restart or an outage; the trade starts from the firm's position in the next
+  snapshot: `entry_time_utc` = `opened_at`, `avg_entry` = `entry_price`, fees and gross result so far from the
+  position; `entry_order_id`, `entry_size`, `first_entry_price`, `stop_at_entry`, R and MAE/MFE are empty,
+  `no_stop_sec` and `risk_usd_max` count from the moment it was seen), `no_ticks` (no tick for the market during the
+  trade), `open` (still open at the end of the log), `gap` (the stream missed part of the trade during an outage, D26:
+  the position vanished from a later snapshot, changed size there, or a new entry arrived while it was open). A `gap`
+  trade has its exit from a REST fill when one exists, otherwise empty exit columns; its excursions stop at the last
+  stream frame before the gap. `tick_gap` (D27: the market data socket was down while the trade was open, from the
+  last tick before a market `disconnect` or a restart to the first tick after it; MAE/MFE miss that stretch). Also, on
+  a market subscribed and dropped while recording (D76): the trade is not inside one window of its market, from the
+  first tick after a `subscribe` with `market` to the `until_ms` of its `unsubscribe` (or the market's last tick at a
+  disconnect, an `idle` or a restart). So a position opened before its market was recorded is flagged. Logs without
+  such metas are read as before.
 - `sanity` flags: `firm_pnl_mismatch` (gross ≠ firm realized P&L), `mae_lt_loss` (MAE below the loss of a trade
   without partial exits).
 - **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with

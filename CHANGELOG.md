@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — What was missed during a restart is asked for (D120)
+- A recorder that starts again within about a minute and a half asks the firm for the events since the last time it heard
+  from it. A trade opened, closed or both in that time is whole: its fills, the stop at its entry, R and its alerts.
+- A trade that was open at the restart is no longer flagged `restart` when the firm sent everything. The prices of those
+  seconds are still missing, and the trade still says so (`tick_gap`).
+- After a lost connection the same question starts from the last heartbeat. Before, it started from the last trade or
+  order, and after two quiet minutes the firm had nothing to send, even for an outage of a few seconds.
+- The rules judge the missed events in the order they happened, and their alerts are told at the restart. "No stop" and
+  the other timers wait for them, up to 30 seconds. An alert told before the restart is not told again.
+- Not known: where a stop was in between, when it was moved during the break. The new place is known.
+
 ### 2026-12-22 — An entry made while nothing was recorded (D119)
 - A position opened during a restart or an outage is on the session screen as soon as the recording is back. Its time,
   price, size and costs come from the firm's own position. Before, it appeared with its next fill, at that fill's time.

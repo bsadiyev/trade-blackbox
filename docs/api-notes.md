@@ -408,6 +408,27 @@ A probe script on the market socket alone (no account), 160 s: `sub` `composite:
 
 The recorder therefore logs an `unsubscribe` when it sends it (D76): there is nothing to wait for.
 
+## Seen in sandbox — replay after a break, 2026-12-22
+
+Not a fixture. One steady account stream and three that were cut and opened again (30 s and 70 s away), one trade with
+a stop and a target made in the breaks. `python/tests/test_missed_events.py` follows these facts.
+
+- **`since` alone** (no `resume`, no `last_seq`) is accepted on a new connection: `resumed: false`, fresh snapshots, then
+  the replay, then `snapshot_end` with `replay`. Without `since` there is no `replay` in `snapshot_end`.
+- **The window** counts from `since`, not from the length of the break: 77 s old gave `complete: true`; 144 s old gave
+  `complete: false, window_exceeded: true` after a break of 3 s, because `since` was the last numbered frame of a quiet
+  account. The `time` of the last heartbeat works as `since`.
+- **What is replayed:** `fill`, `order/filled`, `order/canceled`, `position/closed`, in the order they happened. The
+  objects inside are the same as in the live frames, field by field.
+- **What is not:** `order/created`, `position/opened`, `account/updated`. Working orders and open positions are in the
+  snapshot, in their state now. `order/edited` was not tried.
+- **The frame's `time` and `seq` are those of the replay**, one `time` for all of it. The times of the events are inside:
+  `fill.time`, `order.settled_at`, `order.canceled_at`, `order.requested_at`. A closed position has none.
+- `resumed: true` seen for the first time: 14 s and 32 s after the last heartbeat, with `resume`, `last_seq` and `since`.
+  The same request after 5 s and, another time, after 32 s got `resumed: false` with a complete replay.
+- **An entry order keeps `attached_stop_loss_price`** after its stop was moved: 5 of 5 such entries, read again over REST later.
+- No account frame came with a `time` earlier than a heartbeat received before it (524 frames).
+
 ## Open questions
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
@@ -450,7 +471,7 @@ The recorder therefore logs an `unsubscribe` when it sends it (D76): there is no
     2026-12-06: after ~77 s and ~4 min: `resumed: false`, `window_exceeded: true`, nothing replayed; a fill made
     during the outage is lost to the stream. Still open: a resume well inside 60 s (needs shorter retry delays, 3b).
     2026-12-06: after ~41 s also `resumed: false`, but with a complete replay (`window_exceeded: false`).
-    `resumed: true` was never seen; with Wi-Fi off the socket drops at once, so the server may not hold the
+    `resumed: true` was never seen (seen on 2026-12-22, see "replay after a break"); with Wi-Fi off the socket drops at once, so the server may not hold the
     stream. Practical answer: outages up to ~1 min lose no account events; longer ones are covered by D26.
 15. Answered 2026-12-19 (sandbox): on a market whose `symbol` differs from its `coin`, the fill carries both, `symbol`
     `BTC` and `coin` `BTCUSDT`, with `market_id` `binance|BTCUSDT`; orders and positions too. Ticks carry `BTCUSDT` as

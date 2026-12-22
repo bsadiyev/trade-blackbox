@@ -132,6 +132,7 @@ class ClosedTrade:
 Marks = Callable[[str, int, str], "dict[str, Any] | None"]
 
 ANY = None  # in place of an environment: every one without its own entry
+HOLD_MS = 30_000  # PC time the timers wait for a new stream (D120)
 
 
 @dataclass
@@ -505,6 +506,7 @@ class Engine:
         if not trade.entry_known:
             return  # entry before this log (restart): nothing is known to judge
         self.advance(ev.time)
+        self._run_due(ev.time)  # an event replayed late (D120): the timers due before it come first
         day = self._day(trade.account_id, ev.time)
         if ev.kind != "entry" and trade.no not in day.ctx.open:
             return  # opened on an earlier trading day or before a reset
@@ -522,6 +524,12 @@ class Engine:
         (D92), while one of a position (no stop) runs on with the position."""
         if now <= self.now:
             return
+        self._run_due(now)
+        self.now = now
+        for day in self.days.values():
+            day.ctx.now = max(day.ctx.now, now)
+
+    def _run_due(self, now: float) -> None:
         while True:
             best = None
             for day in self.days.values():
@@ -541,9 +549,6 @@ class Engine:
             if after is not None and after <= due:
                 raise AssertionError(f"rule {rule.name} did not move its timer past {due}")
             self._drain(day, rule)
-        self.now = now
-        for day in self.days.values():
-            day.ctx.now = max(day.ctx.now, now)
 
     def _drain(self, day: _Day, source: Rule, seen: float | None = None) -> None:
         pending = [(a, source) for a in source.out]
@@ -595,6 +600,7 @@ class AlertSession:
         self.base: dict[tuple[str, str | None], list[RuleSpec]] = {}  # the rules without the plan
         self.plan: dict[str, dict] = {}  # by trading day: the plan version in force
         self.applied: dict[tuple[str, str | None], dict] = {}  # the plan's values in force
+        self.hold_until: float | None = None  # PC time until which the clock stands still
         self.add_plans(plans)
 
     def know(self, accounts: Accounts) -> None:
@@ -693,8 +699,9 @@ class AlertSession:
         self.builder.feed(rec)
         if self.builder.days != days:  # past midnight: accounts are numbered per day, as trades are
             self.engine.numbers.clear()
+        self._hold(rec)
         t = _server_time(rec)
-        if t is None:
+        if t is None or self._held(recv):
             return
         if self.builder.batch and isinstance(self.builder.batch_time, (int, float)):
             t = min(t, self.builder.batch_time - 1)  # that batch's events are not out yet
@@ -706,8 +713,33 @@ class AlertSession:
         if self.builder.batch:
             self.builder.flush()
 
-    def advance(self, server_now: float) -> None:
+    def _hold(self, rec: dict) -> None:
+        """Time stands still from a restart or a broken connection until the new stream has told
+        what was missed (D120): a timer must not run out on a position closed in between."""
+        src, frame = rec.get("src"), rec.get("frame")
+        if not isinstance(frame, dict):
+            return
+        kind = frame.get("type")
+        if src == "account":
+            begins = kind == "hello"
+            if not begins and kind != "snapshot" and frame.get("replay") is not True:
+                self.hold_until = None
+        else:
+            begins = src == "meta" and (
+                kind == "start" or (kind == "disconnect" and frame.get("stream") == "account")
+            )
+        if begins and isinstance(rec.get("recv_ms"), (int, float)):
+            self.hold_until = rec["recv_ms"] + HOLD_MS
+
+    def _held(self, pc_now: Any) -> bool:
+        if self.hold_until is None or not isinstance(pc_now, (int, float)):
+            return False
+        return pc_now < self.hold_until
+
+    def advance(self, server_now: float, pc_now: float | None = None) -> None:
         """Live (stage 7): move the clock between account frames; never past a pending batch."""
+        if self._held(pc_now):
+            return
         if self.builder.batch and isinstance(self.builder.batch_time, (int, float)):
             server_now = min(server_now, self.builder.batch_time - 1)
         self.engine.advance(server_now)

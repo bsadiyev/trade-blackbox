@@ -21,7 +21,7 @@ from .accounts import Accounts
 from .days import trading_day, trading_day_start_ms
 from .market_stream import Market, MarketStream
 from .prices import Prices
-from .rawlog import RawLog, now_ms
+from .rawlog import RawLog, last_heard, now_ms
 from .reconnect import Sleep
 from .rest import RestReader
 from .risk_poll import HOURLY_CAP, RiskPoller
@@ -89,10 +89,11 @@ async def record(
             listener(rec)
 
     log.listener = to_all
+    heard = last_heard(data_dir, log.clock(), env)  # before this run writes its first line
     if alerts is not None:
         alerts.env = env
         day = trading_day(log.clock())
-        found = alerts.catch_up(log.path_for(day), day.isoformat())
+        found = alerts.catch_up(log.path_for(day), day.isoformat(), heard)
         if found:
             status(f"alerts: {found} earlier today, replayed from the log (no sound)")
         listeners.append(alerts.on_record)
@@ -203,6 +204,7 @@ async def record(
         on_frame=risk.handle_frame if risk is not None else unattended.on_frame,
         status=status,
         sleep=sleep,
+        heard=heard,
     )
     account_task = asyncio.create_task(account.run(), name="account-stream")
     tasks.append(account_task)

@@ -172,8 +172,9 @@ its `FAIL` line says why.
 **A trade says `incomplete` or `tick_gap`.** Part of the trade fell into a lost connection or a restart. The program
 does not guess what it missed; it marks the trade. Its MAE and MFE may miss the extreme.
 
-**A trade says "entry not recorded".** You opened it while nothing was recorded, for example during a restart. Its time,
-price and costs come from the firm, and your rules apply to it. The stop you had at the entry is not known, so it has no R.
+**A trade says "entry not recorded".** You opened it while nothing was recorded, and the firm no longer had those events:
+it keeps about a minute and a half. Its time, price and costs come from the firm, and your rules apply to it. The stop you
+had at the entry is not known, so it has no R. After a shorter break the trade is whole.
 
 **How do I set up Telegram?** In the program: create a bot with @BotFather (`/newbot`), paste its token in
 **Settings → Notifications**, send `/start` to the bot, press **Find chats**, then **Send a test message**. Keep the

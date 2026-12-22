@@ -1,9 +1,10 @@
 """Account stream: authenticated WebSocket, every frame written to the raw log as received.
 
 Only these fields are read from the frames (confirmed in sandbox, see docs/api-notes.md):
-`type`, `seq`, `time`, `stream_id` (hello), `account_id` (snapshot).
+`type`, `seq`, `time`, `replay`, `stream_id` (hello), `account_id` (snapshot).
 On disconnect the stream is resumed with `resume`, `last_seq`, `since`; close codes decide
-whether to reconnect at once, back off, start a new stream or stop. 45 s without any frame
+whether to reconnect at once, back off, start a new stream or stop. A new stream, also the first
+one after a restart, asks for the missed events with `since` alone (D120). 45 s without any frame
 (the server's heartbeat is 15 s) closes the connection and resumes (watchdog).
 """
 
@@ -32,6 +33,9 @@ FATAL_HTTP = (401, 403)
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 # The server sends `heartbeat` every 15 s; 45 s without any frame = a dead link (api-notes).
 WATCHDOG_S = 45.0
+# `since` is this much before the last time heard: an event may be on its way when a heartbeat with
+# a later time arrives. What was received already is sent once more, and `rebuild` skips it.
+SINCE_MARGIN_MS = 2000
 
 
 class _Watchdog(Exception):
@@ -50,15 +54,19 @@ def _int(value: Any) -> int | None:
 class StreamState:
     stream_id: str | None = None
     last_seq: int | None = None
-    last_time: int | None = None
+    # newest server `time` received, heartbeats included: up to it nothing was missed. The firm
+    # replays about 100 s, and the last event of a quiet account is older than that (D120)
+    heard: int | None = None
 
     def resume_query(self) -> dict[str, Any] | None:
+        """To go on with the same stream; None before its first numbered frame."""
         if self.stream_id is None or self.last_seq is None:
             return None
-        query: dict[str, Any] = {"resume": self.stream_id, "last_seq": self.last_seq}
-        if self.last_time is not None:
-            query["since"] = self.last_time
-        return query
+        return {"resume": self.stream_id, "last_seq": self.last_seq, **self.since_query()}
+
+    def since_query(self) -> dict[str, Any]:
+        """For a new stream: its snapshots, then the events since."""
+        return {} if self.heard is None else {"since": self.heard - SINCE_MARGIN_MS}
 
 
 class AccountStream:
@@ -74,7 +82,9 @@ class AccountStream:
         sleep: Sleep = asyncio.sleep,
         backoff: Backoff | None = None,
         watchdog_s: float = WATCHDOG_S,
+        heard: int | None = None,
     ) -> None:
+        """`heard`: the last server `time` the recorder heard before it was restarted."""
         self.url = url
         self.watchdog_s = watchdog_s
         self._headers = {"Authorization": f"Bearer {api_key}"}
@@ -84,7 +94,7 @@ class AccountStream:
         self.status = status or (lambda _msg: None)
         self.sleep = sleep
         self.backoff = backoff or Backoff()
-        self.state = StreamState()
+        self.state = StreamState(heard=heard)
         self._snapshot_accounts: list[str] = []
         self._got_hello = False
 
@@ -93,6 +103,7 @@ class AccountStream:
         use_resume = False
         while True:
             query = self.state.resume_query() if use_resume else None
+            query = query or self.state.since_query()
             url = f"{self.url}?{urlencode(query)}" if query else self.url
             if query:
                 self.log.meta("resume", stream="account", **query)
@@ -127,7 +138,7 @@ class AccountStream:
 
             action, delay = self._decide(code, http)
             if action == "new":
-                self.state = StreamState()
+                self.state = StreamState(heard=self.state.heard)
             nxt = action
             if action == "resume" and self.state.resume_query() is None:
                 nxt = "new"
@@ -171,8 +182,8 @@ class AccountStream:
         if seq is not None:
             self.state.last_seq = seq
         ts = _int(frame.get("time"))
-        if seq is not None and ts is not None:
-            self.state.last_time = ts
+        if ts is not None and frame.get("replay") is not True:
+            self.state.heard = ts  # a replayed frame carries the time it was sent again
         if kind == "hello":
             stream_id = frame.get("stream_id")
             if isinstance(stream_id, str):
