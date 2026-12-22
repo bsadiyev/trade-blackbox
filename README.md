@@ -16,7 +16,7 @@ firm's terminal as usual, and the decisions stay yours.
 > recorded sandbox day on the session screen, no account needed. Registration is open. Recording your own account is a
 > small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
 >
-> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.12 (2026-12-22); new
+> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.13 (2026-12-22); new
 > ones have come out several times a week ([changelog](CHANGELOG.md)).
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
@@ -77,7 +77,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*All pictures: v0.4.12, taken on 2026-12-22. The day, the prices and the account are synthetic: no real account is
+*All pictures: v0.4.13, taken on 2026-12-22. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">

@@ -303,6 +303,18 @@ jobs:
           test "$(sudo stat -c '%a %u %g' /var/lib/blackbox/traders/77)" = "2750 300077 10001"
           test "$(sudo stat -c '%u %g' /var/lib/blackbox/traders/77/events.jsonl)" = "300077 10001"
           test "$(sudo stat -c '%a %u %g' /var/lib/blackbox/inputs/77/inbox)" = "2770 10001 300077"
+          # an earlier report written again by the trader's own user, the command of docs/docker.md
+          folder=/var/lib/blackbox/traders/77
+          gzip -c ../examples/sample/events_2026-11-16.jsonl | sudo tee $folder/events_2026-11-16.jsonl.gz >/dev/null
+          echo 'an old report' | sudo tee $folder/report_2026-11-16.html >/dev/null
+          sudo chown -R 300077:10001 $folder
+          grep -F 'docker compose exec -T --user 300001:300001 supervisor' ../docs/docker.md \
+            | sed -e 's|^cd [^ ]* && ||' -e 's|300001|300077|g' -e 's|/traders/1|/traders/77|g' > again.sh
+          cat again.sh && bash again.sh
+          sudo grep -q '<nav class="days"' $folder/report_2026-11-16.html
+          test "$(sudo stat -c '%u %g' $folder/report_2026-11-16.html)" = "300077 10001"
+          test "$(sudo stat -c '%a %u %g' $folder/trades_2026-11-16.csv)" = "640 300077 10001"
+          rm again.sh
           sudo rm -rf /var/lib/blackbox/traders/77 /var/lib/blackbox/inputs/77
       - name: A wrong key is not restarted in a loop
         run: |

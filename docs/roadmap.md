@@ -5,7 +5,7 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-22)
 
-- **Testing.** The author tests the released version (0.4.12) on the sandbox, on the website and in the Windows program
+- **Testing.** The author tests the released version (0.4.13) on the sandbox, on the website and in the Windows program
   (stage 10). What the tests find is fixed in short releases.
 - **Next: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the website.
   What it needs is in the program since 0.4.10: the privacy and beta terms page, feedback and a deletion request from
@@ -121,6 +121,7 @@ has passed after parts D and E.
 | 0.4.10 | 2026-12-22 | The small beta of the website: privacy and beta terms, feedback, a deletion request, a waiting list, account tools (D111–D113); a calmer day report |
 | 0.4.11 | 2026-12-22 | Sandbox and live counted apart, accounts named by their last digits (D114); a broken pause counted at once (D115); no position size card, more alerts (D116) |
 | 0.4.12 | 2026-12-22 | The Overview shows the key in use (D117); a loss of more than 1 R says why (D118) |
+| 0.4.13 | 2026-12-22 | What was missed during a restart is judged and asked for (D119, D120); the day report for two environments and many adds, with the real state of the recorder (D121, D122); limits reached exactly; the Builders Program in the notice (D123) |
 
 ## Rules from a questionnaire — planned
 
