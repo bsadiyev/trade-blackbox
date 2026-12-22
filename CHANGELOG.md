@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — Faster checks and one preview of the screens (D124)
+- `scripts/check.sh` runs the test files side by side: about 40 s in place of 105 s on the author's PC, the same tests.
+- `scripts/preview.py` starts the website on recorded days, with a link to every entry, exit and alert, and with a test
+  account whose recording goes on. No key and no network. A test opens every alert link.
+- `CLAUDE.md`: how much to test while working; what does not agree between a mock-up, a screenshot and the code is named
+  first; other work found on the way is listed, not done. The `verify` skill uses the preview and compares with the
+  mock-up.
+
 ## [0.4.13] — 2026-12-22
 
 ### 2026-12-22 — New pictures, and earlier reports on a server

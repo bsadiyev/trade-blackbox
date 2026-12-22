@@ -3,6 +3,7 @@
 ## Automated tests
 
 Every check of a pull request in one command, from the repository's root: `bash scripts/check.sh` (D96).
+It runs the test files side by side, up to four processes at a time (D124).
 
 ```
 cd python
@@ -19,6 +20,13 @@ Tests never touch the network. Anything that needs API data runs against fixture
 made-up firm that sends the frames and keeps what really happened). The days are the same in every run. A new number in
 the trades table or a new rule that counts gets its line in the second calculation, written from `data-schema.md` and not
 from the code.
+
+## Looking at the screens
+
+`python scripts/preview.py` starts the website on recorded data, without a key and without the network, and prints an
+address (D124). The page lists every entry, exit and alert of the recorded days; a link sets the replay to that moment.
+The trader's own pages under `/my/` work as well, with a recording that goes on. `--log <file>` adds a day, for example
+one with a state the recorded days do not have. Port taken: `--port`.
 
 ## Fixtures policy
 

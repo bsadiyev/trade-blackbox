@@ -1,0 +1,236 @@
+"""The website on recorded data, to look at the screens: no key, no network, nothing kept.
+
+    python scripts/preview.py [--port 8770] [--log <events_<day>.jsonl[.gz]> ...]
+
+Open http://127.0.0.1:<port>/preview. It lists the moments of the recorded days (every entry, exit
+and alert), each with a link that sets the replay to that moment: the session screen, the day plan,
+the check-out and, after the end of the day, the report then show it. It also signs a test account
+in, so the trader's own pages under /my/ work: a recording that goes on, with the inputs applied
+as by a worker, and the report of an earlier day.
+
+The days are the demo's, the sample's and the fixtures'; `--log` adds one, for example synthetic
+frames for a state that none of them has.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import re
+import secrets
+import tempfile
+import threading
+import time
+from html import escape
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+from nacl.public import PrivateKey
+from starlette.responses import HTMLResponse, RedirectResponse
+from starlette.routing import Route
+
+from blackbox.alerts.editor import write
+from blackbox.alerts.live import LiveAlerts, read_alert_rows
+from blackbox.companion import Companion
+from blackbox.dashboard import write_report
+from blackbox.days import trading_day
+from blackbox.rebuild import read_log, rebuild_file
+from blackbox.site.accounts import Accounts, MailQueue
+from blackbox.site.box import Box, load_key
+from blackbox.site.connect import KeyService
+from blackbox.site.demo import Day, Demo, Demos, day_from, demo_rules, load_day
+from blackbox.site.mail import FolderMailer
+from blackbox.site.passwords import Hasher
+from blackbox.site.store import Store
+from blackbox.site.web import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+LOGS = [
+    ROOT / "examples" / "sample" / "events_2026-11-16.jsonl",
+    ROOT / "python" / "tests" / "fixtures" / "scenario_2026-12-05.jsonl.gz",
+    ROOT / "python" / "tests" / "fixtures" / "btc_2026-12-19.jsonl.gz",
+]
+EMAIL = "preview@example.test"
+MY_START_SEC = 330  # the recording under /my/ begins here in the demo's day: trades and a pause
+
+
+def read_day(path: Path) -> Day:
+    found = re.search(r"\d{4}-\d\d-\d\d", path.name)
+    if found is None:
+        raise SystemExit(f"{path.name}: no day in the name (events_YYYY-MM-DD.jsonl)")
+    return day_from(found[0], list(read_log(path)))
+
+
+def moments(day: Day, folder: Path) -> list[tuple[int, str]]:
+    """(second of the replay, what happened): the fills, the alerts and the end of the day. The day
+    is replayed once, so an alert stands at the second it comes, which a gap can make late."""
+    demo = Demo(day, folder, 0.0)
+    alerts = demo.data / f"alerts_{day.day}.jsonl"
+    out, told, size = [], 0, 0
+    end = (day.end_ms - day.start_ms) // 1000 + 1
+    for sec in range(1, end + 1):
+        demo.advance(float(sec))
+        now = alerts.stat().st_size if alerts.exists() else 0
+        if now != size:
+            size, rows = now, [r for r in read_alert_rows(alerts) or [] if r.get("message")]
+            out += [(sec, f"{r['severity']}: {r['message']}") for r in rows[told:]]
+            told = len(rows)
+    demo.close()
+    for rec in day.records:
+        frame = rec["frame"]
+        if rec["src"] == "account" and frame.get("type") == "fill":
+            fill = frame.get("fill") or frame
+            words = [str(fill.get(k)) for k in ("side", "size", "symbol") if fill.get(k)]
+            sec = (rec["recv_ms"] - day.start_ms) // 1000 + 1
+            if 0 < sec <= end:
+                out.append((sec, " ".join(["fill", *words])))
+    return [*sorted(out), (end, "the end of the day")]
+
+
+def moved(value: Any, by: int) -> Any:
+    """A record with every time in it moved: times are the numbers that are epoch milliseconds."""
+    if isinstance(value, dict):
+        return {k: moved(v, by) for k, v in value.items()}
+    if isinstance(value, list):
+        return [moved(v, by) for v in value]
+    if isinstance(value, int | float) and 1.6e12 < value < 2.2e12:
+        return value + by
+    return value
+
+
+class Supervisor:
+    """What the website asks the supervisor: the worker of every key runs."""
+
+    def ask(self, request: dict) -> dict:
+        return {"ok": True, "key": True, "worker": {"state": "running", "since_ms": 1}}
+
+
+class Worker(threading.Thread):
+    """The recording under /my/: the demo's day moved to now, its records written as they are due,
+    with the alerts and the inputs of a real worker."""
+
+    def __init__(self, day: Day, folder: Path, inputs: Path) -> None:
+        super().__init__(daemon=True)
+        self.folder, self.inputs = folder, inputs
+        by = int(time.time() * 1000) - day.start_ms - MY_START_SEC * 1000
+        self.records = [moved(r, by) for r in day.records if r["recv_ms"] < day.end_ms]
+        self.next = 0
+        today = trading_day(int(time.time() * 1000)).isoformat()
+        self.log = folder / f"events_{today}.jsonl"
+        write(demo_rules(), folder / "alerts.toml", today)
+        self.alerts = LiveAlerts(demo_rules(), folder, status=lambda _line: None)
+        self.alerts.catch_up(self.log, today)
+        self.write()
+
+    def write(self) -> None:
+        now = time.time() * 1000
+        with self.log.open("a", encoding="utf-8") as out:
+            while self.next < len(self.records) and self.records[self.next]["recv_ms"] <= now:
+                rec = self.records[self.next]
+                out.write(json.dumps(rec) + "\n")
+                self.alerts.on_record(rec)
+                self.next += 1
+        self.alerts.tick()
+
+    def run(self) -> None:
+        async def loop() -> None:
+            screens = Companion(self.folder, self.inputs, status=print, reload_rules=lambda: None)
+            while True:
+                self.write()
+                await screens.step()
+                await asyncio.sleep(0.5)
+
+        asyncio.run(loop())
+
+
+def build(home: Path, url: str, logs: list[Path]):
+    """The website with /preview on it, and the worker of the test account, not started."""
+    days = {d.day: d for d in [load_day(), *map(read_day, logs)]}
+    lists = {name: moments(d, home / "moments" / name) for name, d in days.items()}
+    first = next(iter(days.values()))
+
+    hasher = Hasher(time_cost=1, memory_cost=8, parallelism=1)
+    mail = MailQueue(FolderMailer(home / "mail"), background=False)
+    box = Box(load_key(home / "secret.key"))
+    accounts = Accounts(Store(home / "app.db"), mail, box, url, hasher=hasher)
+    password = secrets.token_urlsafe(16)
+    now = int(time.time() * 1000)
+    with accounts.store.tx() as db:
+        uid = db.execute(
+            "INSERT INTO users (email, pw_hash, created_ms, confirmed_ms) VALUES (?,?,?,?)",
+            (EMAIL, hasher.hash(password), now, now),
+        ).lastrowid
+        db.execute(
+            "INSERT INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
+            (uid, "sandbox", "fp_test_…0000", now),
+        )
+
+    folder, inputs = home / "traders" / str(uid), home / "inputs" / str(uid)
+    folder.mkdir(parents=True)
+    past = folder / f"events_{first.day}.jsonl"
+    past.write_text("".join(json.dumps(r) + "\n" for r in first.records), "utf-8")
+    rebuild_file(past, folder, first.day)
+    write_report(past, folder, first.day)
+    worker = Worker(first, folder, inputs)
+
+    demos = Demos(home, day=first)
+    keys = KeyService(
+        accounts, ("sandbox",), PrivateKey.generate().public_key, Supervisor(),
+        traders=folder.parent, inputs=inputs.parent,
+    )  # fmt: skip
+    app = create_app(accounts, url, demos, keys)
+    site = app.state.site
+
+    def index(request):
+        rows = []
+        for name, items in lists.items():
+            rows.append(f"<h2>{name}</h2><ul>")
+            for sec, text in items:
+                at = f"{sec // 60}:{sec % 60:02d}"
+                rows.append(f'<li>{at} <a href="/preview/{name}/{sec}">{escape(text)}</a></li>')
+            rows.append("</ul>")
+        response = HTMLResponse(
+            "<!doctype html><title>Preview</title><h1>Preview</h1>"
+            '<p><a href="/my/">/my/</a> · <a href="/my/dashboard/">/my/dashboard/</a> · '
+            '<a href="/app">/app</a> · <a href="/demo/">/demo/</a> at the moment chosen last</p>'
+            + "".join(rows)
+        )
+        if site._session(request) is None:
+            _, (token, _) = accounts.sign_in(EMAIL, password, False, "preview", "127.0.0.1")
+            site._set_cookie(response, token, keep=False)
+        return response
+
+    def jump(request):
+        day = days.get(request.path_params["day"])
+        if day is None:
+            return HTMLResponse("No such day.", 404)
+        demo, token = site._demo(request)
+        demo.day = day
+        demo.restart(demos.clock() - request.path_params["sec"])
+        demo.seen = demos.clock()
+        return site._with_cookie(RedirectResponse("/demo/dashboard/", 303), token)
+
+    app.router.routes[:0] = [
+        Route("/preview", index),
+        Route("/preview/{day}/{sec:int}", jump),
+    ]
+    return app, worker
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="The website on recorded data.")
+    parser.add_argument("--port", type=int, default=8770)
+    parser.add_argument("--log", type=Path, action="append", default=[], help="one more day")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="blackbox-preview-", ignore_cleanup_errors=True) as tmp:
+        url = f"http://127.0.0.1:{args.port}"
+        app, worker = build(Path(tmp), url, [*LOGS, *args.log])
+        worker.start()
+        print(f"{url}/preview", flush=True)
+        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
