@@ -135,6 +135,26 @@ def test_peak_giveback_in_r_counts_trades_with_a_stop():
     assert a.data["unit"] == "r" and a.data["result"] == pytest.approx(1.1)
 
 
+def test_peak_giveback_of_exactly_the_share():
+    """+2.0, then -1.0: half of the peak is 49.99999999999979 % in floats."""
+    recs = [
+        *long_trade(0, "a", 5 * S, exit_price=102.2),
+        *long_trade(100 * S, "b", 5 * S, exit_price=99.2),
+    ]
+    for share, told in ((50, 1), (50.1, 0)):
+        rules = {"peak_giveback": {"unit": "usd", "min_peak": 1.0, "giveback_pct": share}}
+        assert len(only(run(recs, rules), "peak_giveback")) == told
+
+
+def test_peak_giveback_from_a_peak_of_exactly_the_minimum():
+    """Three wins of 2.3 add up to 6.8999999999999995."""
+    recs = [r for n in range(3) for r in long_trade(n * 60 * S, f"w{n}", 5 * S, exit_price=102.5)]
+    recs += long_trade(200 * S, "l", 5 * S, exit_price=95.0)
+    for least, told in ((6.9, 1), (6.91, 0)):
+        rules = {"peak_giveback": {"unit": "usd", "min_peak": least, "giveback_pct": 50}}
+        assert len(only(run(recs, rules), "peak_giveback")) == told
+
+
 # --------------------------------------------------------------------------- tilt_burst
 
 
@@ -155,6 +175,14 @@ def test_tilt_burst_on_loss_in_r():
     (a,) = only(run(recs, {"loss_streak": off}), "tilt_burst")
     assert a.trade_no == 2 and a.data["kind"] == "loss_r"
     assert a.data["loss_r"] == pytest.approx(2.4)
+
+
+def test_tilt_burst_on_a_loss_of_exactly_the_limit():
+    """Three losses of 1.2 R add up to 3.5999999999999996."""
+    recs = [r for n in range(3) for r in stopped(loss(n * 60 * S, f"l{n}"), n * 60 * S, f"l{n}")]
+    for limit, told in ((3.6, [3]), (3.61, [])):
+        alerts = only(run(recs, {"tilt_burst": {"entries": 0, "loss_r": limit}}), "tilt_burst")
+        assert [a.trade_no for a in alerts] == told
 
 
 # --------------------------------------------------------------------------- same_side_chain

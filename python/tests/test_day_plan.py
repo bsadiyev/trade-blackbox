@@ -63,6 +63,14 @@ def test_risk_zone_once_when_the_day_reaches_a_typical_good_day():
     assert only(run(recs), "risk_zone") == []  # off by default
 
 
+def test_risk_zone_when_the_day_is_exactly_a_typical_good_day():
+    """Three wins of 2.3 add up to 6.8999999999999995."""
+    recs = [r for n in range(3) for r in long_trade(n * 60 * S, f"w{n}", 5 * S, exit_price=102.5)]
+    for threshold, told in ((6.9, [3]), (6.91, [])):
+        rules = {"risk_zone": {"enabled": True, "threshold": threshold}}
+        assert [a.trade_no for a in only(run(recs, rules), "risk_zone")] == told
+
+
 # --------------------------------------------------------------------------- scheduled break
 
 

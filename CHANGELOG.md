@@ -6,9 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
-### 2026-12-22 — A limit reached exactly, and tests on random days
+### 2026-12-22 — Limits reached exactly, and tests on random days
 - A daily loss of exactly the limit reaches it. Results added up are off by a rounding error in the last digit, so a loss
   of $25.00 against a limit of $25 could be reported one trade later. The same holds for the limit in R.
+- So do the other limits on a result: the giveback from the day's peak, the loss in R within some minutes and the risk
+  zone after a good day.
 - The stop of a reversal made during a restart (D120) counts for the size of the new position, not for the whole order.
   With an add after it, the largest risk and the size without a stop were wrong.
 - `docs/api-notes.md`: a closed position carries the time it was closed.
