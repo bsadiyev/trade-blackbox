@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — The notice before a key names the Builders Program (D123)
+- The notice before a key and "Privacy and beta terms" say that Trade Blackbox is in the MyFundedPerps Builders Program,
+  is not the firm's software, and that the firm does not answer for it. Before, they said the firm does not support it.
+- The notice is version 2: it is asked the next time a key is connected. A key connected before keeps recording.
+
 ### 2026-12-22 — One bar at the top of the report, and the real state of the recorder (D122)
 - The day report on the website and in the app shows whether the recorder runs, as every other page: "REC" with a red
   lamp, or "OFF" with a grey one. It is asked again every 10 s while the page is in view, and the clock runs. Before, the
