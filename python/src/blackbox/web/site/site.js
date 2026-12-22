@@ -287,6 +287,7 @@
         const env = $("acctEnv"), recording = k.key && k.key.recording && k.key.recording.state === "running";
         $("rec").hidden = !k.key;
         $("rec").classList.toggle("is-off", !recording);
+        $("rec").querySelector(".rec-label").textContent = recording ? "REC" : "OFF";
         if (env) {
           const kind = k.key ? `${k.key.env === "live" ? "Live" : "Sandbox"} key · ` : "";
           env.textContent = `${kind}v${env.dataset.version}`;

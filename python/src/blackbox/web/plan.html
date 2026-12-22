@@ -53,7 +53,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">REC</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 
 <main class="tb-dayplan" id="form" hidden>
@@ -446,7 +446,9 @@ async function noSession() {
 
 // ---- the page
 function render() {
-  $("rec").classList.toggle("is-off", !(plan.rec ?? plan.recording));
+  const on = plan.rec ?? plan.recording;
+  $("rec").classList.toggle("is-off", !on);
+  $("rec").querySelector(".rec-label").textContent = location.pathname.startsWith("/demo/") ? "DEMO" : on ? "REC" : "OFF";
   $("day").innerHTML = `${esc(plan.weekday)} <span class="m">${esc(plan.day)}</span>`;
   const each = isLocked() ? "Each value can equal your settings or be stricter."
     : "The settings lock is off: a value looser than your settings goes on the day's record.";

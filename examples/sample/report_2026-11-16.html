@@ -23,6 +23,8 @@
     --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
     --sans: "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
     --mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
+    /* the left edge of the cards (.wrap), also for the website's tabs over the page */
+    --space-page: max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px)));
     color-scheme: dark;
   }
   :root[data-theme="light"] {
@@ -58,24 +60,23 @@
   #tz { margin-left: auto; padding: 6px 10px; font: 14px/1 var(--mono); white-space: nowrap; }
   #theme { min-width: 56px; margin-left: -16px; padding: 7px 10px; font: 600 13px/1 var(--sans); }
   .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111111 10px 20px); }
-  /* the same left edge as the cards under it (.wrap) */
-  .strip { padding: 10px max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px))); font-size: 13px; color: var(--dim); background: var(--plain); }
-  .strip b { font-weight: 600; color: var(--text); }
-
-  /* sandbox and live traded on one day: one switch, in sight while the page scrolls */
-  .envs { position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--axis);
-          padding: 8px max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px)));
-          background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(12px); }
-  .envs > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .envs button { font: inherit; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 10px; padding: 8px 16px;
-                 text-align: left; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+  /* one bar under it (D122): the day on the left, the environment on the right; in sight while the page scrolls */
+  .daybar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px;
+            padding: 8px var(--space-page); border-bottom: 1px solid var(--axis);
+            background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(12px); }
+  .days { display: flex; align-items: baseline; gap: 18px; font-size: 14px; white-space: nowrap; }
+  .days b { font-size: 17px; font-weight: 600; }
+  .days a { color: var(--set); text-decoration: none; } .days a:hover { text-decoration: underline; }
+  .days .all { padding-right: 18px; border-right: 1px solid var(--line); }
+  .one { margin-left: auto; font-size: 14px; color: var(--dim); } .one:empty { display: none; }
+  .envs { margin-left: auto; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .envs button { font: inherit; font-size: 14px; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 9px;
+                 padding: 5px 14px; cursor: pointer; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
   .envs button:hover { color: var(--text); }
   .envs button[aria-pressed="true"] { background: var(--plain); border-color: var(--axis); color: var(--text); }
-  .envs b { font-size: 16px; } .envs .v { font: 600 16px/1.3 var(--mono); white-space: nowrap; }
-  .envs .s { font-size: 13px; color: var(--dim); }
-  .envs .go { margin-left: auto; font-size: 13px; } .envs [aria-pressed="false"] .go { color: var(--set); }
-  .envs button:focus-visible, .tag.more:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
-  @media print { .envs { position: static; } }
+  .envs b { font-size: 15px; } .envs i { font-style: normal; color: var(--dim); } .envs .v { font: 600 15px/1.3 var(--mono); }
+  .days a:focus-visible, .envs button:focus-visible, .tag.more:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
+  @media print { .daybar { position: static; } }
 
   /* account switch */
   .accounts { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -240,9 +241,14 @@
   @media (max-width: 760px) {
     .casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
     #theme { margin-left: 0; }
-    .strip { padding: 10px 16px; }
-    .envs { padding: 6px 14px; } .envs button { padding: 6px 12px; }
-    .envs .s, .envs [aria-pressed="true"] .go { display: none; } .envs .v { order: 3; width: 100%; }
+    /* the day scrolls away, the switch stays */
+    .daybar { display: contents; }
+    .days { flex-wrap: wrap; gap: 8px 12px; padding: 10px var(--space-page); } .days a ~ b { margin: 0 auto; }
+    .days .all { width: 100%; padding: 0; border: 0; } .days .all + b { margin: 0; }
+    .one { margin: 0; padding: 0 var(--space-page) 10px; }
+    .envs { position: sticky; top: 0; z-index: 5; margin: 0; gap: 8px; padding: 6px var(--space-page); border-width: 0 0 1px; border-color: var(--axis);
+            border-radius: 0; background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(12px); }
+    .envs button { flex: 1; flex-wrap: wrap; gap: 0 8px; padding: 6px 12px; border-color: var(--line); } .envs .v { width: 100%; text-align: left; }
     /* a trade is a block: a header, then the same place for every figure in every trade */
     .table thead, .table .wide { display: none; } .table .phone { display: inline; }
     .table table, .table tbody { display: block; }
@@ -265,11 +271,9 @@
 </style>
 </head>
 <body>
-<header class="casing"><span class="brand">Trade Blackbox</span><span class="rec" id="rec"><i></i><span id="rec-text">…</span></span><button class="chip" type="button" id="tz" title="Switch between New York and local time">--:--:-- NY</button><button class="chip" type="button" id="theme"></button></header>
+<header class="casing"><span class="brand">Trade Blackbox</span><span class="rec" id="rec"><i id="lamp" hidden></i><span id="rec-text">DAY REPORT</span></span><button class="chip" type="button" id="tz" title="Switch between New York and local time">--:--:-- NY</button><button class="chip" type="button" id="theme"></button></header>
 <div class="stripes"></div>
-<div class="strip" id="meta"></div>
-
-<div class="envs" id="envs" role="group" aria-label="Environment" hidden></div>
+<div class="daybar"><nav class="days" aria-label="Days"><b id="date"></b></nav><span class="one" id="one"></span><div class="envs" id="envs" role="group" aria-label="Environment" hidden></div></div>
 <main class="wrap">
   <div class="accounts" id="accounts"></div>
   <section class="grid5" id="kpis" aria-label="Day summary"></section>
@@ -394,10 +398,10 @@ function render() {
   const days = [day, ...(day.others || [])];
   view = days.find(d => d.env === env) || day;
   $("envs").hidden = days.length < 2;
-  $("envs").innerHTML = days.length < 2 ? "" : `<div>${days.map(d => {
-    const closed = d.accounts.reduce((n, a) => n + a.summary.closed, 0), net = d.accounts.reduce((n, a) => n + a.summary.net_usd, 0);
-    return `<button type="button" data-env="${esc(d.env)}" aria-pressed="${d === view}"><b>${esc(d.env)}</b><span class="v">${usd(net, true)}</span><span class="s">${plural(closed, "trade")}</span><span class="go">${d === view ? "shown below" : "show"}</span></button>`;
-  }).join("")}</div>`;
+  $("envs").innerHTML = days.length < 2 ? "" : days.map(d => {
+    const net = d.accounts.reduce((n, a) => n + a.summary.net_usd, 0), own = d.accounts.length === 1 ? d.accounts[0].name.replace(d.env, "") : "";
+    return `<button type="button" data-env="${esc(d.env)}" aria-pressed="${d === view}"><b>${esc(d.env)}</b><i>${esc(own.trim())}</i><span class="v">${usd(net, true)}</span></button>`;
+  }).join("");
   const st = view.status, rules = view.rules || {};
   const accounts = view.accounts;
   if (!accounts.some(a => a.no === account)) account = accounts.length ? accounts[0].no : 1;
@@ -411,7 +415,7 @@ function render() {
     byTrade.get(a.trade_no).push(a);
   }
 
-  header(st, accounts);
+  header(accounts, days);
   $("accounts").innerHTML = accounts.length > 1 ? accounts.map(a =>
     `<button type="button" data-acc="${a.no}" class="${a.no === account ? "on" : ""}">${esc(a.name)}</button>`).join("") : "";
   $("accounts").style.display = accounts.length > 1 ? "" : "none";
@@ -598,19 +602,41 @@ function endsCard(e) {
     <table class="cats"><thead><tr><th scope="col">Category</th><th scope="col">Days</th></tr></thead><tbody>${rows}</tbody></table></div>${notes}</section>`;
 }
 
-function header(st, accounts) {
-  $("rec").classList.toggle("on", st.recording);
-  $("rec-text").textContent = st.mode === "report" ? "REPORT" : st.recording ? "REC" : st.stopped ? "STOPPED" : "NO DATA";
-  $("tz").textContent = `${clock(view.now_ms)} ${tz === "NY" ? "NY" : "local"}`;
-  const parts = [`<b class="m">${esc(view.day)}</b>`];
-  if (accounts.length) parts.push(esc((accounts.find(a => a.no === account) || accounts[0]).name));
-  if (st.mode === "live" && !st.stopped) {
-    parts.push(st.account_age_sec == null ? "account stream: no data"
-      : st.account_age_sec * 1000 < 45000 ? "streams ok" : `account stream silent ${words(st.account_age_sec)}`);
-    if (st.market_down) parts.push("market data down");
-    else if (st.tick_age_sec != null && st.tick_age_sec >= 30) parts.push(`last tick ${words(st.tick_age_sec)} ago`);
+function header(accounts, days) {
+  casing();
+  // "Wed 2 Dec 2026"
+  $("date").textContent = new Date(`${view.day}T12:00:00Z`).toLocaleDateString("en-GB",
+    {weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}).replace(",", "");
+  // one environment: its account; the switch names those of two, the buttons under the bar more than one account
+  const only = accounts.length === 1 ? accounts[0].name : "";
+  $("one").textContent = days.length > 1 ? "" : only.startsWith(view.env) && only ? only : [view.env, only].filter(Boolean).join(" · ");
+}
+
+// ---- the casing: a page the app or the website serves shows their recorder, as every other page (D86); a file
+// opened from the disk cannot know it, so it says what it is and keeps the time of the last record
+const served = "served" in document.querySelector(".days").dataset;
+let ahead = 0, asked = null;  // the demo runs on its own clock
+function casing() {
+  $("tz").textContent = `${clock(served ? Date.now() + ahead : view.now_ms)} ${tz === "NY" ? "NY" : "local"}`;
+}
+async function recorder() {
+  clearTimeout(asked);
+  if (!document.hidden) {
+    let word = "", on = false;
+    try {
+      const r = await fetch("../api/state", {cache: "no-store"});
+      if (r.ok) {
+        const s = await r.json();
+        on = s.recording.state !== "idle";  // as on the other pages: until it has stopped
+        word = s.site?.demo ? "DEMO" : on ? "REC" : "OFF";
+        ahead = s.site?.now_ms ? s.site.now_ms - Date.now() : 0;
+      }
+    } catch (e) { word = "NO CONNECTION"; }
+    $("rec").hidden = !word;
+    $("rec").classList.toggle("on", on);
+    $("rec-text").textContent = word;
   }
-  $("meta").innerHTML = parts.join(" · ");
+  asked = setTimeout(recorder, 10000);
 }
 
 function kpi(cap, value, sub, alert = false) {
@@ -873,8 +899,17 @@ $("accounts").addEventListener("click", e => {
 });
 
 setTheme();
-if (embedded) { day = embedded; render(); }
-else {
+if (embedded) {
+  day = embedded;
+  render();
+  if (served) {
+    $("rec").hidden = true;  // until the recorder's state is known
+    $("lamp").hidden = false;
+    recorder();
+    setInterval(casing, 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) recorder(); });
+  }
+} else {
   async function poll() {
     try {
       const r = await fetch("api/view", {cache: "no-store"});

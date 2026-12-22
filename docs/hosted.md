@@ -141,8 +141,8 @@ browser ── web ──reads──────────── traders/<id>/
 - With a key the overview `/my/` is home (D88): the recording, the trading day (plan, session, alerts, check-out),
   the display switches and a line to the demo. The session and the alerts are those of the key in use; the other
   environment of the day has one line (D117).
-- Every page has one casing (D86): the name links home, REC shows whether the recorder runs, then the New York
-  clock; on the website an account menu (the address, the key's environment and the version, Settings, the theme,
+- Every page has one casing (D86): the name links home, REC or OFF shows whether the recorder runs (D122), then the
+  New York clock; on the website an account menu (the address, the key's environment and the version, Settings, the theme,
   "Sign out"), on the PC the theme button (D88).
 
 ## Threats
