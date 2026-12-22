@@ -64,6 +64,10 @@ def broken(records, start, end, *, complete=True):
             off = None
         if kind == "snapshot":
             accounts += [f["account_id"]] if f["account_id"] not in accounts else []
+            for k in [k for k, x in state.items() if x["account_id"] == f["account_id"]]:
+                del state[k]  # closed or canceled in a break of the recording itself
+            state |= {("order", x["id"]): x for x in f["orders"]}
+            state |= {("position", x["id"]): x for x in f["positions"]}
         elif kind in ("order", "position"):
             x = f[kind]
             state.pop((kind, x["id"]), None)
@@ -105,25 +109,37 @@ def table(records):
 # --------------------------------------------------------------------------- the recorded days
 
 
+# a stop moved in the break: how large the risk was in between is not told
+IN_BETWEEN = {"risk_usd_max", "size_at_max_risk", "max_uncovered_size"}
+KINDS = {
+    "scenario_2026-12-02": {"ENTRY", "ADD", "REDUCE", "EXIT"},
+    "scenario_2026-12-05": {"ENTRY", "REVERSE"},
+}
+
+
 @pytest.mark.parametrize("length", [5, 30, 80])
 @pytest.mark.parametrize("name", ["scenario_2026-12-02", "scenario_2026-12-05"])
 def test_a_break_changes_no_trade_and_no_alert(name, length):
-    """A recorded day with one break at a time. Only a stop moved during it is not told: the firm
-    says where the stop is now."""
+    """A recorded day with one break at a time, around each of its fills. The path of a stop moved
+    during the break is not told: the firm says where the stop is now."""
     day = day_of(name)
-    times = [r["frame"]["time"] for r in day if r["frame"]["type"] == "fill"]
+    arrived = {r["frame"]["fill"]["id"]: r["frame"]["time"] for r in day if "fill" in r["frame"]}
+    kinds = {f.fill_id: f.kind for f in rebuild(day).fills}
     edits = [r["frame"]["time"] for r in day if r["frame"].get("event") == "edited"]
     trades, alerts = table(day), told(day)
-    tried = 0
-    for t in times[::3]:
-        for start in (t - 300, t - 9 * S):
-            end = start + length * S
-            if end >= times[-1] or any(start < e < end for e in edits):
-                continue
-            tried += 1
-            assert table(broken(day, start, end)) == trades, (start - times[0], length)
-            assert told(broken(day, start, end)) == alerts, (start - times[0], length)
-    assert tried >= 2
+    missed = set()
+    for start in (t - before for t in arrived.values() for before in (300, 9 * S)):
+        end = start + length * S
+        if end >= max(arrived.values()):
+            continue  # the recording ends before the break does
+        cut = broken(day, start, end)
+        missed |= {kinds[k] for k, t in arrived.items() if start < t < end}
+        moved = any(start < e < end for e in edits)
+        apart = IN_BETWEEN if moved else set()
+        for x, y in zip(trades, table(cut), strict=True):
+            assert {k for k in x if x[k] != y[k]} <= apart, (start, length)
+        assert moved or told(cut) == alerts, (start, length)
+    assert missed == KINDS[name]
 
 
 # --------------------------------------------------------------------------- one trade
