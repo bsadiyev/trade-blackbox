@@ -15,6 +15,11 @@ plus a secret scan of the whole history.
 
 Tests never touch the network. Anything that needs API data runs against fixtures in `python/tests/fixtures/`.
 
+`python/tests/test_random_days.py` compares the program with a second calculation on random days (`random_days.py`: a
+made-up firm that sends the frames and keeps what really happened). The days are the same in every run. A new number in
+the trades table or a new rule that counts gets its line in the second calculation, written from `data-schema.md` and not
+from the code.
+
 ## Fixtures policy
 
 - Fixtures are recorded raw logs (`events_*.jsonl`) from the **sandbox** scenario below, stored gzip-compressed

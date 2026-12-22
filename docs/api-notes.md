@@ -423,9 +423,12 @@ a stop and a target made in the breaks. `python/tests/test_missed_events.py` fol
 - **What is not:** `order/created`, `position/opened`, `account/updated`. Working orders and open positions are in the
   snapshot, in their state now. `order/edited` was not tried.
 - **The frame's `time` and `seq` are those of the replay**, one `time` for all of it. The times of the events are inside:
-  `fill.time`, `order.settled_at`, `order.canceled_at`, `order.requested_at`. A closed position has none.
+  `fill.time`, `order.settled_at`, `order.canceled_at`, `order.requested_at`, `position.closed_at`. The last one is
+  the time of the fill that closed the position (12 of 12 in the fixtures).
 - `resumed: true` seen for the first time: 14 s and 32 s after the last heartbeat, with `resume`, `last_seq` and `since`.
   The same request after 5 s and, another time, after 32 s got `resumed: false` with a complete replay.
+- **The size of a stop sent with a reversal** is not recorded yet. The six entries with a stop in the fixtures open a
+  position from flat, and there the order's `size` equals `position_size_after`. The tool takes the latter for the stop.
 - **An entry order keeps `attached_stop_loss_price`** after its stop was moved: 5 of 5 such entries, read again over REST later.
 - No account frame came with a `time` earlier than a heartbeat received before it (524 frames).
 

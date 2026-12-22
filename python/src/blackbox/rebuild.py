@@ -391,15 +391,15 @@ def _missed_time(frame: dict) -> float | None:
     """When a replayed event happened: events of one action have the same time."""
     kind = frame.get("type")
     inner = frame.get(kind) if isinstance(frame.get(kind), dict) else {}
-    name = "time" if kind == "fill" else None
+    name = {"fill": "time", "position": "closed_at"}.get(kind)
     if kind == "order":
         name = ORDER_TIMES.get(frame.get("event"))
     return _num(inner.get(name)) if name else None
 
 
 def _actions(missed: list[dict]) -> Iterator[list[dict]]:
-    """Replayed events by action, in the order they happened. A closed position carries no time of
-    its own and belongs to the fill before it."""
+    """Replayed events by action, in the order they happened. One without a time of its own belongs
+    to the event before it."""
     timed, last = [], float("-inf")
     for frame in missed:
         t = _missed_time(frame)
@@ -959,7 +959,8 @@ class _Builder:
     def _stop_of_missed(self, key, entry: dict) -> None:
         """The stop sent with a missed entry (D120). The replay has no `created` order: a working
         one is in the snapshot, at the price it has now. The entry order keeps the price it was
-        sent with, also after the stop was moved (docs/api-notes.md)."""
+        sent with, also after the stop was moved (docs/api-notes.md). A reversal is larger than the
+        position it opens, and the stop is for the position."""
         stop_id, price = entry.get("stop_loss_order_id"), entry.get("attached_stop_loss_price")
         if entry.get("status") != "filled" or not stop_id or stop_id in self.order_index:
             return
@@ -972,7 +973,7 @@ class _Builder:
             "status": "resting",
             "reduce_only": True,
             "side": "sell" if entry.get("side") == "buy" else "buy",
-            "size": entry.get("size"),
+            "size": entry.get("position_size_after") or entry.get("size"),
             "trigger_price": price,
         }
 

@@ -21,6 +21,12 @@ from .params import Param
 # =========================================================================== behavior patterns
 
 
+def _reached(value: float, limit: float) -> bool:
+    """A sum of money or R at the limit or past it. Results added up are off by a rounding error,
+    and a sum of exactly the limit has reached it."""
+    return value >= limit - EPS
+
+
 @register
 class FastReentry(Rule):
     template = "fast_reentry"
@@ -590,10 +596,10 @@ class PeakGiveback(Rule):
             return
         usd = self.p["unit"] == "usd"
         peak, now = (ctx.peak_net_usd, ctx.closed_net_usd) if usd else (ctx.peak_r, ctx.closed_r)
-        if peak <= 0 or peak < self.p["min_peak"]:
+        if peak <= 0 or not _reached(peak, self.p["min_peak"]):
             return
         given = (peak - now) / peak * 100
-        if given >= self.p["giveback_pct"]:
+        if _reached(given, self.p["giveback_pct"]):
             self.fired = True
             unit = "USD" if usd else "R"
             self.alert(
@@ -657,7 +663,7 @@ class TiltBurst(Rule):
             if c.exit_time > since and c.outcome.kind == "loss" and c.outcome.r is not None
         )
         by_entries = self.p["entries"] > 0 and len(self.entry_times) >= self.p["entries"]
-        by_loss = self.p["loss_r"] > 0 and loss >= self.p["loss_r"]
+        by_loss = self.p["loss_r"] > 0 and _reached(loss, self.p["loss_r"])
         if not (by_entries or by_loss):
             self.armed = True
             return
@@ -880,7 +886,7 @@ class RiskZone(Rule):
         if ev.kind != "exit" or self.fired:
             return
         result = ctx.closed_net_usd
-        if result >= self.p["threshold"]:
+        if _reached(result, self.p["threshold"]):
             self.fired = True
             self.alert(
                 ctx, ev.time, "risk_zone",
@@ -1134,7 +1140,9 @@ class DailyLimit(Rule):
         hit = (
             self.p["count"] == "trades" and ev.kind == "entry" and ctx.entries >= self.p["max"]
         ) or (
-            self.p["count"] != "trades" and ev.kind == "exit" and self._value(ctx) >= self.p["max"]
+            self.p["count"] != "trades"
+            and ev.kind == "exit"
+            and _reached(self._value(ctx), self.p["max"])
         )
         if hit:
             self.hit = True

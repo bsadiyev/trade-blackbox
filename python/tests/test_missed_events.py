@@ -170,7 +170,7 @@ def entry(t, oid="o1", stop_id="sl", stop_at=90.0):
 def leave(t, stop_too=True):
     """The frames of its exit by hand; `stop_too`: the stop that was working goes with it."""
     closed = {"id": "pos_1", "account_id": "acc_1", "market_id": "p|X", "status": "closed",
-              "close_reason": "user", "realized_pnl": 4.0}  # fmt: skip
+              "close_reason": "user", "closed_at": float(T0 + t), "realized_pnl": 4.0}  # fmt: skip
     frame = {"type": "position", "event": "closed", "seq": 9, "time": T0 + t, "position": closed}
     out = [fill(8, t, "o2", "sell", 1.0, 104.0, "flat", 0.0, pnl=4.0), rec("account", frame, t)]
     gone = stop_order(8, t, "sl", "sell", 1.0, 90.0, event="canceled", status="canceled")
@@ -191,6 +191,47 @@ def test_a_missed_entry_has_its_stop_and_its_r():
     assert (row["stop_at_entry"], row["initial_risk_usd"]) == ("90", "10")
     assert row["incomplete"] == "no_ticks" and row["result_r"] == "0.38"
     assert row["entry_time_utc"] == "2026-12-02T22:20:40.000Z"
+
+
+def held(t, event, pid, **fields):
+    base = {"id": pid, "account_id": "acc_1", "market_id": "p|X", "provider": "p", "symbol": "X"}
+    frame = {
+        "type": "position",
+        "event": event,
+        "seq": 9,
+        "time": T0 + t,
+        "position": base | fields,
+    }
+    return rec("account", frame, t)
+
+
+def test_the_stop_of_a_missed_reversal_covers_the_new_position_only():
+    """Long 1, then sold 3 with a stop and 1 more without: the stop is for 2 of the 3."""
+    at = 40 * S
+    turn = {"id": "o2", "account_id": "acc_1", "market_id": "p|X", "side": "sell", "size": 3.0,
+            "position_size_after": 2.0, "status": "filled", "type": "market",
+            "settled_at": float(T0 + at), "attached_stop_loss_price": 105.0,
+            "stop_loss_order_id": "sl_2"}  # fmt: skip
+    short = {"side": "short", "status": "open", "opened_at": float(T0 + at), "entry_price": 100.0}
+    day = [
+        *begin(),
+        *entry(20 * S, stop_id=""),
+        fill(5, at, "o2", "sell", 3.0, 100.0, "short", 2.0),
+        rec(
+            "account",
+            {"type": "order", "event": "filled", "seq": 6, "time": T0 + at, "order": turn},
+        ),
+        held(at, "closed", "pos_1", status="closed", closed_at=float(T0 + at), realized_pnl=0.0),
+        stop_order(7, at, "sl_2", "buy", 2.0, 105.0),
+        held(at, "opened", "pos_2", size=2.0, **short),
+        fill(8, 45 * S, "o3", "sell", 1.0, 100.0, "short", 3.0),
+        held(45 * S, "changed", "pos_2", size=3.0, **short),
+        heartbeat(60 * S),
+        heartbeat(90 * S),
+    ]
+    whole, cut = table(day)[1], table(broken(day, T0 + 30 * S, T0 + 60 * S))[1]
+    assert cut == whole
+    assert (cut["risk_usd_max"], cut["max_uncovered_size"]) == ("10", "1")
 
 
 def test_a_stop_placed_in_the_break_counts_from_then():
@@ -319,6 +360,26 @@ def test_live_a_long_outage_loses_no_alert(tmp_path):
     live.close()
     assert not live.failed
     assert ("stop_late", 1) in [(r["code"], r["trade_no"]) for r in file_alerts(tmp_path)]
+
+
+@pytest.mark.parametrize(
+    "frame", [{"type": "disconnect", "stream": "account"}, {"type": "start", "env": "sandbox"}]
+)
+def test_a_timer_waits_while_the_connection_is_down(tmp_path, frame):
+    """The 25 s without a stop run out while nothing is received; the position was closed by then,
+    which the firm tells only after the break."""
+    rules = {"s": {"template": "stop_within", "seconds": 25, "enabled": True}}
+    bought, _, _, opened = entry(20 * S)
+    day = [*begin(), bought, opened, heartbeat(28 * S), *leave(40 * S, stop_too=False)]
+    cut = on_time(broken([*day, heartbeat(55 * S), heartbeat(70 * S)], T0 + 30 * S, T0 + 55 * S))
+    at = next(i for i, r in enumerate(cut) if r["frame"].get("type") == "start")
+    cut[at] = {"recv_ms": T0 + 31 * S, "src": "meta", "frame": frame}
+    live, _ = make(tmp_path, rules, clock=Clock(T0))
+    live.catch_up(tmp_path / "none.jsonl", DAY)
+    run_live(live, live.clock, cut)
+    live.close()
+    assert not live.failed
+    assert [r for r in file_alerts(tmp_path) if r["code"] == "stop_late"] == []
 
 
 # --------------------------------------------------------------------------- the question
