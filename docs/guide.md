@@ -185,7 +185,8 @@ token to yourself. A second recipient, such as a mentor, gets only limit alerts 
 
 ## Limits
 
-- Only for MyFundedPerps accounts. An independent project, not made, endorsed or supported by the firm.
+- Only for MyFundedPerps accounts. An independent project in the firm's [Builders Program](https://myfundedperpetuals.com/builders), not the firm's
+  official software.
 - The program is for Windows 10 and 11 and is not code-signed yet.
 - On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
   terms](https://traderbox.norm.kz/privacy). "Send feedback" and "Request deletion" are on the account page, under

@@ -94,7 +94,7 @@ Same market as scenario 1: `record --market composite:XYZ100`, small size.
 
 ## Author's beta
 
-Stage 10 (D51). The owner is the only tester until the Builders Program brings others. Two parts: the mechanics on
+Stage 10 (D51). The owner is the only tester until other traders join the small beta (D111). Two parts: the mechanics on
 the sandbox, and behavior measured over weeks from the owner's own logs. On the sandbox the money is not the
 trader's own, so the states the alerts are for rarely appear there: behavior is measured only on a live
 MyFundedPerps account. Whether the beta runs on one is open.

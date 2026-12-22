@@ -73,6 +73,15 @@ Every entry carries the date the change was made.
   longer end a trade twice.
 - The flags `restart` and `gap` are said in words, and a trade without any price no longer says "some prices missed" too.
 
+### 2026-12-22 — In the MyFundedPerps Builders Program, and the README read anew
+- Trade Blackbox was accepted into the MyFundedPerps Builders Program. The README says so at the top and thanks the team;
+  the roadmap no longer waits for it before the beta with a wide circle of traders. The project stays independent and is
+  not the firm's official software.
+- README: the first lines say what the tool is for instead of what it does not do. A quick start for the website stands
+  before the one for the Windows program. The alerts are a list.
+- README, corrected: the key stays on your PC only with the Windows program or from source, the website stores it
+  encrypted; sound and Telegram come from the Windows program; the screens show the last digits of an account number.
+
 ## [0.4.12] — 2026-12-22
 
 ### 2026-12-22 — New picture
