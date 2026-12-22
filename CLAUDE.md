@@ -18,6 +18,10 @@ product, `quantower/` the original C# modules. `docs/roadmap.md` says which stag
   other or with the code.
 - Do what was agreed. List other things worth doing at the end and leave them alone.
 - Keep status messages short. When something breaks, say what broke, the cause and the fix.
+- When the same correction comes a second time, make it last: a test or a check where one can catch it, otherwise a rule
+  here. A rule needs a problem that was seen; a new model or an article alone is no reason for one.
+- A release pull request also compares `docs/roadmap.md` and `docs/testing.md` with what is released and corrects what is
+  out of date.
 
 ## Done means
 
