@@ -260,6 +260,30 @@ def test_two_stops_count_the_farthest_first():
     assert float(row["max_uncovered_size"]) == 0
 
 
+def test_a_result_the_firm_disagrees_with_is_flagged():
+    for told, flag in ((-1.0, "ok"), (-1.5, "firm_pnl_mismatch")):
+        records = [
+            fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0),
+            fill(2, 5000, "b", "sell", 1.0, 99.0, "flat", 0.0, pnl=-1.0),
+            closed(3, 5000, "user", told),
+        ]
+        (row,) = [trade_row(t) for t in rebuild(records).trades]
+        assert (row["result_usd_gross"], row["sanity"]) == ("-1", flag)
+
+
+def test_an_excursion_smaller_than_the_loss_is_flagged():
+    """The exit price counts as a price seen, so only a result that does not fit the prices of the
+    fills is larger than the excursion."""
+    for pnl, flag in ((-1.0, "ok"), (-2.0, "mae_lt_loss")):
+        records = [
+            fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0),
+            tick(1000, 99.5),
+            fill(2, 5000, "b", "sell", 1.0, 99.0, "flat", 0.0, pnl=pnl),
+        ]
+        (row,) = [trade_row(t) for t in rebuild(records).trades]
+        assert (row["mae_usd"], row["sanity"]) == ("1", flag)
+
+
 def test_cli_rebuild_writes_both_csv(tmp_path, capsys):
     assert main(["rebuild", "--file", str(FIXTURE), "--out", str(tmp_path)]) == 0
     trades = list(

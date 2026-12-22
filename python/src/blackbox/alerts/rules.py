@@ -1134,7 +1134,9 @@ class DailyLimit(Rule):
         hit = (
             self.p["count"] == "trades" and ev.kind == "entry" and ctx.entries >= self.p["max"]
         ) or (
-            self.p["count"] != "trades" and ev.kind == "exit" and self._value(ctx) >= self.p["max"]
+            self.p["count"] != "trades"
+            and ev.kind == "exit"
+            and self._value(ctx) >= self.p["max"] - EPS  # results added up are off by a rounding
         )
         if hit:
             self.hit = True

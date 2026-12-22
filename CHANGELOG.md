@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-22 — A limit reached exactly, and tests on random days
+- A daily loss of exactly the limit reaches it. Results added up are off by a rounding error in the last digit, so a loss
+  of $25.00 against a limit of $25 could be reported one trade later. The same holds for the limit in R.
+- The stop of a reversal made during a restart (D120) counts for the size of the new position, not for the whole order.
+  With an add after it, the largest risk and the size without a stop were wrong.
+- `docs/api-notes.md`: a closed position carries the time it was closed.
+- Tests: random days of a made-up firm are compared with a second calculation that shares no code with the program: the
+  trades, the alerts of the rules that count, the session screen, two accounts at once and breaks in the recording. New
+  tests of their own for the daily loss limit in USD, the two `sanity` flags and the timers during a lost connection.
+
 ### 2026-12-22 — What was missed during a restart is asked for (D120)
 - A recorder that starts again within about a minute and a half asks the firm for the events since the last time it heard
   from it. A trade opened, closed or both in that time is whole: its fills, the stop at its entry, R and its alerts.
