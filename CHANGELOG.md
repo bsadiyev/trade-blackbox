@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — Roadmap: three modes, and where the account lockout belongs
+- `docs/roadmap.md` has the plan for three modes, strict, balanced and free. A mode changes how firm the rules are, not
+  which rules are on. Free only watches and then recommends rules.
+- The account lockout is planned as a required part of the strict mode and an option in the others, after an active
+  beta. It is studied on the sandbox first. The roadmap now says that open trades have to be closed before an account
+  is locked.
+- `docs/api-notes.md` has what the firm documents of its Trader Lockout. The program does not change.
+
 ### 2026-12-24 — One account alone on the session screen (D143)
 - With two or more accounts the blocks under "Accounts" are buttons. A press shows that account alone: its open
   positions, trades, alerts, day result and figures. A second press, "Show all accounts" or a reload shows all again.

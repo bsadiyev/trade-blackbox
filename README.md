@@ -251,8 +251,11 @@ and a beta with a wide circle of traders.
 3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
    from the API, and recommended rules from your own behavior, each accepted by you.
 4. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
-5. **Account lockout** (opt-in). After a limit, the firm's lockout of the account, with a key of its own. Read-only stays
-   the default, and the tool places no orders.
+5. **Three modes.** Strict, for a week at least; balanced, as today; and free, which only watches and then recommends
+   the rules that fit your habits.
+6. **Account lockout**, after an active beta. After a limit the firm closes the account to new trades until the next
+   day: a part of the strict mode, an option in the others. It needs a key with trading permission and closes open
+   trades first. Without it the tool stays read-only.
 
 Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 

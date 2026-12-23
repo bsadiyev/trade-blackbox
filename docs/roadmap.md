@@ -207,20 +207,46 @@ Provider and model are decided at that stage.
 - Limits: this is not therapy and does not replace a professional. When answers show strong distress,
   the coach suggests professional help.
 
-## Account lockout, opt-in — planned
+## Three modes: strict, balanced, free — planned
+
+One strictness for everybody frightens a new trader away or gives way on a bad day. The trader chooses how firm the
+rules are. A mode changes only that; which rules are on, and their numbers, stay the trader's own.
+
+- **Strict**: for a trader who wants the rules to hold. It is turned on for a week at least, so that nobody jumps
+  between modes. The account lockout (below) is a required part of it once it is built.
+- **Balanced**: the settings lock as it is today. After a trading day without rule breaks the day plan may go one step
+  above a rule, for that day only; the size of the step is fixed, and the rule itself does not change.
+- **Free**: for a new trader, and for one who wants to learn their weak spots. Behavior is recorded and not judged.
+  After some trading days the tool shows which habits repeat and how the trades with them ended, and recommends rules
+  to turn on ("Recommendations from the trader's own behavior", above). The trader turns on each one; nothing changes
+  by itself.
+
+## Account lockout — planned, after the beta
 
 Alerts warn; the trader still decides. A lockout acts directly: after a daily limit or a day closed for rule breaks,
 the account stops accepting new trades. The firm offers it as Trader Lockout (`POST /v1/trader-lockout`, the same as
-Settings > Trading on its website). It is documented by the firm and not yet seen in recorded frames.
+Settings > Trading on its website). It is documented by the firm ([api-notes.md](api-notes.md)) and not yet seen in
+recorded frames.
 
+- **Where it belongs**: a required part of the strict mode, an option in the other two. Until it is built, the strict
+  mode works without it.
+- **When**: after the stages above have proven themselves with traders in an active beta. It is the first part of the
+  tool that acts on an account, so everything it relies on has to be right first.
+- **First, study it on the sandbox**: a lockout the trader turns on by hand, recorded from its start to its end, on a
+  flat account, with an open position and with a working order. The read-only key is enough to record it.
 - **A step without leaving read-only**: at "Day over" a link to the firm's own lockout setting, so the trader turns it
   on in one click; the tool reads whether the account is locked and until when.
 - **The lockout by the tool**: a lockout needs a key with trading permission, so it leaves the read-only boundary of
-  the project. It is decided at that stage, with a row in `decisions.md`, and the README, the notice before a key and
-  the repository rules change with it. Read-only stays the default; the lockout is opt-in, with its own key.
-- The tool never places, changes or cancels orders, also with such a key: the lockout is the only call that writes.
-- A lockout cannot be lifted early, neither by the trader nor by the firm's support. The trader chooses in advance,
-  outside a session, when it applies and for how long, and the choice follows the settings lock.
+  the project. It is decided at that stage, with a row in `decisions.md` and a security review, and the README, the
+  notice before a key and the repository rules change with it. A key with trading permission is asked for only where
+  the lockout is on; without it the tool stays read-only.
+- **Orders and positions**: on a locked account the trader can close nothing by hand, move no stop and cancel no
+  order. So the account has to be flat first: working orders are canceled and open positions closed at the market
+  price, and only then is it locked. The firm does all of it in the one lockout request (`close_trades_first`).
+  Whether that is enough is part of the study. The tool opens no trades, also with such a key.
+- **Agreed in advance**: neither the trader nor the firm's support can lift a lockout early. The trader says outside a
+  session which rules start it, that open trades are closed for it and how long it lasts, and the choice follows the
+  settings lock. Only complete data starts it: a gap in the recording never does.
 
 ## Later
 
