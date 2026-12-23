@@ -5,12 +5,12 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-23)
 
-- **Testing.** The author tests the released version (0.4.14) on the sandbox, on the website and in the Windows program
+- **Testing.** The author tests the released version (0.4.15) on the sandbox, on the website and in the Windows program
   (stage 10). What the tests find is fixed in short releases.
-- **Next: the small beta opens with 0.4.15 (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on
+- **Next: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on
   the website. In the program are the privacy and beta terms page, feedback and a deletion request from the website, a
   waiting list and account tools on the server (D112, D113), and room for 20 traders on one server (D128, D130, D131).
-  0.4.15 adds, so far, an email when recording stopped and when it is back (D132), a reminder at an entry without a day
+  0.4.15 added an email when recording stopped and when it is back (D132), a reminder at an entry without a day
   plan, and a report of every add after a limit (D133), the alert sounds, also on the website (D134), Settings of the
   website in sections (D135), a link to the feedback form on three pages (D136), trading hours by the trader's own
   clock on the website (D137), one set of words and shapes for alerts on every screen (D138), the Rules page in
@@ -129,10 +129,13 @@ has passed after parts D and E.
 | 0.4.12 | 2026-12-22 | The Overview shows the key in use (D117); a loss of more than 1 R says why (D118) |
 | 0.4.13 | 2026-12-22 | What was missed during a restart is judged and asked for (D119, D120); the day report for two environments and many adds, with the real state of the recorder (D121, D122); limits reached exactly; the Builders Program in the notice (D123) |
 | 0.4.14 | 2026-12-23 | Prices until midnight after a trade (D125); plus, minus and equals signs, tags that fit (D126); prices in files of an hour (D128); room on the disk watched (D130); days closed in turn (D131); Reports says that a report is being prepared |
+| 0.4.15 | 2026-12-23 | For the small beta: an email when recording stopped (D132), a reminder without a day plan and adds after a limit (D133), alert sounds (D134), Settings, Rules and the Guide in sections (D135, D139, D141), feedback links (D136), trading hours by the trader's clock (D137), one set of words and shapes (D138), first rules and a lock from the first trade (D140) |
 
-## Rules from a questionnaire — planned
+## Rules from a questionnaire — first part done (0.4.15)
 
-Setting up the rules is the longest step for a new trader. A short questionnaire makes it simpler.
+Setting up the rules is the longest step for a new trader. A short questionnaire makes it simpler. Done: four numbers and
+three questions about habits give the first rules, and "Quick setup" has them again at any time (D140). Planned is the
+longer form:
 
 - The trader answers questions about their trading and habits: markets, account size and the firm's daily loss limit,
   usual risk per trade, session hours, and what usually goes wrong (re-entries after a loss, adding to a loser, moving

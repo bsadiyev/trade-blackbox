@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.15] — 2026-12-23
+
+### 2026-12-23 — New pictures, and the guides for 0.4.15
+- The pictures of the README, of the website's start page and of the social preview show the words and shapes of D138.
+  The day report is taken again and shows the same.
+- `docs/docker.md`: what the update to 0.4.15 needs, and what to do before going back: an earlier version does not know
+  the choices of the card "Sounds" and does not start a recording with them. `docs/runbook.md` and `docs/server.md` say
+  the same for the program and the single recorder.
+- Roadmap: the first part of "Rules from a questionnaire" is done.
+
 ### 2026-12-23 — The Guide in sections (D141)
 - The page Guide has a menu: Getting started, Trading day, Signals, Questions, and the link to the full guide. It
   looks and works like Rules and Settings, and each section has its own address.
@@ -1727,7 +1737,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.14...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.15...HEAD
+[0.4.15]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.15
 [0.4.14]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.14
 [0.4.13]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.13
 [0.4.12]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.12
