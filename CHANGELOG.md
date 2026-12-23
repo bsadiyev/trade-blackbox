@@ -15,6 +15,8 @@ Every entry carries the date the change was made.
   the choices of the card "Sounds" and does not start a recording with them. `docs/runbook.md` and `docs/server.md` say
   the same for the program and the single recorder.
 - Roadmap: the first part of "Rules from a questionnaire" is done.
+- CI: the check of the server install waits until the supervisor has opened its socket. The Docker check also runs the
+  command for going back from `docs/docker.md` and compares the rules file after it.
 
 ### 2026-12-23 — The Guide in sections (D141)
 - The page Guide has a menu: Getting started, Trading day, Signals, Questions, and the link to the full guide. It
