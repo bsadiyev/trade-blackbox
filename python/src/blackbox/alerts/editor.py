@@ -20,7 +20,7 @@ from .engine import OUTCOME_PARAMS, TEMPLATES
 from .lock import in_force, last_lock, lock_records
 from .params import Param, SettingsError, validate
 from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
-from .words import OWN_RULES, change_text, choice_title, param_title
+from .words import OWN_RULES, change_text, choice_title, param_title, rule_title
 
 HEADER = "# Written by the Trade Blackbox app"
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -196,6 +196,35 @@ def from_form(
                 )
     s = parse(data, "the app page")
     return s if sound is None else replace(s, sound=dict(sound))
+
+
+def with_zone(s: Settings, zone: Any) -> Settings:
+    """`s` for the website: "local" is the clock of the computer that runs the rules, there the
+    server's, so a rule that goes by the clock gets `zone`, the time zone of the trader's browser
+    (D137). The other rules keep "local": a change nobody sees would make the whole rule wait for
+    the next trading day (D41)."""
+    clock = [
+        r.name
+        for r in s.rules
+        if r.settings.get("timezone") == "local" and r.settings.get("mode", "time") == "time"
+    ]
+    if not clock:
+        return s
+    if zone != "local":
+        data = settings_data(s)
+        for name in clock:
+            data["rules"][name]["timezone"] = zone
+        try:
+            return parse(data, "the app page")
+        except SettingsError:
+            pass  # no such zone
+    on = [r.name for r in s.rules if r.name in clock and r.settings["enabled"]]
+    if on:
+        raise SettingsError(
+            f"{rule_title(on[0])}: no time zone. Reload the page and save again, or type a name "
+            'such as "America/New_York".'
+        )
+    return s
 
 
 def with_sound(existing: Settings, values: Any, *, files: bool) -> Settings:

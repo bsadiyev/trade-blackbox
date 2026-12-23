@@ -454,6 +454,21 @@ def test_plan_rules_display_and_checkout_of_each_trader_stay_apart(own):
     assert a.get("/my/api/checkout", params={"day": "../../x"}).status_code == 404
 
 
+def test_trading_hours_go_by_the_clock_of_the_browser(own):
+    a, folder = recording(own, "a@example.com")
+    form = a.get("/my/api/rules").json()["current"]
+    form["rules"]["trading_hours"] = {"template": "trading_hours", "timezone": "local"}
+    r = mypost(a, "rules/save", {"settings": form})  # a page opened before the update
+    assert r.status_code == 400 and "Reload the page" in r.json()["message"]
+    assert not (folder / "alerts.toml").exists()
+    body = {"settings": form, "timezone": "Europe/Berlin"}
+    added = mypost(a, "rules/preview", body).json()["preview"]
+    assert mypost(a, "rules/save", body).status_code == 200 and added["first"]
+    saved = a.get("/my/api/rules").json()["current"]["rules"]
+    assert saved["trading_hours"]["timezone"] == "Europe/Berlin"
+    assert saved["session_deadline"]["timezone"] == "local"  # counted from the first fill
+
+
 def test_the_sounds_of_each_trader_stay_apart(own):
     a, folder = recording(own, "a@example.org")
     b, _ = recording(own, "b@example.org")

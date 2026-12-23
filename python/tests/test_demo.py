@@ -313,6 +313,18 @@ def test_saved_rules_apply_when_the_day_is_replayed(demos):
     assert status == 400 and not answer["ok"]
 
 
+def test_trading_hours_of_the_demo_go_by_the_clock_of_the_browser(demos):
+    found, _clock = demos
+    _token, demo = found.start("10.0.0.1")
+    settings = demo.rules_state()["current"]
+    settings["rules"]["trading_hours"] = {"template": "trading_hours"}
+    status, answer = demo.rules_action(True, {"settings": settings})
+    assert status == 400 and "no time zone" in answer["message"]
+    status, _ = demo.rules_action(True, {"settings": settings, "timezone": "Europe/Berlin"})
+    saved = demo.rules_state()["current"]["rules"]["trading_hours"]
+    assert status == 200 and saved["timezone"] == "Europe/Berlin"
+
+
 def test_a_signed_in_trader_keeps_the_rules_for_the_next_demo(demos, tmp_path):
     found, clock = demos
     token, demo = found.start("10.0.0.1", 7)

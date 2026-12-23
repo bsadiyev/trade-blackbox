@@ -83,7 +83,7 @@ class Param:
                 return value
             try:
                 ZoneInfo(str(value))
-            except (ZoneInfoNotFoundError, ValueError) as exc:
+            except (ZoneInfoNotFoundError, ValueError, OSError) as exc:  # OSError: far too long
                 raise SettingsError(bad) from exc
             return value
         raise AssertionError(f"unknown parameter kind {self.kind}")

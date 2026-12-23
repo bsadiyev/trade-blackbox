@@ -976,6 +976,14 @@ function offered(p, v) {
   return p.choices.map((c, i) => [c, p.choice_titles[i]]).filter(([c]) => !hide.includes(c) || (p.kind === "choice" && c === v));
 }
 
+// "local" is the clock of the computer that runs the rules: this one for the program, the server's for the
+// website. There the zone of this browser goes with every save and takes its place (D137)
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const zoneOf = (v) => onSite() && v === "local" ? ZONE : v;
+function nameZones(rows) {  // a rule that goes by the server's clock now: an edit to save
+  for (const v of Object.values(rows)) if (v.enabled && v.timezone && (v.mode || "time") === "time") v.timezone = zoneOf(v.timezone);
+}
+
 // one setting: its name in words, the control and what it does; the control carries the name as its label
 function field(p, values, changed = touched) {
   const row = el("div", "tb-pr");
@@ -1024,14 +1032,15 @@ function field(p, values, changed = touched) {
   } else {
     input = el("wa-input");
     input.spellcheck = false;
-    input.value = v;
+    input.value = p.kind === "timezone" ? zoneOf(v) : v;
     if (p.kind === "time") input.placeholder = "HH:MM";
     input.addEventListener("input", () => set((input.value || "").trim()));
     val.append(input);
   }
   if (input && p.kind !== "bool") input.label = p.title;
+  const allowed = p.kind === "timezone" && onSite() ? p.allowed.replace('"local" or ', "") : p.allowed;
   row.append(el("div", "tb-pr-name", p.title), val,
-    el("div", "tb-pr-ceil", p.help + (["bool", "choice", "choices"].includes(p.kind) ? "" : " Allowed: " + p.allowed + ".")));
+    el("div", "tb-pr-ceil", p.help + (["bool", "choice", "choices"].includes(p.kind) ? "" : " Allowed: " + allowed + ".")));
   return row;
 }
 
@@ -1203,6 +1212,7 @@ async function loadRules(keep) {
   const edited = form;
   rules = fresh;
   form = structuredClone(rules.current);
+  nameZones(form.rules);
   if (keep === "rules") form = withParts(edited, rules.current);
   else slotRules = {};
   if (keep === "notify") form = withParts(form, edited);
@@ -1255,7 +1265,7 @@ function showPreview(r) {
 
 $("saveNotify").addEventListener("click", async () => {
   if (rules.error) { say($("notifyMsg"), false, "The rules file cannot be read: see the Rules tab first."); return; }
-  const r = await post("api/rules/save", {settings: withParts(rules.current, form)});
+  const r = await post("api/rules/save", {settings: withParts(rules.current, form), timezone: ZONE});
   say($("notifyMsg"), r.ok, r.ok ? "Saved." + (state && state.recording.state !== "idle" ?
     " Recording is running: it applies when recording starts again." : "") : r.message);
   if (!r.ok) return;
@@ -1263,7 +1273,7 @@ $("saveNotify").addEventListener("click", async () => {
 });
 
 $("reviewRules").addEventListener("click", async () => {
-  const r = await post("api/rules/preview", {settings: payload()});
+  const r = await post("api/rules/preview", {settings: payload(), timezone: ZONE});
   if (!r.ok) { say($("rulesMsg"), false, r.message); return; }
   say($("rulesMsg"), true, "");
   showPreview(r);
@@ -1273,7 +1283,7 @@ $("reviewRules").addEventListener("click", async () => {
 
 $("saveRules").addEventListener("click", async () => {
   if (!reviewed) return;
-  const r = await post("api/rules/save", {settings: payload()});
+  const r = await post("api/rules/save", {settings: payload(), timezone: ZONE});
   say($("rulesMsg"), r.ok, r.message);
   if (r.ok) await loadRules("notify");
 });

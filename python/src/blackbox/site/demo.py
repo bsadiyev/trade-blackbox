@@ -39,7 +39,7 @@ from typing import Any
 
 from .. import __version__
 from ..alerts import parse
-from ..alerts.editor import current, form_schema, from_form, settings_data, write
+from ..alerts.editor import current, form_schema, from_form, settings_data, with_zone, write
 from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
 from ..alerts.params import SettingsError
@@ -349,6 +349,7 @@ class Demo:
         existing, _ = self._rules()
         try:
             new = from_form(body.get("settings"), {r.name for r in existing.rules})
+            new = with_zone(new, body.get("timezone"))
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
         answer: dict[str, Any] = {"ok": True, "preview": {"first": True, "changes": []}}
