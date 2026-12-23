@@ -45,6 +45,7 @@ MODULES = (
     "blackbox.inbox",
     "blackbox.logfiles",
     "blackbox.market_stream",
+    "blackbox.one_account",
     "blackbox.presses",
     "blackbox.prices",
     "blackbox.rawlog",
