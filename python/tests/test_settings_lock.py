@@ -168,7 +168,7 @@ def test_kept_meta_is_repeated_after_a_rotation(tmp_path):
         "type": "alert_settings", "effective": {"rules": {}}, "first": False, "changes": [],
         "carried": True,
     }  # fmt: skip
-    assert frames[2] == {"n": 2}
+    assert frames[2] == {"type": "price_file", "part": 0}  # the prices are in their own file
 
 
 def _record_once(tmp_path, **kw):

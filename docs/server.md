@@ -93,7 +93,11 @@ On the PC, in PowerShell (Windows has `scp`):
 
 ```powershell
 scp "LOGIN@SERVER:/var/lib/blackbox/events_2026-12-14.jsonl.gz" "$HOME\Documents\TradeBlackbox\"
+scp -r "LOGIN@SERVER:/var/lib/blackbox/prices_2026-12-14" "$HOME\Documents\TradeBlackbox\"
 ```
+
+The second line brings the prices of that day, for MAE and MFE. Days recorded by an older version have no such folder:
+their prices are in the first file.
 
 Every command on the PC reads the compressed form: `python -m blackbox rebuild --day 2026-12-14` gives the same trades
 as the server. Raw logs stay out of the repository, as on the PC.
@@ -230,6 +234,12 @@ A trader joins the waiting list when every place is taken, and an invited trader
 `BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account, each trader joining
 the waiting list, each message sent as feedback and each request to delete an account (D113). The privacy page promises
 that such a request is carried out within 7 days.
+
+`BLACKBOX_CHECK_LOG=1` in `keys.env` makes every worker keep the whole log of the day also as one file and compare it
+with the price files when the day is closed (D128). The supervisor's log then has one line a day for each trader:
+`price files hold the same N lines as the full log`, or `DIFFER`, and then the copy stays in the trader's folder
+`check/`. Off by default; it costs the disk a day of uncompressed prices for each trader. A day begun without it is
+not compared, so the first line comes after the second midnight in New York.
 
 In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes, and
 `BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is

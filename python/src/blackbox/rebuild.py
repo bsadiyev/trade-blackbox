@@ -41,7 +41,6 @@ from __future__ import annotations
 import bisect
 import copy
 import csv
-import gzip
 import json
 from array import array
 from collections.abc import Callable, Iterable, Iterator
@@ -54,7 +53,7 @@ from typing import Any
 from .accounts import META as ACCOUNTS_META
 from .accounts import Accounts, accounts_before
 from .days import trading_day
-from .logfiles import log_file
+from .logfiles import LOST_META, day_lines, log_file
 
 EPS = 1e-9
 SAME_OPEN_MS = 1000  # `opened_at` of a position is the time of its first fill (api-notes)
@@ -98,19 +97,24 @@ def read_log(path: Path, market: bool = True) -> Iterator[dict]:
     """Yield `{"recv_ms", "src", "frame"}` records; `.gz` is read transparently.
 
     A line that does not parse (e.g. cut off when the process was killed) is skipped.
-    `market=False` leaves out the market data, most of a day's log, without parsing it.
+    The prices come from their own files (D128), each at its place among the other lines.
+    `market=False` leaves them out, most of a day's log, without reading them.
     """
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rt", encoding="utf-8") as fh:
-        for line in fh:
-            if not market and '"src":"market"' in line[:48]:
-                continue
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(rec, dict) and isinstance(rec.get("frame"), (dict, list, str)):
-                yield rec
+    for line in day_lines(path, market):
+        rec = parse_line(line)
+        if rec is not None:
+            yield rec
+
+
+def parse_line(line: bytes) -> dict | None:
+    """The record of one line of a log, None when it is not one."""
+    try:
+        rec = json.loads(line)
+    except ValueError:
+        return None
+    if isinstance(rec, dict) and isinstance(rec.get("frame"), (dict, list, str)):
+        return rec
+    return None
 
 
 # --------------------------------------------------------------------------- model
@@ -523,6 +527,11 @@ class _Builder:
             if frame.get("stream") == "market":
                 self.market_down = True
                 self._close_windows()
+        elif src == "meta" and frame.get("type") == LOST_META:
+            # an hour of prices cannot be read (D128): a gap from the last tick to the next one
+            self.market_down = True
+            if self.last_tick is None:
+                self.last_tick = 0.0
         elif src == "meta" and frame.get("type") in ("subscribe", "unsubscribe", "idle"):
             self._window(frame)
         elif src == "meta" and frame.get("type") == "rotate":

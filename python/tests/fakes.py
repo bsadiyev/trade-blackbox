@@ -14,6 +14,8 @@ from typing import Any
 
 from websockets.asyncio.server import ServerConnection, serve
 
+from blackbox.logfiles import day_lines
+
 Script = Callable[[ServerConnection, int], Awaitable[None]]
 
 # Built from parts so no key-shaped literal appears in the source (see test_no_secrets.py).
@@ -124,8 +126,7 @@ class FakeRest:
 def read_log(data_dir: Path) -> list[dict]:
     lines: list[dict] = []
     for path in sorted(data_dir.glob("events_*.jsonl")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            lines.append(json.loads(line))
+        lines += [json.loads(line) for line in day_lines(path)]
     return lines
 
 

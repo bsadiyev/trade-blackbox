@@ -204,6 +204,7 @@ def _record(
         unattended=watch,
         companion=companion,
         prices=inputs_dir is not None,  # the hosted version: prices by session and position
+        full_copy=unattended and os.environ.get("BLACKBOX_CHECK_LOG") == "1",
     )
     start_ms = int(time.time() * 1000)
     try:
@@ -779,6 +780,7 @@ def _users(args: argparse.Namespace) -> int:
 
 def _status() -> int:
     """The state of the recorded days, from local files only: for a server (stage H2, D64)."""
+    from .logfiles import day_size
     from .rebuild import open_trades, read_log
     from .unattended import open_days
 
@@ -795,7 +797,7 @@ def _status() -> int:
         for rec in read_log(log, market=False):
             if rec.get("src") == "account":
                 last = rec.get("recv_ms")
-        size = log.stat().st_size / 1_000_000
+        size = day_size(log) / 1_000_000
         seen = "none yet" if last is None else f"{max(0, round((now - last) / 1000))} s ago"
         print(f"today {today}: log {size:.1f} MB, last account frame {seen}")
         print(f"open trades: {len(open_trades(log))}")
@@ -829,7 +831,7 @@ def _rebuild(day: str | None, file: str | None, out: str | None) -> int:
 
 def _compress(day: str | None) -> int:
     """Compress finished days, one or all. The day being recorded is left alone."""
-    from .logfiles import CompressError, compress_log
+    from .logfiles import CompressError, compress_day, day_size
 
     data_dir = _local_data_dir()
     today = trading_day(int(time.time() * 1000)).isoformat()
@@ -861,14 +863,14 @@ def _compress(day: str | None) -> int:
             print(f"nothing to compress in {data_dir}")
     failed = 0
     for path in logs:
-        size = path.stat().st_size
+        size = day_size(path)
         try:
-            packed = compress_log(path)
+            packed = compress_day(path)
         except CompressError as exc:
             failed += 1
             print(f"not compressed: {exc}", file=sys.stderr)
             continue
-        print(f"{packed.name}: {size / 1e6:.1f} MB -> {packed.stat().st_size / 1e6:.1f} MB")
+        print(f"{packed.name}: {size / 1e6:.1f} MB -> {day_size(packed) / 1e6:.1f} MB")
     return 1 if failed else 0
 
 

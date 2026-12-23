@@ -328,7 +328,9 @@ def test_markets_are_subscribed_and_dropped_one_by_one(tmp_path):
     lines = [json.loads(x) for x in next(tmp_path.glob("events_*.jsonl")).read_text().splitlines()]
     meta = [r["frame"] for r in lines if r["src"] == "meta"]
     kinds = [
-        (m["type"], m.get("market"), m.get("until_ms")) for m in meta if m["type"] != "connect"
+        (m["type"], m.get("market"), m.get("until_ms"))
+        for m in meta
+        if m["type"] not in ("connect", "price_file")
     ]
     assert kinds == [
         ("subscribe", "binance:BTCUSDT", None),
@@ -337,7 +339,8 @@ def test_markets_are_subscribed_and_dropped_one_by_one(tmp_path):
         ("unsubscribe", "composite:XYZ100", T0 + 5),
         ("idle", None, None),
     ]
-    assert FAKE_KEY not in next(tmp_path.glob("events_*.jsonl")).read_text()
+    for path in tmp_path.rglob("*.jsonl"):
+        assert FAKE_KEY not in path.read_text()
     # the console names each market (the log of a hosted worker)
     assert statuses == [
         "market data: connected",

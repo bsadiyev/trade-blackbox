@@ -56,6 +56,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 ### raw log
 - `events_<trading-day>.jsonl`, one JSON object per line, append-only, flushed per line.
 - Trading day = midnight `America/New_York` (the firm's daily loss reset).
+- The prices are beside it, `prices_<trading-day>/<NN>.jsonl`, a file for each hour (D128): they are about 98% of a day,
+  and only MAE, MFE and the open position need them. Each price line names its place in the events file, so `day_lines`
+  (`logfiles.py`) gives both back as one log in the order of writing; `LogTail` does the same while the day grows.
 - Never edited, never committed. Format: `docs/data-schema.md`.
 - A finished day can be compressed (`logfiles.py`, D62): written to a temporary file, read back, compared byte for byte,
   and only then the plain file is deleted. `log_file` gives every reader the form that exists.
@@ -65,7 +68,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   minutes after New York midnight (and at every start) closes the finished days whose log is still uncompressed and
   carries the `unattended` record: rebuild and report, messages, compression last. An interrupted closing is
   therefore simply done again; the summary can then come twice.
-- The rebuild and the compression run in a separate process, so frames are written without delay and the memory is
+- A minute after each hour it compresses the price file of that hour, checked byte for byte like a day, in a thread.
+- The rebuild and the compression of a day run in a separate process, so frames are written without delay and the memory is
   given back when it ends.
 - `Notices` repeats a message every minute for up to a day. Alerts keep their own queue, where a late one is dropped.
 - `LiveAlerts` asks for the settings of the new day at its first account frame, before that frame is judged.

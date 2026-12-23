@@ -2,7 +2,9 @@ import json
 from datetime import date
 
 from blackbox.days import trading_day_start_ms
+from blackbox.logfiles import log_file
 from blackbox.rawlog import RawLog, embed
+from blackbox.rebuild import read_log
 
 
 def lines_of(path):
@@ -61,8 +63,10 @@ def _rotation(tmp_path, old: date, new: date, utc_hour: int):
     log.write_frame("market", '{"n":1}', recv_ms=boundary - 1)
     log.write_frame("market", '{"n":2}', recv_ms=boundary)
     log.close()
-    old_lines = lines_of(tmp_path / f"events_{old.isoformat()}.jsonl")
-    new_lines = lines_of(tmp_path / f"events_{new.isoformat()}.jsonl")
+    old_lines, new_lines = (
+        [r for r in read_log(log_file(tmp_path, day)) if r["frame"].get("type") != "price_file"]
+        for day in (old, new)
+    )
     rotate = {"type": "rotate", "from_day": old.isoformat(), "to_day": new.isoformat()}
     assert [ln["frame"] for ln in old_lines] == [{"n": 1}, rotate]
     assert [ln["frame"] for ln in new_lines] == [rotate, {"n": 2}]

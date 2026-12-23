@@ -5,8 +5,11 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 
 | File | Written by | Status |
 |---|---|---|
-| `events_<day>.jsonl` | ingest (`record`) | implemented (stage 1) |
+| `events_<day>.jsonl` | ingest (`record`): everything but the prices | implemented (stage 1) |
 | `events_<day>.jsonl.gz` | `compress`, for a finished day, in place of the file above: the same lines | implemented (stage H2, D62) |
+| `prices_<day>/<NN>.jsonl` | ingest (`record`): the prices, a file for each hour of the day | implemented (D128) |
+| `prices_<day>/<NN>.jsonl.gz` | in place of the file above, the same lines: with `record --unattended` as soon as the hour is over, else `compress` | implemented (D128) |
+| `check/events_<day>.jsonl` | `record --unattended` with `BLACKBOX_CHECK_LOG=1`: the whole log as one file, to compare with when the day is closed | implemented (D128) |
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
@@ -40,6 +43,22 @@ One JSON object per line, append-only, flushed after every line.
 | `src` | `account` (account stream), `market` (market data), `rest` (REST response), `meta` (recorder's own markers) |
 | `frame` | The frame as received, untouched. REST: `{"method", "path", "status", "body"}` |
 
+**The prices** (`src` = `market`) are in files of their own since D128, `prices_<day>/<NN>.jsonl`. `<NN>` counts the
+hours since New York midnight: `00` to `23`, `24` on the autumn day with 25 hours. A price line has one more field:
+
+```json
+{"recv_ms": 1795500000123, "src": "market", "at": 48213, "frame": { ...exactly as received... }}
+```
+
+`at` is the length of `events_<day>.jsonl`, in bytes, when the line was written. Read together, a price comes after the
+last line of the events file that ends at `at` or before it. That gives the exact order of writing, also for two lines
+of the same millisecond and with the PC clock set back. `read_log` and `day_lines` read a day this way;
+`events_<day>.jsonl` alone has everything but the prices. Blank lines in it are padding after a power cut and carry
+nothing. Days recorded earlier have the prices in the events file and are read the same way.
+
+An hour that is gone or cannot be read costs its prices only: the trades and their results stay, and a trade that was open
+in that hour is flagged `tick_gap` or `no_ticks`.
+
 Socket frames are embedded as their **original text** (not parsed and re-serialized), so numbers keep their
 exact spelling; only line breaks are replaced by spaces. A frame that is not valid JSON is stored as a JSON
 string; a binary frame that is not UTF-8 as `{"binary_base64": "..."}`.
@@ -64,6 +83,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `subscribe` | `stream`, `message` (the `sub` message sent); since D76 with markets changed while recording also `market` (`provider:COIN`) and `reason` (`session`, `position`, since D125 `traded`: why it was wanted when it was subscribed) | After each subscribe on the market socket. With `market`: one market per `sub`, so it can be dropped alone |
 | `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
 | `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
+| `price_file` | `part` (the `<NN>` of the file) | A price file is opened, before its first price (D128). A reader that finds this line and no such file knows that the prices are gone |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
 | `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |

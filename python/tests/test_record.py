@@ -189,7 +189,7 @@ def test_end_to_end_frames_order_and_key_never_leaks(tmp_path):
     assert FAKE_KEY[len("fp_test_") :] not in market_req["path"] + "".join(market.received)
 
     # The key never reaches the log or the console.
-    for path in tmp_path.glob("events_*.jsonl"):
+    for path in tmp_path.rglob("*.jsonl"):
         assert FAKE_KEY.encode() not in path.read_bytes()
         assert FAKE_KEY[len("fp_test_") :].encode() not in path.read_bytes()
     assert all(FAKE_KEY not in s for s in statuses)

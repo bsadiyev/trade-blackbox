@@ -1,11 +1,13 @@
-"""Raw event log: `events_<trading-day>.jsonl`, the source of truth.
+"""Raw event log: `events_<trading-day>.jsonl`, the source of truth, and beside it the prices of the
+day, `prices_<trading-day>/<NN>.jsonl`, a file for each hour (D128, `logfiles.py`).
 
 One JSON object per line, append-only, flushed after every line:
 
     {"recv_ms": <epoch ms>, "src": "account" | "market" | "rest" | "meta", "frame": <frame>}
 
 Frames from the sockets are embedded as their **original text**, not parsed and re-serialized,
-so numbers keep their exact spelling (`1.10` stays `1.10`). The file follows the New York
+so numbers keep their exact spelling (`1.10` stays `1.10`). A price line also says how long the
+events file was when it was written (`"at": <bytes>`, after `src`). The file follows the New York
 trading day of each line's `recv_ms`; at the boundary a `rotate` meta frame closes the old file
 and opens the new one. Format: `docs/data-schema.md`.
 """
@@ -14,17 +16,21 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import time
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, TextIO
+from typing import IO, Any
 
-from .days import trading_day
+from .days import trading_day, trading_day_start_ms
+from .logfiles import PART_META, PRICE, copy_path, next_part, part_path, price_parts
 
 SOURCES = ("account", "market", "rest", "meta")
 HEARD_MAX_MS = 300_000  # `last_heard`: the firm replays about 100 s, older times are of no use
 BLOCK = 1 << 20
+HOUR_MS = 3_600_000
+PAD_MAX = 1 << 20
 
 
 def now_ms() -> int:
@@ -103,14 +109,53 @@ def _lines_from_end(path: Path) -> Iterator[bytes]:
             yield rest
 
 
-class RawLog:
-    """Append-only writer. Single writer by design: all callers run in one asyncio thread."""
+def _appending(path: Path) -> IO[bytes]:
+    """Open to append, on a line of its own when a crash cut the last one."""
+    fh = open(path, "ab")
+    size = os.fstat(fh.fileno()).st_size
+    if size:
+        with open(path, "rb") as old:
+            old.seek(size - 1)
+            if old.read(1) != b"\n":
+                _put(fh, "\n")
+    return fh
 
-    def __init__(self, data_dir: Path, clock: Callable[[], int] = now_ms) -> None:
+
+def _put(fh: IO[bytes], text: str) -> None:
+    fh.write(text.encode("utf-8"))
+    fh.flush()
+
+
+def _last_place(log: Path) -> int:
+    """The place in the events file that the newest price line names."""
+    parts = price_parts(log)
+    if not parts or parts[-1][1].suffix == ".gz":
+        return 0
+    for line in _lines_from_end(parts[-1][1]):
+        m = PRICE.match(line)
+        if m:
+            return int(m[3])
+    return 0
+
+
+class RawLog:
+    """Append-only writer. Single writer by design: all callers run in one asyncio thread.
+
+    `copy`: the whole log also as one file, `check/events_<day>.jsonl`, to compare the price files
+    with when the day is closed (D128)."""
+
+    def __init__(
+        self, data_dir: Path, clock: Callable[[], int] = now_ms, *, copy: bool = False
+    ) -> None:
         self.data_dir = Path(data_dir)
         self.clock = clock
+        self.copy = copy
         self._day: date | None = None
-        self._file: TextIO | None = None
+        self._day_start = 0
+        self._file: IO[bytes] | None = None
+        self._copy: IO[bytes] | None = None
+        self._prices: IO[bytes] | None = None
+        self._part = 0  # no price goes into a file before this one any more
         # Called with every record after its line is written (stage 7: live alerts). It must not
         # raise: a write comes from a stream, and the log comes first.
         self.listener: Callable[[dict], None] | None = None
@@ -132,7 +177,10 @@ class RawLog:
         if recv_ms is None:
             recv_ms = self.clock()
         self._ensure_file(recv_ms)
-        self._line(src, frame_text, recv_ms)
+        if src == "market":
+            self._price(frame_text, recv_ms)
+        else:
+            self._line(src, frame_text, recv_ms)
 
     def write_frame(self, src: str, raw: str | bytes, recv_ms: int | None = None) -> Any:
         """Write a frame as received; return its parsed JSON (None if not JSON)."""
@@ -151,21 +199,73 @@ class RawLog:
         self._kept[kind] = {"type": kind, **fields, "carried": True}
 
     def roll(self) -> None:
-        """Switch to the file of the current day now, instead of with the next line."""
+        """Switch to the files of the current day and hour now, instead of with the next line."""
         if self._file is not None:
-            self._ensure_file(self.clock())
+            now = self.clock()
+            self._ensure_file(now)
+            hour = self._hour(now)
+            if hour > self._part:
+                self._close_prices()
+                self._part = hour
+
+    def finished_prices(self) -> list[Path]:
+        """The price files of today that nothing is written to any more, not compressed yet."""
+        self.roll()
+        if self.path is None:
+            return []
+        parts = price_parts(self.path)
+        return [path for n, path in parts if n < self._part and path.suffix != ".gz"]
 
     def close(self) -> None:
-        if self._file is not None:
-            self._file.close()
-            self._file = None
+        self._close_prices()
+        for fh in (self._file, self._copy):
+            if fh is not None:
+                fh.close()
+        self._file = self._copy = None
 
-    def _line(self, src: str, frame_text: str, recv_ms: int) -> None:
+    def _line(self, src: str, frame_text: str, recv_ms: int, copied: bool = True) -> None:
         assert self._file is not None
-        self._file.write(f'{{"recv_ms":{recv_ms},"src":"{src}","frame":{frame_text}}}\n')
-        self._file.flush()
+        line = f'{{"recv_ms":{recv_ms},"src":"{src}","frame":{frame_text}}}\n'
+        _put(self._file, line)
+        if copied and self._copy is not None:
+            _put(self._copy, line)
+        self._tell(src, frame_text, recv_ms)
+
+    def _tell(self, src: str, frame_text: str, recv_ms: int) -> None:
         if self.listener is not None:
             self.listener({"recv_ms": recv_ms, "src": src, "frame": json.loads(frame_text)})
+
+    def _price(self, frame_text: str, recv_ms: int) -> None:
+        assert self._file is not None
+        hour = self._hour(recv_ms)
+        if self._prices is None or hour > self._part:
+            self._open_prices(max(hour, self._part), recv_ms)
+        assert self._prices is not None
+        place = os.fstat(self._file.fileno()).st_size
+        head, rest = f'{{"recv_ms":{recv_ms},"src":"market"', f',"frame":{frame_text}}}\n'
+        _put(self._prices, f'{head},"at":{place}{rest}')
+        if self._copy is not None:
+            _put(self._copy, head + rest)
+        self._tell("market", frame_text, recv_ms)
+
+    def _hour(self, recv_ms: int) -> int:
+        return (recv_ms - self._day_start) // HOUR_MS
+
+    def _open_prices(self, hour: int, recv_ms: int) -> None:
+        self._close_prices()
+        assert self.path is not None
+        self._part = next_part(self.path, hour)
+        path = part_path(self.path, self._part)
+        path.parent.mkdir(exist_ok=True)
+        self._prices = _appending(path)
+        # after the file is there: a reader that finds this line and no file knows it is gone
+        text = json.dumps({"type": PART_META, "part": self._part})
+        self._line("meta", text, recv_ms, copied=False)
+
+    def _close_prices(self) -> None:
+        if self._prices is not None:
+            self._prices.close()
+            self._prices = None
 
     def _ensure_file(self, recv_ms: int) -> None:
         day = trading_day(recv_ms)
@@ -178,10 +278,22 @@ class RawLog:
                 {"type": "rotate", "from_day": old_day.isoformat(), "to_day": day.isoformat()}
             )
             self._line("meta", rotate, recv_ms)
-            self._file.close()
+            self.close()
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self._file = open(self.path_for(day), "a", encoding="utf-8", newline="\n")
-        self._day = day
+        path = self.path_for(day)
+        self._file = _appending(path)
+        self._day, self._day_start, self._part = day, trading_day_start_ms(day), 0
+        size = os.fstat(self._file.fileno()).st_size
+        # A power cut can lose the end of the events file and keep prices written after it. Blank
+        # lines take its place, so no price comes to stand among the lines of this run.
+        missing = _last_place(path) - size
+        if 0 < missing <= PAD_MAX:
+            _put(self._file, "\n" * missing)
+        if self.copy:
+            copy = copy_path(self.data_dir, day)
+            if not size or copy.is_file():  # begun with the day, or not at all
+                copy.parent.mkdir(exist_ok=True)
+                self._copy = _appending(copy)
         if rotate is not None:
             self._line("meta", rotate, recv_ms)
             for frame in self._kept.values():

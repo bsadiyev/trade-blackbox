@@ -62,14 +62,16 @@ async def record(
     unattended: Unattended | None = None,
     companion: Companion | None = None,
     prices: bool = False,
+    full_copy: bool = False,
     clock: Callable[[], int] = now_ms,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code.
     `unattended` (stage H2, D63): closes finished days and reports trouble; no risk snapshots.
     `companion` (stage H4 part C1, D75): the inputs and the day view of the website's screens.
     `prices` (stage H4 part C3, D76): the markets change while recording, by the session and the
-    open positions (`prices.py`); `markets` is then ignored."""
-    log = RawLog(data_dir, clock)
+    open positions (`prices.py`); `markets` is then ignored.
+    `full_copy` (D128): also the whole log as one file, compared when a day is closed."""
+    log = RawLog(data_dir, clock, copy=full_copy)
     accounts = Accounts()
 
     def learn(rec: dict) -> None:

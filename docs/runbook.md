@@ -123,7 +123,8 @@ python -m blackbox record --market binance:BTCUSDT
   `SYMBOL` is the market's `coin` from `GET /v1/markets`, not the terminal's display name:
   NAS100-USD on the Composite venue is `--market composite:XYZ100` (about 13 ticks a second).
   Without `--market` only the account stream and REST are recorded.
-- Writes `events_<trading-day>.jsonl` into the data folder (`Documents\TradeBlackbox`, or `FP_DATA_DIR`).
+- Writes `events_<trading-day>.jsonl` into the data folder (`Documents\TradeBlackbox`, or `FP_DATA_DIR`), and the prices
+  into the folder `prices_<trading-day>` beside it, a file for each hour. Copy or move a day with both.
   The file switches at midnight New York time (04:00 UTC in summer, 05:00 UTC in winter);
   a `rotate` line closes the old file and opens the new one. Restarting on the same day appends to the same file.
 - The console shows one line per connect, disconnect and start-up REST call. It never shows frame contents,
@@ -170,7 +171,7 @@ python -m blackbox rebuild --day 2026-12-02
 python -m blackbox compress
 ```
 
-- Turns the raw log of every finished day into `events_<day>.jsonl.gz`, about 17 times smaller. `--day YYYY-MM-DD` does
+- Turns the raw log of every finished day, with its prices, into `.gz` files, about 17 times smaller. `--day YYYY-MM-DD` does
   one day. Every command and the app read both forms.
 - The plain file is deleted only after the compressed one was read back and compared. Today's log is left alone.
 
@@ -186,6 +187,7 @@ or the app. On a Linux server it runs as a service: [server.md](server.md).
 - At 00:03 New York time (10:03 at UTC+5) the finished day is closed: tables, report, the day summary to Telegram, then
   the log is compressed. If the program was off at that time, the day is closed at the next start. Only days
   recorded with this option are touched.
+- The prices of each hour are compressed a minute after it is over.
 - The summary comes every day, with no trades too. If it does not come, look at the computer. Keep the summary on.
 - Telegram also tells: no account stream for 5 minutes, the stream back, prices refused, the key refused, a day that
   could not be closed. With the whole connection down one message comes afterwards, with the time it lasted.

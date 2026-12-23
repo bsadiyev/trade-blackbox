@@ -15,21 +15,23 @@ sent anywhere (D53, D56).
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from .accounts import Accounts, accounts_hidden, read_accounts
 from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .assets import PREFIX, asset
 from .chronology import chronology, day_ends
 from .days import trading_day
-from .logfiles import log_file
+from .logfiles import PriceReader, day_lines, in_order, log_file
 from .presses import (
     KINDS,
     day_close,
@@ -38,7 +40,7 @@ from .presses import (
     record_press,
     start_presses,
 )
-from .rebuild import _Builder, builder_for, read_log
+from .rebuild import _Builder, builder_for, parse_line, read_log
 from .session import PAUSE_CODES, fold_alerts
 from .view import _Status, day_views, feed_of, view_of
 
@@ -111,7 +113,8 @@ def report_html(
 
 
 class LogTail:
-    """The records of a raw log that grows, read incrementally (only complete lines).
+    """The records of a raw log that grows, read incrementally (only complete lines), the prices
+    from their own files (D128) in the same order as `read_log` gives them.
 
     Without a `sink` the records are kept in `records`; with one each new record is handed to it
     and not kept, so a long day of prices is not held twice (the day view keeps what it needs)."""
@@ -121,41 +124,50 @@ class LogTail:
         self.records: list[dict] = []
         self._sink = sink if sink is not None else self.records.append
         self._offset = 0
-        self._partial = b""
+        self._prices = PriceReader(path, growing=True)
+        self._early: list[tuple[int, bytes]] = []  # prices from after the events read so far
 
     def poll(self) -> int:
         """Read lines appended since the last call; return how many records were added."""
         if self.path.suffix == ".gz":  # a finished day: read once
-            if not self._offset:
-                self._offset = 1
-                added = 0
-                for rec in read_log(self.path):
-                    self._sink(rec)
-                    added += 1
-                return added
-            return 0
+            if self._offset:
+                return 0
+            self._offset = 1
+            return self._hand(day_lines(self.path))
         try:
-            with open(self.path, "rb") as fh:
-                fh.seek(self._offset)
-                chunk = fh.read()
+            fh = open(self.path, "rb")
         except FileNotFoundError:
             return 0
-        if not chunk:
-            return 0
-        self._offset += len(chunk)
-        data = self._partial + chunk
-        lines = data.split(b"\n")
-        self._partial = lines.pop()  # incomplete last line, finished by a later write
+        with fh:
+            # The events file is measured first: every price written before its last line is on the
+            # disk by now, so no line is handed over before a price that came earlier.
+            size = os.fstat(fh.fileno()).st_size
+            return self._hand(in_order(self._events(fh, size), self._due(size), self._prices))
+
+    def _hand(self, lines: Iterable[bytes]) -> int:
         added = 0
         for line in lines:
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(rec, dict) and isinstance(rec.get("frame"), (dict, list, str)):
+            rec = parse_line(line)
+            if rec is not None:
                 self._sink(rec)
                 added += 1
         return added
+
+    def _events(self, fh: IO[bytes], size: int) -> Iterator[tuple[int, bytes]]:
+        fh.seek(self._offset)
+        for line in fh:
+            if not line.endswith(b"\n") or self._offset + len(line) > size:
+                return  # finished by a later write
+            self._offset += len(line)
+            yield self._offset, line
+
+    def _due(self, size: int) -> Iterator[tuple[int, bytes]]:
+        early, self._early = self._early, []
+        for place, line in chain(early, self._prices.read()):
+            if place > size:
+                self._early.append((place, line))
+            else:
+                yield place, line
 
 
 class _Reader:

@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from .accounts import META as ACCOUNTS_META
+from .logfiles import day_lines, one_file
 
 ORDER_KEYS = {"order_id", "parent_order_id", "stop_loss_order_id", "take_profit_order_id"}
 ID_KIND_BY_PARENT = {
@@ -150,9 +151,9 @@ def anonymize_lines(lines: Iterable[str]) -> tuple[list[str], dict[str, int]]:
 
 
 def anonymize_file(src: Path, dst: Path) -> dict[str, int]:
-    opener = gzip.open if src.suffix == ".gz" else open
-    with opener(src, "rt", encoding="utf-8") as fh:
-        out, counts = anonymize_lines(fh.read().splitlines())
+    # one file, also of a day with the prices in files of their own (D128)
+    lines = [x.decode("utf-8").rstrip("\r\n") for x in one_file(day_lines(src))]
+    out, counts = anonymize_lines(lines)
     dst.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(dst, "wt", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(out) + "\n")

@@ -1,18 +1,44 @@
-"""Raw log files on disk: one day as `events_<day>.jsonl`, or compressed as `events_<day>.jsonl.gz`.
+"""Raw log files on disk. One trading day is
 
-A finished day may be compressed (about 17 to 1); the lines inside stay byte for byte the same, and
-every reader opens both forms (stage H2, D62). The day being recorded is never compressed.
+- `events_<day>.jsonl`: the account stream, the REST answers and the recorder's own lines;
+- `prices_<day>/<NN>.jsonl`: the price lines, a file for each hour of the day (D128). `<NN>` counts
+  the hours since midnight in New York.
+
+Either may be compressed (`.gz`, about 17 to 1): the lines inside stay byte for byte the same, and
+every reader opens both forms (D62). An hour is compressed when it is over, the events file when the
+day is; what is being written never is.
+
+A price line says how many bytes the events file had when it was written (`at`), so both are read
+back in the exact order of writing, also when two lines have the same time or the clock was set.
+Days recorded before D128 have the prices in the events file; they are read the same way.
 """
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import os
+import re
 import shutil
+import zlib
+from collections.abc import Iterable, Iterator
 from datetime import date
+from itertools import zip_longest
 from pathlib import Path
+from typing import IO
 
 CHUNK = 1 << 20
+MARKET = b'"src":"market"'
+PRICE = re.compile(rb'(\{"recv_ms":(\d+),"src":"market"),"at":(\d+)')
+PART = re.compile(r"(\d\d)\.jsonl(\.gz)?")
+# written into the events file when a price file is opened: a missing file is noticed by it
+PART_META = "price_file"
+_PART_LINE = re.compile(
+    rb'\{"recv_ms":(\d+),"src":"meta","frame":\{"type": "price_file", "part": (\d+)'
+)
+LOST_META = "prices_lost"  # never in a file: a reader puts it where prices cannot be read
+COPY_DIR = "check"
+UNREADABLE = (OSError, EOFError, zlib.error)
 
 
 class CompressError(Exception):
@@ -29,6 +55,215 @@ def log_file(data_dir: Path, day: date | str) -> Path:
 
 def packed_path(plain: Path) -> Path:
     return plain.with_name(plain.name + ".gz")
+
+
+def open_log(path: Path) -> IO[bytes]:
+    return gzip.open(path, "rb") if path.suffix == ".gz" else open(path, "rb")
+
+
+# --------------------------------------------------------------------------- the prices of a day
+
+
+def price_folder(log: Path) -> Path | None:
+    """Where the prices of a day are, from its events file. None for a file of another name."""
+    name = log.name.split(".")[0]
+    if not name.startswith("events_"):
+        return None
+    return log.with_name("prices_" + name.removeprefix("events_"))
+
+
+def part_path(log: Path, part: int) -> Path:
+    folder = price_folder(log)
+    assert folder is not None
+    return folder / f"{part:02d}.jsonl"
+
+
+def price_parts(log: Path) -> list[tuple[int, Path]]:
+    """The price files of a day in order, each once: the plain one when both forms are there."""
+    folder = price_folder(log)
+    try:
+        names = sorted(os.listdir(folder)) if folder is not None else []
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    found: dict[int, Path] = {}
+    for name in names:  # "07.jsonl" sorts before "07.jsonl.gz"
+        m = PART.fullmatch(name)
+        if m:
+            found.setdefault(int(m[1]), folder / name)
+    return sorted(found.items())
+
+
+def next_part(log: Path, hour: int) -> int:
+    """The price file to write in this hour. Never one before the newest, and never one already
+    compressed: after a restart or with the clock set back the next number is taken."""
+    part = max([hour, *(n for n, _ in price_parts(log))])
+    while packed_path(part_path(log, part)).exists():
+        part += 1
+    return part
+
+
+def _open_part(path: Path) -> IO[bytes]:
+    try:
+        return open_log(path)
+    except FileNotFoundError:
+        if path.suffix == ".gz":
+            raise
+        return open_log(packed_path(path))  # compressed since the folder was listed
+
+
+def _lost(recv_ms: int, part: int) -> bytes:
+    return b'{"recv_ms":%d,"src":"meta","frame":{"type":"%s","part":%d}}\n' % (
+        recv_ms,
+        LOST_META.encode(),
+        part,
+    )
+
+
+def _price(line: bytes) -> tuple[int, bytes, int] | None:
+    """(place in the events file, the line without it, its time), None for a line cut short."""
+    m = PRICE.match(line)
+    return (int(m[3]), m[1] + line[m.end() :], int(m[2])) if m else None
+
+
+class PriceReader:
+    """The price lines of a day in the order they were written, each with its place in the events
+    file. `growing`: read again while the day is recorded, it goes on where it stopped."""
+
+    def __init__(self, log: Path, growing: bool = False) -> None:
+        self.log = log
+        self.growing = growing
+        self.part = 0  # the file being read, how far, and the place and time of its last price
+        self.offset = 0
+        self.last: tuple[int, int] | None = None
+        self.broken: set[int] = set()  # files without one readable line
+
+    def read(self) -> Iterator[tuple[int, bytes]]:
+        for part, path in price_parts(self.log):
+            if part < self.part:
+                continue
+            if part > self.part:
+                self._go_to(part)
+            packed = path.suffix == ".gz"
+            try:
+                with _open_part(path) as fh:
+                    packed = isinstance(fh, gzip.GzipFile)
+                    fh.seek(self.offset)
+                    for line in fh:
+                        if not line.endswith(b"\n"):
+                            break  # being written, or cut by a crash
+                        self.offset += len(line)
+                        found = _price(line)
+                        if found is not None:
+                            self.last = found[0], found[2]
+                            yield found[0], found[1]
+            except UNREADABLE:
+                if self.growing and not packed:
+                    return  # the file being written: the next look goes on here
+                if self.last is not None:
+                    yield self.last[0], _lost(self.last[1], part)
+                else:
+                    self.broken.add(part)
+                packed = True  # the other files are read all the same
+            if packed:  # it grows no more
+                self._go_to(part + 1)
+
+    def _go_to(self, part: int) -> None:
+        self.part, self.offset, self.last = part, 0, None
+
+    def lost_at(self, line: bytes) -> bytes | None:
+        """The mark to put after this line of the events file: it opens a price file which is gone
+        or cannot be read at all."""
+        m = _PART_LINE.match(line)
+        if m is None:
+            return None
+        part = int(m[2])
+        path = part_path(self.log, part) if price_folder(self.log) is not None else None
+        if path is not None and part not in self.broken:
+            if path.exists() or packed_path(path).exists():
+                return None
+        return _lost(int(m[1]), part)
+
+
+def in_order(
+    events: Iterator[tuple[int, bytes]], prices: Iterable[tuple[int, bytes]], reader: PriceReader
+) -> Iterator[bytes]:
+    """Both as one log. `events`: each line with the place where it ends."""
+
+    def told(line: bytes) -> Iterator[bytes]:
+        yield line
+        lost = reader.lost_at(line)
+        if lost is not None:
+            yield lost
+
+    waiting = next(events, None)
+    for place, price in prices:
+        while waiting is not None and waiting[0] <= place:
+            yield from told(waiting[1])
+            waiting = next(events, None)
+        yield price
+    while waiting is not None:
+        yield from told(waiting[1])
+        waiting = next(events, None)
+
+
+def _with_ends(fh: IO[bytes]) -> Iterator[tuple[int, bytes]]:
+    end = 0
+    for line in fh:
+        end += len(line)
+        yield end, line
+
+
+def day_lines(log: Path, market: bool = True) -> Iterator[bytes]:
+    """The lines of a day as they were written. `market=False` leaves the prices out."""
+    with open_log(log) as fh:
+        if market:
+            reader = PriceReader(log)
+            yield from in_order(_with_ends(fh), reader.read(), reader)
+        else:
+            for line in fh:
+                if MARKET not in line[:48]:
+                    yield line
+
+
+def one_file(lines: Iterable[bytes]) -> Iterator[bytes]:
+    """Without what only a day in several files has: the log as one file, as before D128."""
+    return (x for x in lines if x.strip() and not _PART_LINE.match(x))
+
+
+def day_size(log: Path) -> int:
+    """Bytes on the disk: the events file and the prices."""
+    size = 0
+    for path in [log, *(p for _, p in price_parts(log))]:
+        with contextlib.suppress(FileNotFoundError):  # compressed just now
+            size += path.stat().st_size
+    return size
+
+
+# --------------------------------------------------------------------------- the full copy (D128)
+
+
+def copy_path(data_dir: Path, day: date | str) -> Path:
+    return Path(data_dir) / COPY_DIR / f"events_{day}.jsonl"
+
+
+def compare_copy(data_dir: Path, day: str) -> str | None:
+    """Whether the files of a day hold what the full copy of its log holds, line by line. An equal
+    copy is deleted, a different one stays. None when the day has no copy."""
+    copy = copy_path(data_dir, day)
+    if not copy.is_file():
+        return None
+    count = 0
+    with open(copy, "rb") as fh:
+        full = (x for x in fh if x.strip())
+        for mine, theirs in zip_longest(one_file(day_lines(log_file(data_dir, day))), full):
+            count += 1
+            if mine != theirs:
+                return f"day {day}: price files DIFFER from the full log at line {count}; {copy}"
+    copy.unlink()
+    return f"day {day}: price files hold the same {count} lines as the full log"
+
+
+# --------------------------------------------------------------------------- compression
 
 
 def _same(plain: Path, packed: Path) -> bool:
@@ -76,3 +311,12 @@ def compress_log(plain: Path) -> Path:
             f"{plain.name} is in use and stays beside {packed.name}; compress again later"
         ) from exc
     return packed
+
+
+def compress_day(log: Path) -> Path:
+    """Compress the prices of a finished day, then its events file: that one plain is the mark of a
+    day not closed yet, so it comes last. Raises `CompressError`."""
+    for _, path in price_parts(log):
+        if path.suffix != ".gz":
+            compress_log(path)
+    return compress_log(log)
