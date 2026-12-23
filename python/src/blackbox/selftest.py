@@ -81,6 +81,7 @@ SITE_MODULES = (
     "blackbox.site.totp",
     "blackbox.site.users",
     "blackbox.site.workers",
+    "blackbox.site.watch",
     "blackbox.site.web",
 )
 

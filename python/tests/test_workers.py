@@ -416,6 +416,72 @@ def test_the_turns_are_kept_when_the_supervisor_replaces_its_code(tmp_path, monk
     asyncio.run(go())
 
 
+# ---- whether the firm's stream reaches it (D132)
+
+
+def test_a_worker_records_from_its_first_frame_until_the_stream_is_silent(tmp_path):
+    async def go():
+        clock = Clock()
+        sup, workers, launcher, _, _ = make(tmp_path, clock=clock)
+        await sup.handle(put(sup, 7))
+        await settle()
+
+        def now() -> tuple[bool, int]:
+            d = workers.describe(7)
+            return d["recording"], d["changed_ms"]
+
+        start = int(clock.t * 1000)
+        clock.t += 3
+        assert workers.describe(7)["state"] == RUNNING and now() == (False, start)
+        launcher.outputs[0]("12:00:00 account stream: up")
+        assert now() == (True, start + 3_000)
+        clock.t += 1000
+        launcher.outputs[0]("12:00:00 an account stream: up and running")  # not the line
+        launcher.outputs[0](f"12:00:00 account stream: down since {start + 700_000}")
+        assert now() == (False, start + 700_000)
+        # it ends and starts again without a frame: the same interruption
+        launcher.handles[0].end(1)
+        await settle()
+        assert len(launcher.started) == 2 and now() == (False, start + 700_000)
+        launcher.outputs[1]("account stream: up")
+        assert now() == (True, start + 1_003_000)
+        launcher.outputs[1]("account stream: down since 99999999999999")  # never in the future
+        assert now() == (False, start + 1_003_000)
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_the_stream_is_known_after_the_supervisor_replaces_its_code(tmp_path, monkeypatch):
+    async def go():
+        sup, workers, launcher, _, _ = make(tmp_path)
+        for uid in (7, 8, 9):
+            await sup.handle(put(sup, uid))
+        await settle()
+        launcher.outputs[0]("account stream: up")
+        monkeypatch.setattr(FakeHandle, "fd", lambda self: 5)
+        monkeypatch.setattr("os.set_inheritable", lambda fd, on: None)
+        states = workers.handoff()
+        for name in ("recording", "changed_ms"):  # handed over by a release before D132
+            del states[2][name]
+
+        async def take(pid, fd, output):
+            return FakeHandle(pid - 1000)
+
+        monkeypatch.setattr("blackbox.site.workers.Adopted.take", take)
+        _, after, _, _, _ = make(tmp_path / "new")
+        for state in states:
+            await after.adopt(state)
+        for uid in (7, 8):
+            for name in ("recording", "changed_ms"):
+                assert after.describe(uid)[name] == workers.describe(uid)[name]
+        assert after.describe(9)["recording"] is None  # not known, so no interruption
+        await after.stop_all()
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
 # ---- the worker command
 
 

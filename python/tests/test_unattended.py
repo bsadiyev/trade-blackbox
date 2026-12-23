@@ -240,6 +240,31 @@ def test_silence_is_told_once_and_so_is_the_return(tmp_path):
     assert "back after 15 min" in back
 
 
+def test_the_supervisor_is_told_whether_the_stream_is_up(tmp_path):
+    """The two lines of the worker contract (D132), said once at each change."""
+    from blackbox.site.workers import STREAM
+
+    clock, lines = Clock(T0), []
+    watch = make(tmp_path, clock, Box(), lines)
+
+    def said() -> list[tuple[str, str | None]]:
+        found = [(x, STREAM.search(x)) for x in lines]
+        lines.clear()
+        return [(x, m.group(1)) for x, m in found if m]
+
+    watch.check_stream()
+    assert said() == []  # nothing came yet: not up, and not 5 minutes
+    watch.on_frame({})
+    watch.on_frame({})
+    assert said() == [("account stream: up", None)]
+    clock.t += 300 * S
+    watch.check_stream()
+    watch.check_stream()
+    assert said() == [(f"account stream: down since {T0}", str(T0))]
+    watch.on_frame({})
+    assert said() == [("account stream: up", None)]
+
+
 def test_whole_connection_down_gives_one_message_afterwards(tmp_path):
     """Telegram is unreachable too: the trader gets one message once the line is back."""
     clock, box = Clock(T0), Box()

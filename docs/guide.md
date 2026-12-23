@@ -49,6 +49,11 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
    with the browser closed.
 6. Set your limits on **Rules**, then plan the day: see [A trading day, step by step](#a-trading-day-step-by-step).
 
+If the recording stops for more than 5 minutes, you get an email, and another one when it is back; trades that closed or
+changed in between are flagged. No more than two interruptions within 24 hours are told this way. If the firm refuses
+your key, the email comes at once: connect a new key then. When the whole server is down, it cannot send an email, so
+look for **REC** in the header before you trade.
+
 When every place is taken, you join a waiting list: the page shows your number, and an email tells you when a place is
 ready. **Disconnect the key** in **Settings** stops the recording and removes the key from the website; your recorded
 days stay. To go from a sandbox key to a live one, disconnect the first key, then connect the other. To end a key

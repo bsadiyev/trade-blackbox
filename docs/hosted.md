@@ -92,7 +92,10 @@ it under another user, in a container or on another machine, without a change to
 `{"env", "key"}`, and records as `record --unattended` does into that folder; with INPUTS it also applies what the
 trader did on the website and writes the day view (section "Screens on the trader's recording"). It inherits no setting of the supervisor. Exit codes: 0
 stopped, 2 a setting it cannot run with, 3 the firm refused the key, anything else a crash. Its output lines are
-status lines and go to the supervisor's log with the trader's number.
+status lines and go to the supervisor's log with the trader's number. Two of them the supervisor also reads:
+`open positions: N`, to know when a worker may move to a new release (D82), and `account stream: up` or
+`account stream: down since <ms>`, said at the first frame of the firm, after 5 minutes without one and at the return
+(D132).
 
 | Event | What the supervisor does |
 |---|---|
@@ -103,6 +106,13 @@ status lines and go to the supervisor's log with the trader's number.
 | Exit code 3 or 2 | Not started again; the website shows the trader why |
 | Above its memory limit | Stopped and started again after the pause |
 | Supervisor stops | Every worker gets SIGTERM and 15 s to close its log |
+
+**When recording stopped** (D132) the trader gets a mail from the website, which asks the supervisor about every
+connected key once a minute: after 5 minutes without the account stream, whatever the cause, and again when recording is
+back. At most two interruptions within 24 hours are told, each with its return. A key the firm refused is told at once,
+because recording waits for a new key then. The mail says the time in New York and what to do; it holds no key and no
+trade data. The workers know nothing of mail. What was told is kept in `app.db` until a day after it is over, so a restart
+of the website repeats nothing. On a server run without the website (`record --unattended`) the same is told by Telegram.
 
 A worker records the account stream and the reads of `record`, with the trader's rules (the defaults until the
 trader saves some). Prices are recorded during a session, while a position is open and, after a trade, in its market until New York midnight (D76, D125, section "Recording around the clock").
@@ -195,7 +205,7 @@ Start and Stop carry several meanings in the Windows program. On the server they
 | A tighter rule applies at the next Start | Applies when saved. A looser one waits for the next trading day, as now |
 | Day summary and report at Stop | At "End the day", and again after New York midnight if trades followed |
 | `--no-alerts` | Does not exist |
-| The console shows that recording broke | A message after 5 minutes without the account stream, and another when it is back: in Telegram when linked, else by mail (H4 part D; the page shows the state of the recording now) |
+| The console shows that recording broke | A mail after 5 minutes without the account stream, and another when it is back (D132, section "Workers"); the pages show the state of the recording |
 
 **Prices.** Ticks are recorded while a session is on or a position is open, not around the clock. Measured on the
 sandbox log of 2026-12-11 (one market, `composite:XYZ100`):

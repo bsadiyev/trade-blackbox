@@ -102,6 +102,19 @@ STEPS = [
     );
     CREATE INDEX feedback_user ON feedback(user_id);
     """,
+    # interruptions of the recording a trader was told of by mail (D132); a day after it is over a
+    # row goes
+    """
+    CREATE TABLE interruptions (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        down_ms INTEGER NOT NULL,
+        told_ms INTEGER NOT NULL,
+        refused INTEGER NOT NULL DEFAULT 0,
+        back_ms INTEGER
+    );
+    CREATE INDEX interruptions_user ON interruptions(user_id);
+    """,
 ]
 
 

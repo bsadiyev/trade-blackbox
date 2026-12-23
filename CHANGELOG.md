@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — An email when recording stopped, and when it is back (D132)
+- Website: when nothing was recorded for 5 minutes the trader gets an email with the time it stopped, and another when
+  recording is back, with how long it took. No more than two interruptions within 24 hours are told this way.
+- A key that the firm refused is told by email at once, with where to connect a new one.
+- The privacy page names these emails.
+
 ## [0.4.14] — 2026-12-23
 
 ### 2026-12-23 — New pictures, and the guides for 0.4.14

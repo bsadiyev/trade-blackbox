@@ -23,6 +23,17 @@ def trading_day_start_ms(day: date) -> int:
     return int(start.timestamp() * 1000)
 
 
+def new_york_clock(utc_ms: float) -> str:
+    """ "HH:MM" in New York, for a message."""
+    return datetime.fromtimestamp(utc_ms / 1000, tz=UTC).astimezone(NEW_YORK).strftime("%H:%M")
+
+
+def lasted(ms: float) -> str:
+    """How long something took, for a message: "26 min", "1 h 5 min"; at least a minute."""
+    minutes = max(1, round(ms / 60_000))
+    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
+
+
 def next_day_start_local(day: date, tz=None) -> str:
     """When the trading day after ``day`` opens, in this PC's time zone (or ``tz``), as
     "YYYY-MM-DD HH:MM". A trader far from New York sees the reset in their own clock."""
