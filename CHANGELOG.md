@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — The guide: connect a key on the website
+- `docs/guide.md`: the steps from a read-only key to the first recorded trade on the website, the waiting list, how to
+  disconnect the key, and what to check when a key is not taken. The part about the website ended at the demo.
+
 ### 2026-12-23 — Session screen: a sign of money, and tags that fit (D126)
 - The sign of a trade's result is a plus, a minus or an equals sign, on the session screen and in the day report. A green
   triangle on a won short read as "long", and the triangle and the diamond are the signs of a pause and a violation.
