@@ -31,6 +31,11 @@ Every entry carries the date the change was made.
   the markets there. It says so when no session was started and also when the session has no market. The Overview
   recommends it as well.
 
+### 2026-12-23 — Privacy page: totals of the beta (D127)
+- "Privacy and beta terms" says that during the beta the author looks at totals counted from the recorded days, such as
+  days, trades, alerts and rule breaks, and may compare them with a trader's own answers. Single trades and what a trader
+  writes are opened only when that trader asks. Before, the page said that no data is opened without a request.
+
 ### 2026-12-22 — Keeping the working rules current
 - `CLAUDE.md`: a correction that comes a second time becomes a test, a check or a rule; a release also compares the
   roadmap and the testing steps with what is released.

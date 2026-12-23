@@ -163,7 +163,7 @@ browser ── web ──reads──────────── traders/<id>/
 | A foreign site sends requests | The checks of D43 stay: JSON body, own header, `Origin`; the strict CSP stays |
 | A key that can trade is connected | See "Read-only cannot be verified" |
 | One trader uses up the server | One key and at most three markets each, a memory limit per worker; pages that read a day's log limited per trader (D101); a disk quota per trader (H4 part E) |
-| The operator reads a trader's log | Possible by design, and the privacy page says so. No one opens a trader's data without that trader's request |
+| The operator reads a trader's log | Possible by design, and the privacy page says so. During the beta the author looks at totals only; single trades and a trader's own words are opened only at that trader's request (D127) |
 
 ## Sign-in
 
@@ -271,7 +271,7 @@ until then the trader can cancel. The download, a "Delete everything" button and
 the backups come with H4 part E, before the beta with a wide circle of traders (H5b).
 
 - Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
-  sealed key (with `supervisor`). No analytics, no third-party
+  sealed key (with `supervisor`). No analytics services, no third-party
   scripts, no server log of addresses with ids in them.
 - **Disconnect the key**: deleted at once, recording stops, the data stays.
 - **Download my data**: a zip of the trader's folder.
