@@ -12,7 +12,8 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
   waiting list and account tools on the server (D112, D113), and room for 20 traders on one server (D128, D130, D131).
   0.4.15 adds, so far, an email when recording stopped and when it is back (D132), a reminder at an entry without a day
   plan, and a report of every add after a limit (D133), the alert sounds, also on the website (D134), Settings of the
-  website in sections (D135), and a link to the feedback form on three pages (D136).
+  website in sections (D135), a link to the feedback form on three pages (D136), and trading hours by the trader's own
+  clock on the website (D137).
   Backups, the shared bot and the rest of H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the

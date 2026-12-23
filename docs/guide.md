@@ -91,7 +91,7 @@ All times are New York time. The trading day changes at midnight in New York, wh
 1. Open **Rules**.
 2. Under **Your limits and rules**, switch on the limits you want: trades per day, losing trades, the daily loss in
    USD or R, the number of rule breaks that closes the day, a stop within N seconds, no adding to a losing position,
-   trading hours. A limit does nothing until it is switched on.
+   trading hours (by your own clock, not New York's). A limit does nothing until it is switched on.
 3. Under **Behavior patterns**, each habit has its switch, its level and where its alerts go: the screen and, in
    the program, also sound and Telegram.
 4. Open **Risk above the base** there and set your **Base risk (USD)** per trade; at 0 the rule stays off.

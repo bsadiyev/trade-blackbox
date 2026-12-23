@@ -15,6 +15,7 @@ from blackbox.alerts.editor import (
     lock_preview,
     minimal,
     settings_data,
+    with_zone,
     write,
 )
 from blackbox.alerts.engine import TEMPLATES
@@ -177,3 +178,61 @@ def test_example_own_rules_are_page_slots():
     example = Path(__file__).resolve().parents[2] / "alerts.example.toml"
     names = {r.name for r in load(example).rules if not TEMPLATES[r.template].builtin}
     assert names <= {n for n, *_ in SLOTS}
+
+
+# ---- the website: "local" would be the server's clock (D137)
+
+ON_THE_CLOCK = {
+    "trading_hours": {"template": "trading_hours"},
+    "warmup": {"enabled": True, "mode": "time"},
+}
+
+
+def _zones(s):
+    return {r.name: r.settings["timezone"] for r in s.rules if "timezone" in r.settings}
+
+
+def test_a_rule_that_goes_by_the_clock_gets_the_traders_zone():
+    s = with_zone(parse({"rules": ON_THE_CLOCK}), "Europe/Berlin")
+    zones = _zones(s)
+    assert zones["trading_hours"] == zones["warmup"] == "Europe/Berlin"
+    assert _zones(_round_trip(s)) == zones  # written to the file
+    # a session counted from the first fill uses no clock: its zone stays as it was
+    assert zones["session_deadline"] == zones["scheduled_break"] == "local"
+
+
+def test_a_zone_the_trader_chose_stays():
+    rules = {"trading_hours": {"template": "trading_hours", "timezone": "Europe/London"}}
+    s = parse({"rules": rules})
+    assert with_zone(s, "Europe/Berlin") is s
+
+
+@pytest.mark.parametrize("zone", [None, "local", "Mars/Base", "", 5, ["UTC"], "x" * 5000])
+def test_without_a_known_zone_such_a_rule_is_not_saved(zone):
+    with pytest.raises(SettingsError, match="no time zone. Reload the page"):
+        with_zone(parse({"rules": ON_THE_CLOCK}), zone)
+    off = {name: {**values, "enabled": False} for name, values in ON_THE_CLOCK.items()}
+    s = parse({"rules": off})
+    assert with_zone(s, zone) is s  # nothing goes by the clock: other rules can be saved
+
+
+def _in_force(tmp_path, data):
+    log = tmp_path / f"events_{DAY}.jsonl"
+    _, record = lock_for_day(parse(data), log)
+    frame = {"recv_ms": 1, "src": "meta", "frame": {"type": "alert_settings", **record}}
+    log.write_text(json.dumps(frame) + "\n", encoding="utf-8")
+    return log
+
+
+def test_the_zone_does_not_hold_back_a_stricter_rule(tmp_path):
+    log = _in_force(tmp_path, {})
+    shorter = with_zone(parse({"rules": {"session_deadline": {"minutes": 90}}}), "Europe/Berlin")
+    (change,) = lock_preview(shorter, log)["changes"]
+    assert change["param"] == "minutes" and change["applied"]
+
+
+def test_the_zone_of_hours_in_force_waits_like_any_change_of_a_time(tmp_path):
+    hours = {"rules": {"trading_hours": {"template": "trading_hours"}}}
+    log = _in_force(tmp_path, hours)
+    (change,) = lock_preview(with_zone(parse(hours), "Europe/Berlin"), log)["changes"]
+    assert change["param"] == "timezone" and not change["applied"]

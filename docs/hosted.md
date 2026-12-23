@@ -144,6 +144,8 @@ browser ── web ──reads──────────── traders/<id>/
 - Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
   trading day. For a trader who turned the lock off a looser rule counts from the moment of saving on (D105). The
   worker replays the day with them without restarting the recording.
+- A rule with a fixed time of day is saved with the name of the browser's time zone, for example `Europe/Berlin`: "local"
+  in `alerts.toml` is the clock of the computer that runs the rules, here the server's (D137).
 - The alert sounds (D134) are played by the open session screen, also in a background tab; the worker writes the view at
   once when an alert comes or a cause is gone. The card "Sounds" is on `/app#sounds` once a key is connected; its choices
   reach the worker as an input and replay nothing. The demo is silent.

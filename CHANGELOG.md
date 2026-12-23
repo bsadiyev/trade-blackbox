@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — Trading hours on the website go by the trader's clock (D137)
+- Website and demo: a rule with a fixed time of day (Trading hours, and the session deadline, the warm-up and the planned
+  break when their session starts at a fixed time) uses the time zone of the trader's browser. Before, "local" meant the
+  clock of the server. The page shows the name of the zone, for example `Europe/Berlin`, and another one can be typed.
+- Such a rule saved earlier shows the browser's zone as an unsaved edit when the page opens. With the settings lock on it
+  applies from the next trading day, as every change of a time does.
+- The Windows program is unchanged: there "local" is the clock of the PC.
+
 ### 2026-12-23 — "Send feedback" at the bottom of three pages (D136)
 - Website: the session screen, the day report and the check-out end with "Something unclear or wrong on this page? Send
   feedback". The link opens the form in Settings in a new tab, so the session screen stays open and its sounds go on.
