@@ -214,8 +214,8 @@ rules are. A mode changes only that; which rules are on, and their numbers, stay
 
 - **Strict**: for a trader who wants the rules to hold. It is turned on for a week at least, so that nobody jumps
   between modes. The account lockout (below) is a required part of it once it is built.
-- **Balanced**: the settings lock as it is today. After a trading day without rule breaks the day plan may go one step
-  above a rule, for that day only; the size of the step is fixed, and the rule itself does not change.
+- **Balanced**: the settings lock as it is today. A stricter rule applies at once, a looser one waits for the next
+  trading day. The mode has no minimum time.
 - **Free**: for a new trader, and for one who wants to learn their weak spots. Behavior is recorded and not judged.
   After some trading days the tool shows which habits repeat and how the trades with them ended, and recommends rules
   to turn on ("Recommendations from the trader's own behavior", above). The trader turns on each one; nothing changes
