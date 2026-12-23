@@ -37,6 +37,7 @@ from typing import Any
 from ..accounts import DISPLAY_FILE
 from ..days import trading_day
 from .engine import TEMPLATES, RuleSpec, params_id
+from .layout import duration
 from .params import Param, SettingsError, compare
 
 # What the plan may set, in the order of the form. Other settings stay as in alerts.toml.
@@ -393,11 +394,6 @@ def _num(x: float) -> str:
     return f"{x:,.0f}".replace(",", " ") if float(x).is_integer() else f"{x:g}"
 
 
-def _clock(sec: float) -> str:
-    sec = int(sec)
-    return f"{sec // 60}:{sec % 60:02d}"
-
-
 def _input(spec: RuleSpec, param: str, value: Any, ceiling: Any, prev: Any, **extra) -> dict:
     p = _param(spec.template, param)
     return {
@@ -512,9 +508,9 @@ def form(
         row(
             "pause", "Pause",
             [_input(spec, "losses", lv, lc, lb), _input(spec, "countdown_sec", cv, cc, cb,
-                                                        format="clock")],
+                                                        format="seconds")],
             [0, "losses in a row, then", 1],
-            f"at most {_num(lc)} losses, at least {_clock(cc)}",
+            f"at most {_num(lc)} losses, at least {duration(cc)}",
         )  # fmt: skip
     deadline = (by_template.get("session_deadline") or [None])[0]
     timed = any(by_template.get(t) for t in SESSION_TEMPLATES)

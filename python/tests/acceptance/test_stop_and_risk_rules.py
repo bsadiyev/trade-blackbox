@@ -90,16 +90,16 @@ def kept(folder: Path, records: list[dict], at: int, **rules) -> dict[str, str]:
 
 def test_a_stop_before_the_trader_s_minute_is_kept(tmp_path):
     late = [enter(), stop_order(0, 57 * S, "s", "sell", 1.0, 99.0), leave(2 * MIN)]
-    assert kept(tmp_path, late, 10 * MIN)["Stop within 1:00"] == "1 of 1"
+    assert kept(tmp_path, late, 10 * MIN)["Stop within 1 min"] == "1 of 1"
 
 
 def test_a_stop_after_the_minute_is_missed(tmp_path):
     late = [enter(), stop_order(0, 70 * S, "s", "sell", 1.0, 99.0), leave(2 * MIN)]
-    assert kept(tmp_path, late, 10 * MIN)["Stop within 1:00"] == "0 of 1"
+    assert kept(tmp_path, late, 10 * MIN)["Stop within 1 min"] == "0 of 1"
 
 
 def test_a_short_trade_without_a_stop_is_not_counted(tmp_path):
-    assert "Stop within 1:00" not in kept(tmp_path, [enter(), leave(20 * S)], 10 * MIN)
+    assert "Stop within 1 min" not in kept(tmp_path, [enter(), leave(20 * S)], 10 * MIN)
 
 
 def test_the_risk_fact_names_the_trader_s_number(tmp_path):

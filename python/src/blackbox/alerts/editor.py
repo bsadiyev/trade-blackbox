@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from .engine import OUTCOME_PARAMS, TEMPLATES
+from .layout import BANDS, LINES, Line, fields, line_for, page, shown
 from .lock import in_force, last_lock, lock_records
 from .params import Param, SettingsError, validate
 from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
-from .words import OWN_RULES, change_text, choice_title, param_title, rule_title
+from .words import change_text, choice_title, param_title, rule_title, setting_text
 
 HEADER = "# Written by the Trade Blackbox app"
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -29,18 +30,7 @@ RULE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 # The trader's own rules on the page (D46): one fixed instance per kind, shown next to the behavior
 # patterns with a switch and its numbers, off until switched on. `fixed` settings are not shown.
 # A rule in the file with another name, or with other fixed settings, is listed as it is.
-SLOTS = (
-    ("max_trades", "daily_limit", OWN_RULES["max_trades"], {"count": "trades"}),
-    ("max_losses", "daily_limit", OWN_RULES["max_losses"], {"count": "losses"}),
-    ("max_loss_usd", "daily_limit", OWN_RULES["max_loss_usd"], {"count": "loss_usd"}),
-    ("max_loss_r", "daily_limit", OWN_RULES["max_loss_r"], {"count": "loss_r"}),
-    ("max_rule_breaks", "daily_limit", OWN_RULES["max_rule_breaks"], {"count": "breaks"}),
-    ("stop_within", "stop_within", OWN_RULES["stop_within"], {}),
-    ("no_add_to_loser", "no_add_to_loser", "No adding to a losing position", {}),
-    ("trading_hours", "trading_hours", "Trading hours", {}),
-)
-# What a line starts with when it is not the template's default
-SLOT_START = {"max_rule_breaks": {"max": 3}}
+SLOTS = tuple(line for line in LINES.values() if line.template)
 
 
 def _param(p: Param) -> dict[str, Any]:
@@ -60,31 +50,10 @@ def _param(p: Param) -> dict[str, Any]:
 
 
 def form_schema() -> dict[str, Any]:
-    """Everything the page needs to draw the form; the same declarations as validation uses."""
+    """What the page draws: the rules (D139) and, in Settings, the messages."""
     return {
-        "outcome": [_param(p) for p in OUTCOME_PARAMS],
+        **page(rule_title, choice_title),
         "telegram": [_param(p) for p in TELEGRAM_PARAMS],
-        "lock": [_param(p) for p in LOCK_PARAMS],
-        "slots": [
-            {
-                "name": name,
-                "template": template,
-                "title": title,
-                "fixed": fixed,
-                "start": SLOT_START.get(name, {}),
-            }
-            for name, template, title, fixed in SLOTS
-        ],
-        "templates": [
-            {
-                "template": cls.template,
-                "title": cls.title,
-                "description": cls.description,
-                "behavior_pattern": cls.builtin,
-                "params": [_param(p) for p in cls.schema()],
-            }
-            for cls in TEMPLATES.values()
-        ],
     }
 
 
@@ -97,6 +66,20 @@ def settings_data(s: Settings) -> dict[str, Any]:
         "telegram": dict(s.telegram),
         "lock": dict(s.lock),
     }
+
+
+def _start(line: Line) -> dict[str, Any]:
+    """An own rule of the page before the trader touched it."""
+    values = {p.name: p.default for p in TEMPLATES[line.kind].schema()}
+    return {"template": line.kind, **values, **line.fixed, **line.start, "enabled": False}
+
+
+def form_data(s: Settings) -> dict[str, Any]:
+    """`settings_data` with a line for every own rule of the page, off while the file has none."""
+    data = settings_data(s)
+    for line in SLOTS:
+        data["rules"].setdefault(line.name, _start(line))
+    return data
 
 
 def _differs(params: tuple[Param, ...], values: dict[str, Any]) -> dict[str, Any]:
@@ -204,9 +187,7 @@ def with_zone(s: Settings, zone: Any) -> Settings:
     (D137). The other rules keep "local": a change nobody sees would make the whole rule wait for
     the next trading day (D41)."""
     clock = [
-        r.name
-        for r in s.rules
-        if r.settings.get("timezone") == "local" and r.settings.get("mode", "time") == "time"
+        r.name for r in s.rules if r.settings.get("timezone") == "local" and _by_clock(r.settings)
     ]
     if not clock:
         return s
@@ -280,13 +261,119 @@ def current(path: Path) -> tuple[Settings, str | None]:
         return parse({}, "defaults"), str(exc)
 
 
-def lock_preview(s: Settings, log_path: Path) -> dict[str, Any]:
+def _hold(s: Settings, log_path: Path | None) -> tuple[Settings, list[dict[str, Any]], bool]:
+    """`in_force` for the day of `log_path`; without one, in the demo, nothing is held."""
+    if log_path is None:
+        return s, [], True
+    return in_force(s, last_lock(lock_records(log_path)), log_path)
+
+
+def lock_preview(s: Settings, log_path: Path | None) -> dict[str, Any]:
     """What the settings lock does with `s` at the next start today: the same `apply_lock` that
     `record` runs through `lock_for_day`. `first`: nothing was recorded with alerts today, so
     everything applies. `locked`: whether the lock holds in the settings in force then (D105)."""
-    effective, changes, first = in_force(s, last_lock(lock_records(log_path)), log_path)
+    effective, changes, first = _hold(s, log_path)
     return {
         "first": first,
         "locked": effective.locked,
         "changes": [{**c, "text": change_text(c)} for c in changes],
     }
+
+
+def _by_clock(settings: dict[str, Any]) -> bool:
+    return "timezone" in settings and settings.get("mode", "time") == "time"
+
+
+def page_state(saved: Settings, error: str | None, log_path: Path | None) -> dict[str, Any]:
+    """What the page gets of the rules: the form, the saved settings and those in force today, which
+    differ while a saved change waits for the next trading day."""
+    effective, changes, first = _hold(saved, log_path)
+    waiting = [c for c in changes if not c["applied"]] if error is None else []
+    return {
+        "schema": form_schema(),
+        "current": form_data(saved),
+        "in_force": form_data(effective),
+        "pending": [{**c, "text": change_text(c)} for c in waiting],
+        "first": first,
+        "locked": effective.locked,
+    }
+
+
+def read_page(
+    body: dict[str, Any], saved: Settings, log_path: Path | None, *, site: bool = False
+) -> tuple[Settings, dict[str, Any]]:
+    """The settings the page posts and what comes of them: `lock_preview` with `edits`, the changes
+    against the saved settings in words. site: rules by the clock go by the trader's zone (D137)."""
+    held = _hold(saved, log_path)[0]
+    new = from_form(body.get("settings"), {r.name for r in saved.rules}, saved.sound)
+    new = _tidy(new, saved, held)
+    zone = body.get("timezone") if site else None
+    if site:
+        new = with_zone(new, zone)
+    preview = lock_preview(new, log_path)
+    edits = _edits(form_data(saved), form_data(new), preview["changes"], zone)
+    return new, {**preview, "edits": edits}
+
+
+def _tidy(new: Settings, saved: Settings, held: Settings) -> Settings:
+    """`new` without what the trader could not see. A field that is not shown goes as it holds
+    today: a change nobody sees would make the whole rule wait for the next trading day (D41). An
+    own rule that is off and untouched is not written."""
+    data, today = settings_data(new), form_data(held)["rules"]
+    known = {r.name for r in saved.rules}
+    for line in SLOTS:
+        if line.name not in known and data["rules"].get(line.name) == _start(line):
+            del data["rules"][line.name]
+    for name, values in data["rules"].items():
+        line, now = line_for(name, values["template"], values), today.get(name)
+        if line and now and now["template"] == values["template"]:
+            hidden = [f.param for f in fields(line) if not shown(f, values)]
+            values.update({param: now[param] for param in hidden})
+    hidden = [f.param for f in BANDS[-1] if not shown(f, data["outcome"])]
+    data["outcome"].update({param: held.outcome[param] for param in hidden})
+    return parse(data, "the app page")
+
+
+def _edits(
+    before: dict[str, Any], after: dict[str, Any], changes: list[dict[str, Any]], zone: Any
+) -> list[dict[str, Any]]:
+    """What differs from the saved settings, one row a change: `rule` (None: the bands or the lock),
+    `text`, and `waits`, whether the lock holds it until the next trading day. zone: the browser's,
+    which a rule gets on saving (D137), so there it is no edit of the trader."""
+    held = {(c.get("section"), c["rule"], c["param"]) for c in changes if not c["applied"]}
+    out: list[dict[str, Any]] = []
+
+    def add(rule: str | None, param: str | None, text: str, section: str | None = None) -> None:
+        out.append({"rule": rule, "text": text, "waits": (section, rule, param) in held})
+
+    names = [*LINES, *(n for n in before["rules"] if n not in LINES)]
+    for name in names:
+        old, new = before["rules"].get(name), after["rules"].get(name)
+        if old is None:
+            continue
+        title = rule_title(name)
+        if new is None:
+            add(name, None, f"{title}: removed")
+        elif old["enabled"] != new["enabled"]:
+            add(name, "enabled", f"{title}: {'on' if new['enabled'] else 'off'}")
+        else:
+            line = line_for(name, new["template"], new)
+            for f in fields(line) if line else ():
+                was, now = old.get(f.param), new.get(f.param)
+                if f.units and old.get(f.units[0]) != new.get(f.units[0]):
+                    unit = f.units[0]
+                    add(name, unit, title + setting_text(name, unit, old[unit], new[unit]))
+                if was == now or not shown(f, new):
+                    continue
+                clock = old["enabled"] and _by_clock(old)
+                if f.param == "timezone" and was == "local" and now == zone and not clock:
+                    continue
+                add(name, f.param, title + setting_text(name, f.param, was, now, new))
+    for f in BANDS[-1]:
+        was, now = before["outcome"][f.param], after["outcome"][f.param]
+        if was != now and shown(f, after["outcome"]):
+            add(None, f.param, BANDS[1] + setting_text(None, f.param, was, now))
+    if before["lock"] != after["lock"]:
+        text = f"Settings lock: {'on' if after['lock']['enabled'] else 'off'}"
+        add(None, "enabled", text, "lock")
+    return out

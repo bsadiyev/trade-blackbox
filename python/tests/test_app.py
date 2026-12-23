@@ -478,11 +478,13 @@ def test_rules_state_and_save_through_the_page(served):
     form = state["current"]
     form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 3}
     r = _post(app, client, "/api/rules/preview", {"settings": form}).json()
-    assert r["ok"] is True and r["preview"] == {"first": True, "locked": True, "changes": []}
+    edits = [{"rule": "max_trades", "text": "Max trades per day: on", "waits": False}]
+    assert r["ok"] is True
+    assert r["preview"] == {"first": True, "locked": True, "changes": [], "edits": edits}
     assert not app.store.alerts_path.exists()  # a preview writes nothing
 
     r = _post(app, client, "/api/rules/save", {"settings": form}).json()
-    assert r["ok"] is True and "saved to" in r["message"]
+    assert r["ok"] is True and "Saved to" in r["message"]
     from blackbox.alerts.settings import load
 
     saved = load(app.store.alerts_path)
@@ -591,6 +593,7 @@ def test_app_page_is_in_the_base_style_without_outside_requests(served):
     assert 'class="wa-light tb-theme"' in page and "__BLACKBOX_ASSETS__" not in page
     loaded = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(/[^"]+|https?:[^"]+)"', page)
     assert sorted(loaded) == [
+        "/assets/rules.js",
         "/assets/theme.css",
         "/assets/theme.js",
         "/assets/webawesome/webawesome.css",

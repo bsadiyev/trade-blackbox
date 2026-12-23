@@ -379,19 +379,20 @@ python -m blackbox app
   To remove everything, close the app and delete that folder.
 - The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
   `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in Rules.
-- The Rules tab (stage 9b, D45; tabs in 10e, D59): every behavior pattern with its switch, level, channels and
-  settings; your limits and rules in the same list (max trades, max losing trades, max loss in USD or R per day,
-  stop within N seconds, no adding to a losing position, trading hours: off until switched on); rules with other
-  names from a hand-edited file, listed as they are; the loss / scratch / win bands. The day
-  summary and the second recipient are in Settings, Notifications, with their own Save and the same lock. The sounds
-  have their own card in Settings, saved at once and never locked.
-  "Review changes" shows, against the rules in force today, what applies at the next start (tighter) and what waits
-  for the next trading day (looser), with the time that day starts on your clock (midnight in New York: 10:00 at
-  UTC+5 in winter, 09:00 in summer); only then "Save rules" is enabled. The top of the section counts down to the
-  next trading day and lists the saved changes waiting for it. Saved rules apply when recording starts
-  (again): a running recording keeps the rules it started with. The file is written with only the values that
-  differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not carried
-  over). A dot on the tab marks unsaved edits. "Undo edits" reloads the saved rules; "Defaults" fills the form with the default rules, saved only on "Save".
+- The Rules tab (stage 9b, D45; a page of its own design since D139): the settings lock on top; four sections, Daily
+  limits, Risk & stops, Hours & plan, Tilt, and the result bands. A rule is one line with its level, name, value and
+  switch; a click opens its numbers, its level, "Fine tuning" where there is some, "Where it goes", and its name in the
+  file. Rules with other names from a hand-edited file are listed below, as they are. The day summary and the second
+  recipient are in Settings, Notifications, with their own Save and the same lock. The sounds have their own card in
+  Settings, saved at once and never locked.
+  The bar at the bottom counts the edits, and which apply at the next start (tighter) or wait for the next trading day
+  (looser). "Review & save" opens the list, "Save" writes the file. A rule that waits says so in its line, with the value
+  that holds today; the lock shows the time left to the next trading day and when it starts on your clock. Saved rules
+  apply when recording starts (again): a running recording keeps the rules it started with. A number the program would
+  refuse is marked where it is typed, and stops the saving only in a rule that is on. The file is written with only the
+  values that differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not
+  carried over). A dot on the tab marks unsaved edits. "Undo" takes them back; "Defaults" fills the page with the default
+  rules, saved only on "Save". A file that does not read is named on top, and saving replaces it.
 - `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" in
   Settings, This PC, or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run
   `python -m blackbox rebuild` later).

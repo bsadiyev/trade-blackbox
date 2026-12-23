@@ -128,10 +128,11 @@ const state = {};
 // ---- numbers
 const group = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 const num = x => Number.isInteger(x) ? group(String(x)) : String(x);
-const clock = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+// a length of time the trader sets, written as on the Rules page (D139): "2 min", or "90 s"
+const dur = sec => sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
 function show(inp, v) {
   if (inp.off != null && v === inp.off) return "off";
-  if (inp.format === "clock") return clock(v);
+  if (inp.format === "seconds") return dur(v);
   if (inp.prefix === "$") return "$" + num(v);
   return num(v) + (inp.unit === "r" ? " R" : "");
 }
@@ -143,13 +144,13 @@ function parse(inp, raw) {  // -> {value} or {bad: text}
     return m ? {value: `${m[1].padStart(2, "0")}:${m[2]}`} : {bad: "A time of day, HH:MM, or empty."};
   }
   let v;
-  if (inp.format === "clock") {
-    const m = /^(\d+):([0-5]\d)$/.exec(raw);
-    v = m ? Number(m[1]) * 60 + Number(m[2]) : raw === "" ? NaN : Number(raw);
+  if (inp.format === "seconds") {  // "2 min", "90 s", "2:00" or the seconds alone
+    const m = /^(\d+):([0-5]\d)$/.exec(raw), u = /^(\d+(?:\.\d+)?)\s*(s|sec|m|min)?$/i.exec(raw);
+    v = m ? Number(m[1]) * 60 + Number(m[2]) : !u ? NaN : Number(u[1]) * (/^m/i.test(u[2] || "") ? 60 : 1);
   } else v = raw === "" ? NaN : Number(raw);
-  const range = inp.format === "clock" ? `${clock(inp.min)} to ${clock(inp.max)}` : `${num(inp.min)} to ${num(inp.max)}`;
+  const range = inp.format === "seconds" ? `${dur(inp.min)} to ${dur(inp.max)}` : `${num(inp.min)} to ${num(inp.max)}`;
   if (!Number.isFinite(v) || (inp.kind === "int" && !Number.isInteger(v)) || v < inp.min || v > inp.max)
-    return {bad: `Expected ${inp.kind === "int" && inp.format !== "clock" ? "a whole number" : "a value"} from ${range}.`};
+    return {bad: `Expected ${inp.kind === "int" && inp.format !== "seconds" ? "a whole number" : "a value"} from ${range}.`};
   return {value: v};
 }
 // "tighter", "looser" or "same" for a value against a reference (D38), as compare() on the
@@ -169,8 +170,8 @@ function field(inp, name) {
   if (inp.format === "time") {
     return `<wa-input data-id="start" label="${esc(name)}, start" value="${esc(inp.value)}" placeholder="first entry"${inp.disabled ? " disabled" : ""} ${style}></wa-input>`;
   }
-  if (inp.format === "clock") {
-    return `<wa-input data-id="${esc(inp.id)}" label="${esc(name)}, countdown" value="${esc(clock(inp.value))}" ${style}></wa-input>`;
+  if (inp.format === "seconds") {
+    return `<wa-input data-id="${esc(inp.id)}" label="${esc(name)}, countdown" value="${esc(dur(inp.value))}" ${style}></wa-input>`;
   }
   const start = inp.prefix ? `<span slot="start">${esc(inp.prefix)}</span>` : "";
   return `<wa-number-input data-id="${esc(inp.id)}" label="${esc(name)}" value="${esc(inp.value)}" min="0" without-steppers ${style}>${start}</wa-number-input>`;
@@ -197,7 +198,7 @@ $("rows").addEventListener("click", (e) => {
   for (const row of plan.rows) for (const inp of row.inputs) {
     if (!ids.includes(inp.id)) continue;
     const box = inputEl(inp.id);
-    if (box) box.value = inp.format === "clock" ? clock(inp.ceiling) : String(inp.ceiling);
+    if (box) box.value = inp.format === "seconds" ? dur(inp.ceiling) : String(inp.ceiling);
   }
   check();
   const first = inputEl(ids[0]);
@@ -208,7 +209,7 @@ function inputEl(id) { return $("rows").querySelector(`[data-id="${CSS.escape(id
 function raw(inp) {  // the typed value; before Web Awesome upgrades the field, the value from the server
   const box = inputEl(inp.id);
   if (box && box.value != null) return box.value;
-  return inp.format === "clock" ? clock(inp.value) : inp.value;
+  return inp.format === "seconds" ? dur(inp.value) : inp.value;
 }
 
 // read every value, mark the rows above their ceiling, write the notes; true when Start may go

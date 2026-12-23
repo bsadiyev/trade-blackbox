@@ -40,6 +40,7 @@ from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
 from .engine import Alert, AlertSession
+from .layout import duration
 from .lock import LOCK_META, day_versions, lock_records
 from .params import SettingsError
 from .plan import alert_row, plan_path, read_plans
@@ -603,12 +604,6 @@ def feed(rows: Iterable[dict], everything: bool = False) -> list[dict[str, Any]]
     return out
 
 
-def _clock(sec: float) -> str:
-    sec = max(0, round(sec))
-    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
-
-
 def _amount(x: float) -> str:
     return f"{x:,.0f}".replace(",", " ") if x == int(x) else f"{x:,.2f}".replace(",", " ")
 
@@ -648,7 +643,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
             out.append(
                 {
                     "label": f"Pause after {p['losses']:g} losses",
-                    "value": _clock(p["countdown_sec"]),
+                    "value": duration(p["countdown_sec"]),
                 }
             )
     stops = [
@@ -657,7 +652,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         if isinstance(p.get("seconds"), nums)
     ]
     if stops:
-        out.append({"label": "Stop within", "value": _clock(min(stops))})
+        out.append({"label": "Stop within", "value": duration(min(stops))})
     else:
         naked = [
             p["alert_sec"]
@@ -665,7 +660,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
             if isinstance(p.get("alert_sec"), nums)
         ]
         if naked:
-            out.append({"label": "No stop alert at", "value": _clock(min(naked))})
+            out.append({"label": "No stop alert at", "value": duration(min(naked))})
     timed = [
         p for t in ("session_deadline", "scheduled_break", "warmup")
         for p in by_template.get(t, []) if p.get("mode") == "time"

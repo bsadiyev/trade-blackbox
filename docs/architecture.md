@@ -238,10 +238,11 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `alerts.toml` names them, any number of times with different settings.
 - Settings (`settings.py`, `params.py`): every parameter is declared once with its type, default and limits.
   The same declaration validates `alerts.toml` (all errors reported at once, with the setting's path), fills in
-  defaults, prints `alerts --list-rules`, and builds the form of the Rules tab (`editor.py`, D45). Every rule also has
+  defaults, prints `alerts --list-rules`, and gives the Rules tab its limits and choices (D45). Every rule also has
   `enabled`, `severity` and `channels`. `params_id` tags each alert with the version of its rule's settings.
-- **Adding a rule**: write a `Rule` subclass in `rules.py` with `@register`, its `params` and hooks; add its codes
-  to `docs/data-schema.md` and a test. Nothing else changes.
+- **Adding a rule**: write a `Rule` subclass in `rules.py` with `@register`, its `params` and hooks; its line and fields
+  in `layout.py` and its value in words in `web/rules.js` (a test names what is missing); add its codes to
+  `docs/data-schema.md` and a test.
 - Planned on this base: the session deadline extension earned by the day's closed result (the context already
   holds it in USD and R); rules-aware thresholds from the account (roadmap, "Behavior profile").
 
@@ -299,10 +300,16 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   and a `stop` event; `_until_stopped` cancels the run like Ctrl+C). `Console` keeps the last printed lines for the
   page.
 
-- `alerts/editor.py` (stage 9b, D45): `form_schema` (the rule declarations for the page), `from_form` (the posted
+- `alerts/layout.py` (D139): the Rules page as data: its sections, the order of the rules, the label, unit and note of
+  every field, and the values in words, which the lists of changes use too. Limits and choices come from the rule
+  declarations.
+- `alerts/editor.py` (stage 9b, D45): `form_schema` (the layout for the page), `from_form` (the posted
   form checked by `parse`, as the file is), `dumps` / `write` (`alerts.toml` with only non-default values, read
   back before it replaces the file; a hand-edited file is kept as `.bak`), `lock_preview` (`apply_lock` against
-  the day's last `alert_settings` record, reading only those lines of the log).
+  the day's last `alert_settings` record, reading only those lines of the log), `page_state` (the saved rules, those in
+  force today and what waits) and `read_page` (the posted draft with its edits in words, each now or from tomorrow).
+- `web/rules.js` (D139): draws the page from that description, the same for the website, the demo and the program. It keeps
+  the draft and works out nothing of the lock: after an edit it posts the draft to `/api/rules/preview` and shows the answer.
 
 ### Hosted version (stages H2 to H4, `site/`, `companion.py`, `inbox.py`)
 

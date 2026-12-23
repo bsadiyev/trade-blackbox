@@ -89,18 +89,21 @@ All times are New York time. The trading day changes at midnight in New York, wh
 ### Once: your rules
 
 1. Open **Rules**.
-2. Under **Your limits and rules**, switch on the limits you want: trades per day, losing trades, the daily loss in
-   USD or R, the number of rule breaks that closes the day, a stop within N seconds, no adding to a losing position,
-   trading hours (by your own clock, not New York's). A limit does nothing until it is switched on.
-3. Under **Behavior patterns**, each habit has its switch, its level and where its alerts go: the screen and, in
-   the program, also sound and Telegram.
-4. Open **Risk above the base** there and set your **Base risk (USD)** per trade; at 0 the rule stays off.
-5. Press **Review changes** to see what applies now and what waits for the next trading day, then **Save rules**.
+2. Under **Daily limits**, switch on the ones you want: trades, losing trades, the loss in USD or R, rule breaks. A limit
+   does nothing until it is switched on. A click on a rule opens its numbers.
+3. Under **Risk & stops**, open **Risk per trade** and set your **Usual risk** in USD; without it the rule stays silent.
+   **Stop after the entry** and **Adding to a losing position** are there too.
+4. **Hours & plan** has your trading hours, by your own clock and not New York's. **Tilt** has what comes after a loss.
+   Every rule has its level: a quiet note, an amber alert or a red one. In the program a rule also says where its alerts
+   go: the screen, sound, Telegram.
+5. The bar at the bottom says how many changes there are and which wait for tomorrow. Press **Review & save**, read the
+   list, then **Save**. **Undo** takes back everything not saved.
 
 Your rules are protected by the **Settings lock**. A stricter rule applies at once: in the program at the next
 **Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
-lifted in the middle of a bad session. The switch at the top of **Rules** turns the lock off, from the next trading
-day. Without the lock a looser rule applies at once, but a limit already reached holds until midnight in New York.
+lifted in the middle of a bad session. While a looser value waits, its rule shows the one that holds today: "from
+tomorrow, today: 5 trades". The switch at the top of **Rules** turns the lock off, from the next trading day. Without
+the lock a looser rule applies at once, but a limit already reached holds until midnight in New York.
 
 ### Once: the sounds
 

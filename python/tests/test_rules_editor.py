@@ -111,10 +111,10 @@ def test_from_form_checks_names_and_values():
 
 def test_form_schema_carries_what_the_page_draws():
     schema = form_schema()
-    names = {t["template"] for t in schema["templates"]}
-    assert names == set(TEMPLATES)
-    p = schema["outcome"][1]
-    assert p["name"] == "scratch_mode" and p["choices"] == ["fees", "usd"]
+    rules = [r for section in schema["sections"] for r in section["rules"]]
+    assert {r["template"] for r in rules} == set(TEMPLATES)
+    mode = schema["bands"]["fields"][1]
+    assert mode["choices"] == [["fees", "by fees", True], ["usd", "by USD", True]]
     json.dumps(schema)  # the page gets it as JSON
 
 
@@ -161,12 +161,11 @@ def test_own_rule_slots_are_valid_rules_with_plain_names():
     from blackbox.alerts.editor import RULE_NAME, SLOTS
 
     rules = {}
-    for name, template, _title, fixed in SLOTS:
-        assert RULE_NAME.match(name) and not TEMPLATES[template].builtin
-        rules[name] = {"template": template, "enabled": True, **fixed}
+    for line in SLOTS:
+        assert RULE_NAME.match(line.name) and not TEMPLATES[line.template].builtin
+        rules[line.name] = {"template": line.template, "enabled": True, **line.fixed}
     s = parse({"rules": rules})
     assert {r.name for r in s.rules} >= set(rules)
-    assert [x["name"] for x in form_schema()["slots"]] == [n for n, *_ in SLOTS]
 
 
 def test_example_own_rules_are_page_slots():
@@ -177,7 +176,7 @@ def test_example_own_rules_are_page_slots():
 
     example = Path(__file__).resolve().parents[2] / "alerts.example.toml"
     names = {r.name for r in load(example).rules if not TEMPLATES[r.template].builtin}
-    assert names <= {n for n, *_ in SLOTS}
+    assert names <= {line.name for line in SLOTS}
 
 
 # ---- the website: "local" would be the server's clock (D137)

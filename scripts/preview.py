@@ -35,6 +35,8 @@ from starlette.routing import Route
 
 from blackbox.alerts.editor import write
 from blackbox.alerts.live import LiveAlerts, read_alert_rows
+from blackbox.alerts.lock import lock_for_day
+from blackbox.alerts.settings import load as load_rules
 from blackbox.alerts.sound import Sound
 from blackbox.companion import Companion
 from blackbox.dashboard import write_report
@@ -113,7 +115,7 @@ class Supervisor:
 
 class Worker(threading.Thread):
     """The recording under /my/: a recorded day moved to now, its records written as they are due,
-    with the alerts and the inputs of a real worker."""
+    with the alerts, the settings lock and the inputs of a real worker."""
 
     def __init__(self, day: Day, folder: Path, inputs: Path, start_sec: int) -> None:
         super().__init__(daemon=True)
@@ -130,6 +132,13 @@ class Worker(threading.Thread):
         self.alerts.sound_file = folder / "alerts.toml"
         self.alerts.catch_up(self.log, today)
         self.write()
+        self.rules()
+
+    def rules(self) -> None:
+        """The saved rules, held by the settings lock, as a real worker takes them."""
+        settings, record = lock_for_day(load_rules(self.folder / "alerts.toml"), self.log)
+        self.writer.meta("alert_settings", **record)
+        self.alerts.reload(settings, record, self.log)
 
     def write(self) -> None:
         now = time.time() * 1000
@@ -146,7 +155,7 @@ class Worker(threading.Thread):
                 self.folder,
                 self.inputs,
                 status=print,
-                reload_rules=lambda: None,
+                reload_rules=self.rules,
                 sound=self.alerts.sound,
             )
             while True:
@@ -236,7 +245,9 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--log", type=Path, action="append", default=[], help="one more day")
     parser.add_argument("--my-day", default="", help="the day recorded under /my/ (the demo's)")
-    parser.add_argument("--my-start", type=int, default=MY_START_SEC, help="its second at the start")
+    parser.add_argument(
+        "--my-start", type=int, default=MY_START_SEC, help="its second at the start"
+    )
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="blackbox-preview-", ignore_cleanup_errors=True) as tmp:
         url = f"http://127.0.0.1:{args.port}"

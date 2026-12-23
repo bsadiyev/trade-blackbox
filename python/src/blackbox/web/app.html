@@ -45,27 +45,14 @@
   .reports:empty { display: none; }
   .reports .day { display: inline-flex; align-items: baseline; gap: 10px; font: 15px/1.4 var(--font-mono); }
   .reports .day .out { font: 13px/1.4 var(--font-sans); }
-  /* one alert rule: the switch beside a line that opens its numbers */
-  .rule { display: flex; align-items: flex-start; gap: var(--space-m); border-top: 1px solid var(--divider); padding: 12px 0; }
-  .rule:first-child { border-top: 0; }
-  .rule wa-switch { flex: none; margin-top: 1px; }
-  /* plain lines: the kit's own box around <details> is too heavy for a list of rules */
+  /* plain lines: the kit's own box around <details> is too heavy here */
   .app details { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
   .app summary { margin: 0; padding: 0; background: none; font-size: 15px; font-weight: 600; justify-content: flex-start;
                  gap: 4px 10px; flex-wrap: wrap; }
   .app summary::after { margin-left: auto; }
-  .rule details { flex: 1; min-width: 0; }
-  .rule summary .own { font-weight: 400; color: var(--text-2); }
   .tb-dp-banner { align-items: flex-start; }
   .tb-dp-banner > svg { margin-top: 4px; }
-  .rule .about { margin-top: 6px; }
-  .rule .tb-pt { --pt-cols: 170px 270px minmax(0, 1fr); }
-  .rule .tb-pr-val { white-space: normal; flex-wrap: wrap; min-width: 0; }
-  .rule .tb-pr-val > wa-number-input { width: 120px; }
-  .rule .tb-pr-val > wa-select, .rule .tb-pr-val > wa-input { width: 100%; }
-  .tb-pr wa-select::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden;
-                                               clip-path: inset(50%); white-space: nowrap; }
-  .tb-pr wa-select::part(display-input) { color: var(--value); }
+  #notifyRules .tb-pt { --pt-cols: 170px 60px minmax(0, 1fr); }
   .app ul { margin: 6px 0 0; padding-left: 20px; }
   .foot { font-size: 13px; color: var(--text-2); }
   .kv { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; gap: 8px 16px; margin: 0; }
@@ -84,13 +71,148 @@
   .stack { display: flex; flex-direction: column; gap: var(--space-l); }
   .app form { display: flex; flex-direction: column; gap: var(--space-m); }
   #rulesDirty { width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
-  /* Review and Save stay in view while the list of rules scrolls */
-  .savebar { position: sticky; bottom: 0; z-index: 2; margin: 0 calc(-1 * var(--space-card)); padding: 14px var(--space-card);
-             background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card);
-             display: flex; flex-direction: column; gap: var(--space-s); }
-  .app .tb-card.has-bar { padding-bottom: 0; }
-  #rulesPreview { max-height: 34vh; overflow: auto; }
-  #rulesPreview:empty { display: none; }
+  /* the Rules page (D139): sections on the left, the rules of one section, the bar that saves at the foot */
+  #rulesPage { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 28px; align-items: start; }
+  #rulesPage h1 { grid-column: 1 / -1; margin: 0 0 -10px; font-size: 28px; font-weight: 700; line-height: 1.2; }
+  #rulesPage .stack { gap: 18px; min-width: 0; }
+  #rulesPage button { font: inherit; }
+  #rulesPage .nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 4px; }
+  #rulesPage .nav button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+    box-sizing: border-box; border-radius: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+  #rulesPage .nav button:is(:hover, [aria-current]) { color: var(--text); background: var(--surface-2); }
+  .wa-light #rulesPage .nav button[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  #rulesPage .nav i { font: 400 12px var(--font-mono); color: var(--text-2); margin-left: auto; }
+  #rulesPage .nav .apart { margin-top: 13px; position: relative; }
+  #rulesPage .nav .apart::before { content: ""; position: absolute; left: 14px; right: 14px; top: -9px; border-top: 1px solid var(--line); }
+  #rulesPage .card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-card); }
+  .wa-light #rulesPage .card { box-shadow: 0 0 0 1px var(--line); }
+  #rulesPage .note { padding: 12px 18px; border-radius: 14px; background: var(--violation-wash); font-size: 14px; overflow-wrap: anywhere; }
+  #rulesPage wa-switch { --width: 44px; --height: 26px; --thumb-size: 20px; flex: none; display: inline-grid; place-items: center; width: 56px; height: 44px;
+    margin-right: -6px; }
+  #rulesPage .lock { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
+  #rulesPage .lock svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
+  #rulesPage .lock.is-open svg { stroke: var(--text-2); }
+  #rulesPage .lock b { font-size: 15px; }
+  #rulesPage .lock :is(p, .t) { color: var(--text-2); font-size: 13px; }
+  #rulesPage .lock .t { text-align: right; }
+  #rulesPage .lock .t:empty { display: none; }
+  #rulesPage .lock .t b { display: block; font: 600 14px var(--font-mono); color: var(--text); }
+  #rulesPage .list { padding-block: 18px 6px; }
+  #rulesPage .list h2 { font-size: 19px; line-height: 1.45; }
+  #rulesPage .list > p { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+  #rulesPage .list h3 { margin: 6px 0 0; padding: 18px 0 2px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text-2); }
+  #rulesPage .r { border-top: 1px solid var(--divider); }
+  #rulesPage .list :is(h2, h3, p) + .r { border-top: 0; }
+  #rulesPage .rh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+  #rulesPage .ro { all: unset; cursor: pointer; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 16px; gap: 14px; align-items: center;
+    min-height: 52px; border-radius: 8px; }
+  #rulesPage :is(.ro, .nav button, .b, .ln, .chip button):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  #rulesPage .ro .n { font-weight: 600; }
+  #rulesPage .ro .own { font-weight: 400; color: var(--text-2); }
+  #rulesPage .ro .v { font: 14px var(--font-mono); color: var(--value-ink); text-align: right; }
+  #rulesPage .ro .v.need { font: 600 13px var(--font-sans); color: var(--pause-ink); }
+  #rulesPage .ro .v small { display: block; font: 12px var(--font-sans); color: var(--text-2); }
+  #rulesPage .ro .v small:empty { display: none; }
+  #rulesPage .ch { width: 12px; height: 12px; fill: none; stroke: var(--text-2); stroke-width: 1.6; transition: transform .12s; }
+  #rulesPage .open .ch { transform: rotate(180deg); }
+  #rulesPage .ro:hover .ch { stroke: var(--text); }
+  #rulesPage .off :is(.n, .v) { color: var(--text-2); font-weight: 400; }
+  #rulesPage .off .tb-shape { opacity: .45; }
+  #rulesPage .f { padding: 0 0 18px 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  #rulesPage .f p { color: var(--text-2); font-size: 14px; max-width: 72ch; }
+  #rulesPage .f .file, #rulesPage .foot-line { font-size: 13px; }
+  #rulesPage .card.list > .f { padding: 14px 0 12px; }
+  #rulesPage .fs { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: flex-start; }
+  #rulesPage .fl { display: flex; flex-direction: column; gap: 6px; }
+  #rulesPage .fl.wide { flex-basis: 100%; }
+  #rulesPage :is(.fl > label, .fl > .name), #rulesPage .fl > wa-select::part(form-control-label) {
+    font-size: 13px; line-height: 1.45; font-weight: 600; color: var(--text-2); margin: 0; }
+  #rulesPage .fl > wa-select::part(form-control-input) { margin-top: 6px; }
+  #rulesPage .fl small { font-size: 12px; color: var(--text-2); }
+  #rulesPage .fl small:empty { display: none; }
+  #rulesPage .fl small.err, #rulesPage .err { color: var(--violation-ink); font-size: 13px; }
+  #rulesPage .in { display: flex; align-self: flex-start; align-items: center; gap: 6px; height: 44px; padding: 0 12px; box-sizing: border-box; border-radius: var(--radius-field);
+    border: 1px solid var(--wa-form-control-border-color); background: var(--wa-form-control-background-color); }
+  #rulesPage .in input { all: unset; width: 6ch; min-width: 0; font: 15px var(--font-mono); color: var(--value-ink); }
+  #rulesPage .in input::placeholder { color: var(--text-2); }
+  #rulesPage .in:focus-within { outline: 2px solid var(--value); outline-offset: 1px; }
+  #rulesPage .in em { font-style: normal; color: var(--text-2); font-size: 13px; white-space: nowrap; }
+  #rulesPage .in.bad { border-color: var(--violation); }
+  #rulesPage .in.has-unit { padding-right: 0; }
+  #rulesPage wa-select { width: calc(var(--chars) * 1ch + 62px); font-size: 15px; }
+  #rulesPage wa-select:has(> .tb-shape) { width: calc(var(--chars) * 1ch + 74px); }
+  #rulesPage wa-select::part(combobox) { padding: 0 12px; }
+  #rulesPage wa-select > .tb-shape { margin-right: 8px; }
+  #rulesPage wa-option .tb-shape { margin-right: 10px; }
+  #rulesPage wa-select.unit { width: calc(var(--chars) * 1ch + 48px); font-size: 13px; }
+  #rulesPage wa-select.unit::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #rulesPage wa-select.unit::part(form-control-input) { margin: 0; }
+  #rulesPage wa-select.unit::part(combobox) { border: 0; background: none; outline: none; min-height: 42px; padding: 0 10px 0 6px; }
+  #rulesPage wa-select.unit::part(display-input) { color: var(--text-2); }
+  #rulesPage .chips, #rulesPage .places { display: flex; flex-wrap: wrap; gap: 8px; }
+  #rulesPage .places { gap: 8px 18px; }
+  #rulesPage .chip { display: inline-flex; align-items: center; height: 36px; padding-left: 14px; border-radius: 99px; background: var(--value-chip);
+    color: var(--value-ink); font-size: 14px; }
+  #rulesPage .chip button { all: unset; cursor: pointer; width: 36px; height: 36px; text-align: center; font-size: 17px; border-radius: 50%; }
+  #rulesPage .add { --wa-form-control-height: 36px; width: 92px; font-size: 14px; }
+  #rulesPage .add::part(form-control-label) { display: none; }
+  #rulesPage .add::part(form-control-input) { margin: 0; }
+  #rulesPage .add::part(combobox) { border-radius: 99px; border-style: dashed; }
+  #rulesPage .add::part(listbox) { min-width: 250px; }
+  #rulesPage .off :is(.chip, .in input) { color: var(--text-2); }
+  #rulesPage .off .chip { background: var(--surface-2); }
+  #rulesPage .off wa-select::part(display-input) { color: var(--text-2); }
+  #rulesPage .more summary { font-size: 13px; color: var(--text-2); }
+  #rulesPage .more summary::after { margin-left: 0; }
+  #rulesPage .more::details-content { padding: 0; }
+  #rulesPage .more .fs { margin-top: 10px; }
+  #rulesPage .foot-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-2); }
+  #rulesPage .foot-line .file { flex-basis: 100%; padding-left: 10px; }
+  #rulesPage .b { cursor: pointer; font: 600 15px var(--font-sans); height: 44px; padding: 0 20px; border-radius: 99px; border: 0; background: var(--surface-3);
+    color: var(--text); }
+  #rulesPage .b.go { background: var(--text); color: var(--bg); }
+  #rulesPage .b.plain { background: none; color: var(--text-2); padding: 0 10px; }
+  #rulesPage .b:disabled { opacity: .45; cursor: default; }
+  #rulesPage .ln { all: unset; cursor: pointer; text-decoration: underline; }
+  #rulesPage .bar { position: sticky; bottom: 16px; z-index: 3; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-card);
+    padding: 14px var(--space-card); box-shadow: 0 8px 30px #0006; }
+  .wa-light #rulesPage .bar { background: var(--surface); box-shadow: 0 8px 28px #0002; }
+  #rulesPage .bar .top { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  #rulesPage .bar .top > span { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+  /* a long list of changes scrolls inside the bar, so Save stays on the screen */
+  #rulesPage .bar ul { margin: 0 0 12px; padding: 0; list-style: none; max-height: 45vh; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; border-radius: 8px; }
+  #rulesPage .bar ul:focus-visible { outline: 2px solid var(--value); outline-offset: 4px; }
+  #rulesPage .bar li { display: flex; justify-content: space-between; gap: 16px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #rulesPage .bar li em { font-style: normal; color: var(--text-2); white-space: nowrap; }
+  @media (max-width: 1023px) {
+    #rulesPage { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    #rulesPage h1 { margin-bottom: 0; }
+    #rulesPage .nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+    #rulesPage .nav button { flex: none; padding: 0 11px; font-size: 14px; }
+    #rulesPage .nav .apart { margin: 0; }
+    #rulesPage .nav .apart::before { display: none; }
+  }
+  @media (max-width: 700px) {
+    #rulesPage .card { padding: 16px; }
+    #rulesPage .list { padding-block: 18px 6px; }
+    #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto; padding: 14px 16px; }
+    #rulesPage .lock > svg { grid-area: 1 / 1; }
+    #rulesPage .lock wa-switch { grid-area: 1 / 3; }
+    #rulesPage .lock .t { grid-area: 2 / 2 / 3 / -1; text-align: left; }
+    #rulesPage .lock .t b { display: inline; }
+    #rulesPage .rh { gap: 4px; }
+    #rulesPage .ro { gap: 2px 10px; align-content: center; grid-template-columns: 12px minmax(0, 1fr) 16px; padding: 8px 0; }
+    #rulesPage .ro .v { grid-column: 2; text-align: left; }
+    #rulesPage .ro .ch { grid-column: 3; grid-row: 1 / span 2; }
+    #rulesPage .f { padding-left: 0; }
+    #rulesPage .fs { gap: 12px; }
+    #rulesPage .bar { bottom: 8px; padding: 14px 16px; }
+    #rulesPage .bar .top > span { min-width: 0; }
+    #rulesPage .chip { height: 44px; }
+    #rulesPage .chip button { width: 44px; height: 44px; }
+    #rulesPage .add { --wa-form-control-height: 44px; }
+  }
   /* the quick start: one text per place, the PC program, the trader's own recording on the website, the demo */
   .guide ol { margin: 8px 0 12px; padding: 0; list-style: none; counter-reset: step; }
   .guide ol li { position: relative; margin: 0; padding: 12px 0 12px 44px; border-top: 1px solid var(--divider); counter-increment: step; }
@@ -108,11 +230,10 @@
     .tb-casing { padding: 11px 16px; }
     .app { padding: 16px 12px 32px; }
     .app .tb-card { padding: 18px 16px; }
-    .savebar { margin: 0 -16px; padding: 12px 16px; }
     #tabs wa-tab { font-size: 15px; }
     #tabs wa-tab::part(base) { padding-inline: 12px; }
-    .rule .tb-pt { --pt-cols: minmax(0, 1fr); }
-    .rule .tb-pr { row-gap: 6px; padding: 12px 0; }
+    #notifyRules .tb-pt { --pt-cols: minmax(0, 1fr); }
+    #notifyRules .tb-pr { row-gap: 6px; padding: 12px 0; }
   }
 </style>
 </head>
@@ -170,39 +291,7 @@
     </div></wa-tab-panel>
 
     <wa-tab-panel name="rules">
-  <section class="tb-card has-bar">
-    <h2>Alert rules</h2>
-    <wa-switch id="lockOn" hint="One switch for every rule. Turned off, it ends on the next trading day; turned on, it holds at once.">Settings lock</wa-switch>
-    <p class="tb-s" id="lockNote"></p>
-    <p class="tb-s" id="rulesDay"></p>
-    <div id="rulesPending" class="tb-dp-banner" hidden>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
-      <div id="rulesPendingText"></div>
-    </div>
-    <p class="tb-s bad" id="rulesError"></p>
-    <h3 class="tb-sec">Your limits and rules</h3>
-    <p class="tb-s">Off until you switch them on. Open a line to set its numbers.</p>
-    <div id="ownRules"></div>
-    <div id="otherBox" hidden>
-      <h3 class="tb-sec">Other rules from your file</h3>
-      <div id="otherRules"></div>
-    </div>
-    <h3 class="tb-sec">Behavior patterns</h3>
-    <div id="patterns"></div>
-    <h3 class="tb-sec">How results are counted</h3>
-    <div id="otherSettings"></div>
-    <p class="tb-s" id="rulesFileLine">File: <code id="rulesFile"></code></p>
-    <div class="savebar">
-      <div id="rulesPreview"></div>
-      <div class="row">
-        <wa-button id="reviewRules" variant="neutral" appearance="filled" pill>Review changes</wa-button>
-        <wa-button id="saveRules" variant="neutral" appearance="accent" pill disabled>Save rules</wa-button>
-        <wa-button id="undoRules" variant="neutral" appearance="plain" pill>Undo edits</wa-button>
-        <wa-button id="defaultRules" variant="neutral" appearance="plain" pill>Defaults</wa-button>
-      </div>
-      <div class="msg" id="rulesMsg" role="status"></div>
-    </div>
-  </section>
+  <div id="rulesPage"></div>
     </wa-tab-panel>
 
     <wa-tab-panel name="reports">
@@ -329,7 +418,7 @@
         <span class="for-own">Your read-only key is connected, and recording runs on the server. <a href="#session">Overview</a> shows its state.</span>
         <span class="for-demo">The demo needs no key: it plays a recorded day. With an account your rules are kept, see <a href="#settings">Settings</a>.</span></li>
       <li><b>Set your rules</b>
-        <span>On <a href="#rules">Rules</a>: your base risk, the daily limits, the time for a stop. Then Review changes and Save rules.</span></li>
+        <span>On <a href="#rules">Rules</a>: your usual risk, the daily limits, the time for a stop. Then Review &amp; save.</span></li>
       <li><b>Plan the day</b>
         <span class="for-pc">Before the first entry press Start recording on <a href="#session">Session</a>. The first start of a day opens the plan.</span>
         <span class="for-own">Before the first entry open <a href="plan/">Plan</a>, choose the markets and press Start session.</span>
@@ -361,6 +450,7 @@
 </main>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script src="__BLACKBOX_ASSETS__rules.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -747,7 +837,7 @@ function renderSite(s) {
   if (!siteShown) {
     siteShown = true;
     configured = true;
-    for (const id of ["startBtn", "stopBtn", "connCard", "notifyCard", "pcCard", "rulesFileLine"]) $(id).hidden = true;
+    for (const id of ["startBtn", "stopBtn", "connCard", "notifyCard", "pcCard"]) $(id).hidden = true;
     // no Start on the website: the plan comes first when a page of the day is opened (D79); the demo keeps none
     $("dayPlanOn").hidden = !d.own;
     document.body.dataset.where = d.own ? "own" : "demo";
@@ -928,38 +1018,12 @@ $("quitBtn").addEventListener("click", async () => {
   document.body.textContent = "Trade Blackbox is closing. You can close this tab.";
 });
 
-// ---------------------------------------------------------------- alert rules (stage 9b, D45)
-let rules = null;      // GET /api/rules
-let form = null;       // the settings being edited, in the structure of alerts.toml
-let reviewed = false;
-
+// ---------------------------------------------------------------- the Rules page (D139) and what goes to Telegram
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
-}
-
-const NOTIFY = ["telegram"];  // the part of the rules file shown in Settings, Notifications
-
-function withParts(base, parts) {  // `base` with its notification parts taken from `parts`
-  const out = structuredClone(base);
-  for (const k of NOTIFY) out[k] = structuredClone(parts[k]);
-  return out;
-}
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const rulesDirty = () => !!rules && !same(payload(), rules.current);
-const notifyDirty = () => !!rules && NOTIFY.some((k) => !same(form[k], rules.current[k]));
-
-function touched() {
-  reviewed = false;
-  $("saveRules").disabled = true;
-  $("rulesPreview").replaceChildren();
-  $("rulesDirty").hidden = !rulesDirty();
-}
-
-function notifyTouched() {
-  $("saveNotify").disabled = !notifyDirty();
 }
 
 function pill(text) {
@@ -968,337 +1032,56 @@ function pill(text) {
   return b;
 }
 
-// on the website an alert has the screen only: the other places belong to the PC program. A value the
-// file already has stays in the list, so it is not lost
-const onSite = () => !!(rules && (rules.site || rules.own));
-const SITE_HIDES = {channels: ["console", "sound", "telegram"], action: ["message"]};
-function offered(p, v) {
-  const hide = onSite() ? SITE_HIDES[p.name] || [] : [];
-  return p.choices.map((c, i) => [c, p.choice_titles[i]]).filter(([c]) => !hide.includes(c) || (p.kind === "choice" && c === v));
-}
-
-// "local" is the clock of the computer that runs the rules: this one for the program, the server's for the
-// website. There the zone of this browser goes with every save and takes its place (D137)
-const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-const zoneOf = (v) => onSite() && v === "local" ? ZONE : v;
-function nameZones(rows) {  // a rule that goes by the server's clock now: an edit to save
-  for (const v of Object.values(rows)) if (v.enabled && v.timezone && (v.mode || "time") === "time") v.timezone = zoneOf(v.timezone);
-}
-
-// one setting: its name in words, the control and what it does; the control carries the name as its label
-function field(p, values, changed = touched) {
-  const row = el("div", "tb-pr");
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", p.title);
-  if (!onSite()) row.title = "In alerts.toml: " + p.name;
-  const val = el("div", "tb-pr-val");
-  const v = values[p.name];
-  const set = (x) => { values[p.name] = x; changed(); };
-  let input;
-  if (p.kind === "bool") {
-    input = el("wa-switch");
-    input.checked = !!v;
-    input.append(el("span", "sr", p.title));
-    input.addEventListener("change", () => set(input.checked));
-    val.append(input);
-  } else if (p.kind === "choice") {
-    input = el("wa-select");
-    for (const [c, text] of offered(p, v)) { const o = el("wa-option", "", text); o.value = c; input.append(o); }
-    input.value = v;
-    input.addEventListener("change", () => set(input.value));
-    val.append(input);
-  } else if (p.kind === "choices") {
-    for (const [c, text] of offered(p, v)) {
-      const b = el("wa-checkbox", "", text);
-      b.checked = (v || []).includes(c);
-      b.addEventListener("change", () => {
-        const chosenNow = new Set(values[p.name] || []);
-        if (b.checked) chosenNow.add(c); else chosenNow.delete(c);
-        set(p.choices.filter((x) => chosenNow.has(x)));
-      });
-      val.append(b);
-    }
-  } else if (p.kind === "int" || p.kind === "float") {
-    input = el("wa-number-input");
-    input.withoutSteppers = true;
-    input.step = p.kind === "int" ? 1 : "any";
-    if (p.min !== null) input.min = p.min;
-    if (p.max !== null) input.max = p.max;
-    input.value = v === null || v === undefined ? "" : String(v);
-    input.addEventListener("input", () => {
-      const raw = String(input.value ?? "");
-      set(raw === "" ? null : Number(raw));
-    });
-    val.append(input);
-  } else {
-    input = el("wa-input");
-    input.spellcheck = false;
-    input.value = p.kind === "timezone" ? zoneOf(v) : v;
-    if (p.kind === "time") input.placeholder = "HH:MM";
-    input.addEventListener("input", () => set((input.value || "").trim()));
-    val.append(input);
-  }
-  if (input && p.kind !== "bool") input.label = p.title;
-  const allowed = p.kind === "timezone" && onSite() ? p.allowed.replace('"local" or ', "") : p.allowed;
-  row.append(el("div", "tb-pr-name", p.title), val,
-    el("div", "tb-pr-ceil", p.help + (["bool", "choice", "choices"].includes(p.kind) ? "" : " Allowed: " + allowed + ".")));
-  return row;
-}
-
-function ruleBox(name, values, tpl, removable, slot) {
-  const box = el("div", "rule");
-  const title = slot ? slot.title : tpl.title;
-  const on = el("wa-switch");
-  on.checked = !!values.enabled;
-  on.append(el("span", "sr", "Rule " + title + " on"));
-  on.addEventListener("change", () => { values.enabled = on.checked; touched(); });
-  const more = el("details");
-  const sum = el("summary", "", title + " ");
-  if (!slot && name !== tpl.template) sum.append(el("span", "own", name.replaceAll("_", " ")));  // the trader's own name
-  more.append(sum, el("p", "tb-s about", tpl.description));
-  if (!onSite()) {  // where to find it in the file, which only the PC program has
-    const where = el("p", "tb-s", "In alerts.toml: ");
-    where.append(el("code", "", "[rules." + name + "]" + (name === tpl.template ? "" : ' template = "' + tpl.template + '"')));
-    more.append(where);
-  }
-  const fixed = slot ? slot.fixed : {};
-  // the rule's own numbers first, then how loud and where (common to every rule)
-  const common = ["enabled", "severity", "channels"];
-  const shown = tpl.params.filter((p) => p.name !== "enabled" && !(p.name in fixed));
-  shown.sort((a, b) => common.includes(a.name) - common.includes(b.name));
-  const table = el("div", "tb-pt");
-  for (const p of shown) table.append(field(p, values));
-  more.append(table);
-  if (removable) {
-    const rm = pill("Remove this rule");
-    rm.addEventListener("click", () => { delete form.rules[name]; touched(); drawRules(); });
-    more.append(rm);
-  }
-  box.append(on, more);
-  return box;
-}
-
-function section(title, params, values, changed) {
-  const box = el("div", "rule");
-  const more = el("details");
-  const table = el("div", "tb-pt");
-  for (const p of params) table.append(field(p, values, changed));
-  more.append(el("summary", "", title), table);
-  box.append(more);
-  return box;
-}
-
-let slotRules = {};   // values of the own-rule lines not in the file yet (off until switched on)
-
-function isSlot(slot, values) {
-  return values && values.template === slot.template &&
-    Object.entries(slot.fixed).every(([k, v]) => values[k] === v);
-}
-
-function slotValues(slot, tpls) {
-  if (isSlot(slot, form.rules[slot.name])) return form.rules[slot.name];
-  if (!slotRules[slot.name]) {
-    const values = {template: slot.template};
-    for (const p of tpls[slot.template].params) values[p.name] = structuredClone(p.default);
-    Object.assign(values, slot.fixed, slot.start, {enabled: false});
-    slotRules[slot.name] = values;
-  }
-  return slotRules[slot.name];
-}
-
-function drawRules() {
-  drawLock();
-  const tpls = Object.fromEntries(rules.schema.templates.map((t) => [t.template, t]));
-  const pats = $("patterns"), own = $("ownRules"), others = $("otherRules"), other = $("otherSettings");
-  pats.replaceChildren(); own.replaceChildren(); others.replaceChildren(); other.replaceChildren();
-  const slotNames = new Set();
-  for (const slot of rules.schema.slots) {
-    own.append(ruleBox(slot.name, slotValues(slot, tpls), tpls[slot.template], false, slot));
-    if (isSlot(slot, form.rules[slot.name])) slotNames.add(slot.name);
-  }
-  for (const t of rules.schema.templates) {
-    if (t.behavior_pattern && form.rules[t.template]) pats.append(ruleBox(t.template, form.rules[t.template], t, false));
-  }
-  let n = 0;
-  for (const [name, values] of Object.entries(form.rules)) {
-    const t = tpls[values.template];
-    if (!t || slotNames.has(name) || (t.behavior_pattern && name === t.template)) continue;
-    others.append(ruleBox(name, values, t, true));
-    n++;
-  }
-  $("otherBox").hidden = n === 0;
-  other.append(section("Loss / scratch / win bands", rules.schema.outcome, form.outcome));
-}
+let telegram = null;   // the messages being edited: the part of the rules file shown in Settings, Notifications
+const rulesPage = TbRules.page($("rulesPage"), {
+  load: () => fetch("api/rules", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).catch(() => null),
+  preview: (body) => post("api/rules/preview", body),
+  save: (body) => post("api/rules/save", body),
+  changed: () => { $("rulesDirty").hidden = !rulesPage.dirty(); },
+  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); },
+});
+const loadRules = () => rulesPage.load();
+const rulesDirty = () => rulesPage.dirty();
+const savedMessages = () => rulesPage.data()?.current.telegram;
+const notifyDirty = () => !!telegram && JSON.stringify(telegram) !== JSON.stringify(savedMessages());
 
 function drawNotify() {
-  const tg = section("Telegram messages", rules.schema.telegram, form.telegram, notifyTouched);
-  tg.querySelector("details").open = true;
-  $("notifyRules").replaceChildren(tg);
-  notifyTouched();
-}
-
-function payload() {
-  // the rules of the form, plus the own-rule lines switched on that are not in the file yet; the
-  // notification parts stay as saved
-  const out = withParts(form, rules.current);
-  for (const [name, values] of Object.entries(slotRules)) {
-    if (values.enabled && !out.rules[name]) out.rules[name] = structuredClone(values);
+  const rules = rulesPage.data();
+  telegram = structuredClone(rules.current.telegram);
+  const table = el("div", "tb-pt");
+  for (const p of rules.schema.telegram) {
+    const row = el("div", "tb-pr"), val = el("div", "tb-pr-val"), input = el("wa-switch");
+    row.title = "In alerts.toml: " + p.name;
+    input.checked = !!telegram[p.name];
+    input.append(el("span", "sr", p.title));
+    input.addEventListener("change", () => { telegram[p.name] = input.checked; $("saveNotify").disabled = !notifyDirty(); });
+    val.append(input);
+    row.append(el("div", "tb-pr-name", p.title), val, el("div", "tb-pr-ceil", p.help));
+    table.append(row);
   }
-  return out;
+  $("notifyRules").replaceChildren(table);
+  $("saveNotify").disabled = true;
+  drawPending();
 }
 
-function untilText(ms) {
-  const min = Math.max(0, Math.ceil((ms - Date.now()) / 60000));
-  const h = Math.floor(min / 60), m = min % 60;
-  return (h ? h + " h " : "") + m + " min";
-}
-
-// the settings lock (D105): what it does with a change now, by the rules in force
-function drawLock() {
-  if (!rules) return;
-  $("lockOn").checked = !!form.lock.enabled;
-  const when = rules.site ? "when the day is replayed" : rules.own ? "within seconds of saving" : "at the next start";
-  $("lockNote").textContent = rules.site ? "" : rules.locked
-    ? `The lock is on: a change that loosens a rule waits until the next trading day, one that tightens it applies ${when}. Review shows which is which.`
-    : `The lock is off: a looser rule also applies ${when}, from then on. What was broken before stays, a limit already reached holds until midnight in New York, and the change goes on the day's record. Still held until the next trading day: ${onSite() ? "" : "turning off your second recipient, "}the day after a day of rule breaks, the loss and win bands.`;
-}
-$("lockOn").addEventListener("change", () => { if (form) { form.lock.enabled = $("lockOn").checked; touched(); } });
-
-function drawDay() {
-  if (!rules) return;
-  drawLock();
-  if (rules.site) {
-    $("rulesDay").textContent = "Demo: saved rules apply when the recorded day is replayed (Overview, Replay the day).";
-    return;
-  }
-  $("rulesDay").textContent = "Trading day " + rules.day + " ends in " + untilText(rules.next_start_ms) +
-    " (" + localStart(rules.next_start_ms) + ", midnight in New York).";
-  // each held-back change is shown where it was made
-  drawPending("rulesPending", rules.pending.filter((c) => c.section !== "telegram"));
-  drawPending("notifyPending", rules.pending.filter((c) => c.section === "telegram"));
-}
-
-function drawPending(id, changes) {
-  const box = $(id + "Text");
-  box.replaceChildren();
-  $(id).hidden = !changes.length;
-  if (!changes.length) return;
-  box.append(el("div", "", "Waiting for the next trading day (saved, held back by the settings lock):"));
-  const ul = el("ul");
-  for (const c of changes) ul.append(el("li", "", c.text.replace(/ \(looser\): from the next trading day$/, "")));
-  box.append(ul);
-}
-
-let dayChecking = false;
-async function checkDay() {
-  // after New York midnight: new day, the held-back changes apply; the form being edited is kept
-  if (!rules || dayChecking || Date.now() < rules.next_start_ms) return drawDay();
-  dayChecking = true;
-  try {
-    const r = await fetch("api/rules", {cache: "no-store"});
-    if (r.ok) {
-      const fresh = await r.json();
-      Object.assign(rules, {day: fresh.day, next_day: fresh.next_day,
-                            next_start_ms: fresh.next_start_ms, pending: fresh.pending});
-    }
-  } finally { dayChecking = false; }
-  drawDay();
-}
-
-// `keep`: what stays as edited in the form, "rules" or "notify"; the rest is read from the file
-async function loadRules(keep) {
-  const r = await fetch("api/rules", {cache: "no-store"});
-  if (!r.ok) return;
-  const fresh = await r.json();
-  const edited = form;
-  rules = fresh;
-  form = structuredClone(rules.current);
-  nameZones(form.rules);
-  if (keep === "rules") form = withParts(edited, rules.current);
-  else slotRules = {};
-  if (keep === "notify") form = withParts(form, edited);
-  drawDay();
-  $("rulesFile").textContent = rules.file + (rules.exists ? "" : " (not created yet: the defaults apply)");
-  $("rulesError").textContent = rules.error ? "This file cannot be read, so the form shows the defaults. " +
-    "Saving replaces it (the old file is kept as alerts.toml.bak). " + rules.error : "";
-  drawRules();
-  drawNotify();
-  touched();
-}
-
-function localStart(ms) {
-  // the New York midnight that opens the next trading day, in this PC's clock
-  const d = new Date(ms), now = new Date();
-  const hm = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-  const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 86400000);
-  const when = days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString("en-GB", {month: "short", day: "numeric"});
-  return hm + " " + when + " your time";
-}
-
-function showPreview(r) {
-  const box = $("rulesPreview");
-  box.replaceChildren();
-  const pv = r.preview;
-  if (rules.site) {
-    box.append(el("p", "tb-s", "In the demo every saved setting applies when the day is replayed."));
-    return;
-  }
-  if (pv.first) {
-    box.append(el("p", "tb-s", "No recording with alerts yet today: all settings apply at the next start."));
-  } else if (!pv.changes.length) {
-    box.append(el("p", "tb-s", "No change against the rules in force today."));
-  } else {
-    box.append(el("p", "tb-s", "Against the rules in force in the trading day " + rules.day +
-      " (it ends at midnight in New York, " + localStart(r.next_start_ms) + "):"));
-    const ul = el("ul");
-    for (const c of pv.changes) {
-      ul.append(el("li", c.applied ? "ok" : "warn", c.text.replace("from the next trading day", "from " + localStart(r.next_start_ms))));
-    }
-    box.append(ul);
-    if (pv.changes.some((c) => c.applied && c.direction === "looser")) {
-      box.append(el("p", "tb-s", "A looser rule counts from then on: what was broken before stays, a limit already reached holds for the day, and the change goes on the day's record."));
-    }
-  }
-  if (state && state.recording.state !== "idle") {
-    box.append(el("p", "warn", "Recording is running: saved rules apply when recording starts again."));
-  }
+function drawPending() {
+  const waiting = rulesPage.data().pending.filter((c) => c.section === "telegram"), ul = el("ul");
+  for (const c of waiting) ul.append(el("li", "", c.text.replace(/ \(looser\): from the next trading day$/, "")));
+  $("notifyPending").hidden = !waiting.length;
+  $("notifyPendingText").replaceChildren("Waiting for the next trading day (saved, held back by the settings lock):", ul);
 }
 
 $("saveNotify").addEventListener("click", async () => {
+  const rules = rulesPage.data();
   if (rules.error) { say($("notifyMsg"), false, "The rules file cannot be read: see the Rules tab first."); return; }
-  const r = await post("api/rules/save", {settings: withParts(rules.current, form), timezone: ZONE});
+  const r = await post("api/rules/save", {settings: {...rules.current, telegram}});
   say($("notifyMsg"), r.ok, r.ok ? "Saved." + (state && state.recording.state !== "idle" ?
     " Recording is running: it applies when recording starts again." : "") : r.message);
-  if (!r.ok) return;
-  await loadRules("rules");
-});
-
-$("reviewRules").addEventListener("click", async () => {
-  const r = await post("api/rules/preview", {settings: payload(), timezone: ZONE});
-  if (!r.ok) { say($("rulesMsg"), false, r.message); return; }
-  say($("rulesMsg"), true, "");
-  showPreview(r);
-  reviewed = true;
-  $("saveRules").disabled = false;
-});
-
-$("saveRules").addEventListener("click", async () => {
-  if (!reviewed) return;
-  const r = await post("api/rules/save", {settings: payload(), timezone: ZONE});
-  say($("rulesMsg"), r.ok, r.message);
-  if (r.ok) await loadRules("notify");
-});
-
-$("undoRules").addEventListener("click", async () => { await loadRules("notify"); say($("rulesMsg"), true, "Edits undone."); });
-$("defaultRules").addEventListener("click", () => {
-  if (!confirm("Put every rule back to its default in the form? Nothing is saved until you press Save.")) return;
-  form = withParts(rules.defaults, form);
-  slotRules = {};
-  touched();
-  drawRules();
+  if (r.ok) { telegram = null; await rulesPage.load(true); }
 });
 
 loadRules();
+setInterval(() => rulesPage.tick(), 30000);
 
 refresh();
 setInterval(refresh, 2000);
@@ -1308,7 +1091,6 @@ const nyClock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-di
 const showClock = () => { $("clock").textContent = clockSkew == null ? "" : `${nyClock.format(new Date(Date.now() + clockSkew))} NY`; };
 setInterval(showClock, 1000);
 showClock();
-setInterval(checkDay, 30000);
 </script>
 </body>
 </html>

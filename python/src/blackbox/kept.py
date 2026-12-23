@@ -10,15 +10,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from .alerts.layout import duration
 from .breaks import by_rules
 from .session import _group_copies, fmt_usd, pauses, press_time
 
 URGE_WINDOW_MS = 10 * 60_000  # an entry this soon after an urge press follows it (D58)
-
-
-def _clock(sec: float) -> str:
-    sec = round(sec)
-    return f"{sec // 60}:{sec % 60:02d}"
 
 
 def kept(
@@ -74,7 +70,7 @@ def kept(
                 else all(t.get("risk_usd_max") is not None for t in g))
         ]  # fmt: skip
         ok = sum(1 for g in due if not on(g, late))
-        fact("stop", f"Stop within {_clock(within)}", ok, len(due))
+        fact("stop", f"Stop within {duration(within)}", ok, len(due))
     else:
         ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
         fact("stop", "Stop at entry", ok, sum(seen))
