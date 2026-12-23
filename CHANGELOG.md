@@ -7,9 +7,9 @@ Every entry carries the date the change was made.
 ## [Unreleased]
 
 ### 2026-12-23 — Reports: the page says that a report is being prepared
-- Website: from New York midnight until the report of the day is written, Reports says so and the tape of the casing runs.
-  The report appears in the list by itself. One that is not there an hour later is called late, without the tape.
-- The tape runs too while the list is loading, and the address of Reports opens that page at once, not Overview first.
+- Website: from New York midnight until the report of the day is written, Reports says so and the tape of the casing
+  runs. The report appears in the list by itself. One that is not there an hour later is called late, without the tape.
+- The address of Reports opens that page at once, not Overview first, and says that the list is loading.
 
 ### 2026-12-23 — An open page costs less on a long day
 - The day view no longer computes MAE and MFE of every closed trade again each 2 seconds: a result is kept while the

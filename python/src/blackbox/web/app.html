@@ -43,7 +43,6 @@
   .chats:empty { display: none; }
   .reports { display: flex; flex-wrap: wrap; gap: 8px 28px; }
   .reports:empty { display: none; }
-  #reportTape { border-radius: 3px; }
   .reports .day { display: inline-flex; align-items: baseline; gap: 10px; font: 15px/1.4 var(--font-mono); }
   .reports .day .out { font: 13px/1.4 var(--font-sans); }
   /* one alert rule: the switch beside a line that opens its numbers */
@@ -209,7 +208,6 @@
     <wa-tab-panel name="reports">
   <section class="tb-card">
     <h2>Day reports</h2>
-    <div class="tb-stripes is-loading" id="reportTape" aria-hidden="true"></div>
     <p id="reportDue" role="status">Loading the reports…</p>
     <div class="reports" id="reports"></div>
     <p class="tb-s" id="reportsNote" hidden>A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
@@ -424,6 +422,7 @@ function layout(ready) {
 
 $("tabs").addEventListener("wa-tab-show", (e) => {
   scrollTo(0, 0);
+  runTape(e.detail.name);
   if (configured && location.hash.slice(1) !== e.detail.name && (location.hash || e.detail.name !== "session"))
     location.hash = e.detail.name;
   // the website's bar of links over this page (the PC has none): the tab shown is the current link
@@ -490,22 +489,25 @@ function render(s) {
   if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
 }
 
-// the tape runs while the list is loaded and while the server writes the report of the day that ended
-// (`due`); one element for good, because made again at every refresh its stripes would jump
-function reportNote(text, busy) {
-  if ($("reportDue").textContent !== text) $("reportDue").textContent = text;
-  $("reportTape").hidden = !busy;
+// the tape of the casing runs while the page waits for what it shows: its state, and on Reports the
+// report of the day that ended (`due`) while the server writes it
+let loaded = false, reportsShown = false, reportComing = false;
+function runTape(tab = $("tabs").active) {
+  $("stripes").classList.toggle("is-loading", !loaded || (reportComing && tab === "reports"));
 }
 
-let reportsShown = false;
+function reportNote(text) {
+  if ($("reportDue").textContent !== text) $("reportDue").textContent = text;
+}
+
 function drawReports(list, due) {
   reportsShown = true;
   $("reportsNote").hidden = false;
+  reportComing = !!due && !due.late;
   const day = due ? `${due.weekday}, ${dayMonth(due.day)}` : "";
   reportNote(!due ? "" : due.late
     ? `The report of ${day} is not ready yet. The server tries again after the next midnight in New York.`
-    : `The report of ${day} is being prepared. It appears here by itself, usually within 10 minutes after midnight in New York.`,
-    due && !due.late);
+    : `The report of ${day} is being prepared. It appears here by itself, usually within 10 minutes after midnight in New York.`);
   const reports = $("reports");
   reports.replaceChildren();
   if (!list.length && !due) {
@@ -556,8 +558,9 @@ async function refresh() {
     $("rec").classList.add("is-off");
     $("recText").textContent = "NO CONNECTION";
   } finally {
-    $("stripes").classList.remove("is-loading");
-    if (!reportsShown) reportNote("The reports could not be loaded. The page tries again by itself.", false);
+    loaded = true;
+    runTape();
+    if (!reportsShown) reportNote("The reports could not be loaded. The page tries again by itself.");
   }
 }
 
