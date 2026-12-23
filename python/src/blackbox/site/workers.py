@@ -82,11 +82,12 @@ class Launcher(Protocol):
         output: Status,
         inputs: Path | None = None,
         release: str | None = None,
+        place: int = 0,
     ) -> Handle: ...
 
 
-def worker_input(env: str, key: str) -> bytes:
-    return json.dumps({"env": env, "key": key}).encode("utf-8") + b"\n"
+def worker_input(env: str, key: str, place: int = 0) -> bytes:
+    return json.dumps({"env": env, "key": key, "place": place}).encode("utf-8") + b"\n"
 
 
 async def _reader(stream: asyncio.StreamReader, output: Status) -> None:
@@ -198,6 +199,7 @@ class LocalLauncher:
         output: Status,
         inputs: Path | None = None,
         release: str | None = None,
+        place: int = 0,
     ) -> Handle:
         environ = {name: os.environ[name] for name in PASS_ENV if name in os.environ}
         environ["PYTHONUNBUFFERED"] = "1"
@@ -238,7 +240,7 @@ class LocalLauncher:
                 os.close(write_fd)
         assert proc.stdin is not None
         try:
-            proc.stdin.write(worker_input(env, key))
+            proc.stdin.write(worker_input(env, key, place))
             await proc.stdin.drain()
         except (BrokenPipeError, ConnectionResetError):
             pass  # it ended at once; its exit code tells why
@@ -277,6 +279,7 @@ class Worker:
     stopping: bool = False
     release: str | None = None  # the code it runs (D82)
     positions: int | None = None  # open positions it last reported; None: not known yet
+    place: int = 0  # its turn to close a day (D131)
 
 
 class Workers:
@@ -349,10 +352,15 @@ class Workers:
         w = self.workers.get(user_id)
         if w is not None and w.task is not None and not w.task.done():
             return
-        w = Worker(user_id)
+        w = Worker(user_id, place=self._free_place())
         self._set(w, STARTING)
         self.workers[user_id] = w
         w.task = asyncio.create_task(self._run(w), name=f"worker-{user_id}")
+
+    def _free_place(self) -> int:
+        """The first turn to close a day that no other trader has (D131)."""
+        taken = {w.place for w in self.workers.values()}
+        return next(n for n in range(len(taken) + 1) if n not in taken)
 
     async def adopt(self, state: dict[str, Any]) -> None:
         """A worker still running from before the supervisor replaced its code (D82)."""
@@ -366,6 +374,8 @@ class Workers:
         w.release = state.get("release")
         positions = state.get("positions")
         w.positions = positions if isinstance(positions, int) else None
+        place = state.get("place")
+        w.place = place if isinstance(place, int) else self._free_place()
         self.workers[user_id] = w
         w.task = asyncio.create_task(self._run(w, adopted=handle), name=f"worker-{user_id}")
 
@@ -388,6 +398,7 @@ class Workers:
                     "starts": w.starts,
                     "release": w.release,
                     "positions": w.positions,
+                    "place": w.place,
                 }
             )
         return out
@@ -449,7 +460,7 @@ class Workers:
                 release = self.target
                 w.release, w.positions = release, None
                 w.handle = await self.launcher.start(
-                    uid, env, key, folder, self._output(w), inputs, release
+                    uid, env, key, folder, self._output(w), inputs, release, w.place
                 )
             except isolation.IsolationError as exc:
                 self._set(w, FAILED)

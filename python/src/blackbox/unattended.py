@@ -2,7 +2,8 @@
 
 What a person does on a PC happens by itself here:
 
-- **the day is closed** a few minutes after New York midnight: tables and report rebuilt, the
+- **the day is closed** a few minutes after New York midnight, one trader of a server after the
+  other (D131): tables and report rebuilt, the
   summary sent, the raw log compressed. The work runs in a process of its own, so the recorder
   never waits for it and the memory is given back. A day left open by a reboot is closed at the
   next start: an unattended day whose log is still uncompressed;
@@ -50,6 +51,7 @@ CHECK_SEC = 5.0
 HOUR_MS = 3_600_000
 PACK_AFTER_MS = 60_000  # after the hour
 CLOSE_AFTER_MS = 3 * 60_000  # after midnight: late frames and the last alerts are written by then
+CLOSE_STEP_MS = 20_000  # between two traders of one server (D131): a big day closes in about 11 s
 RETRY_SEC = 60.0
 KEEP_TRYING_SEC = 24 * 3600.0
 PLAIN_LOG = re.compile(r"events_(\d{4}-\d\d-\d\d)\.jsonl")
@@ -243,7 +245,10 @@ class Unattended:
         silent_sec: float = SILENT_SEC,
         check_sec: float = CHECK_SEC,
         retry_sec: float = RETRY_SEC,
+        place: int = 0,
     ) -> None:
+        """`place`: this trader's turn among those of the server, 0 = the first (D131). Their days
+        end at the same moment, and closing one takes as much memory as recording it."""
         self.data_dir = Path(data_dir)
         self.telegram = telegram
         self.status = status
@@ -255,8 +260,17 @@ class Unattended:
         self.last_frame: int = clock()
         self.down_since: int | None = None
         self.down_notice: Notice | None = None
-        self.close_at: int = 0  # the next look for finished days; 0 = at the start
+        self.turn_ms = place * CLOSE_STEP_MS
+        # the next look for finished days: at the start, or at midnight when that comes first
+        now = clock()
+        first = now + self.turn_ms
+        self.close_at: int = first if trading_day(first) == trading_day(now) else self._night(now)
         self.pack_at: int = 0  # and for finished hours of prices
+
+    def _night(self, now: int) -> int:
+        """This trader's turn after the next midnight."""
+        tomorrow = trading_day(now) + timedelta(days=1)
+        return trading_day_start_ms(tomorrow) + CLOSE_AFTER_MS + self.turn_ms
 
     # ---- the account stream
 
@@ -354,8 +368,7 @@ class Unattended:
                     closing = None
                 now = self.clock()
                 if closing is None and now >= self.close_at:
-                    tomorrow = trading_day(now) + timedelta(days=1)
-                    self.close_at = trading_day_start_ms(tomorrow) + CLOSE_AFTER_MS
+                    self.close_at = self._night(now)
                     closing = asyncio.create_task(self.close_days(log), name="close-days")
                 if packing is not None and packing.done():
                     if packing.exception() is not None:

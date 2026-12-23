@@ -69,10 +69,12 @@ class FakeLauncher:
         self.handles: list[FakeHandle] = []
         self.inputs: list[Path | None] = []
         self.releases: list[str | None] = []
+        self.places: list[tuple[int, int]] = []
         self.outputs: list = []
 
-    async def start(self, user_id, env, key, folder, output, inputs=None, release=None):
+    async def start(self, user_id, env, key, folder, output, inputs=None, release=None, place=0):
         self.started.append((user_id, env, key, folder))
+        self.places.append((user_id, place))
         self.inputs.append(inputs)
         self.releases.append(release)
         self.outputs.append(output)
@@ -356,12 +358,62 @@ def test_the_local_launcher_hands_the_key_over_stdin_only(tmp_path, monkeypatch)
     assert asyncio.run(go()) == 3
     probe = json.loads((folder / "probe.json").read_text())
     assert probe["argv"][-2:] == ["--inputs-dir", str(tmp_path / "in")]  # the website's inputs
-    assert json.loads(probe["stdin"]) == {"env": "sandbox", "key": KEY}
+    assert json.loads(probe["stdin"]) == {"env": "sandbox", "key": KEY, "place": 0}
     assert KEY not in " ".join(probe["argv"])
     assert not any(KEY in v for v in probe["env"].values())
     # nothing of the supervisor's own settings reaches the worker
     assert "CREDENTIALS_DIRECTORY" not in probe["env"] and "BLACKBOX_KEYS" not in probe["env"]
     assert lines == ["probe ran"]
+
+
+# ---- the turn to close a day (D131)
+
+
+def test_each_worker_has_a_turn_of_its_own_to_close_the_day(tmp_path):
+    async def go():
+        sup, workers, launcher, _, _ = make(tmp_path)
+        for uid in (7, 3, 9):
+            assert await sup.handle(put(sup, uid)) == {"ok": True}
+        await settle()
+        assert launcher.places == [(7, 0), (3, 1), (9, 2)]
+        assert await workers.stop(3)
+        await sup.handle(put(sup, 12))  # the turn of the one that left
+        await sup.handle(put(sup, 13))
+        await settle()
+        assert launcher.places[3:] == [(12, 1), (13, 3)]
+        launcher.handles[2].end(1)  # started again by itself: the same turn
+        await settle()
+        assert launcher.places[5:] == [(9, 2)]
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_the_turns_are_kept_when_the_supervisor_replaces_its_code(tmp_path, monkeypatch):
+    async def go():
+        sup, workers, _, _, _ = make(tmp_path)
+        for uid in (7, 8, 9):
+            await sup.handle(put(sup, uid))
+        await settle()
+        await workers.stop(7)
+        monkeypatch.setattr(FakeHandle, "fd", lambda self: 5)
+        monkeypatch.setattr("os.set_inheritable", lambda fd, on: None)
+        states = workers.handoff()
+        assert [(s["uid"], s["place"]) for s in states] == [(8, 1), (9, 2)]
+        del states[1]["place"]  # handed over by a release before D131
+
+        async def take(pid, fd, output):
+            return FakeHandle(pid - 1000)
+
+        monkeypatch.setattr("blackbox.site.workers.Adopted.take", take)
+        _, after, launcher, _, _ = make(tmp_path / "new")
+        for state in states:
+            await after.adopt(state)
+        assert {uid: w.place for uid, w in after.workers.items()} == {8: 1, 9: 0}
+        await after.stop_all()
+        await workers.stop_all()
+
+    asyncio.run(go())
 
 
 # ---- the worker command
@@ -384,7 +436,20 @@ def test_the_worker_reads_its_key_from_stdin(tmp_path, monkeypatch):
         "FP_DATA_DIR": str(tmp_path / "t"),
     }
     assert seen["alerts_default"] == tmp_path / "t" / "alerts.toml"
-    assert seen["inputs_dir"] is None
+    assert seen["inputs_dir"] is None and seen["place"] == 0
+
+
+def test_the_worker_takes_its_turn_from_the_supervisor(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "_record", lambda markets, **kw: seen.append(kw["place"]) or 0)
+    older = json.dumps({"env": "sandbox", "key": KEY})  # a supervisor before D131
+    for line in (worker_input("sandbox", KEY, 4).decode(), older):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(line))
+        assert cli.main(["worker", "--data-dir", str(tmp_path / "t")]) == 0
+    assert seen == [4, 0]
+    bad = json.dumps({"env": "sandbox", "key": KEY, "place": "4"})
+    monkeypatch.setattr(sys, "stdin", io.StringIO(bad))
+    assert cli.main(["worker", "--data-dir", str(tmp_path / "t")]) == 2
 
 
 def test_the_worker_takes_the_website_inputs_from_its_own_folder(tmp_path, monkeypatch):

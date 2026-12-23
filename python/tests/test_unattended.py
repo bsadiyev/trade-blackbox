@@ -27,6 +27,7 @@ from blackbox.record import Endpoints, record
 from blackbox.telegram import Telegram
 from blackbox.unattended import (
     CLOSE_AFTER_MS,
+    CLOSE_STEP_MS,
     Notices,
     Unattended,
     compress_day,
@@ -147,6 +148,44 @@ def test_a_day_that_cannot_be_closed_is_told_and_kept(tmp_path):
     assert f"Day {DAY1} could not be closed (ValueError)" in box.sent[0][1]
     assert "secret" not in box.sent[0][1]
     assert log_file(tmp_path, DAY1).suffix == ".jsonl"
+
+
+def test_the_days_of_one_server_are_closed_in_turn(tmp_path):
+    """D131: the fourth trader waits three steps, after midnight and at a start."""
+    turn = CLOSE_AFTER_MS + 3 * CLOSE_STEP_MS
+    write(tmp_path, *overnight())
+    mark_unattended(tmp_path, DAY1)
+    clock, box = Clock(MIDNIGHT - 3600 * S), Box()
+    watch = make(tmp_path, clock, box, place=3)
+    assert watch.close_at == clock.t + 3 * CLOSE_STEP_MS  # what a restart left open
+    watch.close_at = watch._night(clock.t)
+    assert watch.close_at == MIDNIGHT + turn
+
+    async def go():
+        log = RawLog(tmp_path, clock)
+        task = asyncio.create_task(watch.run(log))
+        clock.t = MIDNIGHT + turn - 1
+        watch.on_frame({})  # the stream is up
+        await asyncio.sleep(0.1)
+        assert box.sent == [] and log_file(tmp_path, DAY1).suffix == ".jsonl"
+        clock.t += 1
+        await wait_for(lambda: bool(box.sent))
+        assert watch.close_at == MIDNIGHT + 24 * 3600 * S + turn
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        log.close()
+
+    asyncio.run(go())
+
+
+def test_a_start_shortly_before_midnight_does_not_close_the_day_early(tmp_path):
+    """The turn would come right after midnight, before the late frames are written."""
+    clock = Clock(MIDNIGHT - 30 * S)
+    assert make(tmp_path, clock, Box(), place=3).close_at == (
+        MIDNIGHT + CLOSE_AFTER_MS + 3 * CLOSE_STEP_MS
+    )
+    assert make(tmp_path, clock, Box()).close_at == clock.t  # the first one looks at once
 
 
 def test_the_work_runs_in_a_process_of_its_own(tmp_path):

@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — The traders of one server close their days in turn (D131)
+- After New York midnight each worker closes its day 20 seconds after the one before it, instead of all at the same
+  moment, so the server needs much less memory then. The first trader's day is closed as before; with 20 traders the last
+  report comes about 10 minutes after midnight. A recorder of one trader, on a PC or a server, is not changed.
+
 ### 2026-12-23 — Room on the disk of the recordings (D130)
 - Website: the operator gets a mail when less than 10 GB are free on the disk of the recordings, once a day while it
   lasts, and when there is room again. Below 5 GB a new key is not taken: its trader joins the waiting list. The traders
