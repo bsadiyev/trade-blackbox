@@ -21,6 +21,23 @@ from .params import Param
 # =========================================================================== behavior patterns
 
 
+class _LateAdds:
+    """The orders that add to a position, to report each one once after a limit (D133). The rest of
+    an order that began before the limit is no new add, nor are more fills of a reported one."""
+
+    def __init__(self) -> None:
+        self.orders: set[str] = set()
+
+    def new(self, ev: TradeEvent, late: bool) -> bool:
+        """Whether this event is a new add after the limit. Called for every event of the day."""
+        if ev.kind != "add" or ev.fill is None:
+            return False
+        order = ev.fill.order_id
+        known = order == ev.trade.entry_order_id or order in self.orders
+        self.orders.add(order)
+        return late and not known
+
+
 def _reached(value: float, limit: float) -> bool:
     """A sum of money or R at the limit or past it. Results added up are off by a rounding error,
     and a sum of exactly the limit has reached it."""
@@ -122,6 +139,7 @@ class LossStreak(Rule):
                 "entry_in_countdown",
                 f"Entry during the pause, {left:.0f} s before it ended",
                 ev.trade,
+                severity="info" if self.p["severity"] == "info" else "violation",
                 left_sec=left,
                 streak=ctx.loss_streak,
             )
@@ -301,8 +319,11 @@ class SizeIncrease(Rule):
 class StateCounter(Rule):
     template = "state_counter"
     title = "State counter"
-    description = "Counts chosen alerts over the day and reports once when the threshold is met."
-    codes = ("state_limit",)
+    description = (
+        "Counts chosen alerts over the day and reports once when the threshold is met. As a "
+        "limit it ends the day: every entry and every add after that is reported."
+    )
+    codes = ("state_limit", "entry_after_state_limit", "add_after_state_limit")
     builtin = True
     default_severity = "limit"
     params = (
@@ -333,7 +354,9 @@ class StateCounter(Rule):
                 "add_to_loser",
                 "outside_hours",
                 "entry_over_limit",
+                "add_over_limit",
                 "entry_after_deadline",
+                "add_after_deadline",
                 "size_vs_base",
                 "peak_giveback",
                 "tilt_burst",
@@ -347,6 +370,23 @@ class StateCounter(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.count = 0
+        self.ended: tuple[float, int] | None = None  # when, and at which count, the day ended
+        self.adds = _LateAdds()
+
+    def reached(self, ctx: Context, at: float) -> bool:
+        return self.ended is not None
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        over = self.ended is not None and ev.time > self.ended[0]  # not the one that reached it
+        added = self.adds.new(ev, over)
+        if not added and not (over and ev.kind == "entry"):
+            return
+        what = "Added to a position" if added else "Entry"
+        self.alert(
+            ctx, ev.time, "add_after_state_limit" if added else "entry_after_state_limit",
+            f"{what} after the state counter reached {self.ended[1]}", ev.trade,
+            severity="violation",
+        )  # fmt: skip
 
     def on_alert(self, alert: Alert, ctx: Context) -> None:
         if alert.code not in self.p["counts"]:
@@ -357,6 +397,8 @@ class StateCounter(Rule):
                 ctx, alert.time, "state_limit", f"State counter reached {self.count}",
                 count=self.count, last_code=alert.code,
             )  # fmt: skip
+            if self.p["severity"] == "limit":  # made quieter, it is a note and ends nothing
+                self.ended = (alert.time, self.count)
 
 
 @register
@@ -370,9 +412,10 @@ class SessionDeadline(Rule):
     description = (
         "A deadline counted from the session start: the first fill of the trading day or a "
         "fixed time of day. Counted from the first fill, a session that runs past midnight "
-        "NY keeps its deadline; a new session starts 4 hours after your last trade closes."
+        "NY keeps its deadline; a new session starts 4 hours after your last trade closes. "
+        "Every entry and every add after the deadline is reported."
     )
-    codes = ("session_deadline", "entry_after_deadline")
+    codes = ("session_deadline", "entry_after_deadline", "add_after_deadline")
     builtin = True
     day_timer = True
     default_severity = "limit"
@@ -390,6 +433,7 @@ class SessionDeadline(Rule):
         super().__init__(*args)
         self.fired = False
         self.seen: Session | None = None  # the session `fired` is about
+        self.adds = _LateAdds()
 
     def _deadline(self, ctx: Context) -> float | None:
         if ctx.first_fill is None:
@@ -432,19 +476,22 @@ class SessionDeadline(Rule):
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         deadline = self._deadline(ctx)
-        if ev.kind == "entry" and deadline is not None and ev.time >= deadline:
-            if not self.extension_earned(ctx):
-                late = (ev.time - deadline) / 60_000
-                data: dict[str, Any] = {}
-                if self._carried(ctx):  # why this is not a new session
-                    data["carried"] = True
-                    if not ctx.session.open and ctx.session.last_exit is not None:
-                        data["since_exit_sec"] = (ev.time - ctx.session.last_exit) / 1000
-                self.alert(
-                    ctx, ev.time, "entry_after_deadline",
-                    f"Entry {late:.0f} min after the session deadline", ev.trade,
-                    severity="violation", after_min=late, **data,
-                )  # fmt: skip
+        over = deadline is not None and ev.time >= deadline and not self.extension_earned(ctx)
+        added = self.adds.new(ev, over)
+        if not added and not (over and ev.kind == "entry"):
+            return
+        late = (ev.time - deadline) / 60_000
+        data: dict[str, Any] = {}
+        if self._carried(ctx):  # why this is not a new session
+            data["carried"] = True
+            if not ctx.session.open and ctx.session.last_exit is not None:
+                data["since_exit_sec"] = (ev.time - ctx.session.last_exit) / 1000
+        what = "Added to a position" if added else "Entry"
+        self.alert(
+            ctx, ev.time, "add_after_deadline" if added else "entry_after_deadline",
+            f"{what} {late:.0f} min after the session deadline", ev.trade,
+            severity="violation", after_min=late, **data,
+        )  # fmt: skip
 
 
 # =========================================================================== beyond the loss branch
@@ -959,8 +1006,26 @@ class ScheduledBreak(Rule):
             self.alert(
                 ctx, ev.time, "entry_in_break",
                 f"Entry during the scheduled break, {left:.0f} s before it ended", ev.trade,
-                severity="violation", left_sec=left,
+                severity="pause", left_sec=left,
             )  # fmt: skip
+
+
+@register
+class NoPlan(Rule):
+    template = "no_plan"
+    default_severity = "pause"
+    title = "Entry without a day plan"
+    description = (
+        "The day's first entry, made before a day plan is saved, is reported once. A reminder: it "
+        "is not a rule break and counts towards no limit. Silent when the day plan is turned off."
+    )
+    codes = ("no_plan",)
+    builtin = True
+
+    def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        shared = ctx.shared
+        if ev.kind == "entry" and shared.plan_missing and len(shared.entries) == 1:
+            self.alert(ctx, ev.time, "no_plan", "Entry without a day plan", ev.trade)
 
 
 @register
@@ -1056,11 +1121,12 @@ class DailyLimit(Rule):
     title = "Daily limit"
     description = (
         "A limit per trading day on trades, losses, net loss in USD, loss in R or rule breaks. "
-        "Reaching it is reported once; every entry after that is reported too. Rule breaks are "
-        'counted over all accounts, as "Rule breaks today" on the session screen; their limit also '
-        'closes the day, as "End the day" does.'
+        "Reaching it is reported once; every entry and every add after that is reported too. "
+        "Adding to the last trade a limit on trades allows is not. Rule breaks are counted over "
+        'all accounts, as "Rule breaks today" on the session screen; their limit also closes the '
+        'day, as "End the day" does.'
     )
-    codes = ("daily_limit", "entry_over_limit")
+    codes = ("daily_limit", "entry_over_limit", "add_over_limit")
     default_severity = "limit"
     params = (
         Param(
@@ -1073,6 +1139,8 @@ class DailyLimit(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.hit = False  # the limit was reached: it holds for the rest of the day
+        self.last_allowed: int | None = None  # the trade that reached a limit on trades
+        self.adds = _LateAdds()
 
     def reached(self, ctx: Context, at: float) -> bool:
         return self.hit or self.name in ctx.shared.breaks_over
@@ -1124,6 +1192,7 @@ class DailyLimit(Rule):
         return not ctx.shared.copies_entry_before(at, ev.time, ctx.account, ev.trade)
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        over = False
         if ev.kind == "entry":
             if self.p["count"] == "breaks":
                 over = self._entry_after_breaks(ev, ctx)
@@ -1135,7 +1204,15 @@ class DailyLimit(Rule):
                     f"Entry over the daily limit of {self._text()}", ev.trade,
                     severity="violation", value=float(self._value(ctx)),
                 )  # fmt: skip
-        if self.hit or self.p["count"] == "breaks":
+        if self.p["count"] == "breaks":
+            return  # it closes the day: `day_closed` reports the adds
+        if self.adds.new(ev, self.hit and ev.trade.no != self.last_allowed):
+            self.alert(
+                ctx, ev.time, "add_over_limit",
+                f"Added to a position over the daily limit of {self._text()}", ev.trade,
+                severity="violation", value=float(self._value(ctx)),
+            )  # fmt: skip
+        if self.hit:
             return
         hit = (
             self.p["count"] == "trades" and ev.kind == "entry" and ctx.entries >= self.p["max"]
@@ -1146,9 +1223,11 @@ class DailyLimit(Rule):
         )
         if hit:
             self.hit = True
+            if ev.kind == "entry" and not over:
+                self.last_allowed = ev.trade.no
             self.alert(
                 ctx, ev.time, "daily_limit", f"Daily limit reached: {self._text()}", ev.trade,
-                value=float(self._value(ctx)), max=float(self.p["max"]),
+                value=float(self._value(ctx)), max=float(self.p["max"]), count=self.p["count"],
             )  # fmt: skip
 
 

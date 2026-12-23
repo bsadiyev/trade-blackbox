@@ -132,6 +132,7 @@ class ClosedTrade:
 Marks = Callable[[str, int, str], "dict[str, Any] | None"]
 
 ANY = None  # in place of an environment: every one without its own entry
+PLAN_META = "day_plan"  # raw log: whether the trader plans the day before the session (D133)
 HOLD_MS = 30_000  # PC time the timers wait for a new stream (D120)
 
 
@@ -150,6 +151,7 @@ class DayShared:
     closed_at: float | None = None  # the day was closed (stage 10c), server time
     closed_by_limit: bool = False  # by the limit on rule breaks (D99), not by the trader
     marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
+    plan_missing: bool = False  # the trader plans the day first, and has not yet (D133)
 
     broken: list[dict[str, Any]] = field(default_factory=list)  # the alerts that are rule breaks
     breaks: int = 0  # the day's rule breaks, the number the session screen shows
@@ -398,6 +400,8 @@ class Engine:
         self.days: dict[str, _Day] = {}  # by account id: the current trading day
         self.shared: dict[tuple[str, str], DayShared] = {}  # by trading day and environment
         self.closes: dict[tuple[str, str | None], float] = {}  # days closed by the trader
+        self.day_plan = False  # the trader plans the day before the session (D133)
+        self.planned: dict[str, float] = {}  # trading day -> when its first plan was saved
         # by trading day and environment: with the day plan
         self.day_specs: dict[tuple[str, str | None], list[RuleSpec]] = {}
 
@@ -513,6 +517,9 @@ class Engine:
         outcome = classify(trade, self.outcome) if ev.kind == "exit" else None
         day.ctx.now = max(day.ctx.now, ev.time)
         day.ctx.session = self.sessions.get(trade.account_id)
+        # by its time: a replay sees an entry only with the next frame, maybe after a later plan
+        planned = self.planned.get(day.ctx.day, float("inf")) <= ev.time
+        day.ctx.shared.plan_missing = self.day_plan and not planned
         day.ctx.update(ev, outcome)
         for rule in day.rules:
             rule.on_event(ev, day.ctx)
@@ -630,6 +637,7 @@ class AlertSession:
         now = self.engine.accounts.env
         before = self._in_force(day)
         self.plan[day] = version
+        self.engine.planned.setdefault(day, at)
         for env, specs in before.items():
             self._put(day, env, specs, self.engine.reached(day, at, env))
         if self.on_plan is not None:
@@ -695,6 +703,9 @@ class AlertSession:
             and not isinstance(recv, bool)
         ):
             self.apply_plans(recv)
+        frame = rec.get("frame")
+        if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == PLAN_META:
+            self.engine.day_plan = frame.get("on") is True
         days = self.builder.days
         self.builder.feed(rec)
         if self.builder.days != days:  # past midnight: accounts are numbered per day, as trades are

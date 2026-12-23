@@ -95,6 +95,7 @@ RULES = {k: {"template": "daily_limit", "count": k, "max": v} for k, v in LIMITS
     "fast_reentry": {"min_sec": 0, "window_sec": 30},
     "loss_streak": {"losses": 2, "countdown_sec": 120},
     "no_stop": {"quiet_sec": 15, "alert_sec": 60},
+    "session_deadline": {"minutes": 10},
 }
 
 
@@ -112,10 +113,22 @@ def expected_alerts(trades: list[Real]) -> Counter:
                 reached.add(name)
                 out[name, "daily_limit", no, t] += 1
 
+    deadline = trades[0].opened + 600 * S if trades else 0
+    if trades and trades[-1].closed >= deadline:
+        out["session_deadline", "session_deadline", None, deadline] += 1
     events = [(t.opened, 1, no, t) for no, t in enumerate(trades, 1)]
     events += [(t.closed, 0, no, t) for no, t in enumerate(trades, 1)]
-    for t, entry, no, trade in sorted(events, key=lambda e: e[:3]):
-        if entry:
+    events += [(at, 2, no, t) for no, t in enumerate(trades, 1) for at, _, _ in t.adds]
+    for t, kind_of, no, trade in sorted(events, key=lambda e: e[:3]):
+        if kind_of and t >= deadline:
+            what = "entry" if kind_of == 1 else "add"
+            out["session_deadline", f"{what}_after_deadline", no, t] += 1
+        if kind_of == 2:  # an add: reported, except to the last trade the limit on trades allows
+            for name in reached:
+                if (name, no) != ("trades", LIMITS["trades"]):
+                    out[name, "add_over_limit", no, t] += 1
+            continue
+        if kind_of == 1:
             for name in reached:
                 out[name, "entry_over_limit", no, t] += 1
             if last_loss is not None and 0 < t - last_loss < 30 * S:  # 0: a reversal
@@ -174,7 +187,9 @@ def test_the_alerts():
         want = expected_alerts(firm.trades)
         assert got == want, (seed, got - want, want - got)
         codes.update((rule, code) for rule, code, _, _ in got)
-    assert all((name, "daily_limit") in codes for name in LIMITS), codes
+    for name in LIMITS:
+        assert {(name, c) for c in ("daily_limit", "add_over_limit")} <= codes.keys(), codes
+    assert ("session_deadline", "add_after_deadline") in codes, codes
 
 
 @pytest.mark.parametrize("length", [5, 30, 80])

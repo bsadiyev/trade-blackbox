@@ -18,7 +18,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `plan_<day>.jsonl` | the day plan | implemented (stage 10b, D55) |
 | `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
-| `display.json` | the screen settings: `process_mode` and `day_plan` (D79) on the website, `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
+| `display.json` | the screen settings: `process_mode` (D79) on the website, `day_plan` (D79, D133) and `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
 | `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
 
@@ -88,6 +88,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
 | `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
+| `day_plan` | `on` (bool); `carried: true` on the copy after a `rotate` | Whether the trader plans the day before the session (`day_plan` of `display.json`, D133): at a start with alerts and at every change. Not there when nothing says so: `record` started by hand in a folder the program never used. The rule `no_plan` goes by it, so a day without the line has no such alert |
 | `unattended` | `carried: true` on the copy after a `rotate` | `record` starts with `--unattended`; the copy is at the top of every new day file (D63) |
 | `telegram` | `trader` (TG_CHAT_ID set and a token), `summary`, `second_recipient` (the `[telegram]` settings in force), `second_reachable` (second recipient on, with a chat id and a token). Never a token or a chat id | Every `record` start (stage 8, D42) |
 | `backfill` | — | Reserved for later stages |
@@ -261,12 +262,13 @@ Then one line per alert, in time order:
 | `data` | numbers behind the alert (seconds, sizes, streak, limit value) |
 
 Default levels (D35): `pause` for `fast_reentry` and `loss_streak` (think before the next entry); `violation` for
-`no_stop`, `stop_widened`, `size_increase`, the own-rule templates `stop_within`, `no_add_to_loser`, `trading_hours`, and for an
-entry after a deadline or a limit; `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
+`no_stop`, `stop_widened`, `size_increase`, the own-rule templates `stop_within`, `no_add_to_loser`, `trading_hours`, for an
+entry or an add after a deadline or a limit, and for an entry during the pause of a losing streak (D133; `info` when the
+rule is set to `info`); `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
 over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_base`, `peak_giveback`, `tilt_burst`,
 `same_side_chain`; `violation` for `cross_account`; `info` for `warmup` (off by default). Stage 10b (D55): `info` for
-`risk_zone`, `pause` for `scheduled_break` (both off by default) and `violation` for an entry during the break's
-countdown. A rule's `severity` in `alerts.toml` overrides its main level.
+`risk_zone`, `pause` for `scheduled_break` (both off by default) and for an entry during the break's countdown (D133).
+`pause` for `no_plan` (D133). A rule's `severity` in `alerts.toml` overrides its main level.
 
 | Code | Rule | When |
 |---|---|---|
@@ -278,10 +280,13 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `stop_widened` | `stop_widened` | the stop is further from the entry than the trade's first one by more than `tolerance_pct` of its distance (once per trade, D98). Moves within `window_sec` of the entry still set the first stop. Of several stops the farthest counts. `data`: `first_stop`, `stop`, `times` (the distance against the first), `after_sec` |
 | `size_increase` | `size_increase` | an add more than `entry_window_sec` after the entry; one alert per order, at its first fill (D89) |
 | `state_limit` | `state_counter` | the counted alerts of the day reached `threshold` (once) |
+| `entry_after_state_limit`, `add_after_state_limit` | `state_counter` | an entry, or an order that adds to a position, after that (D133); none when the rule's level is not `limit` |
 | `session_deadline` | `session_deadline` | `minutes` after the session start (once): the day's first fill, or a fixed `start` (the day plan's start time). A session past New York midnight keeps its deadline while the account trades on (D93): `data` then has `carried`, `start_ms` and, with no position open, `new_session_ms`. Any other deadline from the first fill has `next_session_ms`, when the next session can start (null with a position open) |
 | `entry_after_deadline` | `session_deadline` | entry after the deadline; in a session past midnight `data` has `carried` and, with no other position open, `since_exit_sec`, the rest since the last trade closed (a new session needs 4 hours) |
-| `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss, R loss or rule breaks reached (once). Rule breaks (`count` = `breaks`, D99) are counted over all accounts, as "Rule breaks today" on the session screen; `data` then has `count` |
+| `add_after_deadline` | `session_deadline` | an order that adds to a position after the deadline (D133) |
+| `daily_limit` | template `daily_limit` | the limit on trades, losses, USD loss, R loss or rule breaks reached (once). Rule breaks (`count` = `breaks`, D99) are counted over all accounts, as "Rule breaks today" on the session screen. `data` has the rule's `count` (before D133 only for rule breaks) |
 | `entry_over_limit` | template `daily_limit` | entry after the limit was reached; for rule breaks on any account, but not the entry that reached the limit, nor its copy within 5 s |
+| `add_over_limit` | template `daily_limit` | an order that adds to a position after the limit was reached (D133), except to the trade that reached a limit on trades: it is the last one allowed. After a limit on rule breaks it is `add_after_close` |
 | `stop_late` | template `stop_within` | no stop `seconds` after the entry |
 | `add_to_loser` | template `no_add_to_loser` | an add (not a fill of the entry order) worse than the average entry |
 | `outside_hours` | template `trading_hours` | entry outside `start`…`end` |
@@ -295,9 +300,13 @@ countdown. A rule's `severity` in `alerts.toml` overrides its main level.
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
 | `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, counted across New York midnight like the deadline, D93; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
+| `no_plan` | `no_plan` | the first entry of the trading day, on any account, before a day plan was saved (D133): once a day, also after "No session today". Only with the day plan turned on (`day_plan` in the raw log). A reminder: no rule break, whatever its level |
 | `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close, the trader's or the limit's (once per order; not the rest of the entry order, nor the add that reached the limit) |
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
+
+The codes `add_…` of a limit come once per order. The rest of an order that began before the limit, the entry order
+included, is not reported.
 
 One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
 (`loss_streak`, `risk_pause`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule

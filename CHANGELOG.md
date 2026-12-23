@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — A reminder to plan the day, and adds after a limit (D133)
+- The first entry of a day without a day plan gives one yellow reminder. It is not a rule break and counts towards no
+  limit. It does not come when the day plan is turned off in the screen settings.
+- After a daily limit, the session deadline or the state counter's limit every order that adds to a position is reported
+  as a violation, as every entry is. Adding to the last trade that a limit on trades allows is not.
+- After the state counter's limit new entries are reported too.
+- An entry during the pause of a losing streak is now a violation; an entry during the scheduled break is a pause.
+- "Limit kept" and the days "after the limit" in the reports take adds into account, not only entries.
+
 ### 2026-12-23 — An email when recording stopped, and when it is back (D132)
 - Website: when nothing was recorded for 5 minutes the trader gets an email with the time it stopped, and another when
   recording is back, with how long it took. No more than two interruptions within 24 hours are told this way.

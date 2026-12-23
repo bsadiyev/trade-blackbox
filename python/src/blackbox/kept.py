@@ -105,8 +105,9 @@ def kept(
     if closed_ms is None:
         session = view.get("session") or {}
         closed_ms, closed_by = session.get("closed_ms"), session.get("closed_by")
-    # a limit that closed the day (D99) holds for adds too
-    added = closed_by == "limit" and any(a.get("code") == "add_after_close" for a in feed)
+    # a limit holds for adds too (D133): one that closed the day (D99) reports them as the close
+    late = ("add_over_limit", *(("add_after_close",) if closed_by == "limit" else ()))
+    added = any(a.get("code") in late for a in feed)
     if limits and not added:
         since("limit", "Limit kept", min(limits))
     if closed_ms is not None and not (closed_by == "limit" and limits):  # one fact, not two

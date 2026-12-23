@@ -245,7 +245,8 @@ def accounts_hidden(data_dir: Path) -> bool:
     return isinstance(saved, dict) and saved.get("hide_accounts") is True
 
 
-def hide_accounts(data_dir: Path, on: bool) -> None:
+def set_display(data_dir: Path, key: str, on: bool) -> None:
+    """Write one of the trader's screen settings to `display.json`; the others stay."""
     path = Path(data_dir) / DISPLAY_FILE
     try:
         saved = json.loads(path.read_text("utf-8"))
@@ -253,9 +254,7 @@ def hide_accounts(data_dir: Path, on: bool) -> None:
         saved = {}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(
-        json.dumps({**(saved if isinstance(saved, dict) else {}), "hide_accounts": on}), "utf-8"
-    )
+    tmp.write_text(json.dumps({**(saved if isinstance(saved, dict) else {}), key: on}), "utf-8")
     tmp.replace(path)
 
 

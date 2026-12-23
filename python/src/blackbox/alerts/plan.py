@@ -34,6 +34,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..accounts import DISPLAY_FILE
 from ..days import trading_day
 from .engine import TEMPLATES, RuleSpec, params_id
 from .params import Param, SettingsError, compare
@@ -302,6 +303,17 @@ def no_session_ms(path: Path) -> int | None:
     """PC time of the day's last "No session today", or None."""
     times = [r["recv_ms"] for r in _lines(path) if r.get("type") == "no_session"]
     return max(times) if times else None
+
+
+def day_plan_on(data_dir: Path, default: bool | None = None) -> bool | None:
+    """Whether the trader wants a day plan before the session (`day_plan` in `display.json`);
+    `default` when nothing says so."""
+    try:
+        saved = json.loads((Path(data_dir) / DISPLAY_FILE).read_text("utf-8"))
+    except (OSError, ValueError):
+        return default
+    on = saved.get("day_plan") if isinstance(saved, dict) else None
+    return on if isinstance(on, bool) else default
 
 
 def last_plan(data_dir: Path, day: date) -> dict[str, Any] | None:

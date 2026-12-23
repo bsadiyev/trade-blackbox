@@ -9,7 +9,7 @@ import pytest
 from test_app import _post, _setup, served  # noqa: F401 (pytest fixture)
 from test_rebuild import T0, fill, rec, tick
 
-from blackbox.accounts import Accounts, accounts_hidden, hide_accounts, read_accounts
+from blackbox.accounts import Accounts, accounts_hidden, read_accounts, set_display
 from blackbox.alerts import parse, replay, write_alerts
 from blackbox.alerts.live import LiveAlerts, console_line, read_alert_file
 from blackbox.checkout import day_facts
@@ -261,7 +261,7 @@ def test_a_number_that_would_show_whole_is_not_shown():
 def test_hidden_numbers(tmp_path):
     assert accounts_hidden(tmp_path) is False
     (tmp_path / "display.json").write_text('{"process_mode": false}', encoding="utf-8")
-    hide_accounts(tmp_path, True)
+    set_display(tmp_path, "hide_accounts", True)
     saved = json.loads((tmp_path / "display.json").read_text("utf-8"))
     assert saved == {"process_mode": False, "hide_accounts": True}
     write_day(tmp_path, SWITCH)

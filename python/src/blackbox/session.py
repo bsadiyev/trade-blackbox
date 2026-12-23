@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .accounts import account_text
-from .breaks import BROKEN_TEXT, COPY_MS, by_rules, is_break, rule_breaks
+from .breaks import ADD_CODES, BROKEN_TEXT, COPY_MS, by_rules, is_break, rule_breaks
 from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
 from .marked import reason
@@ -44,7 +44,10 @@ HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal th
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
-LATE_CODES = ("entry_over_limit", "entry_after_deadline")  # entries after a limit of the day
+LATE_CODES = (  # entries and adds after a limit of the day
+    "entry_over_limit", "add_over_limit", "entry_after_deadline", "add_after_deadline",
+    "entry_after_state_limit", "add_after_state_limit",
+)  # fmt: skip
 MARKED_CODES = (MARKED_CODE,)  # an entry on the day after a day of violations (stage 10c part B)
 PAUSE_KINDS = {"loss_streak": "streak", "risk_pause": "risk", "scheduled_break": "break"}
 PAUSE_CODES = tuple(PAUSE_KINDS)  # alerts that hold the pause screen
@@ -53,10 +56,8 @@ LIMIT_REASON = {
     "session_deadline": "session deadline",
     "state_limit": "state counter",
 }
-FOLLOW_UP = {  # what an entry after the limit becomes, where a rule reports it
-    "daily_limit": "A new entry today is reported as a violation.",
-    "session_deadline": "A new entry today is reported as a violation.",
-}
+FOLLOW_UP = "A new entry today is reported as a violation."  # after a limit of the day
+FOLLOW_UP_ADDS = "A new entry today is reported as a violation, and so is adding to a position."
 MINUS = "−"
 EPS = 1e-9
 
@@ -79,6 +80,7 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "outside_hours": "Outside hours",
     "cross_account": "Other account",
     "warmup": "Warm-up entry",
+    "no_plan": "No day plan",
 }
 GRAVE = ("limit", "violation", "pause", "info")  # a trade's tags, the gravest first (D121)
 FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
@@ -568,6 +570,11 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
     return rows
 
 
+def _reminder(a: dict) -> bool:
+    """An entry without a day plan (D133): of level pause, but nothing is paused or broken."""
+    return a.get("code") == "no_plan" and a.get("severity") == "pause"
+
+
 def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
     """The day's alerts, newest first; the same alert on several accounts within 5 s is one line.
     Two alerts on one account are two lines, however close."""
@@ -594,6 +601,7 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
                 "text": say(g[0].get("message")),
                 "accounts": accounts_text(nos) if nos else "",
                 "level": g[0].get("severity") or "info",
+                **({"word": "Reminder"} if _reminder(g[0]) else {}),
             }
         )
     rows.reverse()
@@ -739,12 +747,13 @@ def signal(
             sub.append(_REST_OPEN)
         return base | {
             "level": "violation",
-            "label": f"Violation · {'entry' if a['code'] != 'add_after_close' else 'add'} "
+            "label": f"Violation · {'add' if a['code'] in ADD_CODES else 'entry'} "
             f"after the {'limit' if limits else 'session'}",
             "phrase": f"{a.get('message')}.",
             "sub": sub,
             "since_ms": a["time_ms"],
             "after": sorted({x["account"] for x in after}),
+            "added": sorted({x["account"] for x in after if x["code"] in ADD_CODES}),
             "over": "Day over" if limits else None,
         }
     if limits:
@@ -754,7 +763,9 @@ def signal(
         if a.get("account") is not None and not everywhere:
             sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
         sub[0] = _with_time(sub[0], a)
-        sub.append(_entries_after(view, a["time_ms"]) or FOLLOW_UP.get(a.get("code")) or "")
+        # adding to the last trade that a limit on trades allows is no violation (D133)
+        free = everywhere or (a.get("data") or {}).get("count") == "trades"
+        sub.append(_entries_after(view, a["time_ms"]) or (FOLLOW_UP if free else FOLLOW_UP_ADDS))
         if everywhere:
             sub[1] = sub[1].replace("A new entry today is", "A new entry today on any account is")
             if by_limit:
@@ -863,7 +874,9 @@ def signal(
                 "phrase": say(a.get("message")),
                 "sub": [
                     " · ".join(x for x in (where, trade) if x),
-                    resume_text(a.get("data") or {}),
+                    "Not a rule break. You can still set today's plan."
+                    if _reminder(a)
+                    else resume_text(a.get("data") or {}),
                 ],
                 "since_ms": a["time_ms"],
             }
@@ -1037,7 +1050,11 @@ def _alert_label(a: dict) -> str:
     code = a.get("code") or ""
     words = BROKEN_TEXT.get(code) or code.replace("_", " ")
     kind = a["severity"].capitalize()
-    return f"{'Rule break' if kind == 'Pause' and is_break(a) else kind} · {words}"
+    if _reminder(a):
+        kind = "Reminder"
+    elif kind == "Pause" and is_break(a):
+        kind = "Rule break"
+    return f"{kind} · {words}"
 
 
 def _closed_by(who: str) -> str:
@@ -1288,9 +1305,10 @@ def account_tiles(
         if naked:
             level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
         elif no in sig.get("after", ()):
-            added = after_close.get(no) == "add_after_close"
+            added = no in sig.get("added", ())
             over = "Added after the limit" if added else "Entry after the limit"
-            level, state = "violation", over if sig["over"] else "Too early"
+            early = "Added too late" if added else "Too early"
+            level, state = "violation", over if sig["over"] else early
         elif sig["level"] == "limit" or sig.get("over"):
             level, state = "limit", "Session over" if "resume_ms" in sig else "Day over"
         elif no in after_close:

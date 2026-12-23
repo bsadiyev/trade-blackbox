@@ -195,8 +195,9 @@ Telegram; `alerts_<day>.jsonl` keeps every alert. What they watch:
   losses.
 - **Risk:** no stop, a stop moved away from the entry, size added after the entry, risk above your base, with a pause
   after such a trade.
-- **The day:** giveback from the day's peak, the number of alerts in one day, the session deadline, an entry on one
-  account during a pause or after a limit on another, a warm-up window (off by default).
+- **The day:** a first entry without a day plan (a reminder), giveback from the day's peak, the number of alerts in one
+  day, the session deadline, an entry on one account during a pause or after a limit on another, a warm-up window (off by
+  default).
 - **Your own limits:** trades, losses and rule breaks a day, a stop within N seconds, no adding to a loser, trading
   hours.
 

@@ -397,7 +397,7 @@ function alerts() {
   more.setAttribute("aria-expanded", allAlerts);
   $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
     `<div class="tb-row tb-alert is-${LEVEL_WORD[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${words(a.text)}</div>` +
-    `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, LEVEL_WORD[a.level] || "Info")}</div>`).join("")
+    `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, a.word || LEVEL_WORD[a.level] || "Info")}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
 }
 $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });

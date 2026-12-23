@@ -116,6 +116,9 @@ day. Without the lock a looser rule applies at once, but a limit already reached
 Until the first entry the plan can be changed, from the card **Today** on the session screen. After it the plan can only
 be made stricter, unless the settings lock is off.
 
+A first entry without a plan gets a reminder, **Entry without a day plan**. It is not a rule break and counts towards no
+limit. It does not come when the switch **Show the day plan …** in the screen settings is off.
+
 ### 2. During: the session screen
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](images/session-violation.png)
@@ -138,8 +141,9 @@ firm's terminal.
 - **Accounts:** `Live ··4821` is the environment and the last digits of the account number. **Hide account numbers** in
   the screen settings turns them into "Account 1", for a screenshot.
 
-At the number of rule breaks you chose, the screen says **Day over**. The program cannot block an order: every new
-entry that day is reported as a violation.
+At a daily limit, at the end of the session and at the number of rule breaks you chose, the screen says **Day over**. The
+program cannot block an order: every new entry that day is reported as a violation, and so is every order that adds to a
+position. Only the last trade that your limit on trades allows may still be added to.
 
 ### 3. After: close the day and the check-out
 

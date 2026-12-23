@@ -163,6 +163,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   and turns the start time into `mode = "time"` of the deadline, the break and the warm-up;
   `Engine.apply_plan` sets them for that trading day, also on rules already running). `LiveAlerts` reads the file
   every second and writes a `plan` line to `alerts_<day>.jsonl`; `alerts --replay` reads the file beside the log.
+- An entry without a plan (D133): `record` writes whether the day plan is on into the raw log (`LiveAlerts.day_plan`,
+  read from `display.json` by `plan.day_plan_on`; the program writes it there too), at the start, at a change and at the
+  top of every new day file. `AlertSession` hands it to the engine, live and in a replay, and the rule `no_plan` asks
+  `DayShared.plan_missing`. Its code is in `breaks.STATE_CODES`, so nothing counts it as a rule break.
 
 ### closing the day and the check-out (v0.2, stage 10c, `presses.py`, `checkout.py`, D56)
 - "Close the day" is a press of kind `close` in `presses_<day>.jsonl`; the first one of a day counts and a past day

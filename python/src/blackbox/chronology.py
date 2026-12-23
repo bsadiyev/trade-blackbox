@@ -345,8 +345,9 @@ def day_end(day: str, trades: list[dict], alert_rows: list[dict] | None) -> dict
     limit = first_limit(alerts)
     if limit:
         after = entries_after(_group_copies(trades), limit["time_ms"]) or [
-            a for a in alerts  # a limit that closed the day holds for adds too (D99)
-            if a.get("code") == "add_after_close" and (a.get("time_ms") or 0) > limit["time_ms"]
+            a for a in alerts  # a limit holds for adds too (D99, D133)
+            if a.get("code") in ("add_after_close", "add_over_limit")
+            and (a.get("time_ms") or 0) > limit["time_ms"]
         ]  # fmt: skip
         category = "after" if after else "kept"
     elif alert_rows is None or not limit_set(alert_rows):

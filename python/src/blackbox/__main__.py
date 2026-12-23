@@ -165,7 +165,12 @@ def _record(
         tg_settings = _telegram_settings(alerts_config, cfg.data_dir, alerts_default)
     telegram = _telegram(tg_cfg, tg_settings, status)
     if live is not None:
+        from .alerts.plan import day_plan_on
+
         live.telegram = telegram
+        # the website offers the day plan unless it is turned off; a `record` started by hand has
+        # no plan screen, so it goes by the file alone
+        live.day_plan = partial(day_plan_on, cfg.data_dir, True if inputs_dir is not None else None)
     telegram_meta = {
         "trader": telegram is not None and bool(telegram.chat_id),
         "summary": bool(tg_settings["summary"]),

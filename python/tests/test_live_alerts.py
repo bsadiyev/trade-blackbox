@@ -179,7 +179,7 @@ def test_restart_replays_the_day_silently_then_goes_live(tmp_path):
     assert codes == ["loss_streak", "entry_in_countdown"]
     lines = (tmp_path / f"alerts_{day}.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[0])["type"] == "config"  # rewritten, the stale line is gone
-    assert [s.split(":")[0] for s in statuses] == ["ALERT PAUSE entry_in_countdown"]
+    assert [s.split(":")[0] for s in statuses] == ["ALERT VIOLATION entry_in_countdown"]
 
 
 def test_catch_up_without_a_log_writes_the_config_line(tmp_path):

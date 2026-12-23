@@ -182,7 +182,9 @@ def test_state_counter_reports_once_at_the_threshold():
         recs += loss((20 + 20 * i) * S, f"r{i}")
     off = {"enabled": False}
     alerts = run(recs, {"state_counter": {"threshold": 2}, "loss_streak": off, "tilt_burst": off})
-    assert codes(alerts) == ["fast_reentry", "fast_reentry", "state_limit", "fast_reentry"]
+    assert codes(alerts) == [
+        "fast_reentry", "fast_reentry", "state_limit", "fast_reentry", "entry_after_state_limit",
+    ]  # fmt: skip
     assert alerts[2].severity == "limit" and alerts[2].data["count"] == 2
 
 
@@ -314,7 +316,7 @@ def test_defaults_run_every_behavior_pattern_and_no_own_rule():
         "fast_reentry", "loss_streak", "no_stop", "stop_widened", "size_increase",
         "state_counter", "session_deadline", "size_vs_base", "peak_giveback", "tilt_burst",
         "same_side_chain", "warmup", "cross_account", "risk_zone", "scheduled_break",
-        "day_closed", "after_violations",
+        "no_plan", "day_closed", "after_violations",
     ]  # fmt: skip
     assert s.outcome == DEFAULT_OUTCOME
 
