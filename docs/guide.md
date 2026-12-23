@@ -13,7 +13,7 @@ six short steps is on the **Guide** tab of the program and the website.
 | Way | What you get now | Good for |
 |---|---|---|
 | [Demo](https://traderbox.norm.kz/demo/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
-| [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. Recording your own account on the server is a small beta with a limited number of places | Trying your own rules before you install anything |
+| [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. With a read-only key also the recording of your own account, around the clock: a small beta with a limited number of places | Trading with it on any computer or phone, nothing to install |
 | [Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) | Everything: recording your account, live alerts, the day plan, the check-out and the report | Trading with it every day; the key stays on your PC |
 
 The screens are in English; the names of buttons below are as they appear on them.
@@ -33,8 +33,26 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
 2. Open the confirmation link in the email. It works once, for 24 hours. For now the email may land in spam.
 3. Enter the same password and press **Confirm and sign in**.
 4. On the account page press **Open the session screen**: the demo day, with your rules kept in your account.
-5. Optional: turn on **Second step at sign-in**, a code from an authenticator app. Save the recovery codes; they are
-   shown once. A live key will need this step.
+5. Optional, and needed for a live key: turn on **Second step at sign-in** on the account page, a code from an
+   authenticator app. Save the recovery codes; they are shown once.
+
+#### Record your own account on the website
+
+1. At the firm, create an API key with the access level **Read Only** (Settings → API Keys). Copy it: you paste it
+   once. To try things out first, take a sandbox key.
+2. On the account page find **API key** and read the notice. Tick **I have read this notice and accept it** and **My
+   key is Read Only**.
+3. Choose **Sandbox** or **Live**. A live key needs the second step at sign-in: turn it on first, on the same page.
+4. Paste the key and press **Connect the key**. The key is checked with the firm by one read request, then
+   **Overview** opens.
+5. **Overview** says "Recording" and the header shows **REC**: from now on every trade is recorded, day and night, also
+   with the browser closed.
+6. Set your limits on **Rules**, then plan the day: see [A trading day, step by step](#a-trading-day-step-by-step).
+
+When every place is taken, you join a waiting list: the page shows your number, and an email tells you when a place is
+ready. **Disconnect the key** in **Settings** stops the recording and removes the key from the website; your recorded
+days stay. To go from a sandbox key to a live one, disconnect the first key, then connect the other. To end a key
+itself, revoke it at the firm.
 
 ### The Windows program
 
@@ -152,6 +170,11 @@ and the firm's terminal keeps accepting orders.
 **Where is my key?** In the Windows program, on your PC only, encrypted by Windows for your Windows user; on a new PC
 enter it again. On the website it is stored encrypted, and you can revoke it at the firm (API Key Settings) at any
 time.
+
+**The website does not take my key.** Look at the line above the button: it says why. The usual reasons: the other
+environment is chosen (a sandbox key starts with `fp_test_`), a part of the key is missing, or a live key without the
+second step at sign-in. If **Overview** says that the firm refused the key, it was revoked or replaced there: connect a
+new one in **Settings**.
 
 **The confirmation email did not come.** Check the spam folder, then press **Send the link again**. A forgotten
 password: **Forgot password?** on the sign-in page. A new password signs out every device.
