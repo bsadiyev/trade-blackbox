@@ -216,7 +216,7 @@ def test_facts_of_the_day_from_the_recording(tmp_path):
     view = screen(tmp_path, T0 + 600 * S)
     f = facts(view, read_presses(press_path(tmp_path, DAY)))
     assert f["trades"] == 5 and f["trades_on"] == ""
-    assert f["pause_entries"] == [T0 + 150 * S, T0 + 300 * S, T0 + 500 * S]
+    assert f["pause_entries"] == [T0 + 150 * S, T0 + 300 * S]  # not the one after the close (D142)
     assert f["break_entries"] == [] and f["urges"] == [T0 + 140 * S]
     assert f["no_stop_sec"] == pytest.approx(25)
     assert f["closed_ms"] == T0 + 400 * S and f["limit_ms"] is None

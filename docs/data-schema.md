@@ -424,7 +424,8 @@ Readers skip lines that do not parse or have an unknown `kind`. When `server_ms`
 newest frame in the raw log maps `recv_ms` to server time; the alert rule for a closed day takes `recv_ms` as it is.
 
 A pause from `loss_streak`, `risk_pause` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
-from the end). An entry from the end of the countdown to that press gets `pause_entry` in the report view: `"streak"` or `"risk"`
+from the end), or when the day is over: at its first limit or its close, at the countdown's end at the earliest (D142).
+An entry from the end of the countdown to that moment gets `pause_entry` in the report view: `"streak"` or `"risk"`
 ("Entry during a pause, before I'm back") or `"break"` ("Entry during a break, before I'm back"), else `false`. The live session screen creates the file, empty, at the first
 pause of the day, so a pause waits for the press even when nothing was pressed before it. With no presses file for
 the day (recorded before stage 10a, or the live screen was not open) no entry is tagged: the countdown alone ends

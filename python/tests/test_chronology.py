@@ -102,8 +102,8 @@ def test_a_day_that_reached_the_limit():
     assert e["last"]["text"] == "26 min after the limit"
     assert c["sign_to_last_sec"] == 152 * 60
     assert c["pause_entries"] == [T0 + 100 * MIN] and c["break_entries"] == []
-    # no presses of "I'm back": the pause was never released
-    assert c["pauses"] == [{"start_ms": T0 + 94 * MIN, "end_ms": None, "kind": "streak"}]
+    # no press of "I'm back": the pause was held until the limit ended the day (D142)
+    assert c["pauses"] == [{"start_ms": T0 + 94 * MIN, "end_ms": T0 + 211 * MIN, "kind": "streak"}]
     assert c["urges"]["followed"] == [True, False]
     assert c["urges"]["entries"] == [T0 + 193 * MIN]
     lim = c["limit"]
