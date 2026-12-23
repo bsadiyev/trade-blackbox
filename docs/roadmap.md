@@ -10,6 +10,7 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 - **Next: the small beta opens with 0.4.15 (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on
   the website. In the program are the privacy and beta terms page, feedback and a deletion request from the website, a
   waiting list and account tools on the server (D112, D113), and room for 20 traders on one server (D128, D130, D131).
+  0.4.15 adds, so far, an email when recording stopped and when it is back (D132).
   Backups, the shared bot and the rest of H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the

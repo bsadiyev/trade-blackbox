@@ -31,12 +31,12 @@ import time
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from multiprocessing import get_context
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .days import NEW_YORK, trading_day, trading_day_start_ms
+from .days import lasted, new_york_clock, trading_day, trading_day_start_ms
 from .logfiles import CompressError, compare_copy, compress_log
 from .logfiles import compress_day as compress_files
 from .rawlog import RawLog, now_ms
@@ -54,6 +54,9 @@ CLOSE_AFTER_MS = 3 * 60_000  # after midnight: late frames and the last alerts a
 CLOSE_STEP_MS = 20_000  # between two traders of one server (D131): a big day closes in about 11 s
 RETRY_SEC = 60.0
 KEEP_TRYING_SEC = 24 * 3600.0
+STREAM_LINE = (
+    "account stream: "  # "up" or "down since <ms>": read by the supervisor (`site/workers.py`)
+)
 PLAIN_LOG = re.compile(r"events_(\d{4}-\d\d-\d\d)\.jsonl")
 
 Status = Callable[[str], None]
@@ -219,15 +222,6 @@ class Notices:
                 self._wake.set()
 
 
-def _clock_text(ms: float) -> str:
-    return datetime.fromtimestamp(ms / 1000, UTC).astimezone(NEW_YORK).strftime("%H:%M")
-
-
-def _minutes(ms: float) -> str:
-    minutes = max(1, round(ms / 60_000))
-    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
-
-
 # --------------------------------------------------------------------------- beside the recorder
 
 
@@ -258,6 +252,7 @@ class Unattended:
         self.check_sec = check_sec
         self.notices = Notices(telegram, status=status, retry_sec=retry_sec)
         self.last_frame: int = clock()
+        self.heard = False  # a frame came since the start: said once in the console
         self.down_since: int | None = None
         self.down_notice: Notice | None = None
         self.turn_ms = place * CLOSE_STEP_MS
@@ -276,6 +271,9 @@ class Unattended:
 
     def on_frame(self, _frame: dict) -> None:
         now = self.clock()
+        if self.down_since is not None or not self.heard:
+            self.heard = True
+            self.status(f"{STREAM_LINE}up")
         if self.down_since is not None:
             self._back(now)
         self.last_frame = now
@@ -283,23 +281,25 @@ class Unattended:
     def check_stream(self) -> None:
         if self.down_since is None and self.clock() - self.last_frame >= self.silent_ms:
             self.down_since = self.last_frame
+            self.status(f"{STREAM_LINE}down since {self.down_since}")
             self.down_notice = self.notices.tell(
-                f"No connection to the account stream since {_clock_text(self.down_since)} "
+                f"No connection to the account stream since {new_york_clock(self.down_since)} "
                 "New York time. Nothing is recorded and no alert can come. It keeps trying."
             )
 
     def _back(self, now: int) -> None:
         assert self.down_since is not None
-        lasted = _minutes(now - self.down_since)
+        gap = lasted(now - self.down_since)
         flagged = "A trade closed or changed in between is flagged."
         if self.notices.withdraw(self.down_notice):  # the trader never heard of it: one message
             text = (
                 f"There was no connection to the account stream from "
-                f"{_clock_text(self.down_since)} to {_clock_text(now)} New York time ({lasted}). "
+                f"{new_york_clock(self.down_since)} to {new_york_clock(now)} "
+                f"New York time ({gap}). "
                 f"Recording goes on. {flagged}"
             )
         else:
-            text = f"The account stream is back after {lasted}. Recording goes on. {flagged}"
+            text = f"The account stream is back after {gap}. Recording goes on. {flagged}"
         self.down_since = self.down_notice = None
         self.notices.tell(text)
 

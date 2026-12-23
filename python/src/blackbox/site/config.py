@@ -233,6 +233,7 @@ def build(cfg: SiteConfig, *, status=print):
     from .demo import Demos
     from .keys import load_public
     from .supervisor import SupervisorClient
+    from .watch import RecordingWatch
     from .web import create_app
 
     accounts = accounts_of(cfg, status=status)
@@ -248,13 +249,15 @@ def build(cfg: SiteConfig, *, status=print):
         stop_gb=cfg.disk_stop_gb,
         status=status,
     )
+    supervisor = SupervisorClient(cfg.supervisor)
     if cfg.keys:
         disk.start()
+        RecordingWatch(accounts, supervisor, status=status).start()
     keys = KeyService(
         accounts,
         cfg.keys,
         public,
-        SupervisorClient(cfg.supervisor),
+        supervisor,
         traders=cfg.traders_dir,
         inputs=cfg.inputs_dir,
         disk=disk,

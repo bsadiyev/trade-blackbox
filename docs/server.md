@@ -196,7 +196,8 @@ the trader's own rules (the defaults until some are saved). Prices are recorded 
 while a position is open and in the markets traded that day (part C3, D76, D125). Workers start with the supervisor, a few seconds apart; a new key restarts the
 trader's worker, a disconnected key stops it, and the recorded data stays. A worker that ends is started again after
 5 s, then after longer pauses up to 5 minutes; a key the firm refuses stops it until the trader connects a new one.
-The trader sees on the website whether the recording is on.
+The trader sees on the website whether the recording is on, and gets a mail when nothing was recorded for 5 minutes and
+when it is back (D132). The `site` log names the trader's number for each such mail.
 
 **Screens** (part C1, D75). Under `/my/` the trader has the pages of the app on that recording. The website reads
 `/var/lib/blackbox/traders/<id>` and never writes there; what the trader does on the pages goes into

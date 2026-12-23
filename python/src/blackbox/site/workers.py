@@ -10,7 +10,9 @@ line on stdin,
 with INPUTS it also applies what the website queued there and writes the day view (D75).
 The key comes only that way: never in the command line, the environment, a file or the output.
 Exit codes: 0 stopped (SIGTERM), 2 a setting it cannot run with, 3 the firm refused the key; any
-other code is a crash. Output lines are status lines, without the key.
+other code is a crash. Output lines are status lines, without the key; the supervisor reads two of
+them: ``open positions: N`` (`prices.py`, D82) and ``account stream: up`` or ``account stream: down
+since MS`` (`unattended.py`, D132).
 
 On a server every worker runs under its trader's own user, isolated from the other workers and
 from the keys (D81, `isolation.py`).
@@ -47,6 +49,8 @@ STOP_TIMEOUT_S = 15.0
 MEMORY_CHECK_S = 30.0
 MOVE_CHECK_S = 5.0  # how often workers on an older release are looked at (D82)
 POSITIONS = re.compile(r"(?:^|\s)open positions: (\d+)$")  # the worker's line (`prices.py`)
+# whether the firm's account stream reaches the worker (`unattended.py`)
+STREAM = re.compile(r"(?:^|\s)account stream: (?:up|down since (\d{1,15}))$")
 DEFAULT_MAX = 20
 DEFAULT_MEMORY_MB = 1024
 
@@ -280,6 +284,10 @@ class Worker:
     release: str | None = None  # the code it runs (D82)
     positions: int | None = None  # open positions it last reported; None: not known yet
     place: int = 0  # its turn to close a day (D131)
+    # whether the account stream reaches it and since when (D132); None: a worker of a release that
+    # does not say
+    recording: bool | None = False
+    changed_ms: int = 0
 
 
 class Workers:
@@ -333,11 +341,22 @@ class Workers:
             "since_ms": w.since_ms,
             "starts": w.starts,
             "memory_mb": None if w.memory_mb is None else round(w.memory_mb),
+            "recording": w.recording,
+            "changed_ms": w.changed_ms,
         }
 
     def _set(self, w: Worker, state: str) -> None:
         w.state = state
         w.since_ms = int(self.clock() * 1000)
+        if state != RUNNING:  # a started worker records once the firm's stream reaches it
+            self._recording(w, False)
+
+    def _recording(self, w: Worker, on: bool, since_ms: int | None = None) -> None:
+        """Note a change; an interruption keeps its beginning over the worker's restarts."""
+        now_ms = int(self.clock() * 1000)
+        if w.recording is not on or not w.changed_ms:
+            w.recording = on
+            w.changed_ms = now_ms if since_ms is None else min(since_ms, now_ms)
 
     # ---- starting and stopping
 
@@ -376,6 +395,9 @@ class Workers:
         w.positions = positions if isinstance(positions, int) else None
         place = state.get("place")
         w.place = place if isinstance(place, int) else self._free_place()
+        recording = state.get("recording")
+        w.recording = recording if isinstance(recording, bool) else None
+        w.changed_ms = int(state.get("changed_ms") or 0)
         self.workers[user_id] = w
         w.task = asyncio.create_task(self._run(w, adopted=handle), name=f"worker-{user_id}")
 
@@ -399,6 +421,8 @@ class Workers:
                     "release": w.release,
                     "positions": w.positions,
                     "place": w.place,
+                    "recording": w.recording,
+                    "changed_ms": w.changed_ms,
                 }
             )
         return out
@@ -504,6 +528,10 @@ class Workers:
             found = POSITIONS.search(text)
             if found:
                 w.positions = int(found.group(1))
+            stream = STREAM.search(text)
+            if stream:
+                down = stream.group(1)
+                self._recording(w, down is None, int(down) if down else None)
             self.status(f"trader {w.user_id}: {text}")
 
         return line
