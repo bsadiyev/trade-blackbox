@@ -194,7 +194,7 @@ class Users:
                 r["email"],
                 "A place is ready for you on Trade Blackbox",
                 "A place for recording with your own key is ready. Sign in and connect your key "
-                f"on the Account page: {self.accounts.site_url}/app\n\n"
+                f"in Settings: {self.accounts.site_url}/app#connection\n\n"
                 "The place is kept for you; if you no longer want it, just ignore this message.",
             )
         return f"invited {len(rows)}: " + ", ".join(str(r["user_id"]) for r in rows)

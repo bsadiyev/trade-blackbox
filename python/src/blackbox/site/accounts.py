@@ -803,7 +803,8 @@ class Accounts:
             "You asked to delete your Trade Blackbox account",
             "Your account, your key and all your recorded data will be deleted within "
             f"{DELETION_DAYS} days. You will get a message when it is done.\n\n"
-            f"Changed your mind, or it was not you? Cancel the request: {self.site_url}/app",
+            "Changed your mind, or it was not you? Cancel the request: "
+            f"{self.site_url}/app#account",
         )
         self.tell_owner(
             f"account {s.user_id} asks to be deleted",

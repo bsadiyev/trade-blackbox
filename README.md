@@ -125,8 +125,9 @@ program also encourages tools that serve traders at other firms, and other firms
 1. Look around first: the [demo](https://traderbox.norm.kz/demo/) needs no account and saves nothing.
 2. Press **Create account** on [traderbox.norm.kz](https://traderbox.norm.kz/), open the link in the confirmation email
    and sign in.
-3. To record your own account, read the notice on the account page and connect a **read-only** key, sandbox or live. A
-   live key needs the second step at sign-in, on the same page. When every place is taken, you join a waiting list.
+3. To record your own account, read the notice in **Settings** and connect a **read-only** key, sandbox or live. A
+   live key needs the second step at sign-in, under **Account & Security**. When every place is taken, you join a
+   waiting list.
 4. Set your limits on **Rules**. Before you trade, open **Plan**, choose the markets and press **Start session**.
 
 If the website is down, the session screen also runs as a
@@ -277,7 +278,7 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
   the firm directly and sends no telemetry.
 - **On the website.** The key is stored encrypted, and the part of the service that shows the pages cannot open it. Every
   trader's recording runs apart from the others. You can revoke the key at the firm at any time, and "Request deletion"
-  is on the account page. Read the notice before you connect a key; what is kept and why is in the
+  is in Settings, under Account & Security. Read the notice before you connect a key; what is kept and why is in the
   [privacy and beta terms](https://traderbox.norm.kz/privacy), the design in [docs/hosted.md](docs/hosted.md).
 - **The files.** The raw log and the CSV files contain your account ids. `.gitignore` excludes them (`*.csv`, `*.jsonl`,
   `.env`); strip the ids before you share a file. The screens and the report show only the last digits of an account

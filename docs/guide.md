@@ -32,17 +32,18 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
    at least 10 characters.
 2. Open the confirmation link in the email. It works once, for 24 hours.
 3. Enter the same password and press **Confirm and sign in**.
-4. On the account page press **Open the session screen**: the demo day, with your rules kept in your account.
-5. Optional, and needed for a live key: turn on **Second step at sign-in** on the account page, a code from an
+4. In **Settings** press **Open the session screen**: the demo day, with your rules kept in your account.
+5. Optional, and needed for a live key: under **Settings → Account & Security** turn on **Second step**, a code from an
    authenticator app. Save the recovery codes; they are shown once.
 
 #### Record your own account on the website
 
 1. At the firm, create an API key with the access level **Read Only** (Settings → API Keys). Copy it: you paste it
    once. To try things out first, take a sandbox key.
-2. On the account page find **API key** and read the notice. Tick **I have read this notice and accept it** and **My
-   key is Read Only**.
-3. Choose **Sandbox** or **Live**. A live key needs the second step at sign-in: turn it on first, on the same page.
+2. Under **Settings → Connection** find **API key** and read the notice. Tick **I have read this notice
+   and accept it** and **My key is Read Only**.
+3. Choose **Sandbox** or **Live**. A live key needs the second step at sign-in: turn it on first, under
+   **Account & Security**.
 4. Paste the key and press **Connect the key**. The key is checked with the firm by one read request, then
    **Overview** opens.
 5. **Overview** says "Recording" and the header shows **REC**: from now on every trade is recorded, day and night, also
@@ -242,7 +243,7 @@ token to yourself. A second recipient, such as a mentor, gets only limit alerts 
   official software.
 - The program is for Windows 10 and 11 and is not code-signed yet.
 - On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
-  terms](https://traderbox.norm.kz/privacy). "Send feedback" and "Request deletion" are on the account page, under
-  Settings. Telegram and a download of your data come with a later stage.
+  terms](https://traderbox.norm.kz/privacy). "Send feedback" is in the menu of Settings, "Request deletion" under
+  Settings → Account & Security. Telegram and a download of your data come with a later stage.
 - No trading advice and no promise of results. Check the numbers against the firm's statements.
 - The recording files (`events_*.jsonl`, `trades_*.csv`) contain your account ids. Do not share them as they are.

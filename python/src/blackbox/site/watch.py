@@ -135,8 +135,8 @@ class RecordingWatch:
         if state in STUCK:
             text += (
                 "It does not start again by itself. Disconnect the key in Settings and connect it "
-                f'again: {self.accounts.site_url}/app\nIf that does not help, use "Send feedback" '
-                "on the same page."
+                f"again: {self.accounts.site_url}/app#connection\nIf that does not help, use "
+                '"Send feedback" in Settings.'
             )
         else:
             text += "It keeps trying by itself."
@@ -163,7 +163,7 @@ class RecordingWatch:
             "the firm refused your API key",
             "The firm refused your API key, so recording has stopped. It may have been revoked or "
             "have expired. Connect a new Read Only key in Settings: "
-            f"{self.accounts.site_url}/app",
+            f"{self.accounts.site_url}/app#connection",
         )
 
     def _back(self, user_id: int, email: str, changed: int | None, now: int) -> None:

@@ -99,7 +99,7 @@ def test_an_invited_trader_takes_the_place(env):
         assert connect(t).status_code == 409
     assert users(env).admit(1) == f"invited 1: {uid(env, 'a@example.com')}"
     invitation = mails_to(env, "a@example.com")[-1]
-    assert "place is ready" in invitation[1] and "/app" in invitation[2]
+    assert "place is ready" in invitation[1] and "/app#connection" in invitation[2]
     assert a.get("/api/key").json()["waiting"] == {
         "joined_ms": a.get("/api/key").json()["waiting"]["joined_ms"],
         "invited": True,

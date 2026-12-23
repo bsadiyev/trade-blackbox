@@ -82,7 +82,8 @@ def test_a_deletion_request_reaches_the_owner_and_can_be_cancelled(env):
     assert a.get("/api/me").json()["deletion_ms"] == asked
     assert "asks to be deleted" in mails_to(env, OWNER)[-1][1]
     assert f"delete {ida} a@example.com" in mails_to(env, OWNER)[-1][2]
-    assert "within 7 days" in mails_to(env, "a@example.com")[-1][2]
+    told = mails_to(env, "a@example.com")[-1][2]
+    assert "within 7 days" in told and told.endswith("/app#account")
     # asked again: the first request stands, nobody is told twice
     sent = len(env["box"].sent)
     assert post(a, "deletion/request").json()["deletion_ms"] == asked
