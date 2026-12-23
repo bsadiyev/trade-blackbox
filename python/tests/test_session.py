@@ -209,6 +209,29 @@ def test_tile_says_no_stop_once():
     assert tile["state"] == "Trading" and tile["lines"][1] == "no stop"
 
 
+def test_tile_adds_up_the_risk_of_several_positions():
+    def tile(*positions, reported=()):
+        v = view_of(positions)
+        sig = signal(v, [], set(reported), T + 600 * S)
+        [found] = account_tiles(v, sig, set(reported), T + 600 * S)
+        return found
+
+    a = position(1)
+    b = position(1, trade_no=2, symbol="ABC50", side="short", risk_usd=62.0)
+    bare = [position(1, trade_no=n, has_stop=False, symbol=f"M{n}") for n in (3, 4)]
+    assert tile(a)["lines"] == ["XYZ100 L 0.5", "$100 at stop"]
+    assert tile(a, b)["lines"] == tile(b, a)["lines"] == ["2 positions", "$162 at stop"]
+    # without a stop the sum would be of the others only, so the line says how many have none
+    assert tile(a, b, bare[0])["lines"] == ["3 positions", "1 without a stop"]
+    assert tile(*bare)["lines"] == ["2 positions", "no stop"]
+    # reported: the state says "No stop", the line still says that it is one of them
+    one = tile(a, bare[0], reported={(1, 3)})
+    assert (one["state"], one["lines"]) == ("No stop", ["2 positions", "1 without a stop"])
+    assert tile(*bare, reported={(1, 3), (1, 4)})["lines"] == ["2 positions", ""]
+    # a risk that is not known is not left out of the sum in silence
+    assert tile(a, b | {"risk_usd": None})["lines"] == ["2 positions", ""]
+
+
 def test_limit_holds_for_the_rest_of_the_day():
     limit = {"time_ms": T, "account": 1, "code": "daily_limit", "severity": "limit",
              "message": "Daily limit reached: 3 R loss", "trade_no": None, "data": {}}  # fmt: skip

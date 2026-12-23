@@ -28,6 +28,15 @@ Every entry carries the date the change was made.
   missing for a minute was always a miss, only the label did not say so.
 - The rules, the alerts and the number of rule breaks do not change.
 
+### 2026-12-24 — The block of an account with several positions says the risk of all of them
+- On the session screen the block of an account with two or more open positions showed the first one and its risk only.
+  Now it says how many are open, "2 positions", and their risk at the stops together, counted as in "Open risk at stop".
+  With a stop missing it says "1 without a stop" in place of a sum. With one position nothing changes.
+- With several of them without a stop the time beside "No stop" in the block is the longest one, as in the large signal.
+  It was the time of one of them, which could be shorter.
+- The same for the tag "No stop" in "Open positions" on an entry copied to several accounts: it had the time of the first
+  account.
+
 ## [0.4.15] — 2026-12-23
 
 ### 2026-12-23 — New pictures, and the guides for 0.4.15
