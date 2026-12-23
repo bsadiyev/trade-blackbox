@@ -1,6 +1,6 @@
-"""Acceptance (TB-47, TB-48): the block of an account with positions in two markets says the risk of
-both, the same sum as "Open risk at stop", and the time without a stop that the large signal says.
-Rules and screens are the real ones."""
+"""Acceptance (TB-47, TB-48, TB-49): the block of an account with positions in two markets says the
+risk of both, the same sum as "Open risk at stop", and the time without a stop that the large signal
+says; so does the tag of an entry copied to several accounts. Rules and screens are real."""
 
 from __future__ import annotations
 
@@ -73,3 +73,29 @@ def test_two_positions_without_a_stop_show_the_longer_time(tmp_path, late):
     assert signal["phrase"] == "No stop. Set it now."
     assert found["since_sec"] == signal["timer_sec"] == (195.0 if late == "first" else 200.0)
     assert (found["state"], found["lines"]) == ("No stop", ["2 positions", ""])
+
+
+def tag_times(rows) -> list[float]:
+    return [t["since_sec"] for r in rows for t in r["tags"] if t["text"] == "No stop"]
+
+
+@pytest.mark.parametrize("never", ["acc_1", "acc_2"])
+def test_a_copied_entry_without_a_stop_shows_the_longest_time(tmp_path, never):
+    """One entry on two accounts: `never` had no stop, on the other it was taken off at 100 s."""
+    first = held("a", 0, 1.0, *((None,) if never == "acc_1" else (99.0, "X", 100 * S)))
+    second = held("b", 1 * S, 1.0, *((None,) if never == "acc_2" else (99.0, "X", 100 * S)))
+    view = day(tmp_path, [*first, *on_account(second, "acc_2")], 200 * S, {})
+    s = view["session"]
+    (row,) = s["positions"]
+    assert row["accounts"] == [1, 2]
+    longest = 200.0 if never == "acc_1" else 199.0
+    assert tag_times(s["positions"]) == [s["signal"]["timer_sec"]] == [longest]
+    # one account alone: its own time, as in its block
+    for part in s["by_account"]["accounts"]:
+        assert tag_times(part["positions"]) == [block(view, part["no"])["since_sec"]]
+
+
+def test_a_copy_with_its_stop_does_not_count(tmp_path):
+    records = [*held("a", 0, 1.0, 99.0), *on_account(held("b", 1 * S, 1.0, None), "acc_2")]
+    view = day(tmp_path, records, 200 * S, {})
+    assert tag_times(view["session"]["positions"]) == [199.0]

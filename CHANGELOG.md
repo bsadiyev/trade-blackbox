@@ -34,6 +34,8 @@ Every entry carries the date the change was made.
   With a stop missing it says "1 without a stop" in place of a sum. With one position nothing changes.
 - With several of them without a stop the time beside "No stop" in the block is the longest one, as in the large signal.
   It was the time of one of them, which could be shorter.
+- The same for the tag "No stop" in "Open positions" on an entry copied to several accounts: it had the time of the first
+  account.
 
 ## [0.4.15] — 2026-12-23
 

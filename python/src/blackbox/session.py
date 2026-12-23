@@ -467,13 +467,13 @@ def position_rows(
                 "stop moved away" if pr.get("stop_moved", True) else "average entry off the stop"
             )
             warn = f"{moved} {away:.2f}×" + (f" · size ×{size:.1f}" if size >= 1.05 else "")
+        bare = [
+            p["no_stop_now_sec"] for p in g
+            if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None
+        ]  # fmt: skip
         tags = []
-        for p in g:
-            if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None:
-                tags.append(
-                    {"level": "violation", "text": "No stop", "since_sec": p["no_stop_now_sec"]}
-                )
-                break
+        if bare:  # of several copies the longest time, as the large signal
+            tags.append({"level": "violation", "text": "No stop", "since_sec": max(bare)})
         rows.append(
             {
                 "symbol": first["symbol"],
