@@ -178,7 +178,11 @@ firm's terminal.
   | Red alert | red diamond | no stop, size added, an entry after the limit |
   | Limit | magenta square | a daily limit, the end of the session |
 - **Accounts:** `Live ··4821` is the environment and the last digits of the account number. **Hide account numbers** in
-  the screen settings turns them into "Account 1", for a screenshot.
+  the screen settings turns them into "Account 1", for a screenshot. With two or more accounts, press a block to see
+  that account alone: its positions, trades, alerts and figures. A blue line says which account is shown and what is
+  open on the others. The big signal and the sounds stay for all accounts, and so do the pause and the limit on rule
+  breaks, under **All accounts together**. Press the block again or **Show all accounts** to go back; a reload also
+  shows all.
 
 At a daily limit, at the end of the session and at the number of rule breaks you chose, the screen says **Day over**. The
 program cannot block an order: every new entry that day is reported as a rule break, and so is every order that adds to a

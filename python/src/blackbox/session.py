@@ -649,17 +649,18 @@ def close_row(
 # --------------------------------------------------------------------------- the large signal
 
 
-def _day_result(accounts: list[dict]) -> str:
+def _day_result(accounts: list[dict], named: bool = True) -> str:
     """The day in R and dollars. R covers the trades with a stop at entry; when some had none, the
     line says how many it covers (D97). When the risk of a trade grew after its entry, the dollars
-    come first: R is of the entry risk, less than what was at stake (D103)."""
+    come first: R is of the entry risk, less than what was at stake (D103). `named`: say on which
+    accounts."""
     sums = [a["summary"] for a in accounts if a["summary"]["closed"]]
     if not sums:
         return "Day result: no closed trades"
     nos = [a["no"] for a in accounts if a["summary"]["closed"]]
     usd = fmt_usd(sum(s["net_usd"] for s in sums), plus=True)
     rs = [s["net_r"] for s in sums if s["net_r"] is not None]
-    where = accounts_text(nos, capital=False)
+    where = f" on {accounts_text(nos, capital=False)}" if named else ""
     if rs:
         each = " per account" if len(sums) > 1 else ""
         with_r, closed = (sum(s[k] for s in sums) for k in ("trades_with_r", "closed"))
@@ -667,11 +668,11 @@ def _day_result(accounts: list[dict]) -> str:
         grew = [s["risk_grew"] for s in sums if s.get("risk_grew")]
         if grew:
             return (
-                f"Day result: {usd} on {where} · {_span(rs, fmt_r)} of the entry risk{each}{cover}"
+                f"Day result: {usd}{where} · {_span(rs, fmt_r)} of the entry risk{each}{cover}"
                 f" · risk grew {fmt_times(max(grew))}"
             )
-        return f"Day result: {_span(rs, fmt_r)}{each}{cover} · {usd} on {where}"
-    return f"Day result: {usd} on {where}"
+        return f"Day result: {_span(rs, fmt_r)}{each}{cover} · {usd}{where}"
+    return f"Day result: {usd}{where}"
 
 
 def _stop_rule(plan: list[dict]) -> str:
@@ -681,6 +682,9 @@ def _stop_rule(plan: list[dict]) -> str:
         if chip["label"] == "No stop alert at":
             return f"your rule: no position without a stop for {chip['value']}"
     return ""
+
+
+BREAKS_TODAY = "Rule breaks today"  # over all accounts, as the limit on them counts (D90, D99)
 
 
 def _rule_figures(view: dict) -> list[dict[str, Any]]:
@@ -697,7 +701,7 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
     if groups or breaks:
         most = (view.get("rules") or {}).get("break_limit")  # the daily limit on them (D99)
         value = _of_limit(len(breaks), most) if most else str(len(breaks))
-        out.append({"label": "Rule breaks today", "value": value})
+        out.append({"label": BREAKS_TODAY, "value": value})
     return out
 
 
@@ -1154,10 +1158,10 @@ def _last_close(trades: list[dict], ms: float, last: float) -> float | None:
 
 
 def carried_sessions(view: dict) -> list[dict[str, Any]]:
-    """The sessions of the day before that still hold: `start_ms`, `deadline_ms`, `free_ms` (when a
-    new session can start, None while a position is open) and `traded`, whether the account entered
-    today. One that a new session replaced is left out. Empty when no deadline counts from the first
-    fill."""
+    """The sessions of the day before that still hold: `accounts` (none for one with no trade in
+    today's log), `start_ms`, `deadline_ms`, `free_ms` (when a new session can start, None while a
+    position is open) and `traded`, whether the account entered today. One that a new session
+    replaced is left out. Empty when no deadline counts from the first fill."""
     rules = view.get("rules") or {}
     minutes = rules.get("session_minutes")
     rows = rules.get("sessions") or []
@@ -1193,6 +1197,7 @@ def carried_sessions(view: dict) -> list[dict[str, Any]]:
             end = None  # held since yesterday, not in today's log yet
         out.append(
             {
+                "accounts": {t["account"] for t in trades} | {r.get("account")} - {None},
                 "start_ms": r["start_ms"],
                 "deadline_ms": r["start_ms"] + minutes * 60_000,
                 "closed_ms": end,
@@ -1383,6 +1388,7 @@ def session_view(
     sig = signal(view, pause_list, naked_alerted, now, closed_ms, closed_by, held)
     calm = sig["level"] == "ok" or sig.get("day_closed", False)
     from .kept import kept
+    from .one_account import by_account
 
     # how the day goes, apart from the signal and the same in every state (D102)
     day = kept(view, view["alerts"], presses, offset, now, closed_ms, closed_by)
@@ -1393,6 +1399,7 @@ def session_view(
         sig["label"] = "Calm" if closed_ms is None else "Day closed"
     tiles = account_tiles(view, sig, naked_alerted, now, closed_ms is not None)
     alerts = alert_rows(view["alerts"])
+    close = None
     if closed_ms is not None:
         # what was open at the close, not what is open now
         open_then = [
@@ -1401,7 +1408,8 @@ def session_view(
         ]  # fmt: skip
         nos = [a["no"] for a in view["accounts"]]
         # first, so that it stays above the alerts of the same moment, which led to it
-        alerts.insert(0, close_row(closed_ms, nos, len(_group_copies(open_then)), closed_by))
+        close = close_row(closed_ms, nos, len(_group_copies(open_then)), closed_by)
+        alerts.insert(0, close)
         alerts.sort(key=lambda a: -a["time_ms"])
     urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
     attention = sum(1 for t in tiles if t["level"] in ("violation", "pause", "limit"))
@@ -1414,6 +1422,7 @@ def session_view(
         "positions": position_rows(view["positions"], view["trades"], naked_alerted, now),
         "trades": trade_rows(view["trades"], view["alerts"]),
         "alerts": alerts,
+        "by_account": by_account(view, naked_alerted, presses, offset, today, close),
         "urges": {"count": len(urges), "last_ms": max(urges) if urges else None},
         "closed_ms": closed_ms,
         "closed_by": closed_by,
