@@ -48,9 +48,14 @@ DISPLAY_KEYS = ("process_mode", "day_plan", "hide_accounts")
 RULES_FILE = "alerts.toml"
 WATCH_SEC = 10.0  # a page asks every 2 s; a closed page stops the view after this long
 ITEM_MAX = 65_536
-KINDS = ("press", "plan", "no_session", "checkout", "rules", "display", "session")
+KINDS = (
+    "press", "plan", "no_session", "checkout", "rules", "display", "session", "sounds", "mute",
+)  # fmt: skip
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 NAME = re.compile(r"\d{13,}-[0-9a-f]{8}\.json")
+
+
+Mute = Callable[[str, bool], None]  # the cause, muted or not
 
 
 class InputError(ValueError):
@@ -133,9 +138,9 @@ def _int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def apply(data_dir: Path, item: Any, *, today: str) -> str:
+def apply(data_dir: Path, item: Any, *, today: str, mute: Mute | None = None) -> str:
     """Apply one input to the trader's folder; returns its kind. Raises InputError when the
-    input cannot be applied."""
+    input cannot be applied. `mute`: takes a press on "Mute" (D134), which is of the moment."""
     from .alerts import plan as plans
     from .checkout import check as check_answers
     from .checkout import save as save_checkout
@@ -206,16 +211,35 @@ def apply(data_dir: Path, item: Any, *, today: str) -> str:
         kept = {k: v for k, v in saved.items() if k in DISPLAY_KEYS}
         _write(data_dir / DISPLAY_FILE, json.dumps({**kept, **given}))
         return kind
-    # rules: the file as the website wrote it, read back before it replaces the old one
-    from .alerts.editor import write
+    if kind == "mute":
+        from .dashboard import mute_body
+
+        given = mute_body(item)
+        if given is None or mute is None:
+            raise InputError("bad mute")
+        mute(*given)
+        return kind
+    from .alerts.editor import current, with_sound, write
     from .alerts.params import SettingsError
     from .alerts.settings import parse
 
+    saved_rules, broken = current(data_dir / RULES_FILE)
+    if kind == "sounds":  # no rule: nothing is replayed, the alerts read the file again
+        if broken is not None:
+            raise InputError("rules that do not read")
+        try:
+            settings = with_sound(saved_rules, item.get("values"), files=False)
+            write(settings, data_dir / RULES_FILE, today)
+        except SettingsError as exc:
+            raise InputError("bad sounds") from exc
+        return kind
+    # rules: the file as the website wrote it, read back before it replaces the old one
     text = item.get("toml")
     if not isinstance(text, str):
         raise InputError("bad rules")
     try:
         settings = parse(tomllib.loads(text), "rules")
+        settings.sound = saved_rules.sound  # the card "Sounds" saves them, maybe since then
         write(settings, data_dir / RULES_FILE, today)
     except (tomllib.TOMLDecodeError, SettingsError) as exc:
         raise InputError("rules that do not read") from exc
@@ -223,7 +247,12 @@ def apply(data_dir: Path, item: Any, *, today: str) -> str:
 
 
 def drain(
-    inputs_dir: Path, data_dir: Path, *, today: str, status: Callable[[str], None]
+    inputs_dir: Path,
+    data_dir: Path,
+    *,
+    today: str,
+    status: Callable[[str], None],
+    mute: Mute | None = None,
 ) -> set[str]:
     """Apply every waiting input, oldest first; returns the kinds applied."""
     changed: set[str] = set()
@@ -232,7 +261,7 @@ def drain(
             if path.stat().st_size > ITEM_MAX:
                 raise InputError("input too large")
             item = json.loads(path.read_bytes())
-            changed.add(apply(data_dir, item, today=today))
+            changed.add(apply(data_dir, item, today=today, mute=mute))
         except (OSError, ValueError) as exc:  # InputError and JSON errors are ValueErrors
             reason = str(exc) if isinstance(exc, InputError) else type(exc).__name__
             status(f"an input from the website was skipped ({reason})")

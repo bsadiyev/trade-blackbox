@@ -1,6 +1,7 @@
 """The website on recorded data, to look at the screens: no key, no network, nothing kept.
 
     python scripts/preview.py [--port 8770] [--log <events_<day>.jsonl[.gz]> ...]
+                              [--my-day <day>] [--my-start <second>]
 
 Open http://127.0.0.1:<port>/preview. It lists the moments of the recorded days (every entry, exit
 and alert), each with a link that sets the replay to that moment: the session screen, the day plan,
@@ -9,7 +10,8 @@ in, so the trader's own pages under /my/ work: a recording that goes on, with th
 as by a worker, and the report of an earlier day.
 
 The days are the demo's, the sample's and the fixtures'; `--log` adds one, for example synthetic
-frames for a state that none of them has.
+frames for a state that none of them has. `--my-day` and `--my-start` choose the day under /my/ and
+the second it starts at.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from starlette.routing import Route
 
 from blackbox.alerts.editor import write
 from blackbox.alerts.live import LiveAlerts, read_alert_rows
+from blackbox.alerts.sound import Sound
 from blackbox.companion import Companion
 from blackbox.dashboard import write_report
 from blackbox.days import trading_day
@@ -54,7 +57,7 @@ LOGS = [
     ROOT / "python" / "tests" / "fixtures" / "btc_2026-12-19.jsonl.gz",
 ]
 EMAIL = "preview@example.test"
-MY_START_SEC = 330  # the recording under /my/ begins here in the demo's day: trades and a pause
+MY_START_SEC = 330  # the recording under /my/ begins here in its day: trades and a pause
 
 
 def read_day(path: Path) -> Day:
@@ -109,20 +112,22 @@ class Supervisor:
 
 
 class Worker(threading.Thread):
-    """The recording under /my/: the demo's day moved to now, its records written as they are due,
+    """The recording under /my/: a recorded day moved to now, its records written as they are due,
     with the alerts and the inputs of a real worker."""
 
-    def __init__(self, day: Day, folder: Path, inputs: Path) -> None:
+    def __init__(self, day: Day, folder: Path, inputs: Path, start_sec: int) -> None:
         super().__init__(daemon=True)
         self.folder, self.inputs = folder, inputs
-        by = int(time.time() * 1000) - day.start_ms - MY_START_SEC * 1000
+        by = int(time.time() * 1000) - day.start_ms - start_sec * 1000
         self.records = [moved(r, by) for r in day.records if r["recv_ms"] < day.end_ms]
         self.next = 0
         today = trading_day(int(time.time() * 1000)).isoformat()
         self.log = folder / f"events_{today}.jsonl"
         self.writer = RawLog(folder)  # the files of a real recording, the prices apart (D128)
         write(demo_rules(), folder / "alerts.toml", today)
-        self.alerts = LiveAlerts(demo_rules(), folder, status=lambda _line: None)
+        sound = Sound(page=True, folder=folder)  # the session screen plays the alerts (D134)
+        self.alerts = LiveAlerts(demo_rules(), folder, status=lambda _line: None, sound=sound)
+        self.alerts.sound_file = folder / "alerts.toml"
         self.alerts.catch_up(self.log, today)
         self.write()
 
@@ -137,7 +142,13 @@ class Worker(threading.Thread):
 
     def run(self) -> None:
         async def loop() -> None:
-            screens = Companion(self.folder, self.inputs, status=print, reload_rules=lambda: None)
+            screens = Companion(
+                self.folder,
+                self.inputs,
+                status=print,
+                reload_rules=lambda: None,
+                sound=self.alerts.sound,
+            )
             while True:
                 self.write()
                 await screens.step()
@@ -146,7 +157,7 @@ class Worker(threading.Thread):
         asyncio.run(loop())
 
 
-def build(home: Path, url: str, logs: list[Path]):
+def build(home: Path, url: str, logs: list[Path], my_day: str = "", my_start: int = MY_START_SEC):
     """The website with /preview on it, and the worker of the test account, not started."""
     days = {d.day: d for d in [load_day(), *map(read_day, logs)]}
     lists = {name: moments(d, home / "moments" / name) for name, d in days.items()}
@@ -174,7 +185,7 @@ def build(home: Path, url: str, logs: list[Path]):
     past.write_text("".join(json.dumps(r) + "\n" for r in first.records), "utf-8")
     rebuild_file(past, folder, first.day)
     write_report(past, folder, first.day)
-    worker = Worker(first, folder, inputs)
+    worker = Worker(days.get(my_day, first), folder, inputs, my_start)
 
     demos = Demos(home, day=first)
     keys = KeyService(
@@ -224,10 +235,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="The website on recorded data.")
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--log", type=Path, action="append", default=[], help="one more day")
+    parser.add_argument("--my-day", default="", help="the day recorded under /my/ (the demo's)")
+    parser.add_argument("--my-start", type=int, default=MY_START_SEC, help="its second at the start")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="blackbox-preview-", ignore_cleanup_errors=True) as tmp:
         url = f"http://127.0.0.1:{args.port}"
-        app, worker = build(Path(tmp), url, [*LOGS, *args.log])
+        app, worker = build(Path(tmp), url, [*LOGS, *args.log], args.my_day, args.my_start)
         worker.start()
         print(f"{url}/preview", flush=True)
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

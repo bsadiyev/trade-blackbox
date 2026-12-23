@@ -288,8 +288,11 @@ class Player:
     def __init__(self):
         self.played = []
 
-    def play(self, severity):
-        self.played.append(severity)
+    def play(self, kind):
+        self.played.append(kind)
+
+    def stand(self, causes):
+        pass
 
     def close(self):
         pass

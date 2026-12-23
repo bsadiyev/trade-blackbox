@@ -203,6 +203,9 @@ class NoStop(Rule):
                     trade, no_stop_sec=float(self.p["alert_sec"]),
                 )  # fmt: skip
 
+    def stands(self, no: int, alert: Alert) -> float | None:
+        return self.since.get(no) if no in self.fired else None
+
 
 @register
 class StopWidened(Rule):
@@ -232,13 +235,29 @@ class StopWidened(Rule):
         super().__init__(*args)
         self.first: dict[int, tuple[float, float]] = {}  # trade no -> first stop, distance
         self.fired: set[int] = set()
+        self.away: dict[int, float] = {}  # reported trade no -> since when its stop is away
+
+    def stands(self, no: int, alert: Alert) -> float | None:
+        return self.away.get(no)
+
+    def _moved(self, trade: Trade, stop: float, first: tuple[float, float]) -> float | None:
+        """How far the stop is past the first one, None within the tolerance."""
+        moved = (first[0] - stop) * trade.direction
+        return moved if moved > first[1] * self.p["tolerance_pct"] / 100 + EPS else None
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         trade, stop = ev.trade, ev.trade.stop_far
         if ev.kind == "exit":
             self.first.pop(trade.no, None)
+            self.away.pop(trade.no, None)
             return
-        if trade.no in self.fired or not ev.has_stop or stop is None or not trade.avg_entry:
+        if not ev.has_stop or stop is None or not trade.avg_entry:
+            return
+        if trade.no in self.fired:  # reported once; its sound follows the stop (D134)
+            if self._moved(trade, stop, self.first[trade.no]) is None:
+                self.away.pop(trade.no, None)
+            else:
+                self.away.setdefault(trade.no, ev.time)
             return
         after_sec = (ev.time - trade.entry_time) / 1000
         # moved during a break in the recording: it may have been right after the entry (D120)
@@ -252,10 +271,11 @@ class StopWidened(Rule):
         if first is None:
             return  # at the entry or past it: no distance to compare with
         self.first[trade.no] = first
-        moved = (first[0] - stop) * trade.direction
-        if settling or moved <= first[1] * self.p["tolerance_pct"] / 100 + EPS:
+        moved = self._moved(trade, stop, first)
+        if settling or moved is None:
             return
         self.fired.add(trade.no)
+        self.away[trade.no] = ev.time
         times = (first[1] + moved) / first[1]
         self.alert(
             ctx, ev.time, "stop_widened",
@@ -1244,9 +1264,15 @@ class StopWithin(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.waiting: dict[int, float] = {}  # trade no -> entry time
+        self.late: set[int] = set()  # reported, and still without a stop
+
+    def stands(self, no: int, alert: Alert) -> float | None:
+        return alert.time if no in self.late else None
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         no = ev.trade.no
+        if ev.kind == "exit" or ev.has_stop:
+            self.late.discard(no)
         if ev.kind == "entry" and not ev.has_stop:
             # seen later than that (D119): a stop may have been there in time
             if ev.seen is None or ev.seen <= ev.time + self.p["seconds"] * 1000:
@@ -1261,6 +1287,7 @@ class StopWithin(Rule):
         for no, entry in list(self.waiting.items()):
             if entry + self.p["seconds"] * 1000 <= t:
                 del self.waiting[no]
+                self.late.add(no)
                 self.alert(
                     ctx, t, "stop_late", f"No stop {self.p['seconds']} s after the entry",
                     ctx.open.get(no), seconds=self.p["seconds"],

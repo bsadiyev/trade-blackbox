@@ -253,6 +253,8 @@
     </form>
   </section>
 
+  <section class="tb-card" id="soundCard" aria-label="Sounds" hidden></section>
+
   <section class="tb-card" id="notifyCard">
     <h2>Notifications</h2>
     <h3 class="tb-sec">Telegram bot (optional)</h3>
@@ -279,8 +281,9 @@
       <div class="row"><wa-button id="saveTg" type="submit" variant="neutral" appearance="accent" pill>Save Telegram</wa-button></div>
       <div class="msg" id="tgMsg" role="status"></div>
     </form>
-    <h3 class="tb-sec">What is sent, and sounds</h3>
-    <p class="tb-s">Which alerts go to Telegram or make a sound is set per rule, in "Where it goes" on the Rules tab.</p>
+    <h3 class="tb-sec">What is sent</h3>
+    <p class="tb-s">Which alerts go to Telegram is set per rule, in "Where it goes" on the Rules tab.
+       A rule without "Sound" there makes no sound.</p>
     <div id="notifyPending" class="tb-dp-banner" hidden>
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
       <div id="notifyPendingText"></div>
@@ -378,6 +381,24 @@ async function post(path, body) {
   }
 }
 
+// the card "Sounds" (D134): the program plays them, also for "Listen"
+let soundCardAsked = false;
+function soundCard() {
+  if (soundCardAsked) return;
+  soundCardAsked = true;
+  const s = document.createElement("script");
+  s.src = "__BLACKBOX_ASSETS__sounds.js";
+  s.onload = async () => {
+    await TbSounds.card($("soundCard"), {
+      load: () => fetch("api/sounds", {cache: "no-store"}).then((r) => r.ok ? r.json() : null),
+      save: (changes) => post("api/sounds", changes),
+      listen: (kind, volume) => post("api/sounds/listen", {kind, volume}),
+    });
+    $("soundCard").hidden = !$("soundCard").childElementCount;
+  };
+  document.head.append(s);
+}
+
 function say(el, ok, text) {
   el.textContent = text || "";
   el.className = "msg " + (ok ? "ok" : "bad");
@@ -416,7 +437,8 @@ function layout(ready) {
   $("tabs").classList.toggle("is-setup", !ready);
   if (ready) { $("savePc").parentElement.before($("dataBox")); $("savePc").parentElement.after($("importBox")); }
   else { $("importFirst").append($("importBox")); $("dataFirst").append($("dataBox")); }
-  if (ready) loadPlan();
+  $("soundCard").hidden = !ready || !$("soundCard").childElementCount;
+  if (ready) { loadPlan(); soundCard(); }
   showTab();
 }
 
@@ -917,7 +939,7 @@ function el(tag, cls, text) {
   return e;
 }
 
-const NOTIFY = ["telegram", "sound"];  // the parts of the rules file shown in Settings, Notifications
+const NOTIFY = ["telegram"];  // the part of the rules file shown in Settings, Notifications
 
 function withParts(base, parts) {  // `base` with its notification parts taken from `parts`
   const out = structuredClone(base);
@@ -1101,8 +1123,7 @@ function drawRules() {
 function drawNotify() {
   const tg = section("Telegram messages", rules.schema.telegram, form.telegram, notifyTouched);
   tg.querySelector("details").open = true;
-  $("notifyRules").replaceChildren(tg,
-    section("Sounds (.wav files; empty = the Windows sound)", rules.schema.sound, form.sound, notifyTouched));
+  $("notifyRules").replaceChildren(tg);
   notifyTouched();
 }
 

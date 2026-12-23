@@ -9,7 +9,7 @@
 
   async function call(path, body, method) {
     try {
-      const r = await fetch("/api/" + path, method === "GET" ? {cache: "no-store"} : {
+      const r = await fetch(path.startsWith("/") ? path : "/api/" + path, method === "GET" ? {cache: "no-store"} : {
         method: "POST", cache: "no-store",
         headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
         body: JSON.stringify(body || {}),
@@ -269,6 +269,25 @@
         $("liveNeeds").hidden = !liveBlocked;
         $("keyGo").disabled = !($("tickNotice").checked && $("tickReadOnly").checked && env && !liveBlocked && raw("keyText").trim());
       };
+      // the alert sounds of the session screen (D134), once a key is connected; "Listen" plays in this page
+      let soundsAsked = false;
+      const showSounds = (on) => {
+        const card = $("soundCard");
+        card.hidden = !on || !card.childElementCount;
+        if (!on || soundsAsked) return;
+        soundsAsked = true;
+        const s = document.createElement("script");
+        s.src = document.querySelector("script[src$='site.js']").src.replace(/site\.js$/, "sounds.js");
+        s.onload = async () => {
+          await TbSounds.card(card, {
+            load: () => call("/my/api/sounds", null, "GET"),
+            save: (changes) => call("/my/api/sounds", changes),
+            listen: TbSounds.listen,
+          });
+          card.hidden = !card.childElementCount;
+        };
+        document.head.append(s);
+      };
       const showKey = async () => {
         const k = await call("key", null, "GET");
         if (k.status === 401 || !Array.isArray(k.allowed)) return;
@@ -294,6 +313,7 @@
         }
         $("home").setAttribute("href", k.key ? "/my/" : "/app");
         $("keyForm").hidden = !!k.key || k.allowed.length === 0;
+        showSounds(!!k.key);
         if (k.key) {
           $("keyEnv").textContent = k.key.env;
           $("keyMask").textContent = k.key.masked;

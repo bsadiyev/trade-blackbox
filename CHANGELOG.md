@@ -6,6 +6,22 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — Alert sounds modeled on an airplane, also on the website (D134)
+- Six sounds of its own in place of the Windows sounds: a pause, a broken rule, the day's limit, an entry after the
+  limit, an entry without a day plan, and information, which is off by default. A position without a stop has the sound
+  of a pause. `docs/sounds.md` says why an airplane.
+- New card "Sounds" in Settings: the volume, a switch for all sounds, and each sound off or once. What can still be fixed
+  may repeat: no stop, a stop moved away, an entry after the limit, an entry without a plan. A repeat ends when its cause
+  is gone, and the alert stays on the session screen as long. Every choice is saved at once and is not held by the
+  settings lock.
+- "Mute" on the session screen silences the repeat for this position. A new alert sounds again.
+- Website: the session screen plays the sounds while its page is open, also in the background. When the browser waits for
+  a click first, the page says so.
+- Of several alerts at once one sounds, the most urgent.
+- Program: own `.wav` files are set in the same card, one for each of the six sounds; the ones set before keep working.
+  Without one the program's sound plays, no longer the Windows sound.
+- README: what a pilot and a trader have in common.
+
 ### 2026-12-23 — A reminder to plan the day, and adds after a limit (D133)
 - The first entry of a day without a day plan gives one yellow reminder. It is not a rule break and counts towards no
   limit. It does not come when the day plan is turned off in the screen settings.

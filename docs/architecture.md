@@ -251,9 +251,24 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `tick()` closes a batch that has been quiet for 0.5 s and moves the engine clock to
   PC time − (offset of the latest account frame) − 1 s, never past a pending batch.
 - Start: `catch_up()` replays the day's log silently and rewrites `alerts_<day>.jsonl` (config line first).
-  Each alert is appended and flushed, then sent to the rule's channels: console (`status`), sound (a worker
-  thread, `winsound`), dashboard (the page reads the file through `read_feed`).
+  Each alert is appended and flushed, then sent to the rule's channels: console (`status`), sound,
+  dashboard (the page reads the file through `read_feed`).
 - Any exception in the engine sets `failed`, prints one line and stops the alerts; the log goes on.
+
+### Sounds (`alerts/signals.py`, `alerts/sound.py`, `web/sounds.js`, D134)
+- `signals.py` is the table: alert code -> row -> sound file, urgency and, where the cause can be removed, the gap of a
+  repeat. `kind_of` gives the row of an alert.
+- `Engine.causes()` says which causes are still there (a position without a stop, a stop still further away than the
+  first one, a position opened after the limit or without a plan). A rule answers for its own in `Rule.stands`.
+- `Sound` stands between the alerts and the player: `play` for a new alert, `stand` for the causes, `mute` for one of
+  them, `state` for the session screen. Of several alerts at once the most urgent one is heard, one cause repeats at a
+  time, and before each time the cause is looked at again. A lost connection ends a repeat.
+- In the program a thread plays the files through `winsound`, scaled to the volume; the page stays silent. On the
+  website the page plays them: `sounds.js` (Web Audio) with the clock in a worker (`ticker.js`), because the timers of
+  a hidden tab run once a minute. Of several tabs of one browser one sounds (Web Locks).
+- `[sound]` of `alerts.toml` is not under the settings lock. `LiveAlerts` looks at the file while it records, so a
+  change applies at once and replays nothing.
+- `web/sounds.js` also draws the card "Sounds", the same in the program (Settings) and on `/app`.
 
 ### Telegram (v0.2, stage 8, `telegram.py`, D42)
 - `Bot`: synchronous `httpx` client for three Bot API methods only (`sendMessage`, `getMe`, `getUpdates`) on

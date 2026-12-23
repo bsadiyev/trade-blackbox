@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 import webbrowser
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
@@ -45,7 +46,7 @@ from .config import (
     mask_key,
     mask_token,
 )
-from .dashboard import LiveView, session_page
+from .dashboard import LiveView, mute_body, session_page
 from .days import trading_day_start_ms
 from .logfiles import log_file
 from .market_stream import parse_market
@@ -117,7 +118,8 @@ class Recorder:
 
     def __init__(self, store: AppStore, run=None) -> None:
         self.store = store
-        self._run = run or _run_record
+        self.sound = _sound()  # one for every recording, for the pages and for "Listen" (D134)
+        self._run = run or partial(_run_record, sound=self.sound)
         self.lock = threading.Lock()
         self.thread: threading.Thread | None = None
         self.stop_event = threading.Event()
@@ -171,7 +173,13 @@ class Recorder:
             thread.join(wait)
 
 
-def _run_record(markets: list[str], environ: dict, alerts_path: Path, stop) -> int:
+def _sound():
+    from .alerts.sound import Sound, winsound_player
+
+    return Sound(player=winsound_player())
+
+
+def _run_record(markets: list[str], environ: dict, alerts_path: Path, stop, sound=None) -> int:
     from .__main__ import _record
 
     return _record(
@@ -179,6 +187,7 @@ def _run_record(markets: list[str], environ: dict, alerts_path: Path, stop) -> i
         environ=environ,
         alerts_default=alerts_path,
         stop=stop,
+        sound=sound,
     )
 
 
@@ -340,6 +349,7 @@ class App:
         self.token = secrets.token_urlsafe(32)
         self.port = 0
         self._live: LiveView | None = None
+        self.settings_lock = threading.Lock()  # alerts.toml is written by two forms
         self.quit_event = threading.Event()
 
     @property
@@ -349,7 +359,11 @@ class App:
     def live(self) -> LiveView:
         data_dir = self.store.settings().data_path()
         if self._live is None or self._live.data_dir != data_dir:
-            self._live = LiveView(data_dir, process_mode=lambda: self.store.settings().process_mode)
+            self._live = LiveView(
+                data_dir,
+                process_mode=lambda: self.store.settings().process_mode,
+                sound=self.recorder.sound,
+            )
         return self._live
 
     def state(self) -> dict[str, Any]:
@@ -516,6 +530,49 @@ class App:
         target.write_bytes(source.read_bytes())
         return f"alert rules copied from {source}"
 
+    # ---- sounds (D134): saved at once, a recording that runs reads the file again
+
+    def sounds_state(self) -> dict[str, Any]:
+        from .alerts.editor import current, sound_data
+
+        settings, error = current(self.store.alerts_path)
+        return {
+            "values": sound_data(settings, files=True),
+            "error": error,
+            "available": self.recorder.sound.available,
+        }
+
+    def sounds_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from datetime import date
+
+        from .alerts.editor import current, sound_data, with_sound, write
+        from .alerts.params import SettingsError
+
+        path = self.store.alerts_path
+        with self.settings_lock:
+            existing, error = current(path)
+            if error is not None:  # saving would replace a file the trader has to put right
+                return 409, {"ok": False, "message": error}
+            try:
+                new = with_sound(existing, body, files=True)
+                write(new, path, date.today().isoformat())
+            except SettingsError as exc:
+                return 400, {"ok": False, "message": str(exc)}
+            except OSError as exc:
+                return 500, {"ok": False, "message": f"not saved: {exc}"}
+        self.recorder.sound.configure(new.sound)
+        return 200, {"ok": True, "message": "", "values": sound_data(new, files=True)}
+
+    def sound_listen(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from .alerts.signals import BY_NAME
+
+        kind, volume = body.get("kind"), body.get("volume")
+        whole = isinstance(volume, int) and not isinstance(volume, bool)
+        if kind not in BY_NAME or not whole or not 10 <= volume <= 100:
+            return 400, {"ok": False, "message": "unknown sound"}
+        ok = self.recorder.sound.listen(kind, volume)
+        return 200, {"ok": ok, "message": "" if ok else "The sound could not be played."}
+
     # ---- alert rules (stage 9b, D45)
 
     def _rules_day(self):
@@ -561,7 +618,8 @@ class App:
         path = self.store.alerts_path
         existing, _ = current(path)
         try:
-            new = from_form(body.get("settings"), {r.name for r in existing.rules})
+            names = {r.name for r in existing.rules}
+            new = from_form(body.get("settings"), names, existing.sound)
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
         day, next_day, log = self._rules_day()
@@ -575,7 +633,9 @@ class App:
         if not save:
             return 200, answer
         try:
-            backup = write(new, path, date.today().isoformat())
+            with self.settings_lock:
+                new.sound = current(path)[0].sound  # the card "Sounds" may have saved meanwhile
+                backup = write(new, path, date.today().isoformat())
         except (SettingsError, OSError) as exc:
             return 500, {"ok": False, "message": f"not saved: {exc}"}
         message = f"saved to {path}"
@@ -798,6 +858,16 @@ class App:
                 return 400, {"ok": False, "message": "unknown press"}
             self.live().press(kind)
             return 200, {"ok": True, "message": ""}
+        if route == "/dashboard/api/mute":
+            given = mute_body(body)
+            if given is None:
+                return 400, {"ok": False, "message": "unknown sound"}
+            self.recorder.sound.mute(*given)
+            return 200, {"ok": True, "message": ""}
+        if route == "/api/sounds":
+            return self.sounds_save(body)
+        if route == "/api/sounds/listen":
+            return self.sound_listen(body)
         if route == "/api/quit":
             self.quit_event.set()
             return 200, {"ok": True, "message": "closing"}
@@ -888,6 +958,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._json(200, app.state())
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
+            if route == "/api/sounds":
+                return self._json(200, app.sounds_state())
             if route == "/api/plan":
                 return self._json(200, app.plan_state())
             if route == "/plan/":

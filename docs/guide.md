@@ -91,7 +91,7 @@ All times are New York time. The trading day changes at midnight in New York, wh
 2. Under **Your limits and rules**, switch on the limits you want: trades per day, losing trades, the daily loss in
    USD or R, the number of rule breaks that closes the day, a stop within N seconds, no adding to a losing position,
    trading hours. A limit does nothing until it is switched on.
-3. Under **Behavior patterns**, each habit has its switch, how loud it is and where its alerts go: the screen and, in
+3. Under **Behavior patterns**, each habit has its switch, its level and where its alerts go: the screen and, in
    the program, also sound and Telegram.
 4. Open **Risk above the base** there and set your **Base risk (USD)** per trade; at 0 the rule stays off.
 5. Press **Review changes** to see what applies now and what waits for the next trading day, then **Save rules**.
@@ -100,6 +100,21 @@ Your rules are protected by the **Settings lock**. A stricter rule applies at on
 **Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
 lifted in the middle of a bad session. The switch at the top of **Rules** turns the lock off, from the next trading
 day. Without the lock a looser rule applies at once, but a limit already reached holds until midnight in New York.
+
+### Once: the sounds
+
+Alerts also sound, each in its own way; [what every sound means](sounds.md). The card **Sounds** is under **Settings**,
+in the program and, once a key is connected, on the website.
+
+- Each sound is **Off** or **Once**. For what can still be fixed there is **Repeat**: it sounds until you set the stop,
+  put it back, close the position or save the plan.
+- **Mute** on the session screen silences a repeat for this position. A new alert sounds again.
+- The volume and the switch for all sounds are at the top of the card. Every choice is saved at once.
+- In the program the sounds play while recording runs, also with the browser closed. Your own `.wav` files can be set
+  at the bottom of the card.
+- On the website the session screen plays them, so keep its page open; it may be in the background. A browser allows
+  sound only after a click on the page: until then a line at the top says so. A phone stops the page when its screen is
+  off, and the sounds with it.
 
 ### 1. Before: the day plan
 

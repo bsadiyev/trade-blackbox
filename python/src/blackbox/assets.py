@@ -1,9 +1,9 @@
 """Static files of the local pages: the vendored Web Awesome build and our theme (D52).
 
 Served under `/assets/` by the app page server and by `blackbox dashboard`. Only the files listed
-in `web/vendor/webawesome/manifest.json`, `web/theme.css` and `web/theme.js` are served, read from
-the package, so the same code works from source and in the Windows program. The request path is only
-a key into that table: nothing from it reaches the file system.
+in `web/vendor/webawesome/manifest.json`, our theme and scripts and the alert sounds are served,
+read from the package, so the same code works from source and in the Windows program. The request
+path is only a key into that table: nothing from it reaches the file system.
 """
 
 from __future__ import annotations
@@ -13,14 +13,18 @@ import json
 from functools import cache
 from importlib import resources
 
+from .alerts.signals import SOUNDS
+
 PREFIX = "/assets/"
 VENDOR = "web/vendor/webawesome"
 THEME = "web/theme.css"
 THEME_JS = "web/theme.js"  # the light / dark switch (D59)
+SCRIPTS = ("sounds.js", "ticker.js")  # the alert sounds in a page (D134)
 TYPES = {
     "js": "text/javascript; charset=utf-8",
     "css": "text/css; charset=utf-8",
     "svg": "image/svg+xml",
+    "wav": "audio/wav",
 }
 
 
@@ -34,6 +38,8 @@ def manifest() -> dict:
 def table() -> dict[str, str]:
     """Served path below `/assets/` -> resource path inside the package."""
     out = {"theme.css": THEME, "theme.js": THEME_JS}
+    out |= {name: f"web/{name}" for name in SCRIPTS}
+    out |= {f"sounds/{name}.wav": f"web/sounds/{name}.wav" for name in SOUNDS}
     for name in manifest()["files"]:
         if name.rsplit(".", 1)[-1] in TYPES:
             out[f"webawesome/{name}"] = f"{VENDOR}/{name}"

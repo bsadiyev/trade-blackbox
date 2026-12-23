@@ -621,7 +621,48 @@ def test_app_page_tabs_and_the_notification_parts(served):
     card = page[page.index('id="pcCard"') : page.index("</wa-tab-group>")]
     assert all(f'id="{i}"' in card for i in ("dataDir", "importEnv", "console", "quitBtn"))
     rules = client.get("/api/rules", headers=_cookie(app)).json()
-    assert {"telegram", "sound"} <= set(rules["current"])  # NOTIFY in the page's script
+    assert "telegram" in rules["current"]  # NOTIFY in the page's script
+
+
+def test_the_sounds_are_saved_at_once_and_a_broken_file_stays(served):
+    app, client, _, _ = served
+    path = app.store.alerts_path
+    played: list[bytes] = []
+    app.recorder.sound.player = played.append
+
+    def post(route: str, body: dict) -> tuple[int, dict]:
+        r = _post(app, client, route, body)
+        return r.status_code, r.json()
+
+    assert (
+        client.get("/api/sounds", headers=_cookie(app)).json()["values"]["no_stop_mode"] == "once"
+    )
+    code, answer = post("/api/sounds", {"no_stop_mode": "repeat", "volume": 30})
+    assert (code, answer["values"]["no_stop_mode"], answer["values"]["volume"]) == (
+        200,
+        "repeat",
+        30,
+    )
+    assert app.recorder.sound.settings["volume"] == 30  # a recording that runs has it already
+    assert post("/api/sounds", {"limit": "C:/not/there.wav"})[0] == 400
+    assert post("/api/sounds", {})[0] == 400
+    # the rules form was opened before: it does not bring the old sounds back
+    old = client.get("/api/rules", headers=_cookie(app)).json()["defaults"]
+    assert post("/api/rules/save", {"settings": old})[0] == 200
+    saved = client.get("/api/sounds", headers=_cookie(app)).json()
+    assert (saved["values"]["volume"], saved["available"], saved["error"]) == (30, True, None)
+    assert post("/api/sounds/listen", {"kind": "limit", "volume": 50}) == (
+        200,
+        {"ok": True, "message": ""},
+    )
+    assert len(played) == 1
+    for bad in ({"kind": "nope", "volume": 50}, {"kind": "limit", "volume": 500}, {}):
+        assert post("/api/sounds/listen", bad)[0] == 400
+    assert post("/dashboard/api/mute", {"id": "no_stop:1:1:5", "on": True})[0] == 200
+    assert post("/dashboard/api/mute", {"id": 5, "on": True})[0] == 400
+    path.write_text("[sound\n", encoding="utf-8")
+    assert post("/api/sounds", {"volume": 50})[0] == 409
+    assert path.read_text(encoding="utf-8") == "[sound\n"
 
 
 def test_each_settings_card_saves_only_its_own_fields(served, tmp_path):

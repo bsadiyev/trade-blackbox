@@ -527,6 +527,8 @@ class Site:
                 data = own.rules_state()
             elif name == "plan":
                 data = own.plan_state()
+            elif name == "sounds":
+                data = own.sounds_state()
             else:
                 status, data = own.checkout_state(request.query_params.get("day"))
             return self._json(data, status)
@@ -564,6 +566,10 @@ class Site:
                 return own.plan_markets(data)
             elif action == "checkout/save":
                 return own.checkout_save(data)
+            elif action == "sounds":
+                return own.sounds_save(data)
+            elif action == "mute":
+                return own.mute(data)
             else:
                 return own.set_display(data)
             return 200, {"ok": True}
@@ -768,8 +774,8 @@ DEMO_POST = {
 
 # what the trader's own pages read and send: the demo's without its replay, with the session's
 # markets (the demo records no prices)
-OWN_GET = DEMO_GET
-OWN_POST = (DEMO_POST - {"restart"}) | {"plan/markets"}
+OWN_GET = DEMO_GET | {"sounds"}
+OWN_POST = (DEMO_POST - {"restart"}) | {"plan/markets", "sounds", "mute"}
 
 # action -> method; PUBLIC actions need no session
 API = {

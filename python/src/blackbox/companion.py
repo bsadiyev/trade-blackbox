@@ -19,10 +19,13 @@ import json
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .days import trading_day
 from .inbox import DISPLAY_FILE, drain, watched, write_view
+
+if TYPE_CHECKING:
+    from .alerts.sound import Sound
 
 STEP_SEC = 0.5
 VIEW_SEC = 2.0
@@ -47,12 +50,15 @@ class Companion:
         *,
         status: Callable[[str], None],
         reload_rules: Callable[[], None],
+        sound: Sound | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.data_dir = Path(data_dir)
         self.inputs_dir = Path(inputs_dir)
         self.status = status
         self.reload_rules = reload_rules
+        self.sound = sound  # what the open page plays (D134)
+        self.sound_seen = 0
         self.clock = clock
         self.live: Any = None  # dashboard.LiveView, from the first open page to the day's end
         self.live_day = ""
@@ -65,7 +71,9 @@ class Companion:
     async def step(self) -> None:
         now = self.clock()
         today = trading_day(int(now * 1000)).isoformat()
-        changed = drain(self.inputs_dir, self.data_dir, today=today, status=self.status)
+        changed = drain(
+            self.inputs_dir, self.data_dir, today=today, status=self.status, mute=self._mute
+        )
         if "rules" in changed:
             self.reload_rules()
         if self.live is not None and self.live_day != today:
@@ -75,17 +83,25 @@ class Companion:
                 self.view_at = now  # keep up with the log, so the next page opens at once
                 await asyncio.to_thread(self.live.current)
             return
-        if now - self.view_at < VIEW_SEC and not changed:  # a press shows at once
+        news = self.sound.changes if self.sound is not None else 0
+        # a press shows at once, and a new alert or a cause that is gone is heard at once
+        if now - self.view_at < VIEW_SEC and not changed and news == self.sound_seen:
             return
-        self.view_at = now
+        self.view_at, self.sound_seen = now, news
         if self.live is None:
             from .dashboard import LiveView
 
-            self.live = LiveView(self.data_dir, process_mode=lambda: process_mode(self.data_dir))
+            self.live = LiveView(
+                self.data_dir, process_mode=lambda: process_mode(self.data_dir), sound=self.sound
+            )
             self.live_day = today
         view = await asyncio.to_thread(self.live.current)
         view["written_ms"] = int(now * 1000)
         write_view(self.data_dir, view)
+
+    def _mute(self, cause: str, on: bool) -> None:
+        if self.sound is not None:
+            self.sound.mute(cause, on)
 
     async def run(self) -> None:
         while True:

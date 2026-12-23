@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -700,6 +701,7 @@ def signal(
     now: float | None,
     closed_ms: float | None = None,
     closed_by: str | None = None,
+    held: Collection[tuple] = (),
 ) -> dict[str, Any]:
     feed = view["alerts"] or []
     by_limit = closed_by == "limit"  # the limit on rule breaks closed the day (D99)
@@ -845,7 +847,8 @@ def signal(
             a for a in feed
             if a.get("severity") in ("pause", "violation") and a.get("time_ms") is not None
             and a.get("code") not in (*STOP_CODES, *PAUSE_CODES, *CLOSE_CODES, *MARKED_CODES)
-            and 0 <= now - a["time_ms"] < HOLD_MS
+            and (0 <= now - a["time_ms"] < HOLD_MS
+                 or (a.get("account"), a.get("trade_no"), a.get("code")) in held)
         ]  # fmt: skip
         on_marked = _held_entries(feed, positions, now, MARKED_CODES)
         # held while the position is open; an alert newer than the entry still shows for its minute
@@ -1358,8 +1361,9 @@ def session_view(
     presses: list[dict] | None,
     offset: float,
     process_mode: bool,
+    held: Collection[tuple] = (),
 ) -> dict[str, Any]:
-    """The `session` part of the day view; `view` is the rest of it."""
+    """The `session` part of the day view; `view` is the rest of it. `held`: see `view_of`."""
     now = view["now_ms"]
     naked_alerted = {
         (a.get("account"), a.get("trade_no"))
@@ -1369,7 +1373,7 @@ def session_view(
     press = day_close(presses)
     closed_ms = press_time(press, offset) if press is not None else None
     closed_by = (press.get("by") or "you") if press is not None else None
-    sig = signal(view, pause_list, naked_alerted, now, closed_ms, closed_by)
+    sig = signal(view, pause_list, naked_alerted, now, closed_ms, closed_by, held)
     calm = sig["level"] == "ok" or sig.get("day_closed", False)
     from .kept import kept
 

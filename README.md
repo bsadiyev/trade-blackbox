@@ -33,6 +33,13 @@ Many accounts are lost to these habits, not to bad entries.
 It is for discretionary traders on prop-firm accounts whose entries are fine, but who give back days through how they
 execute.
 
+A pilot answers for the lives on board, a trader for the life of an account. The stakes are not the same, but the
+moment is similar: real risk, little time, and a decision to make under pressure.
+
+Hence the name. An airplane's black box keeps what happened, so that others can learn from it. This one keeps your
+trading day, so that you can. The app is designed around what pilots are trained to do: set the limits on the ground,
+act on a signal while there is still time, and go over the flight afterwards.
+
 ## One session with it
 
 The pictures follow one invented day: a good start, two losses, and the habits that usually come next.
@@ -43,8 +50,13 @@ stricter. Looser works only with the settings lock turned off, and then the day'
 ![Day plan: base risk, daily loss limit, trade limit, rule breaks, pause and session length, each with its ceiling from the settings](docs/images/screen-day-plan.png)
 
 **2. During: one large signal.** Fast re-entry after a loss, a losing streak, no stop, a stop moved away, size added
-after the entry, your daily limits. On the screen, and from the Windows program also by sound and in Telegram with your
+after the entry, your daily limits. On the screen and by sound, and from the Windows program also in Telegram with your
 own bot.
+
+*It sounds like an airplane on purpose.* In a cockpit a signal says how urgent it is, stops when its cause is gone, and
+does not sound for trifles. The alerts work the same way. A position without a stop gets the two chimes you know from
+the seat belt sign, a broken rule the buzz of an airplane that is not set for takeoff, and the day's limit one low
+chime: the flight is over. [Every sound, and the reason for it](docs/sounds.md)
 
 *Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
 before that is recorded as an entry during a pause.
@@ -188,7 +200,7 @@ session screen on a local page. When `record` stops, and on `rebuild`, the day r
 the day minute by minute, what happened after a daily limit, where your recorded days ended and every alert. One local
 file, no key in it and no network.
 
-**Alerts.** `record` runs the rules live: a console line, a Windows sound per level, the dashboard feed and, once set up,
+**Alerts.** `record` runs the rules live: a console line, a sound, the dashboard feed and, once set up,
 Telegram; `alerts_<day>.jsonl` keeps every alert. What they watch:
 
 - **After a loss:** a fast re-entry, a losing streak, re-entries on the same side at worse prices, a burst of entries or

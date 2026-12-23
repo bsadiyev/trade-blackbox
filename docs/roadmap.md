@@ -11,7 +11,7 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
   the website. In the program are the privacy and beta terms page, feedback and a deletion request from the website, a
   waiting list and account tools on the server (D112, D113), and room for 20 traders on one server (D128, D130, D131).
   0.4.15 adds, so far, an email when recording stopped and when it is back (D132), a reminder at an entry without a day
-  plan, and a report of every add after a limit (D133).
+  plan, and a report of every add after a limit (D133), and the alert sounds, also on the website (D134).
   Backups, the shared bot and the rest of H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
@@ -49,7 +49,7 @@ without a stop. The recorder logic is written against recorded frames, not guess
 ## v0.2 — Dashboard and behavior alerts — the author's beta in progress
 
 The port of `quantower/BehaviorAlerter.cs` and the trader's own rules in `alerts.toml` (D30, D31), shown in a local
-dashboard, with sound on Windows and Telegram, packed as one Windows program. Then the session screens and the report,
+dashboard, with sound and Telegram, packed as one Windows program. Then the session screens and the report,
 changed during the author's beta.
 
 | Stage | What | Status |

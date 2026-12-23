@@ -12,12 +12,13 @@ import json
 import math
 import re
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from .engine import OUTCOME_PARAMS, TEMPLATES
 from .lock import in_force, last_lock, lock_records
-from .params import Param, SettingsError
+from .params import Param, SettingsError, validate
 from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
 from .words import OWN_RULES, change_text, choice_title, param_title
 
@@ -62,7 +63,6 @@ def form_schema() -> dict[str, Any]:
     """Everything the page needs to draw the form; the same declarations as validation uses."""
     return {
         "outcome": [_param(p) for p in OUTCOME_PARAMS],
-        "sound": [_param(p) for p in SOUND_PARAMS],
         "telegram": [_param(p) for p in TELEGRAM_PARAMS],
         "lock": [_param(p) for p in LOCK_PARAMS],
         "slots": [
@@ -175,11 +175,17 @@ def dumps(s: Settings, written: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def from_form(data: Any, existing: set[str] | frozenset[str] = frozenset()) -> Settings:
+def from_form(
+    data: Any,
+    existing: set[str] | frozenset[str] = frozenset(),
+    sound: dict[str, Any] | None = None,
+) -> Settings:
     """Check the posted form like the file. A new own-rule name must be a plain lowercase word;
-    names already in the file are kept as they are."""
+    names already in the file are kept as they are. The sounds have a card of their own that saves
+    at once (D134), so those of the form, which may be older, are not read: `sound` stays."""
     if not isinstance(data, dict):
         raise SettingsError("settings: expected an object")
+    data = {k: v for k, v in data.items() if k != "sound"}
     rules = data.get("rules", {})
     if isinstance(rules, dict):
         for name in rules:
@@ -188,7 +194,26 @@ def from_form(data: Any, existing: set[str] | frozenset[str] = frozenset()) -> S
                     f"rules.{name}: a rule name is 1-40 lowercase letters, digits or _, "
                     "starting with a letter"
                 )
-    return parse(data, "the app page")
+    s = parse(data, "the app page")
+    return s if sound is None else replace(s, sound=dict(sound))
+
+
+def with_sound(existing: Settings, values: Any, *, files: bool) -> Settings:
+    """`existing` with the values given in the card "Sounds" (D134). `files`: also the trader's own
+    .wav files, on the PC only, where a path means something."""
+    known = tuple(p for p in SOUND_PARAMS if files or p.kind != "wav")
+    if not isinstance(values, dict) or not values:
+        raise SettingsError("sound: expected an object")
+    errors: list[str] = []
+    checked = validate(known, values, "sound", errors)
+    if errors:
+        raise SettingsError("; ".join(errors))
+    return replace(existing, sound={**existing.sound, **{k: checked[k] for k in values}})
+
+
+def sound_data(s: Settings, *, files: bool) -> dict[str, Any]:
+    """What the card "Sounds" shows."""
+    return {p.name: s.sound[p.name] for p in SOUND_PARAMS if files or p.kind != "wav"}
 
 
 def _same(a: Settings, b: Settings) -> bool:

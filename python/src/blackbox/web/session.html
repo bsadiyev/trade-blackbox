@@ -24,7 +24,7 @@
   .tb-urge .tb-s { line-height: 1.5; }
   .tb-demo { background: var(--value-chip); color: var(--value-ink); border: 1px solid var(--value-border); font-size: 15px; flex-wrap: wrap; }
   .tb-demo[hidden] { display: none; }
-  .tb-demo #demoText { flex: 1; min-width: 240px; }
+  .tb-demo :is(#demoText, .grow) { flex: 1; min-width: 240px; }
   .tb-demo .tb-act { display: flex; gap: 8px; flex-wrap: wrap; }
   footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   @media (max-width: 1180px) {
@@ -47,6 +47,7 @@
 
 <main class="page">
   <div class="tb-dp-banner tb-demo" id="demo" role="status" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5h.01"/></svg><span id="demoText"></span><span class="tb-act" id="demoAct"></span></div>
+  <div class="tb-dp-banner tb-demo" id="soundBar" role="status" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5h.01"/></svg><span class="grow">No sound yet: the browser allows it only after a click on this page.</span><wa-button id="soundOn" variant="neutral" appearance="accent" pill>Turn on the sound</wa-button></div>
   <div class="top">
     <div class="main">
       <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
@@ -189,8 +190,25 @@ function zone(sig) {
 }
 const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${esc(x)}</div>`).join("");
 
+// "Mute" (D134) is there only while a sound repeats, and silences this one case
+const MUTED = '<svg class="tb-ico" slot="start" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8zM13 8l4 4M17 8l-4 4"/></svg>';
+const LOUD = '<svg class="tb-ico" slot="start" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15.3 5a7 7 0 0 1 0 10"/></svg>';
+function muteRow() {
+  const r = view.sound && view.sound.repeat;
+  if (!r || embedded) return "";
+  const note = r.muted ? "Muted for this position. A new alert will sound." : `The sound repeats until ${r.until}.`;
+  return `<div class="tb-act"><wa-button id="mute" variant="neutral" appearance="filled" pill size="large">${r.muted ? LOUD + "Unmute" : MUTED + "Mute"}</wa-button><span class="tb-note">${esc(note)}</span></div>`;
+}
+
+let holding = false;  // a button of the signal is pressed: a new view must not take it away
+$("signal").addEventListener("pointerdown", () => { holding = true; });
+for (const name of ["pointerup", "pointercancel"]) addEventListener(name, () => setTimeout(() => { holding = false; }));
+$("signal").addEventListener("click", (e) => { if (e.target.closest("#mute")) mute(); });
+
 function signal() {
+  if (holding) return;
   const sig = view.session.signal, el = $("signal");
+  const focused = el.contains(document.activeElement) ? document.activeElement.id : "";
   // a closed day with rule breaks (D97): the calm layout in the colours of a pause
   const closedBroken = sig.day_closed && sig.level === "pause";
   const ring = sig.level === "pause" && sig.pause;
@@ -222,8 +240,9 @@ function signal() {
   } else if (sig.at_ms != null) at = ` · <span class="m">${clockAt(sig.at_ms)}</span>`;
   const size = sig.level === "limit" ? "signal-xl" : sig.level === "pause" && !closedBroken ? "signal-m" : "signal-l";
   el.innerHTML = `${left}<div class="tb-copy"><div class="signal-label tb-label">${esc(sig.label)}</div>
-    <div class="${size} tb-phrase">${esc(sig.phrase)}${at}</div>${next}${subs(sig)}${reached}${sig.level === "limit" ? "" : zone(sig)}${act}</div>${when}`;
+    <div class="${size} tb-phrase">${esc(sig.phrase)}${at}</div>${next}${subs(sig)}${reached}${sig.level === "limit" ? "" : zone(sig)}${act}${muteRow()}</div>${when}`;
   if (ring) $("back").addEventListener("click", () => press("back"));
+  if (focused && $(focused)) $(focused).updateComplete.then(() => $(focused) && $(focused).focus());
 }
 
 // ---- today (D102): how the day goes, in the same place in every state
@@ -543,6 +562,46 @@ function tick() {
   document.querySelectorAll("[data-tick]").forEach(el => { el.textContent = dur(Number(el.dataset.tick) + elapsed()); });
 }
 
+// ---- the alert sounds (D134): the website's page plays them, on the PC the program does
+const ASSETS = document.querySelector("script[src$='webawesome.js']").getAttribute("src").replace(/webawesome\/.*$/, "");
+let sounds = null, soundsAsked = false, pressed = null;
+function soundBar() { $("soundBar").hidden = !(sounds && sounds.blocked()); }
+function sound() {
+  const s = view.sound;
+  if (!s || !s.page || embedded) return;
+  if (sounds) { sounds.update(s).then(soundBar); return; }
+  if (soundsAsked) return;
+  soundsAsked = true;
+  const e = document.createElement("script");
+  e.src = ASSETS + "sounds.js";
+  e.onload = () => { sounds = TbSounds.player(soundBar); sound(); };
+  document.head.append(e);
+}
+$("soundOn").addEventListener("click", () => sounds.wake());
+
+// the screen answers at once; the views of the next seconds may not know the press yet
+function keepMute() {
+  const r = view.sound && view.sound.repeat;
+  if (pressed && Date.now() < pressed.until && r && r.id === pressed.id) r.muted = pressed.on;
+}
+async function mute() {
+  const r = view.sound && view.sound.repeat;
+  if (!r) return;
+  pressed = {id: r.id, on: !r.muted, until: Date.now() + 6000};
+  keepMute();
+  holding = false;
+  signal();
+  if (sounds) sounds.mute(pressed.on);
+  try {
+    const a = await fetch("api/mute", {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
+      body: JSON.stringify({id: pressed.id, on: pressed.on}),
+    });
+    if (!a.ok) throw new Error(String(a.status));
+  } catch (e) { pressed = null; }  // the next view shows what is in force
+}
+
 // ---- presses: a note in a local file, nothing else happens
 async function press(kind) {
   if (embedded || sending) return;
@@ -573,10 +632,13 @@ async function poll(again = true) {
     const r = await fetch("api/view", {cache: "no-store"});
     if (r.ok) {
       view = await r.json(); received = Date.now();
+      keepMute();
       $("stripes").classList.remove("is-loading");
       // the website's own recording: a trading day with no plan, no session and no entry opens the plan first
       if (view.own && view.plan_first && !planOffered(view.day)) { location.replace("../plan/"); return; }
       render();
+      sound();
+      if (sounds && view.sound && view.sound.repeat) wait = 1000;  // a repeat ends soon after its cause
     }
     else if (r.status === 429 || r.status === 503) {
       busy((await r.json()).error || "Try again in a minute.");
@@ -587,7 +649,8 @@ async function poll(again = true) {
     $("rec").querySelector(".rec-label").textContent = "NO CONNECTION";
     $("stripes").classList.remove("is-loading");
   }
-  if (again) setTimeout(poll, wait);
+  // a hidden tab gets a timer of its own once a minute: with sounds the page asks a worker for the time
+  if (again) (sounds ? TbSounds.after : (ms, work) => setTimeout(work, ms))(wait, poll);
 }
 
 if (embedded) { view = embedded; $("stripes").classList.remove("is-loading"); render(); }
