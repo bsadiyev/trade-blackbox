@@ -52,6 +52,7 @@ DEFAULT_MEMORY_MB = 1024
 
 # the only variables a worker inherits: no setting or secret of the supervisor
 PASS_ENV = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TZ")
+PASS_ENV += ("BLACKBOX_CHECK_LOG",)  # the full copy of the log beside the price files (D128)
 
 KeyOpener = Callable[[int], tuple[str, str]]
 Status = Callable[[str], None]

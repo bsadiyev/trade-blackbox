@@ -1,11 +1,13 @@
 """`record --unattended` (stage H2 part B, D63): recording around the clock, no one at the screen.
 
-Three things a person does on a PC happen by themselves here:
+What a person does on a PC happens by itself here:
 
 - **the day is closed** a few minutes after New York midnight: tables and report rebuilt, the
   summary sent, the raw log compressed. The work runs in a process of its own, so the recorder
   never waits for it and the memory is given back. A day left open by a reboot is closed at the
   next start: an unattended day whose log is still uncompressed;
+- **the prices of an hour are compressed** as soon as it is over (D128), so a day of them never
+  waits on the disk;
 - **trouble is told** by Telegram: no account stream for 5 minutes, the stream back, prices
   stopped, the key refused, a day that could not be closed. A message that cannot be sent, as
   when the whole connection is down, is tried again for a day;
@@ -34,7 +36,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .days import NEW_YORK, trading_day, trading_day_start_ms
-from .logfiles import CompressError, compress_log
+from .logfiles import CompressError, compare_copy, compress_log
+from .logfiles import compress_day as compress_files
 from .rawlog import RawLog, now_ms
 from .record import UNATTENDED_META
 
@@ -44,6 +47,8 @@ if TYPE_CHECKING:
 META = UNATTENDED_META
 SILENT_SEC = 300.0  # no account frame for this long (a heartbeat comes every 15 s): tell the trader
 CHECK_SEC = 5.0
+HOUR_MS = 3_600_000
+PACK_AFTER_MS = 60_000  # after the hour
 CLOSE_AFTER_MS = 3 * 60_000  # after midnight: late frames and the last alerts are written by then
 RETRY_SEC = 60.0
 KEEP_TRYING_SEC = 24 * 3600.0
@@ -95,7 +100,7 @@ def rebuild_day(data_dir: Path, day: str) -> tuple[list[str], list[str]]:
 
 
 def compress_day(data_dir: Path, day: str) -> None:
-    compress_log(Path(data_dir) / f"events_{day}.jsonl")
+    compress_files(Path(data_dir) / f"events_{day}.jsonl")
 
 
 def _gently() -> None:
@@ -251,6 +256,7 @@ class Unattended:
         self.down_since: int | None = None
         self.down_notice: Notice | None = None
         self.close_at: int = 0  # the next look for finished days; 0 = at the start
+        self.pack_at: int = 0  # and for finished hours of prices
 
     # ---- the account stream
 
@@ -309,6 +315,12 @@ class Unattended:
             if self.telegram is not None:
                 for _who, chat_id, text in self.telegram.summary_messages(lines, notes):
                     self.notices.add(chat_id, text)
+            try:  # only with the full copy on (`BLACKBOX_CHECK_LOG`, D128)
+                compared = await self.run_work(compare_copy, self.data_dir, day)
+            except Exception as exc:
+                compared = f"day {day}: full log not compared ({type(exc).__name__}), it stays"
+            if compared:
+                self.status(compared)
             # compressed last: an uncompressed log is what marks a day as not closed
             try:
                 await self.run_work(compress_day, self.data_dir, day)
@@ -317,10 +329,21 @@ class Unattended:
             else:
                 self.status(f"day {day} closed, raw log compressed")
 
+    async def pack_prices(self, log: RawLog) -> None:
+        """The prices of the hours that are over. In a thread: an hour is a few megabytes, and a
+        process of its own would need more memory than that. One left plain is tried again after
+        the next hour, and at the latest when the day is closed."""
+        for path in log.finished_prices():
+            try:
+                await asyncio.to_thread(compress_log, path)
+            except (CompressError, OSError) as exc:
+                self.status(f"prices not compressed: {exc}")
+
     async def run(self, log: RawLog) -> None:
         """Until cancelled. An error here never ends the recording."""
         sender = asyncio.create_task(self.notices.run(), name="notices")
         closing: asyncio.Task | None = None
+        packing: asyncio.Task | None = None
         try:
             while True:
                 self.check_stream()
@@ -334,9 +357,16 @@ class Unattended:
                     tomorrow = trading_day(now) + timedelta(days=1)
                     self.close_at = trading_day_start_ms(tomorrow) + CLOSE_AFTER_MS
                     closing = asyncio.create_task(self.close_days(log), name="close-days")
+                if packing is not None and packing.done():
+                    if packing.exception() is not None:
+                        self.status(f"prices: {type(packing.exception()).__name__} at the hour")
+                    packing = None
+                if packing is None and now >= self.pack_at:
+                    self.pack_at = now - now % HOUR_MS + HOUR_MS + PACK_AFTER_MS
+                    packing = asyncio.create_task(self.pack_prices(log), name="pack-prices")
                 await asyncio.sleep(self.check_sec)
         finally:
-            for task in (sender, closing):
+            for task in (sender, closing, packing):
                 if task is not None:
                     task.cancel()
                     with contextlib.suppress(BaseException):

@@ -56,7 +56,7 @@ product, `quantower/` the original C# modules. `docs/roadmap.md` says which stag
 
 ## Data principles
 
-- The raw event log (`events_<trading-day>.jsonl`) is the source of truth: every frame is written as received, and
-  the trades and fills tables are a pure recomputation over it.
+- The raw event log (`events_<trading-day>.jsonl`, the prices in `prices_<trading-day>/`) is the source of truth: every
+  frame is written as received, and the trades and fills tables are a pure recomputation over it.
 - The trading day starts at midnight `America/New_York`, the firm's daily loss reset.
 - A row whose numbers cannot be fully trusted is flagged (`incomplete`), not silently reconstructed.

@@ -36,6 +36,7 @@ from blackbox.alerts.live import LiveAlerts, read_alert_rows
 from blackbox.companion import Companion
 from blackbox.dashboard import write_report
 from blackbox.days import trading_day
+from blackbox.rawlog import RawLog
 from blackbox.rebuild import read_log, rebuild_file
 from blackbox.site.accounts import Accounts, MailQueue
 from blackbox.site.box import Box, load_key
@@ -119,6 +120,7 @@ class Worker(threading.Thread):
         self.next = 0
         today = trading_day(int(time.time() * 1000)).isoformat()
         self.log = folder / f"events_{today}.jsonl"
+        self.writer = RawLog(folder)  # the files of a real recording, the prices apart (D128)
         write(demo_rules(), folder / "alerts.toml", today)
         self.alerts = LiveAlerts(demo_rules(), folder, status=lambda _line: None)
         self.alerts.catch_up(self.log, today)
@@ -126,12 +128,11 @@ class Worker(threading.Thread):
 
     def write(self) -> None:
         now = time.time() * 1000
-        with self.log.open("a", encoding="utf-8") as out:
-            while self.next < len(self.records) and self.records[self.next]["recv_ms"] <= now:
-                rec = self.records[self.next]
-                out.write(json.dumps(rec) + "\n")
-                self.alerts.on_record(rec)
-                self.next += 1
+        while self.next < len(self.records) and self.records[self.next]["recv_ms"] <= now:
+            rec = self.records[self.next]
+            self.writer.write_obj(rec["src"], rec["frame"], recv_ms=rec["recv_ms"])
+            self.alerts.on_record(rec)
+            self.next += 1
         self.alerts.tick()
 
     def run(self) -> None:

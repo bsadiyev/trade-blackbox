@@ -211,7 +211,7 @@ So before the server runs for long:
 1. The session screen stops keeping every record of the day in memory (`LogTail`, `LiveView`). The worker already
    holds the state; the page gets it from there. This is part of H3: no page is open on the server in H2.
 2. The log of a finished day is compressed, and every reader opens both forms (done in H2, D62; by itself after
-   midnight with `record --unattended`, D63).
+   midnight with `record --unattended`, D63). The prices of an hour are compressed as soon as it is over (D128).
 3. A trade open across New York midnight is joined from the two logs (done in H2, D62). With recording that never
    stops this is no longer rare.
 4. A position opened between sessions has no price in the first moments, until the subscription starts. That stretch is
@@ -238,7 +238,7 @@ Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`
 | | Measured |
 |---|---|
 | Log lines | about 50 000 per hour for the three markets |
-| Raw log | about 16 MiB per hour |
+| Raw log | about 16 MiB per hour; under 1 MiB once the hour is compressed (D128) |
 | Worker, no page open | about 50 MiB, flat over the run |
 | Session screen's view, 2 hours of the three markets (101 000 lines), first build (2026-12-15) | about 220 MiB more, 1 s for the first view, 0.2 s for each next one |
 | The same view computed step by step (D77): 2 hours | about 12 MiB more, under 0.1 s for each next view |
@@ -312,7 +312,8 @@ The seams that make this possible, kept explicit from now on:
    later. The supervisor keeps the same requests.
 3. **The keys**: sealing and opening are one module (`site/keys.py`); a key management service replaces it there.
 4. **The raw log**: a folder per trader now; every reader opens a day through one function, so a copy in object
-   storage can be added behind it.
+   storage can be added behind it. The prices are files of their own (D128): they can be stored elsewhere, or kept for a
+   shorter time, without touching the record of the account.
 5. **The data of the website and the derived tables**: SQLite behind a thin layer, so Postgres can replace it
    without a change to the screens.
 

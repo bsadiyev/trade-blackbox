@@ -158,8 +158,8 @@ python -m blackbox record --market composite:XYZ100
 ```
 
 Trade as usual in the web terminal. `record` writes every account stream frame and price tick to
-`Documents\TradeBlackbox\events_<day>.jsonl` (one file per New York trading day) and reconnects by itself after
-an outage. Press **Ctrl+C** after the session: it rebuilds `fills_<day>.csv` and `trades_<day>.csv` next to the log
+`Documents\TradeBlackbox`: `events_<day>.jsonl`, one file per New York trading day, and the prices in the folder
+`prices_<day>`. It reconnects by itself after an outage. Press **Ctrl+C** after the session: it rebuilds `fills_<day>.csv` and `trades_<day>.csv` next to the log
 and prints the day summary (here for the synthetic sample session):
 
 ```text

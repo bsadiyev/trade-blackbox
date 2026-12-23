@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — The prices in files of an hour (D128)
+- The prices of a day are recorded beside the events file, in `prices_<day>/`, a file for each hour, and are read back in
+  the exact order of writing. The rules, the numbers and the screens are the same, and older days open as before.
+- `record --unattended` and the website compress the prices of an hour a minute after it is over, checked byte for byte.
+  Before, a whole day of prices waited for midnight uncompressed, about 16 MB for each hour of three markets.
+- An hour of prices that is lost or damaged costs its prices only. The trades of that hour keep their results and are
+  flagged. Before, a damaged compressed log made the whole day unreadable.
+- The first view of the session screen takes less memory on a long day: 40 MB instead of 405 MB for 588 000 lines.
+- `BLACKBOX_CHECK_LOG=1` keeps the whole log also as one file and compares the two when the day is closed.
+
 ### 2026-12-23 — The guide: connect a key on the website
 - `docs/guide.md`: the steps from a read-only key to the first recorded trade on the website, the waiting list, how to
   disconnect the key, and what to check when a key is not taken. The part about the website ended at the demo.
