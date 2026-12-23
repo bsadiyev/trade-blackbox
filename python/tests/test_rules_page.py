@@ -10,6 +10,7 @@ import re
 from importlib import resources
 
 import pytest
+from fakes import earlier_trade
 
 from blackbox.alerts import layout
 from blackbox.alerts.editor import form_data, form_schema, page_state, read_page, settings_data
@@ -25,7 +26,8 @@ def lines():
 
 
 def day_log(tmp_path, settings):
-    """The log of a day that was recorded with `settings`."""
+    """The log of a day that was recorded with `settings`, not the first one with a trade."""
+    earlier_trade(tmp_path)
     _, record = lock_for_day(settings, tmp_path / "none.jsonl")
     log = tmp_path / "events.jsonl"
     frame = {"type": "alert_settings", **record}

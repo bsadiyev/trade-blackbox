@@ -185,6 +185,41 @@
   #rulesPage .bar ul:focus-visible { outline: 2px solid var(--value); outline-offset: 4px; }
   #rulesPage .bar li { display: flex; justify-content: space-between; gap: 16px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
   #rulesPage .bar li em { font-style: normal; color: var(--text-2); white-space: nowrap; }
+  /* four numbers and three questions (D140): the first rules, and "Quick setup" */
+  #rulesPage.is-first { grid-template-columns: minmax(0, 1fr); }
+  #rulesPage .note.good { background: var(--value-chip); }
+  #rulesPage .fr h2 { font-size: 22px; line-height: 1.35; }
+  #rulesPage .fr .lead { color: var(--text-2); font-size: 14px; max-width: 72ch; margin-top: 2px; }
+  #rulesPage .four-in { container-type: inline-size; margin-top: 16px; }
+  #rulesPage .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  #rulesPage .four .in { align-self: stretch; }
+  #rulesPage .four .in input { flex: 1; width: auto; }
+  #rulesPage .four .in input::placeholder { font: 15px var(--font-sans); }
+  @container (max-width: 640px) { #rulesPage .four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #rulesPage .qs { margin-top: 8px; }
+  #rulesPage .q { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 8px 18px; align-items: center; padding: 10px 0; font-size: 15px; }
+  #rulesPage .q + .q { border-top: 1px solid var(--divider); }
+  #rulesPage :is(.q, .pre) small { display: block; font-size: 12px; color: var(--text-2); }
+  #rulesPage .pre small:empty { display: none; }
+  #rulesPage .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 12px; }
+  #rulesPage .seg button { all: unset; cursor: pointer; text-align: center; height: 44px; line-height: 44px; border-radius: 12px; color: var(--text-2); }
+  #rulesPage .seg button[aria-pressed="true"] { background: var(--value-chip); color: var(--value-ink); font-weight: 600; }
+  #rulesPage .seg button:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  #rulesPage .gr { margin: 22px 0 0; padding-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+  #rulesPage .lead + .gr { margin-top: 16px; }
+  #rulesPage .none { color: var(--text-2); font-size: 14px; padding: 4px 0; }
+  #rulesPage .pre { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 42px; padding: 5px 0;
+    box-sizing: border-box; border-top: 1px solid var(--divider); font-size: 15px; }
+  #rulesPage .pre .v { font: 14px var(--font-mono); color: var(--value-ink); text-align: right; }
+  #rulesPage .pre.dim, #rulesPage .pre.dim .v { color: var(--text-2); }
+  #rulesPage .pre.dim .tb-shape { opacity: .45; }
+  #rulesPage .pre.chg { box-shadow: inset 3px 0 0 var(--value); padding-left: 12px; margin-left: -12px; }
+  #rulesPage .pre.chg small { color: var(--value-ink); }
+  #rulesPage .hot { animation: rules-hot 1.2s ease-out; }
+  @keyframes rules-hot { from { background: var(--value-chip); } }
+  @media (prefers-reduced-motion: reduce) { #rulesPage .hot { animation: none; } }
+  #rulesPage .acts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 22px; }
+  #rulesPage .under { color: var(--text-2); font-size: 13px; margin-top: 10px; }
   @media (max-width: 1023px) {
     #rulesPage { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     #rulesPage h1 { margin-bottom: 0; }
@@ -207,6 +242,7 @@
     #rulesPage .ro .ch { grid-column: 3; grid-row: 1 / span 2; }
     #rulesPage .f { padding-left: 0; }
     #rulesPage .fs { gap: 12px; }
+    #rulesPage .q { grid-template-columns: minmax(0, 1fr); }
     #rulesPage .bar { bottom: 8px; padding: 14px 16px; }
     #rulesPage .bar .top > span { min-width: 0; }
     #rulesPage .chip { height: 44px; }
@@ -418,7 +454,7 @@
         <span class="for-own">Your read-only key is connected, and recording runs on the server. <a href="#session">Overview</a> shows its state.</span>
         <span class="for-demo">The demo needs no key: it plays a recorded day. With an account your rules are kept, see <a href="#settings">Settings</a>.</span></li>
       <li><b>Set your rules</b>
-        <span>On <a href="#rules">Rules</a>: your usual risk, the daily limits, the time for a stop. Then Review &amp; save.</span></li>
+        <span>On <a href="#rules">Rules</a>, Quick setup: four numbers you know and three questions. Every other rule is in its section.</span></li>
       <li><b>Plan the day</b>
         <span class="for-pc">Before the first entry press Start recording on <a href="#session">Session</a>. The first start of a day opens the plan.</span>
         <span class="for-own">Before the first entry open <a href="plan/">Plan</a>, choose the markets and press Start session.</span>
@@ -826,9 +862,26 @@ $("startBtn").addEventListener("click", async () => {
 // the day plan is offered once per tab and trading day (D79): the plan page marks it as offered
 function planOffered(day) { try { return sessionStorage.getItem(`tb-plan-offered-${day}`) === "1"; } catch (e) { return true; } }
 let siteShown = false;
+const KEYED = "tb-key-connected", FIRST = "tb-first-offered";  // set by the account page after a key; led to the first rules
+let keyed = false;
+function once(key) { try { const had = sessionStorage.getItem(key); sessionStorage.removeItem(key); return !!had; } catch (e) { return false; } }
+// the first rules come before the first plan (D140), once per tab like it; opened by hand they are on the Rules tab
+function leadToRules(d) {
+  if (siteShown || !d.own) return;
+  keyed = once(KEYED);
+  if (!d.first_rules || !["", "#session"].includes(location.hash)) return;
+  try {
+    if (sessionStorage.getItem(FIRST) && !keyed) return;
+    sessionStorage.setItem(FIRST, "1");
+  } catch (e) { return; }
+  history.replaceState(null, "", "#rules");
+  rulesPage.lead("");
+}
 function renderSite(s) {
   state = s;
   const d = s.site;
+  leadToRules(d);
+  if (keyed && location.hash === "#rules") rulesPage.lead(`Key connected, recording is ${d.worker === "running" ? "on" : "starting"}.`);
   // the trader's own recording: the session tab of a day with no plan opens the plan first (D79)
   if (d.own && d.plan_first && !planOffered(d.day) && ["", "#session"].includes(location.hash)) {
     location.replace("plan/");
@@ -1037,6 +1090,11 @@ const rulesPage = TbRules.page($("rulesPage"), {
   load: () => fetch("api/rules", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).catch(() => null),
   preview: (body) => post("api/rules/preview", body),
   save: (body) => post("api/rules/save", body),
+  own: () => post("api/rules/own", {}),
+  started: (done) => {  // on to the day: its plan says once that the rules are on (D140)
+    try { sessionStorage.setItem("tb-first-rules", JSON.stringify({...done, at: Date.now()})); } catch (e) { /* a plan without the line */ }
+    location.assign("dashboard/");
+  },
   changed: () => { $("rulesDirty").hidden = !rulesPage.dirty(); },
   loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); },
 });

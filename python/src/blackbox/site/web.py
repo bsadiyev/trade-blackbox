@@ -600,6 +600,8 @@ class Site:
                 own.press(kind)
             elif action in ("rules/preview", "rules/save"):
                 return own.rules_action(action == "rules/save", data)
+            elif action == "rules/own":
+                return own.rules_own()
             elif action == "plan/save":
                 return own.plan_save(data)
             elif action == "plan/no-session":
@@ -819,7 +821,7 @@ DEMO_POST = {
 # what the trader's own pages read and send: the demo's without its replay, with the session's
 # markets (the demo records no prices)
 OWN_GET = DEMO_GET | {"sounds"}
-OWN_POST = (DEMO_POST - {"restart"}) | {"plan/markets", "sounds", "mute"}
+OWN_POST = (DEMO_POST - {"restart"}) | {"plan/markets", "rules/own", "sounds", "mute"}
 
 # action -> method; PUBLIC actions need no session
 API = {

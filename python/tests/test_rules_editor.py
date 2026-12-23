@@ -6,6 +6,7 @@ import json
 import tomllib
 
 import pytest
+from fakes import earlier_trade
 
 from blackbox.alerts.editor import (
     HEADER,
@@ -119,6 +120,7 @@ def test_form_schema_carries_what_the_page_draws():
 
 
 def _log_with_lock(tmp_path, locked):
+    earlier_trade(tmp_path)
     _, record = lock_for_day(locked, tmp_path / "none.jsonl")
     log = tmp_path / "events.jsonl"
     lines = [
@@ -132,12 +134,12 @@ def _log_with_lock(tmp_path, locked):
 
 def test_lock_preview_matches_the_lock_record_runs(tmp_path):
     missing = lock_preview(parse({}), tmp_path / "missing.jsonl")
-    assert missing == {"first": True, "locked": True, "changes": []}
+    assert missing == {"first": True, "traded": False, "locked": True, "changes": []}
     locked = parse({"rules": {"max_trades": {"template": "daily_limit", "max": 3}}})
     log = _log_with_lock(tmp_path, locked)
 
     same = lock_preview(locked, log)
-    assert same == {"first": False, "locked": True, "changes": []}
+    assert same == {"first": False, "traded": True, "locked": True, "changes": []}
 
     new = parse(
         {
@@ -216,6 +218,7 @@ def test_without_a_known_zone_such_a_rule_is_not_saved(zone):
 
 
 def _in_force(tmp_path, data):
+    earlier_trade(tmp_path)
     log = tmp_path / f"events_{DAY}.jsonl"
     _, record = lock_for_day(parse(data), log)
     frame = {"recv_ms": 1, "src": "meta", "frame": {"type": "alert_settings", **record}}

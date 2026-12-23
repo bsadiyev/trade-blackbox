@@ -16,9 +16,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from . import first
 from .engine import OUTCOME_PARAMS, TEMPLATES
 from .layout import BANDS, LINES, Line, fields, line_for, page, shown
-from .lock import in_force, last_lock, lock_records
+from .lock import in_force, last_lock, lock_records, traded
 from .params import Param, SettingsError, validate
 from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
 from .words import change_text, choice_title, param_title, rule_title, setting_text
@@ -53,6 +54,7 @@ def form_schema() -> dict[str, Any]:
     """What the page draws: the rules (D139) and, in Settings, the messages."""
     return {
         **page(rule_title, choice_title),
+        "quick": first.described(),
         "telegram": [_param(p) for p in TELEGRAM_PARAMS],
     }
 
@@ -270,11 +272,13 @@ def _hold(s: Settings, log_path: Path | None) -> tuple[Settings, list[dict[str, 
 
 def lock_preview(s: Settings, log_path: Path | None) -> dict[str, Any]:
     """What the settings lock does with `s` at the next start today: the same `apply_lock` that
-    `record` runs through `lock_for_day`. `first`: nothing was recorded with alerts today, so
-    everything applies. `locked`: whether the lock holds in the settings in force then (D105)."""
-    effective, changes, first = _hold(s, log_path)
+    `record` runs through `lock_for_day`. `first`: nothing is held, because nothing was recorded
+    with alerts today or before the first trade ever, which `traded` tells apart (D140).
+    `locked`: whether the lock holds in the settings in force then (D105)."""
+    effective, changes, free = _hold(s, log_path)
     return {
-        "first": first,
+        "first": free,
+        "traded": log_path is not None and traded(log_path),
         "locked": effective.locked,
         "changes": [{**c, "text": change_text(c)} for c in changes],
     }
@@ -284,18 +288,23 @@ def _by_clock(settings: dict[str, Any]) -> bool:
     return "timezone" in settings and settings.get("mode", "time") == "time"
 
 
-def page_state(saved: Settings, error: str | None, log_path: Path | None) -> dict[str, Any]:
+def page_state(
+    saved: Settings, error: str | None, log_path: Path | None, folder: Path | None = None
+) -> dict[str, Any]:
     """What the page gets of the rules: the form, the saved settings and those in force today, which
-    differ while a saved change waits for the next trading day."""
-    effective, changes, first = _hold(saved, log_path)
+    differ while a saved change waits for the next trading day. `folder`: of the rules file, for
+    the first rules (D140); None in the demo and without a key, where there are none to choose."""
+    effective, changes, free = _hold(saved, log_path)
     waiting = [c for c in changes if not c["applied"]] if error is None else []
     return {
         "schema": form_schema(),
         "current": form_data(saved),
         "in_force": form_data(effective),
         "pending": [{**c, "text": change_text(c)} for c in waiting],
-        "first": first,
+        "first": free,
+        "traded": log_path is not None and traded(log_path),
         "locked": effective.locked,
+        "first_rules": folder is not None and error is None and first.due(folder, saved),
     }
 
 

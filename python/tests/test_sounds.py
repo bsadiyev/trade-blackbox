@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from fakes import earlier_trade
 from test_after_session import DAY, write_day
 from test_alerts import S, loss
 from test_live_alerts import Clock, arrived, make, run_live
@@ -439,6 +440,7 @@ def test_sounds_are_no_rules_for_the_lock(tmp_path):
 
     before, log = parse({}), tmp_path / f"events_{DAY}.jsonl"
     write_day(tmp_path, [heartbeat(0)], close_ms=None)
+    earlier_trade(tmp_path)
     _, record = lock_for_day(before, log)
     row = {"recv_ms": T0, "src": "meta", "frame": {"type": "alert_settings", **record}}
     with open(log, "a", encoding="utf-8") as f:

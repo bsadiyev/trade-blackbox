@@ -1,7 +1,7 @@
 """The website on recorded data, to look at the screens: no key, no network, nothing kept.
 
     python scripts/preview.py [--port 8770] [--log <events_<day>.jsonl[.gz]> ...]
-                              [--my-day <day>] [--my-start <second>]
+                              [--my-day <day>] [--my-start <second>] [--new]
 
 Open http://127.0.0.1:<port>/preview. It lists the moments of the recorded days (every entry, exit
 and alert), each with a link that sets the replay to that moment: the session screen, the day plan,
@@ -11,7 +11,8 @@ as by a worker, and the report of an earlier day.
 
 The days are the demo's, the sample's and the fixtures'; `--log` adds one, for example synthetic
 frames for a state that none of them has. `--my-day` and `--my-start` choose the day under /my/ and
-the second it starts at.
+the second it starts at. `--new`: the trader under /my/ has just connected a key, with no rules and
+no trade yet.
 """
 
 from __future__ import annotations
@@ -117,7 +118,7 @@ class Worker(threading.Thread):
     """The recording under /my/: a recorded day moved to now, its records written as they are due,
     with the alerts, the settings lock and the inputs of a real worker."""
 
-    def __init__(self, day: Day, folder: Path, inputs: Path, start_sec: int) -> None:
+    def __init__(self, day: Day, folder: Path, inputs: Path, start_sec: int, new: bool) -> None:
         super().__init__(daemon=True)
         self.folder, self.inputs = folder, inputs
         by = int(time.time() * 1000) - day.start_ms - start_sec * 1000
@@ -126,9 +127,11 @@ class Worker(threading.Thread):
         today = trading_day(int(time.time() * 1000)).isoformat()
         self.log = folder / f"events_{today}.jsonl"
         self.writer = RawLog(folder)  # the files of a real recording, the prices apart (D128)
-        write(demo_rules(), folder / "alerts.toml", today)
+        if not new:
+            write(demo_rules(), folder / "alerts.toml", today)
+        settings = load_rules(folder / "alerts.toml")
         sound = Sound(page=True, folder=folder)  # the session screen plays the alerts (D134)
-        self.alerts = LiveAlerts(demo_rules(), folder, status=lambda _line: None, sound=sound)
+        self.alerts = LiveAlerts(settings, folder, status=lambda _line: None, sound=sound)
         self.alerts.sound_file = folder / "alerts.toml"
         self.alerts.catch_up(self.log, today)
         self.write()
@@ -166,7 +169,14 @@ class Worker(threading.Thread):
         asyncio.run(loop())
 
 
-def build(home: Path, url: str, logs: list[Path], my_day: str = "", my_start: int = MY_START_SEC):
+def build(
+    home: Path,
+    url: str,
+    logs: list[Path],
+    my_day: str = "",
+    my_start: int = MY_START_SEC,
+    new: bool = False,
+):
     """The website with /preview on it, and the worker of the test account, not started."""
     days = {d.day: d for d in [load_day(), *map(read_day, logs)]}
     lists = {name: moments(d, home / "moments" / name) for name, d in days.items()}
@@ -190,11 +200,12 @@ def build(home: Path, url: str, logs: list[Path], my_day: str = "", my_start: in
 
     folder, inputs = home / "traders" / str(uid), home / "inputs" / str(uid)
     folder.mkdir(parents=True)
-    past = folder / f"events_{first.day}.jsonl"
-    past.write_text("".join(json.dumps(r) + "\n" for r in first.records), "utf-8")
-    rebuild_file(past, folder, first.day)
-    write_report(past, folder, first.day)
-    worker = Worker(days.get(my_day, first), folder, inputs, my_start)
+    if not new:
+        past = folder / f"events_{first.day}.jsonl"
+        past.write_text("".join(json.dumps(r) + "\n" for r in first.records), "utf-8")
+        rebuild_file(past, folder, first.day)
+        write_report(past, folder, first.day)
+    worker = Worker(days.get(my_day, first), folder, inputs, my_start, new)
 
     demos = Demos(home, day=first)
     keys = KeyService(
@@ -245,13 +256,13 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--log", type=Path, action="append", default=[], help="one more day")
     parser.add_argument("--my-day", default="", help="the day recorded under /my/ (the demo's)")
-    parser.add_argument(
-        "--my-start", type=int, default=MY_START_SEC, help="its second at the start"
-    )
+    parser.add_argument("--my-start", type=int, help="its second at the start")
+    parser.add_argument("--new", action="store_true", help="a trader without rules and trades")
     args = parser.parse_args()
+    start = args.my_start or (1 if args.new else MY_START_SEC)
     with tempfile.TemporaryDirectory(prefix="blackbox-preview-", ignore_cleanup_errors=True) as tmp:
         url = f"http://127.0.0.1:{args.port}"
-        app, worker = build(Path(tmp), url, [*LOGS, *args.log], args.my_day, args.my_start)
+        app, worker = build(Path(tmp), url, [*LOGS, *args.log], args.my_day, start, args.new)
         worker.start()
         print(f"{url}/preview", flush=True)
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from ..alerts import parse
+from ..alerts import first, parse
 from ..alerts.editor import (
     current,
     dumps,
@@ -33,6 +33,7 @@ from ..alerts.editor import (
     sound_data,
     with_sound,
 )
+from ..alerts.lock import traded
 from ..alerts.params import SettingsError
 from ..dashboard import mute_body
 from ..days import trading_day, trading_day_start_ms
@@ -44,6 +45,7 @@ from ..inbox import (
     pending,
     put,
     wait_applied,
+    waits,
     watch,
 )
 from ..logfiles import log_file
@@ -331,6 +333,7 @@ class Own:
                 "key": key,
                 "worker": worker if found is not None or not key else "unknown",
                 "plan_first": key and self.plan_first(),
+                "first_rules": self.first_rules(),
                 "today": self.today_state() if key else None,
                 "report_due": self.report_due(found) if key else None,
                 "key_info": self.key_info() if key else None,
@@ -405,11 +408,25 @@ class Own:
         day = self._today()
         return day, day + timedelta(days=1), self._log(day)
 
+    def _choosing(self) -> Path | None:
+        """The folder of the first rules while they can still be chosen (D140): with a key, and not
+        while a choice waits for the worker."""
+        return self.folder if self.has_key() and not waits(self.inputs, "first_rules") else None
+
+    def first_rules(self) -> bool:
+        """Whether the home page leads to the first rules: before the first trade only, since a
+        trader in a trade is never kept waiting."""
+        folder = self._choosing()
+        settings, error = self._rules()
+        if folder is None or error is not None or not first.due(folder, settings):
+            return False
+        return not traded(self._log(self._today()))
+
     def rules_state(self) -> dict[str, Any]:
         settings, error = self._rules()
         day, next_day, log = self._rules_day()
         return {
-            **page_state(settings, error, log),
+            **page_state(settings, error, log, self._choosing()),
             "defaults": form_data(parse({}, "defaults")),
             "file": RULES_FILE,
             "exists": (self.folder / RULES_FILE).is_file(),
@@ -425,6 +442,7 @@ class Own:
         day, next_day, log = self._rules_day()
         try:
             new, preview = read_page(body, self._rules()[0], log, site=True)
+            answers = first.check(body["answers"]) if "answers" in body else None
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
         answer: dict[str, Any] = {
@@ -437,8 +455,16 @@ class Own:
             return 200, answer
         text = dumps(new, date.today().isoformat())
         done = self._hand({"kind": "rules", "toml": text, "recv_ms": self._now_ms()})
+        if answers is not None:
+            self._hand({"kind": "first_rules", "answers": answers, "recv_ms": self._now_ms()})
+        answer["applied"] = done
         answer["message"] = self._later(done, "Saved to your account.")
         return 200, answer
+
+    def rules_own(self) -> tuple[int, dict[str, Any]]:
+        """ "I'll set them myself": the first rules are not offered again (D140)."""
+        self._hand({"kind": "first_rules", "answers": {}, "recv_ms": self._now_ms()})
+        return 200, {"ok": True, "message": ""}
 
     # ---- sounds (D134): no rules, so nothing is held or replayed
 

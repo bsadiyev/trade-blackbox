@@ -19,6 +19,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
 | `display.json` | the screen settings: `process_mode` (D79) on the website, `day_plan` (D79, D133) and `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
+| `first_rules.json` | that the trader has chosen the first rules (`chosen_ms`) and the `answers` to the three questions, each with whether it was pressed or left as offered (D140); beside `alerts.toml` | implemented |
 | `sounds_muted.json` | "Mute" on the session screen: the ids of the causes whose repeating sound is silenced (D134). Replaced whole; ids of causes that are gone are dropped | implemented |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
 | `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
@@ -87,7 +88,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `price_file` | `part` (the `<NN>` of the file) | A price file is opened, before its first price (D128). A reader that finds this line and no such file knows that the prices are gone |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
-| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
+| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day, or no trade recorded so far, D140), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
 | `day_plan` | `on` (bool); `carried: true` on the copy after a `rotate` | Whether the trader plans the day before the session (`day_plan` of `display.json`, D133): at a start with alerts and at every change. Not there when nothing says so: `record` started by hand in a folder the program never used. The rule `no_plan` goes by it, so a day without the line has no such alert |
 | `unattended` | `carried: true` on the copy after a `rotate` | `record` starts with `--unattended`; the copy is at the top of every new day file (D63) |
@@ -378,6 +379,7 @@ are):
 | `no_session` | — | a `no_session` line of `plan_<day>.jsonl` |
 | `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
 | `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
+| `first_rules` | `answers`: `{question: {"answer": "rarely" or "happens", "chosen": bool}}`, empty for "I'll set them myself" | `first_rules.json` (D140) |
 | `sounds` | `values`: the settings of `[sound]` that change, without file paths | `[sound]` of `alerts.toml`, at once |
 | `mute` | `id` of the cause, `on` | `sounds_muted.json` (D134) |
 | `display` | `process_mode`, `day_plan` and/or `hide_accounts` | `display.json` |

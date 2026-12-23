@@ -142,7 +142,8 @@ browser ── web ──reads──────────── traders/<id>/
   into `view.json`. Once a page has asked for it, the worker keeps it for the rest of the trading day and reads
   the log every minute while no page is open, so a page opened again shows at once (D87).
 - Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
-  trading day. For a trader who turned the lock off a looser rule counts from the moment of saving on (D105). The
+  trading day. The lock starts with the trader's first trade, so the first rules, chosen right after the key is connected,
+  apply at once (D140). For a trader who turned the lock off a looser rule counts from the moment of saving on (D105). The
   worker replays the day with them without restarting the recording.
 - A rule with a fixed time of day is saved with the name of the browser's time zone, for example `Europe/Berlin`: "local"
   in `alerts.toml` is the clock of the computer that runs the rules, here the server's (D137).

@@ -404,7 +404,8 @@
         }
         $("keyText").value = "";
         say("keyMsg", true, "");
-        location.assign("/my/");  // with a key the overview is home (D88)
+        try { sessionStorage.setItem("tb-key-connected", "1"); } catch (e) { /* the page there says less */ }
+        location.assign("/my/");  // with a key the overview is home (D88); a new trader's first rules come first (D140)
       }, keyReady);
 
       // the alert sounds of the session screen (D134), once a key is connected; "Listen" plays in this page
@@ -478,6 +479,7 @@
             ? "A place is ready for you: connect your key below."
             : `The server is full for now. You are number ${w.position} on the waiting list; we will email you when a place is ready.`;
         }
+        $("keyRules").hidden = !k.rules;
         const same = String(k.notice_version) === $("notice").dataset.notice;
         if (k.notice_confirmed_ms && same) {
           $("noticeSeen").textContent = "Accepted by you: " + day(k.notice_confirmed_ms);

@@ -6,6 +6,20 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — First rules, Quick setup, and a lock that starts with the first trade (D140)
+- A new trader first sees "Your first rules": four numbers they know already (usual risk, max loss per day, max trades,
+  session length) and three questions about habits. A list below shows which rules this turns on, nine without any number.
+  "Start with these rules" saves them; "I'll set them myself" leads to the Rules page as it is.
+- Website: with a new key this page comes before the first day plan, and the plan then has the numbers. A trader who has
+  already traded is not led there. In the program the page is on the Rules tab. The demo has no first rules.
+- "Quick setup", the last item in the menu of Rules, has the same numbers and questions for the saved rules. It changes only
+  what you touch, marks it with the value before, and saves through the same bar.
+- An answer "Rarely" makes its rules a quiet note, "It happens" gives them their usual level. The answers are kept beside
+  the rules; the privacy page names them.
+- The settings lock starts with the first recorded trade. Before it every change of the rules applies at once and is not
+  listed as made during the day. From the first trade on the lock works as before, also for the first rules.
+- Website: the key form says that rules and lock stay with another key.
+
 ### 2026-12-23 — The Rules page in sections (D139)
 - Rules has a menu: Daily limits, Risk & stops, Hours & plan, Tilt, and Result bands. The number beside a section says how
   many of its rules are on. A rule is one line with its value and its switch; a click opens its settings.

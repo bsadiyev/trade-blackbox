@@ -193,7 +193,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   (D105). `AlertSession` applies them between the frames, as it does the day plan; `Engine.reached` names the rules that
   already ended the day, which keep their settings. `record` and `alerts --replay` use the same functions.
 - `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
-  or, at a day's first start, against the settings of the day before when that marks the day.
+  or, at a day's first start, against the settings of the day before when that marks the day. Nothing is held before the
+  first trade in the trader's folder: `lock.traded` looks for it in the tables of fills, then in the logs (D140).
 
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one
@@ -308,6 +309,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   back before it replaces the file; a hand-edited file is kept as `.bak`), `lock_preview` (`apply_lock` against
   the day's last `alert_settings` record, reading only those lines of the log), `page_state` (the saved rules, those in
   force today and what waits) and `read_page` (the posted draft with its edits in words, each now or from tomorrow).
+- `alerts/first.py` (D140): the four numbers, the three questions and the rules everybody starts with, and
+  `first_rules.json` with the answers. `due` says whether the page offers them. The page makes ordinary settings of them;
+  no rule and no alert knows about the answers.
 - `web/rules.js` (D139): draws the page from that description, the same for the website, the demo and the program. It keeps
   the draft and works out nothing of the lock: after an edit it posts the draft to `/api/rules/preview` and shows the answer.
 

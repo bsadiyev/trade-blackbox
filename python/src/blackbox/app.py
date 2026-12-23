@@ -592,7 +592,7 @@ class App:
         settings, error = current(path)
         day, next_day, log = self._rules_day()
         return {
-            **page_state(settings, error, log),
+            **page_state(settings, error, log, path.parent),
             "defaults": form_data(parse({}, "defaults")),
             "file": str(path),
             "exists": path.is_file(),
@@ -606,6 +606,7 @@ class App:
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from datetime import date
 
+        from .alerts import first
         from .alerts.editor import current, read_page, write
         from .alerts.params import SettingsError
 
@@ -613,6 +614,7 @@ class App:
         day, next_day, log = self._rules_day()
         try:
             new, preview = read_page(body, current(path)[0], log)
+            answers = first.check(body["answers"]) if "answers" in body else None
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
         answer: dict[str, Any] = {
@@ -627,6 +629,8 @@ class App:
             with self.settings_lock:
                 new.sound = current(path)[0].sound  # the card "Sounds" may have saved meanwhile
                 backup = write(new, path, date.today().isoformat())
+                if answers is not None:
+                    first.save(path.parent, answers, int(time.time() * 1000))
         except (SettingsError, OSError) as exc:
             return 500, {"ok": False, "message": f"not saved: {exc}"}
         message = f"Saved to {path}"
@@ -636,6 +640,16 @@ class App:
             message += ". Recording is running: the rules apply when recording starts again"
         answer["message"] = message
         return 200, answer
+
+    def rules_own(self) -> tuple[int, dict[str, Any]]:
+        """ "I'll set them myself": the first rules are not offered again (D140)."""
+        from .alerts import first
+
+        try:
+            first.save(self.store.alerts_path.parent, {}, int(time.time() * 1000))
+        except OSError as exc:
+            return 500, {"ok": False, "message": f"not saved: {exc}"}
+        return 200, {"ok": True, "message": ""}
 
     # ---- day plan (stage 10b, D55)
 
@@ -824,6 +838,8 @@ class App:
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route in ("/api/rules/preview", "/api/rules/save"):
             return self.rules_action(route.endswith("save"), body)
+        if route == "/api/rules/own":
+            return self.rules_own()
         if route == "/api/display":
             # screen settings, not rules: no settings lock, no need to stop recording (D53, D55)
             names = {

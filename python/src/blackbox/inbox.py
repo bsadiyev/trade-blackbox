@@ -14,8 +14,8 @@ Both are made group-writable (2770 on Linux) whatever the website's umask: the w
 another user in the same group and deletes what it has applied.
 
 Kinds: `press` (`press`, `server_ms`), `plan` (`plan`), `no_session`, `checkout` (`day`,
-`answers`), `rules` (`toml`: the rules file as the website wrote it), `display` (`process_mode`,
-`day_plan`: either or both),
+`answers`), `rules` (`toml`: the rules file as the website wrote it), `first_rules` (`answers`: the
+trader has chosen the first rules, D140), `display` (`process_mode`, `day_plan`: either or both),
 `session` (`markets`: "Start session" with up to three markets, stage H4 part C3, D76).
 Every input carries `recv_ms`, the time of the action. An input the worker cannot apply is
 reported in its output and deleted; none can name a path.
@@ -50,6 +50,7 @@ WATCH_SEC = 10.0  # a page asks every 2 s; a closed page stops the view after th
 ITEM_MAX = 65_536
 KINDS = (
     "press", "plan", "no_session", "checkout", "rules", "display", "session", "sounds", "mute",
+    "first_rules",
 )  # fmt: skip
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 NAME = re.compile(r"\d{13,}-[0-9a-f]{8}\.json")
@@ -132,6 +133,18 @@ def pending(inputs_dir: Path) -> list[Path]:
     except OSError:
         return []
     return [box / n for n in names]
+
+
+def waits(inputs_dir: Path, kind: str) -> bool:
+    """Whether an input of this kind is still in the queue."""
+    for path in pending(inputs_dir):
+        try:
+            item = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            continue  # applied just now
+        if isinstance(item, dict) and item.get("kind") == kind:
+            return True
+    return False
 
 
 def _int(value: Any) -> bool:
@@ -219,10 +232,17 @@ def apply(data_dir: Path, item: Any, *, today: str, mute: Mute | None = None) ->
             raise InputError("bad mute")
         mute(*given)
         return kind
+    from .alerts import first
     from .alerts.editor import current, with_sound, write
     from .alerts.params import SettingsError
     from .alerts.settings import parse
 
+    if kind == "first_rules":
+        try:
+            first.save(data_dir, first.check(item.get("answers")), recv)
+        except SettingsError as exc:
+            raise InputError("bad first rules") from exc
+        return kind
     saved_rules, broken = current(data_dir / RULES_FILE)
     if kind == "sounds":  # no rule: nothing is replayed, the alerts read the file again
         if broken is not None:
