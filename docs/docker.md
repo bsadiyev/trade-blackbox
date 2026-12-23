@@ -176,7 +176,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.13      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.14      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -189,7 +189,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.13 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.14 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -215,9 +215,17 @@ cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 super
 It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
 the alerts and the day being recorded alone. It prints a summary of each day.
 
+**From 0.4.13 (or any version from 0.4.2) to 0.4.14.** The usual update above, no `--force` needed: no new folder, and
+`setup.sh` is not needed. The website restarts; each worker moves to the new code once its trader has no open position.
+From then on the prices of its day go to `prices_<day>/` (D128); a day begun on the version before is read as one day.
+Optional settings, all described in [server.md](server.md): `BLACKBOX_DISK_WARN_GB` and `BLACKBOX_DISK_STOP_GB` in
+`site.env`, `BLACKBOX_CHECK_LOG` in `keys.env`. An earlier version, after going back, reads the trades and results of
+the days recorded with 0.4.14 but not their prices: it counts MAE and MFE from the fills only and flags these trades
+`no_ticks`. Nothing is lost: 0.4.14 reads the same days in full again. Coming from a version before 0.4.10, read the
+paragraph on 0.4.10 too: it names an optional setting.
+
 **From 0.4.12 (or any version from 0.4.2) to 0.4.13.** The usual update above, no `--force` needed: no new folder or
-setting. The website restarts; each worker moves to the new code once its trader has no open position. Coming from a
-version before 0.4.10, read the next paragraph too: it names an optional setting.
+setting. The website restarts; each worker moves to the new code once its trader has no open position.
 
 **From 0.4.9 (or any version from 0.4.2) to 0.4.10.** The usual update above, no `--force` needed: no new folder, and
 `setup.sh` is not needed. To be told by mail of new accounts, the waiting list, feedback and deletion requests, add
