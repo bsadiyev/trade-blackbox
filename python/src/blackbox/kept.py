@@ -70,7 +70,9 @@ def kept(
                 else all(t.get("risk_usd_max") is not None for t in g))
         ]  # fmt: skip
         ok = sum(1 for g in due if not on(g, late))
-        fact("stop", f"Stop within {duration(within)}", ok, len(due))
+        # a stop that was there and went missing is reported by `no_stop`: a miss as well (D142)
+        kept_on = " and kept" if rules.get("no_stop_alert_sec") else ""
+        fact("stop", f"Stop within {duration(within)}{kept_on}", ok, len(due))
     else:
         ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
         fact("stop", "Stop at entry", ok, sum(seen))
@@ -93,7 +95,8 @@ def kept(
 
     most = rules.get("risk_limit_usd")
     if most:
-        over = [on(g, ("size_vs_base",)) for g in groups]
+        # reported without a stop, a trade had no limit to its loss: not within the risk (D142)
+        over = [on(g, ("size_vs_base", "no_stop")) for g in groups]
         ok = sum(1 for known, o in zip(seen, over, strict=True) if known and not o)
         fact("size", f"Risk within {fmt_usd(most).removesuffix('.00')}", ok, ok + sum(over))
 

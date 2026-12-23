@@ -255,13 +255,33 @@ def press_time(press: dict, offset: float) -> float:
     return press["recv_ms"] + offset
 
 
+def _limits(feed: list[dict] | None) -> list[dict]:
+    """The limits reached today: from the first one on the screen says "Day over."."""
+    return [
+        a for a in feed or []
+        if a.get("severity") == "limit" and a.get("time_ms") is not None and not _carried(a)
+    ]  # fmt: skip
+
+
+def _over_ms(feed: list[dict] | None, presses: list[dict] | None, offset: float) -> float | None:
+    """When the day was over: at its first limit or its close. From then on the screen has no pause
+    and no "I'm back"."""
+    press = day_close(presses)
+    ends = [float(a["time_ms"]) for a in _limits(feed)]
+    if press is not None:
+        ends.append(press_time(press, offset))
+    return min(ends, default=None)
+
+
 def pauses(
     feed: list[dict] | None, presses: list[dict] | None, offset: float
 ) -> list[dict[str, Any]]:
     """The pauses of the day, a losing streak's, a trade's above the base risk (D104) or a scheduled
     break's (stage 10b): start, end of the countdown, and the "I'm back" press that released it
-    (None while it waits). Without a presses file the countdown's end releases it. One trade that
-    starts two pauses, by its loss and by its risk, is one pause as long as the longer."""
+    (None while it waits). Without a presses file the countdown's end releases it. So does a day
+    that is over, at the countdown's end at the earliest: nothing can be pressed then (D142). One
+    trade that starts two pauses, by its loss and its risk, is one pause as long as the longer."""
+    over = _over_ms(feed, presses, offset)
     backs = sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "back")
     started: dict[tuple, list[dict]] = {}  # alerts that started a pause, by the trade that did
     for i, a in enumerate(feed or []):
@@ -281,9 +301,8 @@ def pauses(
         if presses is None:
             released = end
         else:
-            released = next((t for t in backs if t >= end - PRESS_EARLY_MS), None)
-            if released is not None:
-                released = max(released, end)
+            pressed = next((t for t in backs if t >= end - PRESS_EARLY_MS), None)
+            released = min((max(t, end) for t in (pressed, over) if t is not None), default=None)
         out.append(
             {
                 "start_ms": start,
@@ -734,10 +753,7 @@ def signal(
             "timer_note": "without a stop",
         }
 
-    limits = [
-        a for a in feed
-        if a.get("severity") == "limit" and a.get("time_ms") is not None and not _carried(a)
-    ]  # fmt: skip
+    limits = _limits(feed)
     late_codes = LATE_CODES + (CLOSE_CODES if limits and closed_ms is not None else ())
     after = _held_entries(feed, positions, now, late_codes)
     if after:

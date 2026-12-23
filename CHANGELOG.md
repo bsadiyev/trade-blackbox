@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — Pauses, risk and stop counted right on a day that went on (D142)
+- "Entry during a pause, before I'm back" no longer marks entries after the day was over. From a daily limit or the close
+  of the day on, the screen has no "I'm back", so a pause now ends with its countdown, or at that moment when it was
+  already waiting for the press. The check-out and the bands of the day report follow. An entry inside the countdown is a
+  rule break as before, and a pause with no entry inside its countdown counts as kept.
+- "Risk within $300" no longer counts a trade that was reported without a stop as kept: without a stop its loss had no
+  limit.
+- "Stop within 1 min" is now "Stop within 1 min and kept". The count is the same: a stop that came in time and then went
+  missing for a minute was always a miss, only the label did not say so.
+- The rules, the alerts and the number of rule breaks do not change.
+
 ## [0.4.15] — 2026-12-23
 
 ### 2026-12-23 — New pictures, and the guides for 0.4.15
