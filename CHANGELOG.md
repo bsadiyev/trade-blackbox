@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — One account alone on the session screen (D143)
+- With two or more accounts the blocks under "Accounts" are buttons. A press shows that account alone: its open
+  positions, trades, alerts, day result and figures. A second press, "Show all accounts" or a reload shows all again.
+- A blue line under the signal names the account that is shown and says what is open on the others, with the risk at the
+  stop or how many positions have no stop. With one other account a press on it goes there.
+- The signal, the sounds and the count of accounts that need attention stay for all accounts, whatever is shown.
+- "Today" shows the account's own figures first, "Rule breaks here" among them, and then "All accounts together": the
+  rule breaks with their limit, the pauses and the time since the last loss, which count over all accounts.
+- The blocks keep the keyboard focus and a press under way while the screen refreshes.
+- `view.session` has a new field `by_account` (`docs/data-schema.md`). With one account the screen is as it was.
+
 ### 2026-12-24 — Pauses, risk and stop counted right on a day that went on (D142)
 - "Entry during a pause, before I'm back" no longer marks entries after the day was over. From a daily limit or the close
   of the day on, the screen has no "I'm back", so a pause now ends with its countdown, or at that moment when it was

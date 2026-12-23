@@ -533,6 +533,62 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-q:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .tb-range .nostop-t { fill: var(--violation); }
 
+/* ---- One account alone (D143): with two or more, a block is a button ----
+   Web Awesome gives every button a height, a centre and one line. */
+button.tb-acc { appearance: none; border: 0; font: inherit; line-height: inherit; color: inherit; text-align: left; white-space: normal;
+  height: auto; min-height: 44px; align-items: stretch; justify-content: flex-start; cursor: pointer;
+  --ring: inset 0 0 0 1px var(--line); box-shadow: var(--ring); }
+button.tb-acc > * { pointer-events: none; }  /* a press that a refresh falls into still lands on the button */
+button.tb-acc.is-violation { --ring: inset 0 0 0 1.5px var(--violation); box-shadow: var(--ring); }
+button.tb-acc.is-pause { --ring: inset 0 0 0 1.5px var(--pause); box-shadow: var(--ring); }
+button.tb-acc.is-limit { --ring: inset 0 0 0 1.5px var(--limit); box-shadow: var(--ring); }
+/* the state keeps its frame, the choice is a ring outside it */
+button.tb-acc[aria-pressed="true"] { box-shadow: var(--ring), 0 0 0 2px var(--bg), 0 0 0 4px var(--value); }
+/* the keyboard's frame is not blue: a blue one lies exactly where the ring of the choice does */
+button.tb-acc:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+button.tb-acc[aria-pressed="true"]:focus-visible { outline-offset: 5px; }
+button.tb-acc .n { display: flex; justify-content: space-between; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+/* the mark has its place in every block, so a press changes no height */
+.tb-acc .on { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--value); color: var(--on-fill);
+  display: grid; place-items: center; visibility: hidden; }
+.tb-acc[aria-pressed="true"] .on { visibility: visible; }
+.tb-acc .on svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tb-accs-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; }
+.tb-accs-h .tb-sec { margin: 0; }
+.tb-accs-h .hint { font-size: 13px; line-height: 1.5; color: var(--text-2); }
+/* which account a card shows, on every card that shows one */
+.tb-pick { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: var(--radius-pill); font: 600 12px/1.5 var(--font-sans);
+  color: var(--value-ink); background: var(--value-chip); box-shadow: inset 0 0 0 1px var(--value-border); white-space: nowrap; }
+.tb-only { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 8px 8px 16px; border: 1px solid var(--value-border);
+  border-radius: var(--radius-field); background: var(--value-chip); color: var(--value-ink); font-size: 14px; line-height: 1.45; }
+.tb-only[hidden], .tb-only [hidden], .tb-accs-h [hidden] { display: none; }
+.tb-only .t { flex: 1; min-width: 130px; }
+.tb-only .t b { color: var(--text); }
+.tb-only button, #accAll { height: auto; min-height: 44px; padding: 5px 14px; border: 1px solid var(--value-border); border-radius: var(--radius-pill);
+  font: 600 13px/1.4 var(--font-sans); color: var(--value-ink); background: transparent; white-space: normal; cursor: pointer; }
+.tb-only button:focus-visible, #accAll:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+/* what is open on an account that is not shown: a pill with an arrow is pressed, a plain text is read */
+.tb-only .other { flex: 0 1 auto; font-weight: 600; font-size: 13px; color: var(--text); }
+.tb-only button.other { gap: 8px; text-align: left; background: var(--surface); }
+.tb-only .other.is-naked { color: var(--violation-ink); }
+.tb-only button.other.is-naked { background: var(--violation-chip); border-color: var(--violation-border); }
+.tb-only span.other.is-naked { padding: 4px 10px; border-radius: 8px; background: var(--violation-chip); }
+@media (hover: hover) {  /* a finger leaves no colour behind */
+  button.tb-acc:hover, .tb-only button.other:hover { background: var(--surface-3); }
+  .tb-only button:not(.other):hover, #accAll:hover { background: color-mix(in srgb, var(--value) 18%, transparent); }
+  .tb-only button.other.is-naked:hover { background: color-mix(in srgb, var(--violation) 22%, var(--violation-chip)); }
+}
+.tb-all-h { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--divider); font-size: 13px; color: var(--text-2); }
+.tb-all-h + .tb-facts { margin-top: 8px; }
+#accAll { display: none; }
+@media (max-width: 1180px) {  /* one column: the blocks are far below the line that says what is shown */
+  .tb-accs-h.many { min-height: 44px; }
+  .tb-accs-h .hint { flex-basis: 100%; }
+  .tb-accs-h.one { flex-wrap: nowrap; }
+  .tb-accs-h.one .hint { display: none; }
+  #accAll:not([hidden]) { display: inline-block; flex: none; }
+}
+
 /* ---- Side card: the urge button ---- */
 .tb-urge { flex-direction: row; align-items: center; gap: 16px; }
 

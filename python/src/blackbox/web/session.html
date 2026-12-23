@@ -32,12 +32,13 @@
     .top { grid-template-columns: minmax(0, 1fr); }
     /* one column: the urge button right under the positions, the alerts last */
     .main, .side { display: contents; }
-    #signal { order: 1; } #positions { order: 2; } .tb-urge { order: 3; } #today { order: 4; }
+    #signal, #only { order: 1; } #positions { order: 2; } .tb-urge { order: 3; } #today { order: 4; }
     #endday { order: 5; } .accs { order: 6; } #trades { order: 7; } #alerts { order: 8; }
   }
   @media (max-width: 640px) {
     #positions .tb-ic { display: none; }
   }
+  :is(#posHead, #today):focus { outline: none; }  /* the focus is put there, nothing is pressed */
 </style>
 </head>
 <body>
@@ -51,13 +52,19 @@
   <div class="top">
     <div class="main">
       <section id="signal" class="tb-signal is-ok" aria-live="polite"></section>
+      <div class="tb-only" id="only" hidden>
+        <span class="t" id="onlyText" role="status"></span>
+        <button type="button" class="other" id="onlyOther" hidden></button>
+        <span class="other" id="onlyOthers" hidden></span>
+        <button type="button" id="onlyAll">Show all accounts</button>
+      </div>
       <section class="tb-card" id="positions" aria-label="Open positions" hidden>
-        <h2 class="tb-sec" id="posHead">Open positions</h2>
+        <h2 class="tb-sec" id="posHead" tabindex="-1">Open positions</h2>
         <button type="button" class="tb-q" id="legendBtn" aria-label="How to read the R scale" aria-controls="legend" aria-expanded="false" hidden>?</button>
         <div id="posList"></div>
         <p class="tb-s tb-legend" id="legend" hidden>Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
       </section>
-      <section class="tb-card tb-today" id="today" aria-label="Today"></section>
+      <section class="tb-card tb-today" id="today" tabindex="-1" aria-label="Today"></section>
       <section class="tb-card" id="trades" aria-label="Trades today"></section>
     </div>
     <div class="side">
@@ -67,7 +74,11 @@
       </section>
       <section class="tb-card tb-endday" id="endday" aria-label="End the day"></section>
       <section class="accs" aria-label="Accounts">
-        <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
+        <div class="tb-accs-h" id="accsH">
+          <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
+          <span class="hint" id="accHint" hidden></span>
+          <button type="button" id="accAll" hidden>Show all</button>
+        </div>
         <div class="tb-accounts" id="accounts"></div>
       </section>
       <section class="tb-card" id="alerts" aria-label="Alerts today">
@@ -250,9 +261,7 @@ function signal() {
 }
 
 // ---- today (D102): how the day goes, in the same place in every state
-function today() {
-  const s = view.session, sig = s.signal;
-  const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
+function figures(t) {
   // rule breaks (D97, D99): in the colour of a pause, at the limit in the limit's; trades: only the latter (D126)
   const tone = f => {
     const breaks = String(f.label).startsWith("Rule breaks");
@@ -265,10 +274,18 @@ function today() {
   // what was kept (D91): process facts, only once their occasion arose
   const kept = t.kept.map(k => `<span class="tb-kept-c${k.missed ? " is-missed" : ""}">${esc(k.label)} <b>${k.value != null ? esc(k.value)
     : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b></span>`).join("");
-  const day = s.process_mode ? `<span class="tb-day">${esc(sig.day)}</span>` : "";
-  const large = s.process_mode ? "" : `<div class="tb-dayl">${esc(sig.day)}</div>`;
-  $("today").innerHTML = `<div class="tb-today-h"><h2 class="tb-sec">Today</h2>${day}</div>${large}${
-    facts || kept ? `<div class="tb-facts">${facts}${kept ? `<div class="tb-kept-l">${kept}</div>` : ""}</div>` : ""}${plan(sig)}`;
+  return facts || kept ? `<div class="tb-facts">${facts}${kept ? `<div class="tb-kept-l">${kept}</div>` : ""}</div>` : "";
+}
+function today() {
+  const s = view.session, sig = s.signal, a = alone();
+  const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
+  const result = esc(a ? a.day : sig.day);
+  const day = s.process_mode ? `<span class="tb-day">${result}</span>` : "";
+  const large = s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
+  // the account's own figures first, then what holds for every account: the rule breaks and their limit, the pause
+  const all = a ? figures(s.by_account.common) : "";
+  $("today").innerHTML = `<div class="tb-today-h"><h2 class="tb-sec">Today${chip(a)}</h2>${day}</div>${large}${figures(a || t)}${
+    all ? `<div class="tb-all-h">All accounts together</div>${all}` : ""}${plan(sig)}`;
 }
 function plan(sig) {
   // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
@@ -288,7 +305,59 @@ function plan(sig) {
     `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>` : ""}${marks}`;
 }
 
+// ---- one account alone (D143): a press on its block; the server counts each account's part, the page picks one
+let only = null;  // its number; null: all of them. A reload shows all again
+const alone = () => only == null ? null : ((view.session.by_account || {}).accounts || []).find(a => a.no === only) || null;
+const chip = a => a ? ` <span class="tb-pick">${esc(a.name)}</span>` : "";
+const put = (el, html) => { if (el.was !== html) { el.was = html; el.innerHTML = html; } };  // untouched while nothing changed
+const block = no => $("accounts").querySelector(`[data-no="${no}"]`);
+// what was pressed stays under the finger, whatever appears or goes above it
+function choose(no, held) {
+  const top = held.getBoundingClientRect().top;
+  only = no; allAlerts = false;
+  render();
+  scrollBy(0, held.getBoundingClientRect().top - top);
+}
+$("accounts").addEventListener("click", e => {
+  const b = e.target.closest("button"), no = b && Number(b.dataset.no);
+  if (b) choose(only === no ? null : no, b);
+});
+$("accAll").addEventListener("click", () => {
+  const no = only;
+  choose(null, $("accHead"));
+  block(no)?.focus({preventScroll: true});
+});
+$("onlyAll").addEventListener("click", () => {  // this line goes away: the reading goes on right below it
+  choose(null, $("signal"));
+  ($("positions").hidden ? $("today") : $("posHead")).focus({preventScroll: true});
+});
+$("onlyOther").addEventListener("click", () => {
+  choose(Number($("onlyOther").dataset.go), $("only"));
+  if ($("onlyOther").hidden) $("onlyAll").focus({preventScroll: true});
+});
+function onlyLine() {
+  const a = alone();
+  $("only").hidden = !a;
+  if (!a) return;
+  put($("onlyText"), `Only <b>${esc(a.name)}</b>${a.positions.length ? "" : ", no open position"}`);
+  // what is open on the accounts that are not shown: one of them is a press away, more are counted
+  const rest = view.session.by_account.accounts.filter(x => x.no !== only && x.open.count);
+  const bare = rest.filter(x => x.open.no_stop).length, x = rest.length === 1 ? rest[0] : null;
+  const btn = $("onlyOther"), text = $("onlyOthers");
+  btn.hidden = !x; text.hidden = rest.length < 2;
+  // red as everywhere: once the rule is broken, not while the stop may still be on its way
+  for (const el of [btn, text]) el.classList.toggle("is-naked", rest.some(r => r.open.alerted));
+  if (x) {
+    const o = x.open;
+    const risk = o.no_stop ? (o.no_stop < o.count ? ` · ${o.no_stop} without a stop` : " · no stop")
+      : o.risk ? ` · <span class="m">${esc(o.risk)}</span> at stop` : "";
+    btn.dataset.go = x.no;
+    put(btn, `<span>${esc(x.name)} has ${o.count === 1 ? "an open position" : `${o.count} open positions`}${risk}</span><span aria-hidden="true">→</span>`);
+  } else if (rest.length) put(text, `${rest.length} other accounts have open positions${bare ? ` · ${bare} without a stop` : ""}`);
+}
+
 // ---- accounts, positions, alerts, trades
+const PICKED = '<span class="on" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-6"/></svg></span>';
 function accounts() {
   const s = view.session, tiles = s.accounts;
   const n = tiles.length;
@@ -302,12 +371,33 @@ function accounts() {
     head += ` · <span class="is-${worst}">${s.attention} need${s.attention === 1 ? "s" : ""} attention</span>`;
   }
   $("accHead").innerHTML = head;
-  $("accounts").innerHTML = n ? tiles.map(t => {
-    const frame = ["violation", "pause", "limit"].includes(t.level) ? ` is-${t.level}` : "";
+  const many = !!s.by_account, a = alone();  // none with one account, and from a worker of an older version
+  $("accsH").classList.toggle("many", many);
+  $("accsH").classList.toggle("one", !!a);
+  $("accHint").hidden = !many;
+  $("accHint").textContent = a ? "Press it again to show all" : "Press one to see it alone";
+  $("accAll").hidden = !a;
+  const box = $("accounts");
+  if (!n) { box.innerHTML = `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`; return; }
+  // a block stays the same element from one answer to the next: the focus and a press under way are not lost
+  const had = document.activeElement, old = new Map([...box.children].map(b => [b.tagName + b.dataset.no, b]));
+  const now = tiles.map(t => {
+    const tag = many ? "BUTTON" : "DIV", b = old.get(tag + t.no) || document.createElement(tag);
+    b.dataset.no = t.no;
+    b.className = `tb-acc${["violation", "pause", "limit"].includes(t.level) ? ` is-${t.level}` : ""}`;
     const state = t.since_sec != null ? `${esc(t.state)} <span class="m" data-tick="${t.since_sec}">${dur(t.since_sec + elapsed())}</span>` : esc(t.state);
-    return `<div class="tb-acc${frame}"><div class="n">${esc(t.name)}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
-      t.lines.map(l => `<div class="p">${l ? esc(l) : "&nbsp;"}</div>`).join("") + "</div>";
-  }).join("") : `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`;
+    put(b, `<div class="n">${esc(t.name)}${many ? PICKED : ""}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
+      t.lines.map(l => `<div class="p">${l ? esc(l) : "&nbsp;"}</div>`).join(""));
+    if (many) {
+      b.type = "button";
+      b.setAttribute("aria-pressed", t.no === only);
+      b.title = t.no === only ? "Show all accounts" : `Show only ${t.name}`;
+    }
+    return b;
+  });
+  for (const b of [...box.children]) if (!now.includes(b)) b.remove();
+  now.forEach((b, i) => { if (box.children[i] !== b) box.insertBefore(b, box.children[i] || null); });
+  if (had !== document.activeElement && box.contains(had)) had.focus({preventScroll: true});  // the blocks changed places
 }
 
 // Price R (D90): the scale grows to hold the stop, the price range, the exits and the price, with a tick on every
@@ -378,13 +468,13 @@ function rangeBar(b, row, i) {
 }
 
 function positions() {
-  const rows = view.session.positions;
+  const a = alone(), rows = (a || view.session).positions;
   const accs = new Set(rows.flatMap(r => r.accounts)).size;
-  const head = rows.length
+  const head = a ? (rows.length === 1 ? "Open position" : `Open positions · ${rows.length}`) : rows.length
     ? `Open positions · ${rows.length} entr${rows.length === 1 ? "y" : "ies"} on ${accs} account${accs === 1 ? "" : "s"}`
     : "Open positions";
   $("positions").hidden = !rows.length;  // no card for no positions: the accounts say it
-  $("posHead").textContent = head;
+  $("posHead").innerHTML = head + chip(a);
   const scale = rows.some(r => r.bar && r.bar.r);
   $("legendBtn").hidden = !scale;
   $("legend").hidden = !scale || $("legendBtn").getAttribute("aria-expanded") !== "true";
@@ -410,7 +500,7 @@ window.addEventListener("resize", () => { if (view && view.session) positions();
 const ALERTS_SHORT = 8;
 let allAlerts = false;
 function alerts() {
-  const rows = view.session.alerts, long = rows.length > ALERTS_SHORT + 1, more = $("alertsMore");
+  const a = alone(), rows = (a || view.session).alerts, long = rows.length > ALERTS_SHORT + 1, more = $("alertsMore");
   more.hidden = view.alerts == null || !long;
   if (view.alerts == null) {
     $("alertList").innerHTML = '<h2 class="tb-sec">Alerts today</h2><div class="tb-text">Alerts are off for this day.</div>';
@@ -418,7 +508,7 @@ function alerts() {
   }
   more.textContent = allAlerts ? `Show the latest ${ALERTS_SHORT}` : `Show all ${rows.length}`;
   more.setAttribute("aria-expanded", allAlerts);
-  $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
+  $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
     `<div class="tb-row tb-alert is-${LEVEL_NAME[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${words(a.text)}</div>` +
     `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, a.word || LEVEL_NAME[a.level] || LEVEL_NAME.info)}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
@@ -428,9 +518,9 @@ $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts
 // why the first trade in a market has no prices at its entry, and what to do about it (D125)
 const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may show a low MAE and MFE. Start the day with <a href="../plan/">Start session</a> and pick your markets there: their prices are then on before the first entry.';
 function trades() {
-  const rows = view.session.trades;
+  const a = alone(), rows = (a || view.session).trades;
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}</p>` : "";
-  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
+  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)
     const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");
@@ -522,7 +612,8 @@ async function replay() {
 
 function render() {
   if (!view || !view.session) return;
-  casing(); signal(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
+  if (!alone()) only = null;  // first of all: one account left, a new day, another key
+  casing(); signal(); onlyLine(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
     : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Updating from events_${view.day}.jsonl`;
 }
