@@ -227,7 +227,7 @@ python -m blackbox alerts --replay --day 2026-12-02
   for each of the six sounds. A change applies within a few seconds while recording. On top of `volume` the Windows
   volume of the program counts. No sound at all: `self-test` must say `sound: winsound`; then look at the volume mixer.
 - Settings lock (D38): `record` logs the settings in force at every start. After a restart on the same trading day
-  it compares `alerts.toml` with them, rule by rule. A rule whose changes are all stricter (a lower limit, a
+  it compares `alerts.toml` with them, rule by rule, once the data folder holds a trade (D140). A rule whose changes are all stricter (a lower limit, a
   longer pause or window, a rule turned on or added, a louder level, more channels) takes the new settings at once.
   A rule with any looser change (a higher limit, a shorter pause, a rule turned off or removed, a change to times,
   time zones or modes) keeps today's settings until the first start after New York midnight. Outcome bands wait
@@ -382,7 +382,9 @@ python -m blackbox app
 - The Rules tab (stage 9b, D45; a page of its own design since D139): the settings lock on top; four sections, Daily
   limits, Risk & stops, Hours & plan, Tilt, and the result bands. A rule is one line with its level, name, value and
   switch; a click opens its numbers, its level, "Fine tuning" where there is some, "Where it goes", and its name in the
-  file. Rules with other names from a hand-edited file are listed below, as they are. The day summary and the second
+  file. "Quick setup" has four numbers and three questions for the same rules; with no rules chosen yet the tab opens with
+  them as "Your first rules" (D140), and `first_rules.json` beside `alerts.toml` keeps the answers. Rules with other names
+  from a hand-edited file are listed below, as they are. The day summary and the second
   recipient are in Settings, Notifications, with their own Save and the same lock. The sounds have their own card in
   Settings, saved at once and never locked.
   The bar at the bottom counts the edits, and which apply at the next start (tighter) or wait for the next trading day

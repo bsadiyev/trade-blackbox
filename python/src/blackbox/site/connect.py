@@ -13,6 +13,7 @@ from typing import Any
 
 from nacl.public import PublicKey
 
+from ..inbox import RULES_FILE
 from .accounts import AccountError, Accounts, Session
 from .disk import DiskGuard
 from .keys import NOTICE_VERSION, KeyFormError, check_key, masked, seal
@@ -148,6 +149,11 @@ class KeyService:
             return {"state": "none", "since_ms": None}
         return {"state": str(worker.get("state")), "since_ms": worker.get("since_ms")}
 
+    def _has_rules(self, user_id: int) -> bool:
+        """Rules were set with an earlier key: they stay with the next one (D140)."""
+        folder = self.traders / str(user_id) if self.traders is not None else None
+        return folder is not None and (folder / RULES_FILE).is_file()
+
     def state(self, s: Session) -> dict[str, Any]:
         row = self._row(s.user_id)
         notice = self.store.one(
@@ -160,6 +166,7 @@ class KeyService:
             "notice_version": NOTICE_VERSION,
             "notice_confirmed_ms": notice["confirmed_ms"] if notice else None,
             "second_step": s.totp_on,
+            "rules": self._has_rules(s.user_id),
             "waiting": None if row else self.waiting(s.user_id),
             "key": (
                 {

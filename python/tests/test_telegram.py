@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fakes import FakeRest, FakeWs, wait_for
+from fakes import FakeRest, FakeWs, earlier_trade, wait_for
 from test_alerts import long_trade, loss
 from test_live_alerts import Clock, arrived, file_alerts, make, run_live
 from test_rebuild import T0
@@ -447,6 +447,7 @@ def test_lock_record_round_trip_and_records_before_stage_8(tmp_path):
 
 def test_restart_with_the_second_recipient_removed_keeps_it(tmp_path):
     log = tmp_path / "events_2026-12-09.jsonl"
+    earlier_trade(tmp_path)
     _, first = lock_for_day(_settings(True), log)
     log.write_text(
         json.dumps({"recv_ms": T0, "src": "meta", "frame": {"type": "alert_settings", **first}})

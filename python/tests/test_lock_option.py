@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 
+from fakes import earlier_trade
 from test_alerts import S, long_trade
 from test_day_plan import only, timed, version
 from test_live_alerts import Clock, file_alerts, run_live
@@ -87,6 +88,7 @@ def test_an_older_record_without_the_lock_was_locked(tmp_path):
     old = record(T0, trades(2))
     del old["frame"]["effective"]["lock"]
     log.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    earlier_trade(tmp_path)
     effective, _ = lock_for_day(trades(5), log)
     assert effective.locked and effective.rules[-1].settings["max"] == 2
     effective, _ = settings_for_new_day(trades(5), log)  # the next trading day

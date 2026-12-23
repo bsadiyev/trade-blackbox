@@ -18,6 +18,7 @@ MODULES = (
     "blackbox.accounts",
     "blackbox.alerts.editor",
     "blackbox.alerts.engine",
+    "blackbox.alerts.first",
     "blackbox.alerts.layout",
     "blackbox.alerts.live",
     "blackbox.alerts.lock",

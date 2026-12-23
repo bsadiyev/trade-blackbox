@@ -11,6 +11,7 @@ import time
 
 import httpx
 import pytest
+from fakes import earlier_trade
 
 from blackbox import app as appmod
 from blackbox.app import App, Console, Recorder, check_key, make_server
@@ -480,7 +481,8 @@ def test_rules_state_and_save_through_the_page(served):
     r = _post(app, client, "/api/rules/preview", {"settings": form}).json()
     edits = [{"rule": "max_trades", "text": "Max trades per day: on", "waits": False}]
     assert r["ok"] is True
-    assert r["preview"] == {"first": True, "locked": True, "changes": [], "edits": edits}
+    free = {"first": True, "traded": False, "locked": True, "changes": []}
+    assert r["preview"] == {**free, "edits": edits}
     assert not app.store.alerts_path.exists()  # a preview writes nothing
 
     r = _post(app, client, "/api/rules/save", {"settings": form}).json()
@@ -513,6 +515,7 @@ def test_rules_preview_uses_the_lock_of_today_in_the_data_folder(served, monkeyp
     day = client.get("/api/rules", headers=_cookie(app)).json()["day"]
     log = tmp_path / "data" / f"events_{day}.jsonl"
     frame = {"type": "alert_settings", **record}
+    earlier_trade(log.parent)
     log.write_text(json.dumps({"recv_ms": 1, "src": "meta", "frame": frame}) + "\n", "utf-8")
 
     form = client.get("/api/rules", headers=_cookie(app)).json()["current"]
@@ -559,6 +562,7 @@ def test_rules_state_lists_changes_held_back_until_the_next_day(served):
     day = client.get("/api/rules", headers=_cookie(app)).json()["day"]
     log = tmp_path / "data" / f"events_{day}.jsonl"
     frame = {"type": "alert_settings", **record}
+    earlier_trade(log.parent)
     log.write_text(json.dumps({"recv_ms": 1, "src": "meta", "frame": frame}) + "\n", "utf-8")
     # no file yet: the limit in force today would be removed, which waits too
     [removed] = client.get("/api/rules", headers=_cookie(app)).json()["pending"]

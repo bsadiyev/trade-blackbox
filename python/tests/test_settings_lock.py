@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from fakes import FakeRest, FakeWs, wait_for
+from fakes import FakeRest, FakeWs, earlier_trade, wait_for
 from test_alerts import FIXTURES
 from test_rawlog import lines_of
 from test_record import handshake, idle, rest_ok, run_record, stop
@@ -130,6 +130,7 @@ def test_outcome_changes_wait_and_sounds_apply(tmp_path):
 
 def test_lock_for_day_reads_the_last_settings_of_the_log(tmp_path):
     log_path = tmp_path / "events_2026-12-09.jsonl"
+    earlier_trade(tmp_path)
     first, record = lock_for_day(parse({}), log_path)  # no log yet: nothing to lock against
     assert record["first"] and record["changes"] == []
     assert "type" not in record["effective"]

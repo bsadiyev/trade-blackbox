@@ -19,6 +19,9 @@ the settings the day ran with and since when, so what was broken before stays br
 wait for the next trading day either way: the second recipient turned off, `after_violations` made
 looser, and the outcome bands, so that one day is measured with one measure.
 
+It starts with the first trade ever recorded in the trader's folder (`traded`, D140): until then
+no rule has judged anything, so every change applies at once and none is on the day's record.
+
 On a marked day (D57) `after_violations` is also held at the first start: the settings in force
 the day before apply if they mark the day and the new ones are looser.
 """
@@ -29,18 +32,64 @@ import json
 import re
 from collections.abc import Iterable
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from ..marked import RULE as MARK_RULE
 from ..marked import alerts_before, mark
-from ..rebuild import read_log
+from ..rebuild import _Builder, read_log
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
 from .params import FREE, Param, SettingsError, compare
 from .settings import LOCK_PARAMS, TELEGRAM_PARAMS, Settings, parse
 
 LOCK_META = "alert_settings"
 OFF_META = "alerts_off"
+_DAY_FILE = re.compile(r"(?:events_(\d{4}-\d\d-\d\d)\.jsonl(?:\.gz)?|fills_(\d{4}-\d\d-\d\d)\.csv)")
+
+
+@lru_cache(maxsize=1024)
+def _has_fill(path: Path, size: int, mtime_ns: int) -> bool:
+    """size, mtime_ns: a log that did not grow is not read again."""
+    builder = _Builder()
+    for rec in read_log(path, market=False):
+        builder.feed(rec)
+        if builder.fills:
+            return True
+    builder.flush()
+    return bool(builder.fills)
+
+
+def traded(log_path: Path) -> bool:
+    """Whether the folder of `log_path` has a trade up to that day: from the first one on, the
+    settings lock holds (D140). A closed day is told by its table of fills, without its log."""
+    logs, tables = {}, {}
+    last = _DAY_FILE.fullmatch(log_path.name)
+    try:
+        for path in log_path.parent.iterdir():
+            m = _DAY_FILE.fullmatch(path.name)
+            if m and not (last and (m[1] or m[2]) > last[1]):
+                (logs if m[1] else tables)[m[1] or m[2]] = path
+    except OSError:
+        return False
+    for _, table in sorted(tables.items(), reverse=True):
+        try:
+            with open(table, "rb") as fh:
+                if fh.readline() and fh.readline():
+                    return True
+        except OSError:
+            continue  # being written again
+    for day, log in sorted(logs.items(), reverse=True):
+        # a log is compressed after its tables were written, so an empty table is the answer
+        if day in tables and log.suffix == ".gz":
+            continue
+        try:
+            seen = log.stat()
+            if _has_fill(log, seen.st_size, seen.st_mtime_ns):
+                return True
+        except (OSError, EOFError):
+            continue  # compressed or removed meanwhile, or damaged
+    return False
 
 
 def _change(
@@ -202,18 +251,19 @@ def in_force(
 ) -> tuple[Settings, list[dict[str, Any]], bool]:
     """`new` under the lock: against `previous`, the day's last `alert_settings` record, or, at the
     day's first start, against the day before on a marked day. Returns the settings in force, the
-    changes, and whether nothing was locked."""
-    locked = settings_from_record(previous["effective"]) if previous else None
+    changes, and whether nothing was locked, as before the first trade ever (D140)."""
+    held = previous is not None and traded(log_path)
+    locked = settings_from_record(previous["effective"]) if held else None
     if locked is None:
         before = _mark_lock(log_path)
         if before is None:
             return new, [], True
         # only what the mark rests on is held; every other setting is free at a day's first start
-        held = next(s for s in before.rules if s.name == MARK_RULE)
+        rule = next(s for s in before.rules if s.name == MARK_RULE)
         telegram = dict(new.telegram)
-        if held.settings["action"] == "message":
+        if rule.settings["action"] == "message":
             telegram["second_recipient"] = before.telegram["second_recipient"]
-        rules = [held if s.name == MARK_RULE else s for s in new.rules]
+        rules = [rule if s.name == MARK_RULE else s for s in new.rules]
         locked = Settings(new.outcome, rules, new.source, new.sound, telegram, new.lock)
         effective, changes = apply_lock(locked, new)
         return effective, changes, not changes

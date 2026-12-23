@@ -22,6 +22,11 @@ Script = Callable[[ServerConnection, int], Awaitable[None]]
 FAKE_KEY = "fp_test_" + "FAKEkey" + "0nly" + "4tests" + "Zq9x"
 
 
+def earlier_trade(folder: Path) -> None:
+    """The folder of a trader who has traded before, so the settings lock holds (D140)."""
+    folder.joinpath("fills_2026-01-05.csv").write_text("trading_day\n2026-01-05\n", "utf-8")
+
+
 class FakeWs:
     """WebSocket server; ``script(ws, n)`` handles the n-th connection (0-based)."""
 

@@ -48,7 +48,8 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
    **Overview** opens.
 5. **Overview** says "Recording" and the header shows **REC**: from now on every trade is recorded, day and night, also
    with the browser closed.
-6. Set your limits on **Rules**, then plan the day: see [A trading day, step by step](#a-trading-day-step-by-step).
+6. The first time **Your first rules** opens before that: see [Once: your rules](#once-your-rules). Then plan the day:
+   [A trading day, step by step](#a-trading-day-step-by-step).
 
 If the recording stops for more than 5 minutes, you get an email, and another one when it is back; trades that closed or
 changed in between are flagged. No more than two interruptions within 24 hours are told this way. If the firm refuses
@@ -57,7 +58,8 @@ look for **REC** in the header before you trade.
 
 When every place is taken, you join a waiting list: the page shows your number, and an email tells you when a place is
 ready. **Disconnect the key** in **Settings** stops the recording and removes the key from the website; your recorded
-days stay. To go from a sandbox key to a live one, disconnect the first key, then connect the other. To end a key
+days and your rules stay. To go from a sandbox key to a live one, disconnect the first key, then connect the other, and
+check the four numbers in **Rules → Quick setup** if the new account has another size. To end a key
 itself, revoke it at the firm.
 
 ### The Windows program
@@ -88,6 +90,15 @@ All times are New York time. The trading day changes at midnight in New York, wh
 
 ### Once: your rules
 
+With a new account **Your first rules** comes first, on the website right after the key, in the program on the tab
+**Rules**. It asks for four numbers you know already, your usual risk, the most you want to lose in a day, the most trades
+and the length of a session, and three questions about your habits. A number left empty is no limit. "It happens" lets the
+rule warn you, "Rarely" makes it a quiet note. The list at the bottom shows what you start with. Press **Start with these
+rules**, or **I'll set them myself** to go through all of them. Later the same four numbers and three questions are in
+**Rules → Quick setup**.
+
+To set the rules one by one:
+
 1. Open **Rules**.
 2. Under **Daily limits**, switch on the ones you want: trades, losing trades, the loss in USD or R, rule breaks. A limit
    does nothing until it is switched on. A click on a rule opens its numbers.
@@ -99,7 +110,8 @@ All times are New York time. The trading day changes at midnight in New York, wh
 5. The bar at the bottom says how many changes there are and which wait for tomorrow. Press **Review & save**, read the
    list, then **Save**. **Undo** takes back everything not saved.
 
-Your rules are protected by the **Settings lock**. A stricter rule applies at once: in the program at the next
+Your rules are protected by the **Settings lock**. It starts with your first trade; until then every change applies at
+once. From then on a stricter rule applies at once: in the program at the next
 **Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
 lifted in the middle of a bad session. While a looser value waits, its rule shows the one that holds today: "from
 tomorrow, today: 5 trades". The switch at the top of **Rules** turns the lock off, from the next trading day. Without

@@ -29,6 +29,9 @@
   .tb-pr.is-head > span:last-child { display: none; }
   .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
   .bad { color: var(--violation); font-size: 13px; margin: 0; }
+  .tb-dp-news { margin: 0; padding: 12px 18px; border-radius: 14px; background: var(--value-chip); font-size: 14px; }
+  .tb-dp-news[hidden] { display: none; }
+  .tb-dp-news a { color: inherit; }
   .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
   .msg.is-bad { color: var(--violation); }
   /* the session's markets on the hosted version (stage H4 part C3) */
@@ -60,6 +63,7 @@
   <div class="tb-dp-head"><div><h1 class="signal-m">Today's plan</h1><p id="sub"></p></div><div class="tb-dp-day" id="day"></div></div>
   <div class="tb-dp-banner" id="banner" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span id="bannerText"></span></div>
   <p class="bad" id="error" hidden></p>
+  <p class="tb-dp-news" id="news" role="status" hidden></p>
   <div class="tb-flags" id="marked" hidden></div>
   <section class="tb-card tb-dp-last" id="last" aria-label="From your last check-out" hidden></section>
   <section class="tb-card" aria-label="The plan">
@@ -496,6 +500,18 @@ function render() {
   check();
 }
 
+// said once, after the first rules (D140); an old line of this tab is let go
+function firstRules() {
+  let done = null;
+  try { done = JSON.parse(sessionStorage.getItem("tb-first-rules")); sessionStorage.removeItem("tb-first-rules"); } catch (e) { return; }
+  if (!done || Date.now() - done.at > 600000) return;
+  $("news").innerHTML = (!done.applied ? "<b>Your rules are saved.</b> They apply as soon as the recorder starts."
+    : `<b>${Number(done.count)} rules are on.</b> ` + (done.numbers ? "Your numbers are already in the plan: pick the markets and start the session."
+      : "You gave no numbers, so today has no limits yet. Pick the markets and start the session."))
+    + ' <a href="../#rules">See the rules</a>';
+  $("news").hidden = false;
+}
+
 async function load() {
   try {
     const r = await fetch("../api/plan", {cache: "no-store"});
@@ -504,6 +520,7 @@ async function load() {
     if (plan.markets) markOffered(plan.day);  // shown once: the screens open as usual for the rest of the day
     if (plan.now_ms) skew = plan.now_ms - Date.now();  // the website's demo runs on its own clock
     render();
+    firstRules();
   } catch (e) {
     $("form").hidden = false;
     say(false, "The plan did not load: open this page from the app page.");
