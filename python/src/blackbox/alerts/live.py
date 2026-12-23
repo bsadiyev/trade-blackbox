@@ -87,7 +87,7 @@ class LiveAlerts:
         self.sound = sound
         # the settings file, looked at while recording: a change of `[sound]` applies at once (D134)
         self.sound_file: Path | None = None
-        self.sound_seen: int | None = None
+        self.sound_seen: bytes | None = None
         self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
         self.env = ""  # of the key `record` runs with (D114), known before its `start` is written
@@ -224,13 +224,16 @@ class LiveAlerts:
     def _look_at_sounds(self) -> None:
         if self.sound is None or self.sound_file is None:
             return
+        # the text, not the time of the file: on Windows two writes in a row may carry one time
         try:
-            stamp = self.sound_file.stat().st_mtime_ns
+            text = self.sound_file.read_bytes()
+        except FileNotFoundError:
+            text = None
         except OSError:
-            stamp = None
-        if stamp == self.sound_seen:
+            return  # held by another program for a moment: the next look reads it
+        if text == self.sound_seen:
             return
-        self.sound_seen = stamp
+        self.sound_seen = text
         try:
             self.sound.configure(load(self.sound_file).sound)
         except SettingsError:

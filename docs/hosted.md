@@ -145,13 +145,15 @@ browser ── web ──reads──────────── traders/<id>/
   trading day. For a trader who turned the lock off a looser rule counts from the moment of saving on (D105). The
   worker replays the day with them without restarting the recording.
 - The alert sounds (D134) are played by the open session screen, also in a background tab; the worker writes the view at
-  once when an alert comes or a cause is gone. The card "Sounds" is on `/app` once a key is connected; its choices reach
-  the worker as an input and replay nothing. The demo is silent.
+  once when an alert comes or a cause is gone. The card "Sounds" is on `/app#sounds` once a key is connected; its choices
+  reach the worker as an input and replay nothing. The demo is silent.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
 - The website adds a bar of links under the casing and its stripes on every page under `/my/` and `/demo/`, and on
   the day reports: session screen, overview, plan, rules, reports, settings. A page opened from a tab marks
   that tab (the check-out marks Reports). The PC pages stay without it: the bar is added when the website serves
-  them. For a trader with a key the Settings tab is the account page `/app`, with the same bar (D88).
+  them. For a trader with a key the Settings tab is the account page `/app`, with the same bar (D88). Its
+  sections have addresses of their own, `/app#connection`, `#sounds`, `#account` and `#feedback`, which the sign-in
+  keeps; the emails link to them (D135).
 - With a key the overview `/my/` is home (D88): the recording, the trading day (plan, session, alerts, check-out),
   the display switches and a line to the demo. The session and the alerts are those of the key in use; the other
   environment of the day has one line (D117).

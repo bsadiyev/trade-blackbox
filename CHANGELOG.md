@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — Settings of the website in sections (D135)
+- Settings has a menu: Connection, Sounds, Account & Security, Send feedback. Each section has an address of its own, for
+  example `/app#sounds`, and the emails lead to the right one, also through the sign-in.
+- Email, password and the second step are rows of one card, "Sign-in". A row opens its form with "Change", one at a time;
+  "Cancel" or Esc closes and empties it.
+- The button of every form in Settings waits until its fields are filled. "Sign out everywhere else" shows with two or
+  more other devices.
+- When the sounds cannot be loaded, the page says so.
+- Website and program: a filled button that waits is quieter, the outline of buttons in the light theme is softer, and in
+  the card "Sounds" the loudspeaker is lit while its sound plays.
+
 ### 2026-12-23 — Alert sounds modeled on an airplane, also on the website (D134)
 - Six sounds of its own in place of the Windows sounds: a pause, a broken rule, the day's limit, an entry after the
   limit, an entry without a day plan, and information, which is off by default. A position without a stop has the sound

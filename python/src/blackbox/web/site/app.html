@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Account · Trade Blackbox</title>
+<title>Settings · Trade Blackbox</title>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
@@ -18,26 +18,35 @@
 <div class="tb-stripes"></div>
 <!--SITE_NAV-->
 <main class="page wide">
-<h1 id="pageTitle">Account</h1>
-<p class="lead" id="pageLead">Your account is ready. In the demo your rules are kept with the account.</p>
+<h1>Settings</h1>
+<p class="lead" id="pageLead" hidden>Your account is ready. In the demo your rules are kept with the account.</p>
+<div class="set">
+<nav class="set-nav" id="setNav" aria-label="Settings">
+<a href="#connection">Connection</a>
+<a href="#sounds" id="navSounds" hidden>Sounds</a>
+<a href="#account"><span class="long">Account &amp; Security</span><span class="short">Account</span></a>
+<a href="#feedback" class="apart"><span class="long">Send feedback</span><span class="short">Feedback</span></a>
+</nav>
+<div>
 
-<section class="tb-card" id="demoCard" aria-labelledby="hDemo">
+<div class="set-pane" id="paneConnection" hidden>
+<p class="set-tip" id="soundsTip" hidden>Sounds can be set once a key is connected.</p>
+<section class="tb-card" id="demoCard" aria-labelledby="hDemo" hidden>
 <h2 id="hDemo">Demo session</h2>
 <p>A recorded sandbox day, replayed on the live session screen: trades, alerts, pauses and the day plan as they happen. Change the rules and replay the day to see what they do.</p>
 <div class="row"><wa-button href="/demo/dashboard/" variant="neutral" appearance="accent" pill>Open the session screen</wa-button><wa-button href="/demo/" appearance="outlined" pill>Rules and reports</wa-button><wa-button href="/demo/#guide" appearance="outlined" pill>Quick start</wa-button></div>
 </section>
-
 <section class="tb-card" aria-labelledby="hKey">
 <h2 id="hKey">API key</h2>
 <p id="keyClosed" hidden>Connecting a key is not open on this server yet. The demo works without one.</p>
-<div id="keyOn" hidden class="narrow">
-<p class="ok">Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span id="keyAdded"></span></p>
+<div id="keyOn" hidden class="col">
+<p>Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span id="keyAdded"></span></p>
 <p id="keyRec"></p>
 <p>The site keeps only this mask; the key itself is kept encrypted and is never shown again. To stop its use at once, revoke it at the firm too.</p>
 <p class="msg" id="dropMsg"></p>
 <div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button></div>
 </div>
-<div id="keyForm" hidden class="narrow">
+<div id="keyForm" hidden class="col">
 <p class="msg" id="keyWait" hidden></p>
 <div class="notice" id="notice" data-notice="__NOTICE_VERSION__">
 <p><b>Before you connect a key</b></p>
@@ -50,102 +59,108 @@
 </ul>
 <p class="when" id="noticeSeen" hidden></p>
 </div>
-<p class="hint">How your data is kept, and what a beta means: <a href="/privacy" target="_blank" rel="noopener">Privacy and beta terms</a>.</p>
-<wa-checkbox id="tickNotice">I have read this notice and accept it</wa-checkbox>
+<p class="hint">How your data is kept, and what a beta means: <a class="go" href="/privacy" target="_blank" rel="noopener">Privacy and beta terms →</a></p>
+<wa-checkbox id="tickNotice" class="part">I have read this notice and accept it</wa-checkbox>
 <wa-checkbox id="tickReadOnly">My key is Read Only</wa-checkbox>
-<wa-radio-group id="keyEnv2" label="Environment" orientation="horizontal"></wa-radio-group>
-<p class="msg" id="liveNeeds" hidden>A live key needs the second step at sign-in: turn it on below first.</p>
-<wa-input id="keyText" type="password" label="API key" autocomplete="off" spellcheck="false" password-toggle hint="Paste the whole key. It is checked with the firm by one read request."></wa-input>
+<wa-radio-group id="keyEnv2" class="part" label="Environment" orientation="horizontal"></wa-radio-group>
+<p class="msg" id="liveNeeds" hidden>A live key needs the second step at sign-in: turn it on in <a href="#account">Account &amp; Security</a>.</p>
+<wa-input id="keyText" class="part" type="password" label="API key" autocomplete="off" spellcheck="false" password-toggle hint="Paste the whole key. It is checked with the firm by one read request."></wa-input>
 <p class="msg" id="keyMsg"></p>
 <div><wa-button id="keyGo" variant="neutral" appearance="accent" pill disabled>Connect the key</wa-button></div>
 </div>
 </section>
+</div>
 
+<div class="set-pane" id="paneSounds" hidden>
 <section class="tb-card" id="soundCard" aria-label="Sounds" hidden></section>
+<section class="tb-card" id="soundFail" aria-labelledby="hSoundFail" hidden>
+<h2 id="hSoundFail">Sounds</h2>
+<p class="msg bad">The sounds could not be loaded. Reload the page.</p>
+</section>
+</div>
 
-<section class="tb-card" aria-labelledby="hEmail">
-<h2 id="hEmail">Email</h2>
-<p>Signed in as <b id="emailNow"></b>.</p>
-<div class="narrow" id="emForm">
+<div class="set-pane" id="paneAccount" hidden>
+<section class="tb-card set-rows" aria-labelledby="hSignin">
+<h2 id="hSignin">Sign-in</h2>
+<div class="set-row">
+<div class="set-line"><h3>Email</h3><div class="v"><span id="emailNow"></span><p class="msg" id="emDone" role="status"></p></div><div class="act"><wa-button id="emOpen" appearance="outlined" pill>Change<span class="sr"> the email address</span></wa-button></div></div>
+<div class="narrow set-form" id="emForm" hidden>
 <wa-input id="emNew" type="email" label="New address" autocomplete="email"></wa-input>
 <wa-input id="emPw" type="password" label="Your password" autocomplete="current-password" password-toggle></wa-input>
 <p class="msg" id="emMsg"></p>
-<div><wa-button id="emGo" appearance="outlined" pill>Change the address</wa-button></div>
+<div class="row"><wa-button id="emGo" variant="neutral" appearance="accent" pill disabled>Change the address</wa-button><wa-button data-cancel appearance="plain" pill>Cancel</wa-button></div>
 </div>
-</section>
-
-<section class="tb-card" aria-labelledby="hPw">
-<h2 id="hPw">Password</h2>
-<div class="narrow" id="pwForm">
+</div>
+<div class="set-row">
+<div class="set-line"><h3>Password</h3><div class="v"><span aria-hidden="true">••••••••••••</span><p class="msg" id="pwDone" role="status"></p></div><div class="act"><wa-button id="pwOpen" appearance="outlined" pill>Change<span class="sr"> the password</span></wa-button></div></div>
+<div class="narrow set-form" id="pwForm" hidden>
 <wa-input id="pwCur" type="password" label="Current password" autocomplete="current-password" password-toggle></wa-input>
 <wa-input id="pwNew" type="password" label="New password" autocomplete="new-password" password-toggle hint="At least 10 characters. Other devices will be signed out."></wa-input>
 <wa-input id="pwNew2" type="password" label="The same again" autocomplete="new-password" password-toggle></wa-input>
 <p class="msg" id="pwMsg"></p>
-<div><wa-button id="pwGo" appearance="outlined" pill>Change the password</wa-button></div>
+<div class="row"><wa-button id="pwGo" variant="neutral" appearance="accent" pill disabled>Change the password</wa-button><wa-button data-cancel appearance="plain" pill>Cancel</wa-button></div>
 </div>
-</section>
-
-<section class="tb-card" aria-labelledby="hSecond">
-<h2 id="hSecond">Second step at sign-in</h2>
-<div id="secondOff" hidden class="narrow">
-<p>Off. With it on, signing in also asks for a code from an authenticator app on your phone. It will be needed before a live key can be connected.</p>
-<p class="msg" id="secondMsg"></p>
-<div><wa-button id="secondStart" variant="neutral" appearance="accent" pill>Turn on</wa-button></div>
 </div>
-<div id="secondSetup" hidden class="narrow">
+<div class="set-row">
+<div class="set-line"><h3>Second step</h3><div class="v"><span id="secondNow"></span><small id="secondHint"></small><p class="msg" id="secondMsg"></p></div><div class="act"><wa-button id="secondStart" variant="neutral" appearance="accent" pill hidden>Turn on<span class="sr"> the second step</span></wa-button><wa-button id="offOpen" appearance="outlined" pill hidden>Turn off<span class="sr"> the second step</span></wa-button></div></div>
+<div class="narrow set-form" id="secondSetup" hidden>
 <p>1. Scan this code with an authenticator app, or type the key by hand.</p>
 <div class="qr" id="qr"></div>
 <p class="secret" id="secret"></p>
 <p>2. Type the 6-digit code the app shows.</p>
 <wa-input class="mono" id="setupCode" label="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></wa-input>
 <p class="msg" id="setupMsg"></p>
-<div><wa-button id="secondEnable" variant="neutral" appearance="accent" pill>Turn on</wa-button></div>
+<div class="row"><wa-button id="secondEnable" variant="neutral" appearance="accent" pill disabled>Turn on</wa-button><wa-button data-cancel appearance="plain" pill>Cancel</wa-button></div>
 </div>
-<div id="secondCodes" hidden class="narrow">
+<div class="narrow set-form" id="secondCodes" hidden>
 <p><b>Save these recovery codes.</b> Each one signs you in once if the phone is lost. They are shown only now.</p>
 <div class="codes" id="codes"></div>
 <div><wa-button id="codesDone" variant="neutral" appearance="accent" pill>I saved them</wa-button></div>
 </div>
-<div id="secondOn" hidden class="narrow">
-<p class="ok">On. Recovery codes left: <span id="recoveryLeft"></span>.</p>
+<div class="narrow set-form" id="secondOff" hidden>
 <p>To turn it off, give your password and a current code.</p>
 <wa-input id="offPw" type="password" label="Password" autocomplete="current-password" password-toggle></wa-input>
 <wa-input class="mono" id="offCode" label="Code or recovery code" autocomplete="one-time-code"></wa-input>
 <p class="msg" id="offMsg"></p>
-<div><wa-button id="secondDisable" appearance="outlined" pill>Turn off</wa-button></div>
+<div class="row"><wa-button id="secondDisable" appearance="outlined" pill disabled>Turn off</wa-button><wa-button data-cancel appearance="plain" pill>Cancel</wa-button></div>
+</div>
 </div>
 </section>
-
 <section class="tb-card" aria-labelledby="hDev">
 <h2 id="hDev">Devices</h2>
 <ul class="devices" id="devices"></ul>
-<div><wa-button id="others" appearance="outlined" pill hidden>Sign out everywhere else</wa-button></div>
+<div id="othersRow" hidden><wa-button id="others" appearance="outlined" pill>Sign out everywhere else</wa-button></div>
 </section>
-
-<section class="tb-card" aria-labelledby="hFeedback">
-<h2 id="hFeedback">Send feedback</h2>
-<p>What is unclear, broken or missing? It goes to the author of Trade Blackbox, who may answer by email. Never paste a key or a password.</p>
-<div class="narrow" id="fbForm">
-<label for="fbText">Your message</label>
-<textarea id="fbText" rows="5" maxlength="3000"></textarea>
-<p class="msg" id="fbMsg"></p>
-<div><wa-button id="fbGo" appearance="outlined" pill>Send feedback</wa-button></div>
-</div>
-</section>
-
 <section class="tb-card" aria-labelledby="hDelete">
 <h2 id="hDelete">Delete everything</h2>
-<div class="narrow" id="delOff">
+<div class="col" id="delOff">
 <p>Ask for the deletion of your account, your key and all your recorded data. It is done within 7 days, and you get an email when it is done. Until then you can cancel.</p>
 <p class="msg" id="delMsg"></p>
-<div class="row"><wa-button id="delAsk" appearance="outlined" pill>Request deletion</wa-button><wa-button id="delSure" variant="danger" pill hidden>Yes, delete everything</wa-button></div>
+<div class="row"><wa-button id="delAsk" variant="danger" appearance="outlined" pill>Request deletion</wa-button><wa-button id="delSure" variant="danger" pill hidden>Yes, delete everything</wa-button></div>
 </div>
-<div class="narrow" id="delOn" hidden>
-<p><b>Deletion requested on <span id="delWhen"></span>.</b> It is done within 7 days, and you get an email when it is done. Recording goes on until then; to stop it now, disconnect the key above.</p>
+<div class="col" id="delOn" hidden>
+<p><b>Deletion requested on <span id="delWhen"></span>.</b> It is done within 7 days, and you get an email when it is done. Recording goes on until then; to stop it now, disconnect the key in <a href="#connection">Connection</a>.</p>
 <p class="msg" id="delCancelMsg"></p>
 <div><wa-button id="delCancel" appearance="outlined" pill>Cancel the request</wa-button></div>
 </div>
 </section>
+</div>
+
+<div class="set-pane" id="paneFeedback" hidden>
+<section class="tb-card" aria-labelledby="hFeedback">
+<h2 id="hFeedback">Send feedback</h2>
+<p>What is unclear, broken or missing? It goes to the author of Trade Blackbox, who may answer by email. Never paste a key or a password.</p>
+<div class="col" id="fbForm">
+<label for="fbText">Your message</label>
+<textarea id="fbText" rows="5" maxlength="3000"></textarea>
+<p class="msg" id="fbMsg" role="status"></p>
+<div><wa-button id="fbGo" variant="neutral" appearance="accent" pill disabled>Send feedback</wa-button></div>
+</div>
+</section>
+</div>
+
+</div>
+</div>
 </main>
 <footer class="ft">Independent tool, not the software of any prop firm. Works with a read-only key · v__BLACKBOX_VERSION__ · <a href="/privacy">Privacy and beta terms</a></footer>
 </body>

@@ -58,7 +58,7 @@ APPLY_WAIT_S = 3.0  # an answer waits this long for the worker to apply an input
 QUEUE_MAX = 100  # inputs waiting for a worker that is down
 REPORTS_SHOWN = 14
 REPORT_LATE_MS = 3_600_000  # the last of a full server is written about 20 minutes after midnight
-NO_KEY = "Connect a read-only API key on the account page: recording starts with it."
+NO_KEY = "Connect a read-only API key in Settings: recording starts with it."
 
 
 def _prices_of(markets: list[str]) -> str:

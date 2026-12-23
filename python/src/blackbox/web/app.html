@@ -770,7 +770,7 @@ function renderSite(s) {
     $("siteText").textContent = d.own
       ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are in Settings."
       : d.signed_in
-      ? "Your rules and the process mode are kept with your account. The email address, the password, the second step and the devices are on the account page."
+      ? "Your rules and the process mode are kept with your account. The email address, the password, the second step and the devices are in your account settings."
       : "What you change in the demo is gone when the demo ends. With an account your rules are kept, and later a read-only key can be connected.";
     const links = $("siteLinks");
     const go = (text, href, main) => {

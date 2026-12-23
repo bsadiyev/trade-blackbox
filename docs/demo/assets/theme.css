@@ -91,7 +91,7 @@
   --wa-color-neutral-fill-loud: #111317;   --wa-color-neutral-on-loud: #ffffff;
   --wa-color-neutral-fill-normal: #e9ebee; --wa-color-neutral-on-normal: #111317;
   --wa-color-neutral-fill-quiet: #f1f2f4;  --wa-color-neutral-on-quiet: #5f6873;
-  --wa-color-neutral-border-loud: #5f6873; --wa-color-neutral-border-normal: #c4c9cf; --wa-color-neutral-border-quiet: #e3e6ea;
+  --wa-color-neutral-border-loud: #868e98; --wa-color-neutral-border-normal: #c4c9cf; --wa-color-neutral-border-quiet: #e3e6ea;
   --wa-color-success-fill-loud: #0d7a43;   --wa-color-success-on-loud: #ffffff;
   --wa-color-success-fill-normal: #e3f6ec; --wa-color-success-on-normal: #0d7a43;
   --wa-color-success-fill-quiet: #f0faf4;  --wa-color-success-on-quiet: #0d7a43;
@@ -109,6 +109,13 @@
   --wa-color-neutral-fill-loud: #8e2ba3;   --wa-color-neutral-on-loud: #ffffff;
   --wa-color-neutral-fill-normal: #f6e6fa; --wa-color-neutral-on-normal: #7d2390;
   --wa-color-neutral-border-loud: #8e2ba3; --wa-color-neutral-border-normal: #d7a6e3;
+}
+
+/* A filled button that waits for the form is quiet, its text still readable; its thin outline and lighter ground tell it
+   from a grey button that can be pressed (D135) */
+.tb-theme wa-button[disabled][appearance~="accent"], .tb-theme wa-button[disabled][appearance~="accent"]::part(base) { opacity: 1; }
+.tb-theme wa-button[disabled][appearance~="accent"]::part(base) {
+  background: var(--surface-2); border-color: var(--line); color: color-mix(in srgb, var(--text-2) 72%, var(--surface-3));
 }
 
 /* Numbers: monospaced, tabular */
@@ -639,6 +646,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-sounds-h { display: grid; grid-template-columns: minmax(0, 1fr) 300px auto; gap: 4px 24px; align-items: center; }
 .tb-sounds .tb-sounds-lead { color: var(--text-2); }
 .tb-sounds .tb-sounds-sw { display: flex; align-items: center; height: 44px; padding: 0; font-weight: 600; }
+.tb-card.tb-sounds .tb-sounds-h :is(label, .tb-sounds-sw) { font-weight: 400; }
 .tb-sounds-sw i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--band); }
 .tb-sounds-sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: left 0.12s; }
 .tb-sounds-sw[aria-checked="true"] i { background: var(--value-chip); box-shadow: inset 0 0 0 1px var(--value-border); }
@@ -658,7 +666,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-sounds .tb-sounds-ear { width: 44px; height: 44px; margin-right: -12px; padding: 0; justify-self: end; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
 .tb-sounds-ear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tb-sounds .tb-sounds-ear:hover { color: var(--text); background: var(--surface-2); }
-.tb-sounds .tb-sounds-ear.on { color: var(--value); }
+.tb-sounds .tb-sounds-ear.on { color: var(--value); background: var(--value-chip); }
 .tb-sounds .tb-sounds-ear:disabled { opacity: 0.45; cursor: default; background: none; }
 .tb-sounds-modes { width: 264px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-width: 0; margin: 0; padding: 0; border: 0; background: var(--surface-2); border-radius: var(--radius-field); }
 .tb-sounds-modes label { position: relative; width: auto; margin: 0; display: grid; place-items: center; height: 44px; color: var(--text-2); border-radius: var(--radius-field); }
@@ -677,7 +685,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-sounds-own label { display: block; margin-top: 12px; font-size: 13px; }
 .tb-sounds-own input { display: block; width: 100%; box-sizing: border-box; height: 44px; margin-top: 4px; padding: 0 12px; border: 0; border-radius: var(--radius-field); background: var(--surface-2); color: var(--text); font: 14px/1 var(--font-mono); }
 .tb-card.tb-sounds .tb-sounds-msg:not(:empty) { margin-top: 14px; color: var(--violation-ink, var(--violation)); }
-@media (max-width: 640px) {
+@media (max-width: 800px) {
   .tb-sounds-l { row-gap: 8px; }
   .tb-sounds-h { grid-template-columns: minmax(0, 1fr) auto; }
   .tb-sounds-vol { grid-column: 1 / -1; order: 1; }

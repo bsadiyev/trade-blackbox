@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -383,7 +384,9 @@ def test_live_the_settings_file_is_read_again_while_recording(tmp_path):
     write(with_sound(parse({}), {"volume": 40}, files=True), path, "2026-12-23")
     pass_time()
     assert sound.settings["volume"] == 40
+    seen = path.stat().st_mtime_ns
     path.write_text("[sound\n", encoding="utf-8")
+    os.utime(path, ns=(seen, seen))  # two writes in one tick of the clock, as Windows may give them
     pass_time()
     assert sound.settings["volume"] == 40
     assert any("the sounds stay as they were" in s for s in statuses)

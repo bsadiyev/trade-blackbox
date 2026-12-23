@@ -156,7 +156,7 @@ def test_a_refused_key_is_told_at_once_and_once(env):
     w.look(1)
     ((to, subject, text),) = w.mails()
     assert (to, subject) == ("a@example.com", REFUSED)
-    assert f"{SITE}/app" in text and "Read Only" in text
+    assert f"{SITE}/app#connection" in text and "Read Only" in text
     w.look(30)
     # the supervisor starts again and tries the key once more
     w.answers.says(a, False, "running")
@@ -217,7 +217,7 @@ def test_a_recording_that_does_not_come_back_by_itself_says_what_to_do(env):
     assert [m[0] for m in mails] == ["a@example.com", "b@example.com"]
     for _, subject, text in mails:
         assert subject == STOPPED and "does not start again by itself" in text
-        assert "keeps trying" not in text and f"{SITE}/app" in text
+        assert "keeps trying" not in text and f"{SITE}/app#connection" in text
 
 
 def test_a_restart_of_the_website_neither_repeats_nor_forgets(env):

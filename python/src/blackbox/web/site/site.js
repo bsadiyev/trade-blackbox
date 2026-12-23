@@ -29,18 +29,33 @@
 
   function busy(button, on) { button.loading = on; button.disabled = on; }
 
+  // The button waits until `ready()`; what is typed in the form decides it again. Gives the function that looks.
+  function waits(form, button, ready) {
+    const look = () => { button.disabled = !!button.loading || !ready(); };
+    for (const type of ["input", "change"]) form.addEventListener(type, look);
+    look();
+    return look;
+  }
+
   // Run `work` on the button's click and on Enter inside the form.
-  function onSubmit(formId, buttonId, work) {
-    const form = $(formId), button = $(buttonId);
+  function onSubmit(formId, buttonId, work, ready = () => true) {
+    const form = $(formId), button = $(buttonId), look = waits(form, button, ready);
     const go = async (e) => {
       if (e) e.preventDefault();
       if (button.disabled) return;
       busy(button, true);
-      try { await work(); } finally { busy(button, false); }
+      try { await work(); } finally { button.loading = false; look(); }
     };
     button.addEventListener("click", go);
     form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName !== "WA-BUTTON") go(e); });
+    return look;
   }
+
+  const filled = (...ids) => ids.every((id) => raw(id).trim());
+
+  // The sections of Settings, each with an address of its own (D135): /app#sounds.
+  const SECTIONS = ["connection", "sounds", "account", "feedback"];
+  const section = () => { const name = location.hash.slice(1); return SECTIONS.includes(name) ? name : ""; };
 
   function hashToken() {
     const m = /[#&]t=([A-Za-z0-9_-]{20,})/.exec(location.hash);
@@ -77,6 +92,8 @@
 
     signin() {
       let ticket = "";
+      // a mail links to a section of Settings; the browser keeps the section over the redirect to this page
+      const next = (home) => (section() ? `/app#${section()}` : home);
       onSubmit("form", "go", async () => {
         const r = await call("signin", {email: val("email"), password: raw("password"), keep: $("keep").checked});
         if (r.step === "code") {
@@ -87,7 +104,7 @@
           return;
         }
         if (!r.ok) return say("msg", false, r.error);
-        location.assign(r.next);
+        location.assign(next(r.next));
       });
       onSubmit("second", "check", async () => {
         const r = await call("signin/code", {ticket, code: val("code")});
@@ -96,7 +113,7 @@
           if (r.status === 410) setTimeout(() => location.reload(), 2500);
           return;
         }
-        location.assign(r.next);
+        location.assign(next(r.next));
       });
       $("useRecovery").addEventListener("click", (e) => {
         e.preventDefault();
@@ -145,15 +162,72 @@
     },
 
     async app() {
+      // ---- the sections: the menu holds plain links, so "back" works and a section can be linked to
+      let keyed = null;  // whether a key is connected; null: not known yet
+      const go = () => {
+        const want = section(), noSounds = want === "sounds" && !keyed;
+        if (noSounds && keyed === null) return;  // decided when the key is known
+        const name = noSounds || !want ? "connection" : want;
+        if (location.hash && name !== want) history.replaceState(null, "", `#${name}`);
+        $("soundsTip").hidden = !noSounds;
+        for (const one of SECTIONS) $(`pane${one[0].toUpperCase()}${one.slice(1)}`).hidden = one !== name;
+        for (const a of $("setNav").children) {
+          if (a.hash === `#${name}`) {
+            a.setAttribute("aria-current", "true");
+            a.scrollIntoView({block: "nearest", inline: "nearest"});
+          } else a.removeAttribute("aria-current");
+        }
+      };
+      window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
+      go();
+
+      // ---- "Sign-in": a row opens its form under it, one at a time; Cancel and Escape close it and empty it
+      const folds = {};
+      const unfold = (name) => {
+        for (const [one, f] of Object.entries(folds)) {
+          const on = one === name;
+          $(one).hidden = !on;
+          $(f.opener).classList.toggle("is-open", on);
+          if (!on) {
+            for (const i of $(one).querySelectorAll("wa-input")) i.value = "";
+            for (const m of $(one).querySelectorAll(".msg")) m.textContent = "";
+            if (f.closed) f.closed();
+          }
+          f.look();
+        }
+        $("secondStart").appearance = name ? "outlined" : "accent";  // one filled button at a time
+        if (name) for (const id of ["emDone", "pwDone", "secondMsg"]) say(id, true, "");
+      };
+      const fold = (form, opener, {look, open = async () => true, closed = null}) => {
+        folds[form] = {opener, look, closed};
+        $(opener).addEventListener("click", async () => {
+          busy($(opener), true);
+          const ok = await open();
+          busy($(opener), false);
+          if (!ok) return;
+          unfold(form);
+          await $(form).querySelector("wa-input").updateComplete;
+          $(form).querySelector("wa-input").focus();
+        });
+        const back = () => { unfold(null); $(opener).focus(); };
+        $(form).querySelector("[data-cancel]").addEventListener("click", back);
+        $(form).addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(form).querySelector("[loading]")) back(); });
+        return back;
+      };
+
       const show = async () => {
         const me = await call("me", null, "GET");
-        if (me.status === 401) return location.assign("/signin");
+        if (me.status === 401) return location.assign(`/signin${location.hash}`);
         if (!me.email) return;
         $("who").textContent = me.email;
         $("emailNow").textContent = me.email;
-        $("secondOff").hidden = me.second_step;
-        $("secondOn").hidden = !me.second_step;
-        $("recoveryLeft").textContent = String(me.recovery_left);
+        $("secondNow").textContent = me.second_step ? "On" : "Off";
+        $("secondNow").className = me.second_step ? "is-on" : "";
+        $("secondHint").textContent = me.second_step
+          ? `Recovery codes left: ${me.recovery_left}`
+          : "With it on, signing in also asks for a code from an authenticator app on your phone. A live key needs it.";
+        $("secondStart").hidden = me.second_step;
+        $("offOpen").hidden = !me.second_step || !$("secondCodes").hidden;
         const list = $("devices");
         list.replaceChildren();
         for (const s of me.sessions) {
@@ -167,7 +241,7 @@
           li.append(what, at);
           if (!s.this) {
             const b = document.createElement("wa-button");
-            b.size = "small"; b.appearance = "outlined"; b.textContent = "Sign out";
+            b.size = "small"; b.appearance = "outlined"; b.pill = true; b.textContent = "Sign out";
             b.addEventListener("click", async () => {
               const r = await call("sessions/revoke", {id: s.id});
               if (r.ok) show();
@@ -176,20 +250,73 @@
           }
           list.append(li);
         }
-        $("others").hidden = me.sessions.length < 2;
+        $("othersRow").hidden = me.sessions.length < 3;  // with one other device its own "Sign out" does the same
         $("delOff").hidden = !!me.deletion_ms;
         $("delOn").hidden = !me.deletion_ms;
         if (me.deletion_ms) $("delWhen").textContent = day(me.deletion_ms);
       };
-      await show();
+
+      const closeEmail = fold("emForm", "emOpen", {look: onSubmit("emForm", "emGo", async () => {
+        const r = await call("email", {email: val("emNew"), password: raw("emPw")});
+        if (!r.ok) return say("emMsg", false, r.error);
+        closeEmail();
+        say("emDone", true, "Open the link we sent to the new address. Until then, the old one stays.");
+      }, () => filled("emNew", "emPw"))});
+      const closePassword = fold("pwForm", "pwOpen", {look: onSubmit("pwForm", "pwGo", async () => {
+        if (raw("pwNew") !== raw("pwNew2")) return say("pwMsg", false, "The two new passwords differ.");
+        const r = await call("password", {current: raw("pwCur"), new: raw("pwNew")});
+        if (!r.ok) return say("pwMsg", false, r.error);
+        closePassword();
+        say("pwDone", true, "Password changed. Other devices were signed out.");
+        show();
+      }, () => filled("pwCur", "pwNew", "pwNew2"))});
+      fold("secondSetup", "secondStart", {
+        look: onSubmit("secondSetup", "secondEnable", async () => {
+          const r = await call("second/enable", {code: val("setupCode")});
+          if (!r.ok) return say("setupMsg", false, r.error);
+          $("codes").replaceChildren(...r.recovery.map((c) => {
+            const d = document.createElement("div");
+            d.textContent = c;
+            return d;
+          }));
+          unfold(null);
+          $("secondCodes").hidden = false;
+          show(); showKey();
+        }, () => /^\d{6}$/.test(val("setupCode"))),
+        async open() {
+          const r = await call("second/start", {});
+          if (!r.secret) { say("secondMsg", false, r.error || "It did not work. Try again."); return false; }
+          $("secret").textContent = r.secret;
+          const img = document.createElement("img");  // an image: the SVG never becomes part of the page
+          img.alt = "QR code of the key";
+          img.src = "/api/second/qr?" + Date.now();
+          $("qr").replaceChildren(img);
+          return true;
+        },
+        closed() { $("secret").textContent = ""; $("qr").replaceChildren(); },
+      });
+      $("codesDone").addEventListener("click", () => {
+        $("secondCodes").hidden = true;
+        $("codes").replaceChildren();
+        show();
+      });
+      const closeOff = fold("secondOff", "offOpen", {look: onSubmit("secondOff", "secondDisable", async () => {
+        const r = await call("second/disable", {password: raw("offPw"), code: val("offCode")});
+        if (!r.ok) return say("offMsg", false, r.error);
+        closeOff();
+        show(); showKey();
+      }, () => filled("offPw", "offCode"))});
+
       // Feedback and the request to delete everything go to the operator (D113). No Enter to send:
       // Enter is a new line in the message.
+      const fbLook = waits($("fbForm"), $("fbGo"), () => filled("fbText"));
       $("fbGo").addEventListener("click", async () => {
         busy($("fbGo"), true);
         const r = await call("feedback", {text: raw("fbText")});
-        busy($("fbGo"), false);
+        $("fbGo").loading = false;
         say("fbMsg", r.ok, r.ok ? "Sent. Thank you." : r.error);
         if (r.ok) $("fbText").value = "";
+        fbLook();
       });
       $("delAsk").addEventListener("click", () => {
         $("delAsk").hidden = true;
@@ -218,43 +345,10 @@
         const r = await call("sessions/revoke-others", {});
         if (r.ok) show();
       });
-      onSubmit("pwForm", "pwGo", async () => {
-        if (raw("pwNew") !== raw("pwNew2")) return say("pwMsg", false, "The two new passwords differ.");
-        const r = await call("password", {current: raw("pwCur"), new: raw("pwNew")});
-        say("pwMsg", r.ok, r.ok ? "Password changed. Other devices were signed out." : r.error);
-        if (r.ok) { for (const id of ["pwCur", "pwNew", "pwNew2"]) $(id).value = ""; show(); }
-      });
-      onSubmit("emForm", "emGo", async () => {
-        const r = await call("email", {email: val("emNew"), password: raw("emPw")});
-        say("emMsg", r.ok, r.ok ? "Open the link we sent to the new address. Until then, the old one stays." : r.error);
-        if (r.ok) $("emPw").value = "";
-      });
-      $("secondStart").addEventListener("click", async () => {
-        const r = await call("second/start", {});
-        if (!r.ok && r.error) return say("secondMsg", false, r.error);
-        $("secret").textContent = r.secret;
-        const img = document.createElement("img");  // an image: the SVG never becomes part of the page
-        img.alt = "QR code of the key";
-        img.src = "/api/second/qr?" + Date.now();
-        $("qr").replaceChildren(img);
-        $("secondOff").hidden = true;
-        $("secondSetup").hidden = false;
-        $("setupCode").focus();
-      });
-      onSubmit("secondSetup", "secondEnable", async () => {
-        const r = await call("second/enable", {code: val("setupCode")});
-        if (!r.ok) return say("setupMsg", false, r.error);
-        const codes = $("codes");
-        codes.replaceChildren(...r.recovery.map((c) => { const d = document.createElement("div"); d.textContent = c; return d; }));
-        $("secondSetup").hidden = true;
-        $("secondCodes").hidden = false;
-      });
-      $("codesDone").addEventListener("click", () => { $("secondCodes").hidden = true; show(); showKey(); });
 
       // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
       let keyState = null;
       const RECORDING = {
-        running: "Recording: on, around the clock.",
         starting: "Recording: starting.",
         waiting: "Recording: interrupted, starting again in a moment.",
         refused: "Recording stopped: the firm refused the key. It may have been revoked or have expired: disconnect it and connect a new one.",
@@ -263,28 +357,47 @@
         unknown: "Recording: its state is not known right now. Reload the page in a minute.",
       };
       const keyReady = () => {
-        if (!keyState) return;
+        if (!keyState) return false;
         const env = $("keyEnv2").value;
         const liveBlocked = env === "live" && !keyState.second_step;
         $("liveNeeds").hidden = !liveBlocked;
-        $("keyGo").disabled = !($("tickNotice").checked && $("tickReadOnly").checked && env && !liveBlocked && raw("keyText").trim());
+        return $("tickNotice").checked && $("tickReadOnly").checked && !!env && !liveBlocked && filled("keyText");
       };
+      const keyLook = onSubmit("keyForm", "keyGo", async () => {
+        say("keyMsg", true, "Checking the key with the firm…");
+        const r = await call("key/connect", {
+          env: $("keyEnv2").value, key: raw("keyText"),
+          notice: Number($("notice").dataset.notice), read_only: $("tickReadOnly").checked,
+        });
+        if (!r.ok) {
+          if (r.status === 409) await showKey();  // perhaps a place on the waiting list now
+          const queued = keyState && keyState.waiting && !keyState.waiting.invited;
+          return say("keyMsg", false, queued ? "" : r.error);  // the waiting line says it then
+        }
+        $("keyText").value = "";
+        say("keyMsg", true, "");
+        location.assign("/my/");  // with a key the overview is home (D88)
+      }, keyReady);
+
       // the alert sounds of the session screen (D134), once a key is connected; "Listen" plays in this page
       let soundsAsked = false;
-      const showSounds = (on) => {
-        const card = $("soundCard");
-        card.hidden = !on || !card.childElementCount;
-        if (!on || soundsAsked) return;
+      const loadSounds = () => {
+        if (soundsAsked) return;
         soundsAsked = true;
+        const card = $("soundCard"), done = () => {
+          card.hidden = !card.childElementCount;
+          $("soundFail").hidden = !card.hidden;
+        };
         const s = document.createElement("script");
         s.src = document.querySelector("script[src$='site.js']").src.replace(/site\.js$/, "sounds.js");
+        s.onerror = done;
         s.onload = async () => {
           await TbSounds.card(card, {
             load: () => call("/my/api/sounds", null, "GET"),
             save: (changes) => call("/my/api/sounds", changes),
             listen: TbSounds.listen,
           });
-          card.hidden = !card.childElementCount;
+          done();
         };
         document.head.append(s);
       };
@@ -292,36 +405,40 @@
         const k = await call("key", null, "GET");
         if (k.status === 401 || !Array.isArray(k.allowed)) return;
         keyState = k;
-        $("keyClosed").hidden = k.allowed.length > 0 || !!k.key;
-        $("keyOn").hidden = !k.key;
+        keyed = !!k.key;
+        $("navSounds").hidden = !keyed;
+        if (keyed) loadSounds();
+        $("keyClosed").hidden = k.allowed.length > 0 || keyed;
+        $("keyOn").hidden = !keyed;
         // with a key this page is the trader's Settings tab (D88): the recording and the demo are on the
         // overview, the bar to the trader's own pages is shown
-        $("demoCard").hidden = !!k.key;
-        $("pageTitle").textContent = k.key ? "Settings" : "Account";
-        $("pageLead").textContent = k.key
-          ? "The key, the email address, the password, the second step and the devices of your account."
-          : "Your account is ready. In the demo your rules are kept with the account.";
-        if ($("siteNav")) $("siteNav").hidden = !k.key;
+        $("demoCard").hidden = keyed;
+        $("pageLead").hidden = keyed;
+        if ($("siteNav")) $("siteNav").hidden = !keyed;
         // the casing, as on the pages under /my/ (D86): REC, home; the environment in the account menu
-        const env = $("acctEnv"), recording = k.key && k.key.recording && k.key.recording.state === "running";
-        $("rec").hidden = !k.key;
+        const env = $("acctEnv"), recording = keyed && k.key.recording && k.key.recording.state === "running";
+        $("rec").hidden = !keyed;
         $("rec").classList.toggle("is-off", !recording);
         $("rec").querySelector(".rec-label").textContent = recording ? "REC" : "OFF";
         if (env) {
-          const kind = k.key ? `${k.key.env === "live" ? "Live" : "Sandbox"} key · ` : "";
+          const kind = keyed ? `${k.key.env === "live" ? "Live" : "Sandbox"} key · ` : "";
           env.textContent = `${kind}v${env.dataset.version}`;
         }
-        $("home").setAttribute("href", k.key ? "/my/" : "/app");
-        $("keyForm").hidden = !!k.key || k.allowed.length === 0;
-        showSounds(!!k.key);
-        if (k.key) {
+        $("home").setAttribute("href", keyed ? "/my/" : "/app");
+        $("keyForm").hidden = keyed || k.allowed.length === 0;
+        if (keyed) {
           $("keyEnv").textContent = k.key.env;
           $("keyMask").textContent = k.key.masked;
           $("keyAdded").textContent = day(k.key.added_ms);
           // The worker of part B: what the recording with this key is doing now; its screens under /my/ (D75).
           const rec = k.key.recording;
           const state = rec ? rec.state : "unknown";
-          $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
+          if (recording) {
+            const on = document.createElement("span");
+            on.className = "is-on";
+            on.textContent = "on";
+            $("keyRec").replaceChildren("Recording: ", on, ", around the clock.");
+          } else $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
           $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
           return;
         }
@@ -348,26 +465,8 @@
           return r;
         }));
         group.value = k.allowed.includes(was) ? was : k.allowed[0];
-        keyReady();
+        keyLook();
       };
-      await showKey();
-      for (const id of ["tickNotice", "tickReadOnly", "keyEnv2"]) $(id).addEventListener("change", keyReady);
-      $("keyText").addEventListener("input", keyReady);
-      onSubmit("keyForm", "keyGo", async () => {
-        say("keyMsg", true, "Checking the key with the firm…");
-        const r = await call("key/connect", {
-          env: $("keyEnv2").value, key: raw("keyText"),
-          notice: Number($("notice").dataset.notice), read_only: $("tickReadOnly").checked,
-        });
-        if (!r.ok) {
-          if (r.status === 409) await showKey();  // perhaps a place on the waiting list now
-          const queued = keyState && keyState.waiting && !keyState.waiting.invited;
-          return say("keyMsg", false, queued ? "" : r.error);  // the waiting line says it then
-        }
-        $("keyText").value = "";
-        say("keyMsg", true, "");
-        location.assign("/my/");  // with a key the overview is home (D88)
-      });
       $("keyDrop").addEventListener("click", () => {
         $("keyDrop").hidden = true;
         $("keyDropSure").hidden = false;
@@ -381,14 +480,13 @@
         $("keyDrop").hidden = false;
         $("keyDropSure").hidden = true;
         say("dropMsg", true, "");
-        showKey();
+        await showKey();
+        go();
       });
-      onSubmit("secondOn", "secondDisable", async () => {
-        const r = await call("second/disable", {password: raw("offPw"), code: val("offCode")});
-        if (!r.ok) return say("offMsg", false, r.error);
-        $("offPw").value = ""; $("offCode").value = "";
-        show(); showKey();
-      });
+
+      await Promise.all([show(), showKey()]);
+      if (keyed === null && section() === "sounds") location.replace("#connection");  // the key's state did not come
+      go();
     },
   };
 
