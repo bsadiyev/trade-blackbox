@@ -122,10 +122,12 @@ def _record(
     stop: threading.Event | None = None,
     unattended: bool = False,
     inputs_dir: Path | None = None,
+    place: int = 0,
 ) -> int:
     """`record` from the command line, or from the app (stage 9): there `environ` holds the
     settings from the app's own store, `alerts_default` its alerts.toml, and `stop` ends the run.
-    `inputs_dir`: a worker of the hosted version takes the website's inputs from there (D75)."""
+    `inputs_dir`: a worker of the hosted version takes the website's inputs from there (D75);
+    `place`: its turn to close a day (D131)."""
     try:
         cfg = load_config(environ)
     except ConfigError as exc:
@@ -176,7 +178,7 @@ def _record(
         )
     watch = None
     if unattended:
-        watch = _unattended(cfg.data_dir, telegram, status)
+        watch = _unattended(cfg.data_dir, telegram, status, place)
         if live is not None:
             live.day_settings = partial(
                 _settings_of_new_day, alerts_config, alerts_default, cfg.data_dir, watch
@@ -247,7 +249,7 @@ def _stop_on_sigterm() -> threading.Event:
     return stop
 
 
-def _unattended(data_dir: Path, telegram, status):
+def _unattended(data_dir: Path, telegram, status, place: int = 0):
     from .unattended import Unattended
 
     print("unattended: days are closed after midnight in New York; risk snapshots are off")
@@ -255,7 +257,7 @@ def _unattended(data_dir: Path, telegram, status):
         print("unattended: Telegram is not set up, so no one is told when recording breaks")
     elif not telegram.summary:
         print("unattended: the day summary is off, so a server that is down goes unnoticed")
-    return Unattended(data_dir, telegram, status=status)
+    return Unattended(data_dir, telegram, status=status, place=place)
 
 
 def _companion(data_dir: Path, inputs_dir: Path, live, alerts_default, status):
@@ -712,7 +714,8 @@ def _worker(data_dir: Path, inputs_dir: Path | None = None) -> int:
     try:
         given = json.loads(line)
         env, key = given["env"], given["key"]
-        if not isinstance(env, str) or not isinstance(key, str):
+        place = given.get("place", 0)  # its turn to close a day (D131)
+        if not isinstance(env, str) or not isinstance(key, str) or type(place) is not int:
             raise TypeError
     except (ValueError, KeyError, TypeError):
         print("worker: no key on stdin", file=sys.stderr)
@@ -727,6 +730,7 @@ def _worker(data_dir: Path, inputs_dir: Path | None = None) -> int:
         environ=environ,
         alerts_default=data_dir / "alerts.toml",
         inputs_dir=inputs_dir,
+        place=max(place, 0),
     )
 
 

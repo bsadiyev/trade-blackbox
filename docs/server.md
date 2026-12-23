@@ -247,7 +247,7 @@ with the price files when the day is closed (D128). The supervisor's log then ha
 not compared, so the first line comes after the second midnight in New York.
 
 In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes (20 fit into the 4 GB
-below, measured in [hosted.md](hosted.md); do not raise it before the days are closed in turn), and
+below with room to spare, measured in [hosted.md](hosted.md); look at the memory in use before raising it), and
 `BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is
 capped at 4 GB (`MemoryMax` in `blackbox-supervisor.service`).
 

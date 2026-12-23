@@ -69,6 +69,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   carries the `unattended` record: rebuild and report, messages, compression last. An interrupted closing is
   therefore simply done again; the summary can then come twice.
 - A minute after each hour it compresses the price file of that hour, checked byte for byte like a day, in a thread.
+- On the hosted version each worker has a place given by the supervisor and closes its days 20 s times that place later,
+  so they are not all closed at once (D131).
 - The rebuild and the compression of a day run in a separate process, so frames are written without delay and the memory is
   given back when it ends.
 - `Notices` repeats a message every minute for up to a day. Alerts keep their own queue, where a late one is dropped.
