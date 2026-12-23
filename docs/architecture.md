@@ -314,6 +314,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   no rule and no alert knows about the answers.
 - `web/rules.js` (D139): draws the page from that description, the same for the website, the demo and the program. It keeps
   the draft and works out nothing of the lock: after an edit it posts the draft to `/api/rules/preview` and shows the answer.
+- The Guide (`web/app.html`, D141) is one page for the three places. Its texts are in the page: a class says for which
+  place, `data-if` in which state of the trader. `drawGuide` works the state out from what the page has anyway, the
+  state, the rules and today's plan, and asks the server for nothing. The menu is the one of the Rules page.
 
 ### Hosted version (stages H2 to H4, `site/`, `companion.py`, `inbox.py`)
 

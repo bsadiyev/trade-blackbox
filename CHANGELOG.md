@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — The Guide in sections (D141)
+- The page Guide has a menu: Getting started, Trading day, Signals, Questions, and the link to the full guide. It
+  looks and works like Rules and Settings, and each section has its own address.
+- "Getting started" has what is done once: the key, the first rules, the sounds, in the program also Telegram. A step
+  that is done has a tick, the next one a filled button. A card says when the settings lock starts, or that it is on.
+- "Trading day" has the four steps of every day, each with a button to its page. "Signals" says for each shape what it
+  means and what to do. "Questions" has short answers, for example why there was no sound and why a rule cannot be
+  loosened now.
+- The Guide opens on "Getting started" until the first trade and on "Trading day" after it. The demo starts with "Try
+  the demo".
+- Program: a link can lead to a card of Settings, such as `#settings/sounds`.
+- Rules, on a phone: the menu moves only when the section you choose is cut off, and it fades where it goes on. In the
+  light theme an item of the menu shows that the pointer is over it.
+- The user guide describes the steps after a new key in the order in which they come.
+
 ### 2026-12-23 — First rules, Quick setup, and a lock that starts with the first trade (D140)
 - A new trader first sees "Your first rules": four numbers they know already (usual risk, max loss per day, max trades,
   session length) and three questions about habits. A list below shows which rules this turns on, nine without any number.

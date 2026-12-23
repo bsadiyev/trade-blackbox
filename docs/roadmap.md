@@ -14,7 +14,8 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
   plan, and a report of every add after a limit (D133), the alert sounds, also on the website (D134), Settings of the
   website in sections (D135), a link to the feedback form on three pages (D136), trading hours by the trader's own
   clock on the website (D137), one set of words and shapes for alerts on every screen (D138), the Rules page in
-  sections (D139), and first rules from four numbers and three questions (D140).
+  sections (D139), first rules from four numbers and three questions (D140), and the Guide in sections with the first
+  steps apart from the trading day (D141).
   Backups, the shared bot and the rest of H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
