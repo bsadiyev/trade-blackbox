@@ -16,6 +16,8 @@
   `127.0.0.1:8779` on Windows);
 - `BLACKBOX_OWNER_EMAIL`: the operator's address; when set, it is told by mail of a new account,
   of a trader joining the waiting list and of what traders send from the website (D112);
+- `BLACKBOX_DISK_WARN_GB`, `BLACKBOX_DISK_STOP_GB`: free space on the disk of the recordings below
+  which the operator is told (default 10) and new keys are not taken (default 5); 0 = off (D130);
 - `FP_DATA_DIR`: the data folder; the traders' recordings are read from its `traders/`, and what
   they do on their screens is handed to their workers through its `inputs/` (D75).
 """
@@ -23,12 +25,14 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..config import ConfigError, default_data_dir
+from .disk import STOP_GB, WARN_GB, DiskGuard
 
 DEFAULT_PORT = 8770
 SMTP_SECURITY = ("tls", "starttls", "none")
@@ -67,6 +71,8 @@ class SiteConfig:
     supervisor: str = ""
     data: Path | None = None
     owner_email: str = ""
+    disk_warn_gb: float = WARN_GB
+    disk_stop_gb: float = STOP_GB
 
     @property
     def traders_dir(self) -> Path:
@@ -130,6 +136,10 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
             owner = normal_email(owner, new=False)
         except AccountError:
             raise ConfigError("BLACKBOX_OWNER_EMAIL is not an email address") from None
+    warn_gb = _gigabytes(env, "BLACKBOX_DISK_WARN_GB", WARN_GB)
+    stop_gb = _gigabytes(env, "BLACKBOX_DISK_STOP_GB", min(STOP_GB, warn_gb or STOP_GB))
+    if warn_gb and stop_gb > warn_gb:
+        raise ConfigError("BLACKBOX_DISK_STOP_GB must not be above BLACKBOX_DISK_WARN_GB")
     if keys and public is None:
         raise ConfigError(
             "BLACKBOX_KEYS_PUBLIC (the supervisor's public key) is needed with keys on"
@@ -149,7 +159,19 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
         supervisor,
         Path(env.get("FP_DATA_DIR", "").strip() or default_data_dir()).expanduser(),
         owner,
+        warn_gb,
+        stop_gb,
     )
+
+
+def _gigabytes(env: Mapping[str, str], name: str, default: float) -> float:
+    try:
+        value = float(env.get(name, "").strip() or default)
+    except ValueError:
+        value = -1.0
+    if not (math.isfinite(value) and value >= 0):
+        raise ConfigError(f"{name} must be a number of gigabytes, 0 or more")
+    return value
 
 
 def load_keys_settings(env: Mapping[str, str]) -> tuple[tuple[str, ...], Path | None, str]:
@@ -219,6 +241,15 @@ def build(cfg: SiteConfig, *, status=print):
         public = load_public(cfg.keys_public) if cfg.keys else None
     except ValueError as exc:
         raise ConfigError(str(exc)) from None
+    disk = DiskGuard(
+        cfg.traders_dir,
+        accounts.tell_owner,
+        warn_gb=cfg.disk_warn_gb,
+        stop_gb=cfg.disk_stop_gb,
+        status=status,
+    )
+    if cfg.keys:
+        disk.start()
     keys = KeyService(
         accounts,
         cfg.keys,
@@ -226,6 +257,7 @@ def build(cfg: SiteConfig, *, status=print):
         SupervisorClient(cfg.supervisor),
         traders=cfg.traders_dir,
         inputs=cfg.inputs_dir,
+        disk=disk,
     )
     status(f"site: API keys {', '.join(cfg.keys) if cfg.keys else 'off'}")
     return create_app(accounts, cfg.url, demos, keys)

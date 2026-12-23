@@ -235,13 +235,19 @@ A trader joins the waiting list when every place is taken, and an invited trader
 the waiting list, each message sent as feedback and each request to delete an account (D113). The privacy page promises
 that such a request is carried out within 7 days.
 
+The same address is told when the disk of the recordings fills up (D130): below `BLACKBOX_DISK_WARN_GB` (default 10) by a
+mail, once a day while it lasts; below `BLACKBOX_DISK_STOP_GB` (default 5) new keys are not taken either and their
+traders join the waiting list. Both are optional lines of `site.env`, 0 turns a limit off, and the website reads them
+when it starts. Do not invite from the waiting list before there is room.
+
 `BLACKBOX_CHECK_LOG=1` in `keys.env` makes every worker keep the whole log of the day also as one file and compare it
 with the price files when the day is closed (D128). The supervisor's log then has one line a day for each trader:
 `price files hold the same N lines as the full log`, or `DIFFER`, and then the copy stays in the trader's folder
 `check/`. Off by default; it costs the disk a day of uncompressed prices for each trader. A day begun without it is
 not compared, so the first line comes after the second midnight in New York.
 
-In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes, and
+In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes (20 fit into the 4 GB
+below, measured in [hosted.md](hosted.md); do not raise it before the days are closed in turn), and
 `BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is
 capped at 4 GB (`MemoryMax` in `blackbox-supervisor.service`).
 

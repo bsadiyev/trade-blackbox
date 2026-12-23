@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — Room on the disk of the recordings (D130)
+- Website: the operator gets a mail when less than 10 GB are free on the disk of the recordings, once a day while it
+  lasts, and when there is room again. Below 5 GB a new key is not taken: its trader joins the waiting list. The traders
+  connected already are recorded as before.
+- Two optional settings in `site.env`: `BLACKBOX_DISK_WARN_GB` and `BLACKBOX_DISK_STOP_GB`; 0 turns a limit off.
+- Measured with 20 and 50 workers at once: 20 fit into the 4 GB of the service, also when all close the day at the same
+  moment (`docs/hosted.md`).
+
 ### 2026-12-23 — The prices in files of an hour (D128)
 - The prices of a day are recorded beside the events file, in `prices_<day>/`, a file for each hour, and are read back in
   the exact order of writing. The rules, the numbers and the screens are the same, and older days open as before.

@@ -68,6 +68,7 @@ SITE_MODULES = (
     "blackbox.site.config",
     "blackbox.site.connect",
     "blackbox.site.demo",
+    "blackbox.site.disk",
     "blackbox.site.isolation",
     "blackbox.site.keys",
     "blackbox.site.limits",

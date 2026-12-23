@@ -14,6 +14,7 @@ from typing import Any
 from nacl.public import PublicKey
 
 from .accounts import AccountError, Accounts, Session
+from .disk import DiskGuard
 from .keys import NOTICE_VERSION, KeyFormError, check_key, masked, seal
 from .supervisor import BUSY, FULL, REFUSED, UNREACHABLE, SupervisorClient, SupervisorDown
 
@@ -44,9 +45,10 @@ class KeyService:
         *,
         traders: Path | None = None,
         inputs: Path | None = None,
+        disk: DiskGuard | None = None,
     ) -> None:
         """`traders`, `inputs`: where workers record and where the website hands them the
-        traders' inputs (D75); None = no own screens."""
+        traders' inputs (D75); None = no own screens. `disk`: the room for one more trader."""
         if allowed and (public is None or supervisor is None):
             raise ValueError("keys need the supervisor's public key and address")
         self.accounts = accounts
@@ -56,6 +58,7 @@ class KeyService:
         self.supervisor = supervisor
         self.traders = traders
         self.inputs = inputs
+        self.disk = disk
 
     def _row(self, user_id: int) -> Any:
         return self.store.one("SELECT * FROM api_keys WHERE user_id = ?", user_id)
@@ -189,9 +192,10 @@ class KeyService:
             raise AccountError(str(exc)) from None
         self.accounts._limit(f"key:{s.user_id}", 5, 3600)
         place = self.waiting(s.user_id)
-        if not (place and place["invited"]) and self._ahead(
+        ahead = not (place and place["invited"]) and self._ahead(
             s.user_id, place["joined_ms"] if place else None
-        ):
+        )
+        if ahead or (self.disk is not None and self.disk.full()):
             del key, text
             raise self._join(s)
         now = self.accounts.now()

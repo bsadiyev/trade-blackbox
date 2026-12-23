@@ -143,6 +143,7 @@ def env(tmp_path):
         "box": box,
         "clock": clock,
         "app": app,
+        "keys": keys,
         "supervisor": supervisor,
         "direct": direct,
         "log": log,
