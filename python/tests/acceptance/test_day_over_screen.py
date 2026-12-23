@@ -11,6 +11,7 @@ from test_session import T, position, view_of
 from test_session import trade as closed_trade
 
 from blackbox.alerts.editor import form_schema
+from blackbox.alerts.engine import TEMPLATES
 from blackbox.alerts.words import PARAM_TITLES, change_text
 from blackbox.checkout import facts
 from blackbox.session import position_rows, signal
@@ -81,15 +82,15 @@ def test_the_result_of_an_open_position_says_what_it_paid_in_fees():
 
 def test_every_setting_has_a_name_in_words():
     schema = form_schema()
-    groups = [schema[k] for k in ("outcome", "telegram", "lock")]  # the sounds have their own card
-    for p in [p for g in [*groups, *(t["params"] for t in schema["templates"])] for p in g]:
+    for p in schema["telegram"]:  # the sounds have their own card
         assert p["name"] in PARAM_TITLES, p["name"]
-        assert len(p["choice_titles"]) == len(p["choices"])
-        assert "e+" not in p["allowed"]
-        for text in (p["title"], p["help"], *p["choice_titles"]):
-            assert "_" not in text and "stage" not in text, text
-    for t in schema["templates"]:
-        assert "_" not in t["title"] + t["description"], t["template"]
+        assert "_" not in p["title"] + p["help"], p["name"]
+    rules = [r for s in schema["sections"] for r in s["rules"]]
+    for f in [f for r in [*rules, schema["bands"]] for f in r["fields"]]:
+        for text in (f["label"], f["note"], *(words for _, words, _ in f["choices"])):
+            assert "_" not in text, text
+    for cls in TEMPLATES.values():
+        assert "_" not in cls.title + cls.description, cls.template
 
 
 def change(rule, param, old, new, **more) -> dict:
@@ -103,17 +104,17 @@ LATER = " (looser): from the next trading day"
 @pytest.mark.parametrize(
     ("c", "text"),
     [
-        (change("max_rule_breaks", "max", 3.0, 4.0), "Close the day after N rule breaks: 3 → 4"),
+        (change("max_rule_breaks", "max", 3.0, 4.0), "Max rule breaks per day: 3 → 4"),
         (change("loss_streak", "enabled", True, False), "Losing streak: on → off"),
         (change("loss_streak", "countdown_sec", 120, 60),
-         "Losing streak, countdown (s): 120 → 60"),
+         "Losing streak, pause: 2 → 1 min"),
         (change("my_rule", "max", 5, 6), "my rule: 5 → 6"),
         (change("my_rule", None, "present", "removed"), "my rule: removed"),
-        (change("trading_hours", "end", "16:00", "17:00"), "Trading hours, end: 16:00 → 17:00"),
+        (change("trading_hours", "end", "16:00", "17:00"), "Trading hours, to: 16:00 → 17:00"),
         (change(None, "second_recipient", True, False, section="telegram"),
          "Telegram, second recipient: on → off"),
         (change(None, "enabled", True, False, section="lock"), "Settings lock off"),
-        (change(None, "r_band", 0.1, 0.2), "Results, scratch band (R): 0.1 → 0.2"),
+        (change(None, "r_band", 0.1, 0.2), "Result bands, with a stop: ±0.1 R → ±0.2 R"),
     ],
 )  # fmt: skip
 def test_a_waiting_change_reads_in_words(c, text):

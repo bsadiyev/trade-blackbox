@@ -26,14 +26,12 @@ from ..alerts import parse
 from ..alerts.editor import (
     current,
     dumps,
-    form_schema,
-    from_form,
-    lock_preview,
+    form_data,
     lock_records,
-    settings_data,
+    page_state,
+    read_page,
     sound_data,
     with_sound,
-    with_zone,
 )
 from ..alerts.params import SettingsError
 from ..dashboard import mute_body
@@ -410,14 +408,9 @@ class Own:
     def rules_state(self) -> dict[str, Any]:
         settings, error = self._rules()
         day, next_day, log = self._rules_day()
-        preview = lock_preview(settings, log)
-        waiting = [c for c in preview["changes"] if not c["applied"]] if error is None else []
         return {
-            "pending": waiting,
-            "locked": preview["locked"],
-            "schema": form_schema(),
-            "current": settings_data(settings),
-            "defaults": settings_data(parse({}, "defaults")),
+            **page_state(settings, error, log),
+            "defaults": form_data(parse({}, "defaults")),
             "file": RULES_FILE,
             "exists": (self.folder / RULES_FILE).is_file(),
             "error": error,
@@ -429,17 +422,14 @@ class Own:
         }
 
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        existing, _ = self._rules()
+        day, next_day, log = self._rules_day()
         try:
-            names = {r.name for r in existing.rules}
-            new = from_form(body.get("settings"), names, existing.sound)
-            new = with_zone(new, body.get("timezone"))
+            new, preview = read_page(body, self._rules()[0], log, site=True)
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
-        day, next_day, log = self._rules_day()
         answer: dict[str, Any] = {
             "ok": True,
-            "preview": lock_preview(new, log),
+            "preview": preview,
             "next_day": next_day.isoformat(),
             "next_start_ms": trading_day_start_ms(next_day),
         }

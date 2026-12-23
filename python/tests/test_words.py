@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import re
 from importlib.resources import files
 
 import pytest
 
 from blackbox.alerts.editor import form_schema
+from blackbox.alerts.engine import TEMPLATES
 from blackbox.alerts.params import SEVERITIES
 from blackbox.breaks import LEVEL_WORDS, PAUSE_CODES, STATE_CODES, alert_label, alert_word
 from blackbox.telegram import SEVERITY_MARK
 
 WEB = files("blackbox").joinpath("web")
-PAGES = ("session.html", "dashboard.html", "sounds.js")  # each draws the levels itself
+PAGES = ("session.html", "dashboard.html", "sounds.js", "rules.js")  # each draws the levels itself
 
 
 def _text(name):
@@ -51,10 +53,15 @@ def test_every_screen_has_the_same_names_and_shapes():
 
 
 def test_the_rules_page_offers_the_levels_by_the_same_names():
-    for template in form_schema()["templates"]:
-        level = next(p for p in template["params"] if p["name"] == "severity")
-        titles = dict(zip(level["choices"], level["choice_titles"], strict=True))
-        assert titles == {k: v.lower() for k, v in LEVEL_WORDS.items()}
+    rules = [r for section in form_schema()["sections"] for r in section["rules"]]
+    levels = [f for r in rules for f in r["fields"] if f["param"] == "severity"]
+    assert len(levels) > 15
+    for field in levels:
+        words = {level: said for level, said, _ in field["choices"]}
+        if field["label"] == "Level":
+            assert words == LEVEL_WORDS
+        else:  # what the counter does at its limit
+            assert words == {**LEVEL_WORDS, "limit": "End the day"}
 
 
 def test_no_text_calls_a_rule_break_or_a_level_by_an_old_word():
@@ -65,13 +72,13 @@ def test_no_text_calls_a_rule_break_or_a_level_by_an_old_word():
         )
         text = re.sub(r"is-violation|--violation[\w-]*|_violations?", "", text)
         assert not old.findall(text), page
-    for template in form_schema()["templates"]:
-        for said in (
-            template["title"],
-            template["description"],
-            *(p["help"] for p in template["params"]),
-        ):
+    for cls in TEMPLATES.values():
+        for said in (cls.title, cls.description, *(p.help for p in cls.schema())):
             assert not re.search(r"violation", said, re.I), said
+    schema = form_schema()
+    rules = [r for section in schema["sections"] for r in section["rules"]]
+    for said in re.findall(r'"([^"]*)"', json.dumps([[r["title"], r["text"]] for r in rules])):
+        assert not re.search(r"violation", said, re.I), said
 
 
 @pytest.mark.parametrize(

@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — The Rules page in sections (D139)
+- Rules has a menu: Daily limits, Risk & stops, Hours & plan, Tilt, and Result bands. The number beside a section says how
+  many of its rules are on. A rule is one line with its value and its switch; a click opens its settings.
+- A bar at the bottom counts the changes and says which apply now and which from tomorrow. "Review & save" shows the list,
+  "Undo" takes back what is not saved. A rule that waits for tomorrow shows the value that holds today beside it.
+- A wrong number is marked while it is typed, and the bar leads to it. In a rule that is off it does not stop the saving.
+- Several rules have plainer names, for example "Risk per trade" for "Risk above the base", "Session length" for "Session
+  deadline", "Too many warnings" for "State counter". The lists of changes use the names and units of the page.
+- Lengths of time read "2 min" or "90 s" on the day plan, the session screen and in the report, not `2:00`.
+- Website: "Where it goes" is no longer shown; the program keeps it.
+- A limit switched on for the first time starts at 10 trades, 5 losing trades, $300, 3 R or 3 rule breaks. The rules
+  themselves, `alerts.toml` and the settings lock work as before.
+
 ### 2026-12-23 — The same words and shapes for alerts on every screen (D138)
 - A **Rule break** is a rule you broke, the thing "Rule breaks today" counts. A **Pause** has a countdown. At a **Limit**
   the day is over. The session screen, the day report, the guide and the Telegram messages use these words alike.

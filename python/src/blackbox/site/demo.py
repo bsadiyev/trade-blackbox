@@ -39,7 +39,7 @@ from typing import Any
 
 from .. import __version__
 from ..alerts import parse
-from ..alerts.editor import current, form_schema, from_form, settings_data, with_zone, write
+from ..alerts.editor import current, form_data, page_state, read_page, write
 from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
 from ..alerts.params import SettingsError
@@ -330,11 +330,8 @@ class Demo:
         settings, error = self._rules()
         next_day = date.fromisoformat(self.day.day) + timedelta(days=1)
         return {
-            "pending": [],
-            "locked": settings.locked,
-            "schema": form_schema(),
-            "current": settings_data(settings),
-            "defaults": settings_data(demo_rules()),
+            **page_state(settings, error, None),
+            "defaults": form_data(demo_rules()),
             "file": RULES_FILE,
             "exists": True,
             "error": error,
@@ -346,13 +343,11 @@ class Demo:
         }
 
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        existing, _ = self._rules()
         try:
-            new = from_form(body.get("settings"), {r.name for r in existing.rules})
-            new = with_zone(new, body.get("timezone"))
+            new, preview = read_page(body, self._rules()[0], None, site=True)
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
-        answer: dict[str, Any] = {"ok": True, "preview": {"first": True, "changes": []}}
+        answer: dict[str, Any] = {"ok": True, "preview": preview}
         if not save:
             return 200, answer
         with self.lock:

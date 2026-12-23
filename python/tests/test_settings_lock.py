@@ -228,7 +228,7 @@ def test_report_shows_changes_and_starts_without_alerts():
     assert view["settings"]["alerts_off"] == [4000]
     (shown,) = view["settings"]["changes"]
     assert shown["time_ms"] == 2000
-    text = "Position without a stop, alert after (s): 60 → 90 (looser): from the next trading day"
+    text = "Position without a stop, alert after: 1 min → 90 s (looser): from the next trading day"
     assert shown["text"] == text
 
 

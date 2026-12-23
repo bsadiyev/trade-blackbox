@@ -7,6 +7,7 @@ from typing import Any
 
 from ..breaks import LEVEL_WORDS
 from .engine import OUTCOME_PARAMS, TEMPLATES
+from .layout import BANDS, LINES, Field, field_of, line_for, number, value_text
 from .params import FREE
 from .settings import SOUND_PARAMS, TELEGRAM_PARAMS
 
@@ -15,16 +16,15 @@ LIMIT_TITLES = {  # a daily limit by what it counts; other rules by their templa
     "losses": "Max losing trades per day",
     "loss_usd": "Max loss per day, USD",
     "loss_r": "Max loss per day, R",
-    "breaks": "Close the day after N rule breaks",
+    "breaks": "Max rule breaks per day",
 }
-# The trader's own rules on the page (D46) with the names they have in the file
+# The trader's own limits on the page (D46) with the names they have in the file
 OWN_RULES = {
     "max_trades": LIMIT_TITLES["trades"],
     "max_losses": LIMIT_TITLES["losses"],
     "max_loss_usd": LIMIT_TITLES["loss_usd"],
     "max_loss_r": LIMIT_TITLES["loss_r"],
     "max_rule_breaks": LIMIT_TITLES["breaks"],
-    "stop_within": "Stop within N seconds of the entry",
 }
 PARAM_TITLES = {
     "enabled": "On",
@@ -84,20 +84,25 @@ CHOICE_TITLES = {level: word.lower() for level, word in LEVEL_WORDS.items()} | {
     "console": "console window",
     "dashboard": "screen",
     "telegram": "Telegram",
+    "no_stop": "no stop",
     "no_stop_short": "short time without a stop",
+    "size_increase": "adding after the entry",
     "size_vs_base": "risk above the base",
     "stop_widened": "stop moved away",
     "fast_reentry": "fast re-entry",
     "entry_in_countdown": "entry during a pause",
-    "tilt_burst": "burst of entries",
-    "outside_hours": "entry outside trading hours",
+    "tilt_burst": "too much at once",
+    "add_to_loser": "adding to a loser",
+    "entry_over_limit": "entry over a daily limit",
+    "entry_after_deadline": "entry after the session",
+    "outside_hours": "outside trading hours",
     "cross_account": "entry on another account",
-    "peak_giveback": "giveback from the peak",
+    "peak_giveback": "giving back a good day",
     "same_side_chain": "same side again",
     "stop_late": "late stop",
-    "warmup": "entry during the warm-up",
+    "warmup": "warm-up",
     "add_over_limit": "add over a daily limit",
-    "add_after_deadline": "add after the session deadline",
+    "add_after_deadline": "add after the session",
 }
 
 
@@ -151,14 +156,46 @@ def change_text(c: dict[str, Any]) -> str:
     section, rule, name = c.get("section"), c["rule"], c["param"]
     if section == "lock":
         return f"Settings lock {'on' if c['new'] else 'off'}{tail}"
-    title = rule_title(rule) if rule else "Telegram" if section == "telegram" else "Results"
+    title = rule_title(rule) if rule else "Telegram" if section == "telegram" else BANDS[1]
     if name is None:
         return f"{title}: {c['new']}{tail}"
     if name == "template":
         return f"{title}: another kind of rule{tail}"
+    if section is None:
+        return f"{title}{setting_text(rule, name, c['old'], c['new'])}{tail}"
     p = _param(section, rule, name)
-    what = "" if rule and name in ("max", "enabled") else f", {_lower(param_title(name))}"
+    what = f", {_lower(param_title(name))}"
     return f"{title}{what}: {values(name, c['old'], c['new'], p.kind if p else None)}{tail}"
+
+
+def setting_text(
+    rule: str | None, name: str, old: Any, new: Any, beside: dict[str, Any] | None = None
+) -> str:
+    """What follows the title of a rule in a list of changes: ", pause: 2 → 4 min", or ": 3 → 4"
+    where the title says what the one number is. beside: the other settings of the new version."""
+    f = field_of(rule, name)
+    if f is None:  # on or off, or a rule the trader named
+        what = "" if rule and name in ("max", "enabled") else f", {_lower(param_title(name))}"
+        return f"{what}: {values(name, old, new)}"
+    line = LINES.get(rule or "")
+    if line and line.fixed and name == "max":
+        return f": {number(old)} → {number(new)}"
+    alone = line is not None and [x.param for x in line.fields] == [name]
+    return ("" if alone else f", {_lower(f.label)}") + ": " + field_change(f, old, new, beside)
+
+
+def field_change(f: Field, old: Any, new: Any, beside: dict[str, Any] | None = None) -> str:
+    """ "3 → 4 trades": a unit both values share is said once; of a list, what comes and goes."""
+    if isinstance(old, list) and isinstance(new, list):
+        words = f.choices.get
+        gone = [f"− {words(x) or choice_title(x)}" for x in old if x not in new]
+        come = [f"+ {words(x) or choice_title(x)}" for x in new if x not in old]
+        return ", ".join(come + gone) or "the order"
+    a, b = value_text(f, old, beside), value_text(f, new, beside)
+    unit = b.rpartition(" ")[2]
+    if a.endswith(f" {unit}") and a[:1].isdigit() and b[:1].isdigit():
+        a = a[: -len(unit) - 1]
+    return f"{a} → {b}"
 
 
 def loosened_text(c: dict[str, Any]) -> str:
@@ -167,8 +204,9 @@ def loosened_text(c: dict[str, Any]) -> str:
     title = LIMIT_TITLES.get(c.get("count")) or (cls.title if cls else str(c.get("rule")))
     if c.get("param") is None:
         return f"{title}: on → off"
-    what = "" if c["param"] == "max" else f", {_lower(param_title(c['param']))}"
-    return f"{title}{what}: {values(c['param'], c.get('old'), c.get('new'))}"
+    name = str(c.get("rule"))
+    line = line_for(name, str(c.get("template")), {"count": c.get("count")})
+    return title + setting_text(line.name if line else name, c["param"], c["old"], c["new"])
 
 
 def _lower(text: str) -> str:

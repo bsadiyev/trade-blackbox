@@ -294,7 +294,7 @@ class StopWidened(Rule):
 @register
 class SizeIncrease(Rule):
     template = "size_increase"
-    title = "Size increase after the entry window"
+    title = "Adding after the entry"
     description = "Fills that add to the position after the entry window are an add, not the entry."
     codes = ("size_increase",)
     builtin = True
@@ -338,7 +338,7 @@ class SizeIncrease(Rule):
 @register
 class StateCounter(Rule):
     template = "state_counter"
-    title = "State counter"
+    title = "Too many warnings"
     description = (
         "Counts chosen alerts over the day and reports once when the threshold is met. As a "
         "limit it ends the day: every entry and every add after that is reported."
@@ -428,7 +428,7 @@ class SessionDeadline(Rule):
     (`ctx.closed_net_usd` or `ctx.closed_r`), as in BehaviorAlerter."""
 
     template = "session_deadline"
-    title = "Session deadline"
+    title = "Session length"
     description = (
         "A deadline counted from the session start: the first fill of the trading day or a "
         "fixed time of day. Counted from the first fill, a session that runs past midnight "
@@ -531,7 +531,7 @@ def _in_pause(rule: LossStreak | SizeVsBase, ev: TradeEvent, ctx: Context) -> bo
 class SizeVsBase(Rule):
     template = "size_vs_base"
     default_severity = "pause"
-    title = "Risk above the base"
+    title = "Risk per trade"
     description = (
         "The risk of a trade at its stop is above your base risk times the number you set, "
         "whatever the day's result. Checked whenever the risk grows: at the entry, at the "
@@ -630,7 +630,7 @@ class SizeVsBase(Rule):
 class PeakGiveback(Rule):
     template = "peak_giveback"
     default_severity = "pause"
-    title = "Giveback from the day's peak"
+    title = "Giving back a good day"
     description = (
         "The day's closed result fell by more than the share you set below its peak, once "
         "the peak was large enough. Reported once a day. Counted in R, only trades with a "
@@ -680,7 +680,7 @@ class PeakGiveback(Rule):
 class TiltBurst(Rule):
     template = "tilt_burst"
     default_severity = "pause"
-    title = "Burst of entries or losses"
+    title = "Too much at once"
     description = (
         "Too many entries, or too large a loss in R, within a rolling window of minutes. "
         "One burst is reported once; the rule re-arms when the window falls below both "
@@ -749,7 +749,7 @@ class TiltBurst(Rule):
 class SameSideChain(Rule):
     template = "same_side_chain"
     default_severity = "pause"
-    title = "Same-side chain after a loss"
+    title = "Same side again at a worse price"
     description = (
         "After a losing trade, new trades on the same symbol and side, each entered at a "
         "worse price than the one before (higher for a long, lower for a short), each "
@@ -841,7 +841,7 @@ def session_start(p: dict, t: float, ctx: Context) -> float | None:
 class Warmup(Rule):
     template = "warmup"
     default_severity = "info"
-    title = "Entry in the warm-up window"
+    title = "Warm-up"
     description = (
         "An entry within minutes of the session start. Start: the day's first fill (the "
         "first entry itself is not reported) or a fixed time of day."
@@ -877,7 +877,7 @@ class Warmup(Rule):
 @register
 class CrossAccount(Rule):
     template = "cross_account"
-    title = "Entry on another account during a pause or after a limit"
+    title = "Entry on another account"
     description = (
         "A pause (a countdown) running or a limit reached on one account today, and an entry "
         "on another account. Uses the one day context across accounts (D37)."
@@ -929,7 +929,7 @@ def _usd(x: float) -> str:
 class RiskZone(Rule):
     template = "risk_zone"
     default_severity = "info"
-    title = "Risk zone after a good day"
+    title = "Your typical good day reached"
     description = (
         "The account's closed result for the day reached your typical good day (in USD, "
         "entered by hand). Worded as a risk, never as congratulations: from here the day is"
@@ -1051,7 +1051,7 @@ class NoPlan(Rule):
 @register
 class DayClosed(Rule):
     template = "day_closed"
-    title = "Entry after closing the day"
+    title = "Entry after you ended the day"
     description = (
         'After "Close the day" on the session screen every new entry that trading day, on any '
         "account, is reported, and so is every order that adds to an open position. Managing and "
@@ -1254,7 +1254,7 @@ class DailyLimit(Rule):
 @register
 class StopWithin(Rule):
     template = "stop_within"
-    title = "Stop within N seconds"
+    title = "Stop after the entry"
     description = "A stop must cover the position within N seconds of the entry."
     codes = ("stop_late",)
     params = (
@@ -1297,7 +1297,7 @@ class StopWithin(Rule):
 @register
 class NoAddToLoser(Rule):
     template = "no_add_to_loser"
-    title = "No adding to a losing position"
+    title = "Adding to a losing position"
     description = "An add (not a fill of the entry order) at a price worse than the average entry."
     codes = ("add_to_loser",)
 

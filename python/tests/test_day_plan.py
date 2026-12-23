@@ -138,7 +138,7 @@ def test_plan_form_rows_in_the_order_of_the_mock_ups():
     assert got["base"]["ceiling_text"] == "up to $100"
     assert got["limit.loss_r"]["name"] == "Daily limit" and got["limit.loss_r"]["parts"] == [0, "R"]
     assert got["limit.max_trades"]["name"] == "Daily trade limit"
-    assert got["pause"]["ceiling_text"] == "at most 2 losses, at least 2:00"
+    assert got["pause"]["ceiling_text"] == "at most 2 losses, at least 2 min"
     assert got["session"]["ceiling_text"] == "up to 120 min"
     assert got["session"]["inputs"][0] == {
         "id": "start", "format": "time", "value": "", "disabled": False, "width": 96,

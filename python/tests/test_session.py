@@ -13,8 +13,8 @@ import pytest
 from test_app import _cookie, _post, served  # noqa: F401 (pytest fixture)
 
 from blackbox.alerts import parse
-from blackbox.alerts.editor import form_schema
 from blackbox.alerts.live import plan_chips, rules_view
+from blackbox.alerts.words import rule_title
 from blackbox.dashboard import LiveView, make_server, session_page
 from blackbox.days import trading_day
 from blackbox.presses import press_path, read_presses, record_press
@@ -160,7 +160,7 @@ def view_of(positions=(), feed=(), accounts=(1,), trades=()):
         "alerts": list(feed),
         "accounts": [{"no": n, "summary": summary} for n in accounts],
         "trades": list(trades),
-        "plan": [{"label": "Stop within", "value": "0:30"}],
+        "plan": [{"label": "Stop within", "value": "30 s"}],
     }
 
 
@@ -194,7 +194,7 @@ def test_ongoing_no_stop_is_the_violation_with_its_timer():
     sig = signal(v, [], {(7, 4)}, T + 600 * S)
     assert sig["level"] == "violation" and sig["phrase"] == "No stop. Set it now."
     assert sig["timer_sec"] == 42.0
-    assert "Account 7" in sig["sub"][0] and "your rule: a stop within 0:30" in sig["sub"][0]
+    assert "Account 7" in sig["sub"][0] and "your rule: a stop within 30 s" in sig["sub"][0]
     # not yet reported by a stop rule: still calm, the tile and the row say "no stop"
     assert signal(v, [], set(), T + 600 * S)["level"] == "ok"
 
@@ -484,18 +484,17 @@ def test_plan_chips_show_what_was_set_before_the_session():
     }
     config = parse({"rules": rules}).config_record()
     chips = {c["label"]: c["value"] for c in plan_chips(config["rules"])}
-    assert chips["Base risk"] == "$100" and chips["Stop within"] == "0:30"
-    assert chips["Daily limit"] == "3 R" and chips["Pause after 2 losses"] == "2:00"
+    assert chips["Base risk"] == "$100" and chips["Stop within"] == "30 s"
+    assert chips["Daily limit"] == "3 R" and chips["Pause after 2 losses"] == "2 min"
     assert rules_view([config])["plan"] == plan_chips(config["rules"])
 
 
 @pytest.mark.parametrize(("most", "said"), [(1, "1 rule break"), (3, "3 rule breaks")])
-def test_the_limit_on_rule_breaks_has_one_name_on_every_screen(most, said):
+def test_the_limit_on_rule_breaks_says_what_it_does(most, said):
     rule = {"max_rule_breaks": {"template": "daily_limit", "count": "breaks", "max": most}}
     chips = plan_chips(parse({"rules": rule}).config_record()["rules"])
     assert {"label": "Close the day after", "value": said} in chips
-    title = next(s["title"] for s in form_schema()["slots"] if s["name"] == "max_rule_breaks")
-    assert title == "Close the day after N rule breaks"
+    assert rule_title("max_rule_breaks") == "Max rule breaks per day"
 
 
 # --------------------------------------------------------------------------- presses

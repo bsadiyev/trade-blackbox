@@ -585,21 +585,15 @@ class App:
         return day, day + timedelta(days=1), log
 
     def rules_state(self) -> dict[str, Any]:
-        from .alerts.editor import current, form_schema, lock_preview, settings_data
+        from .alerts.editor import current, form_data, page_state
         from .alerts.settings import parse
 
         path = self.store.alerts_path
         settings, error = current(path)
         day, next_day, log = self._rules_day()
-        # saved changes the lock holds back until the next trading day (what `record` did today)
-        preview = lock_preview(settings, log)
-        pending = [c for c in preview["changes"] if not c["applied"]] if error is None else []
         return {
-            "pending": pending,
-            "locked": preview["locked"],
-            "schema": form_schema(),
-            "current": settings_data(settings),
-            "defaults": settings_data(parse({}, "defaults")),
+            **page_state(settings, error, log),
+            "defaults": form_data(parse({}, "defaults")),
             "file": str(path),
             "exists": path.is_file(),
             "error": error,
@@ -612,18 +606,15 @@ class App:
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from datetime import date
 
-        from .alerts.editor import current, from_form, lock_preview, write
+        from .alerts.editor import current, read_page, write
         from .alerts.params import SettingsError
 
         path = self.store.alerts_path
-        existing, _ = current(path)
+        day, next_day, log = self._rules_day()
         try:
-            names = {r.name for r in existing.rules}
-            new = from_form(body.get("settings"), names, existing.sound)
+            new, preview = read_page(body, current(path)[0], log)
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
-        day, next_day, log = self._rules_day()
-        preview = lock_preview(new, log)
         answer: dict[str, Any] = {
             "ok": True,
             "preview": preview,
@@ -638,7 +629,7 @@ class App:
                 backup = write(new, path, date.today().isoformat())
         except (SettingsError, OSError) as exc:
             return 500, {"ok": False, "message": f"not saved: {exc}"}
-        message = f"saved to {path}"
+        message = f"Saved to {path}"
         if backup:
             message += f"; the previous file was kept as {backup}"
         if self.recorder.state != "idle":
