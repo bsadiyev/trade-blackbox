@@ -244,11 +244,12 @@ Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`
 | The same view computed step by step (D77): 2 hours | about 12 MiB more, under 0.1 s for each next view |
 | The same view computed step by step (D77): 12 hours (612 000 lines, 200 MiB of log) | about 21 MiB more, 5 s for the first view, under 0.1 s for each next one |
 
-The view is computed step by step (D77): the worker reads each new line of the day's log once and keeps the rebuild,
-not the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. Once a page of the trader has
-asked for it, the view is kept until the trading day ends and keeps up with the log every minute while no page is open
-(D87); only the first page of a day reads the day from its start. The check-out of a day reads the log without its
-market data: its facts need no prices (on a test log of 311 000 lines, 2.4 s down to 0.2 s).
+The view is computed step by step (D77): the worker reads each new line of the day's log once and keeps the rebuild, not
+the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. Once a page of the trader has asked for
+it, the view is kept until the trading day ends and keeps up with the log every minute while no page is open (D87); only
+the first page of a day reads the day from its start. The check-out of a day reads the log without its market data: its
+facts need no prices (on a test log of 311 000 lines, 2.4 s down to 0.2 s). MAE and MFE of a trade are kept while its
+fills and prices are the same, so closed trades cost nothing at the next view.
 
 **Updates.** A restart during a trade flags the trade, so an update does not stop the recording of open positions
 (D82). The code runs from releases, one folder per version; an update installs the new release and the supervisor

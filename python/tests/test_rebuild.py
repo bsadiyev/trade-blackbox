@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from blackbox.__main__ import main
-from blackbox.rebuild import read_log, rebuild, trade_row
+from blackbox.rebuild import _Builder, read_log, rebuild, trade_row
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scenario_2026-12-02.jsonl.gz"
 
@@ -282,6 +282,64 @@ def test_an_excursion_smaller_than_the_loss_is_flagged():
         ]
         (row,) = [trade_row(t) for t in rebuild(records).trades]
         assert (row["mae_usd"], row["sanity"]) == ("1", flag)
+
+
+class _Prices(list):
+    """Counts the prices read one by one."""
+
+    read = 0
+
+    def __getitem__(self, i):
+        self.read += 1
+        return super().__getitem__(i)
+
+
+def _seen(builder):
+    return [(trade_row(t), t.mae, t.mfe) for t in builder.snapshot().finish().trades]
+
+
+def test_a_view_made_again_does_not_read_the_prices_of_a_closed_trade():
+    builder = _Builder()
+    for rec in (
+        fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0),
+        tick(1000, 97.0),
+        tick(2000, 104.0),
+        fill(2, 5000, "b", "sell", 1.0, 101.0, "flat", 0.0),
+        tick(6000, 90.0),
+    ):
+        builder.feed(rec)
+    (series,) = builder.ticks.values()
+    series.prices = prices = _Prices(series.prices)
+    first = _seen(builder)
+    assert (first[0][0]["mae_usd"], first[0][0]["mfe_usd"], prices.read) == ("3", "4", 2)
+    builder.feed(tick(7000, 80.0))  # after the exit: nothing of this trade
+    assert _seen(builder) == first and prices.read == 2
+    builder.feed(fill(3, 8000, "c", "sell", 1.0, 80.0, "short", 1.0))
+    builder.feed(tick(9000, 82.0))
+    again = _seen(builder)
+    assert again[0] == first[0] and prices.read == 3  # the open trade alone
+    assert again[1][0]["mae_usd"] == "2"
+
+
+def test_a_price_that_comes_after_the_exit_still_counts():
+    """Its time is before the exit: the log is written in the order of arrival."""
+    builder = _Builder()
+    builder.feed(fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0))
+    builder.feed(tick(1000, 99.0))
+    builder.feed(fill(2, 5000, "b", "sell", 1.0, 101.0, "flat", 0.0))
+    assert _seen(builder)[0][0]["mae_usd"] == "1"
+    builder.feed(tick(4000, 95.0))
+    assert _seen(builder)[0][0]["mae_usd"] == "5"
+
+
+def test_kept_excursions_are_those_of_a_fresh_rebuild():
+    """At moments all over a recorded day, as a page that stays open asks for them."""
+    builder = _Builder()
+    for i, rec in enumerate(read_log(FIXTURE)):
+        builder.feed(rec)
+        if i % 500 == 0:
+            kept, builder.excursions = _seen(builder), {}
+            assert kept == _seen(builder), i
 
 
 def test_cli_rebuild_writes_both_csv(tmp_path, capsys):

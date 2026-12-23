@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — An open page costs less on a long day
+- The day view no longer computes MAE and MFE of every closed trade again each 2 seconds: a result is kept while the
+  fills and prices it came from are the same. On a day of 588 000 records with three trades one refresh takes about
+  1 ms instead of 125 ms. The numbers are the same, also when a price comes in late.
+
 ### 2026-12-23 — The traders of one server close their days in turn (D131)
 - After New York midnight each worker closes its day 20 seconds after the one before it, instead of all at the same
   moment, so the server needs much less memory then. The first trader's day is closed as before; with 20 traders the last

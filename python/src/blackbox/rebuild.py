@@ -394,6 +394,16 @@ Listener = Callable[[TradeEvent], None]
 
 
 @dataclass
+class _Excursions:
+    """MAE and MFE of a trade, and what they were computed from."""
+
+    path: tuple[tuple[float, ...], ...]
+    places: list[tuple[int, int]]  # of the prices between the fills
+    mae: tuple[float, float, float, float] | None
+    mfe: tuple[float, float, float, float] | None
+
+
+@dataclass
 class _Snapshot:
     """What a new stream says of one account."""
 
@@ -450,6 +460,9 @@ class _Builder:
         self.fill_ids: set[str] = set()
         self.order_fill_count: dict[str, int] = {}
         self.ticks: dict[tuple[str, str], Ticks] = {}
+        # MAE and MFE by trade number, with what they were computed from: a view made again while
+        # the log grows does not read the prices of a closed trade again
+        self.excursions: dict[int, _Excursions] = {}
         self.batch: list[dict] = []
         self.batch_time: Any = None
         self.skipped_replays = 0
@@ -552,6 +565,7 @@ class _Builder:
             first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
         self.waiting = {id(t) for t in self.open.values()}
         self.ticks = {k: v.since(first[k]) for k, v in self.ticks.items() if k in first}
+        self.excursions = {}  # the numbers start again, and so do the places of the prices
 
     def _into_day(self, trade: Trade) -> None:
         """A trade open since an earlier day enters this day's table with its first change."""
@@ -563,8 +577,10 @@ class _Builder:
     def snapshot(self) -> _Builder:
         """A copy to `flush` and `finish` while this builder goes on reading the log: the day view
         of a growing log (`dashboard.LiveView`). The prices are shared, not copied: `finish` only
-        reads them, and they are the bulk of the memory."""
-        memo = {id(self.ticks): self.ticks, id(self.listener): None}
+        reads them, and they are the bulk of the memory. `excursions` is shared too, so what one
+        copy computed serves the next."""
+        shared = (self.ticks, self.excursions)
+        memo = {id(self.listener): None} | {id(x): x for x in shared}
         snap = copy.deepcopy(self, memo)
         snap.listener = None
         return snap
@@ -583,7 +599,7 @@ class _Builder:
             self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
         for trade in self.trades:
             trade.env = self.accounts.env_of(trade.account_id)
-            _excursions(trade, self.ticks.get(trade.price_key))
+            _excursions(trade, self.ticks.get(trade.price_key), self.excursions)
             if trade.entry_order_id is not None and (
                 _overlaps(trade, self.tick_gaps) or self._outside_windows(trade)
             ):
@@ -1236,8 +1252,12 @@ def _overlaps(trade: Trade, gaps: list[tuple[float, float]]) -> bool:
     return any(lo < end and hi > trade.entry_time for lo, hi in gaps)
 
 
-def _excursions(trade: Trade, ticks: Ticks | None) -> None:
-    """Worst and best unrealized P&L over the trade, on mark ticks and fill prices."""
+def _excursions(trade: Trade, ticks: Ticks | None, known: dict[int, _Excursions]) -> None:
+    """Worst and best unrealized P&L over the trade, on mark ticks and fill prices.
+
+    `known`: results of an earlier call for the same log. One is used only when the fills and the
+    places of the prices are the same: prices are only added, so the same places hold the same
+    prices, and one that comes late moves them."""
     if not trade.path or trade.entry_order_id is None:
         return
     ticks = ticks if ticks is not None else Ticks()
@@ -1248,20 +1268,27 @@ def _excursions(trade: Trade, ticks: Ticks | None) -> None:
         end = trade.gap_from  # the stream stopped watching here (D26)
     else:
         end = float("inf")
+    path = tuple(trade.path)
+    places: list[tuple[int, int]] = []  # the prices from each fill to the next: first, after last
+    for i, (t, _, _, _, size_after, _) in enumerate(path):
+        seg_end = path[i + 1][0] if i + 1 < len(path) else end
+        held = size_after > EPS
+        lo, hi = (bisect.bisect_left(times, x) for x in (t, seg_end)) if held else (0, 0)
+        places.append((lo, hi))
+    if sum(hi - lo for lo, hi in places) == 0:
+        trade.incomplete.add("no_ticks")
+    before = known.get(trade.no)
+    if before is not None and before.path == path and before.places == places:
+        trade.mae, trade.mfe = before.mae, before.mfe
+        return
     points: list[tuple[float, float, float, float]] = []  # (time, price, size, avg)
-    n_ticks = 0
-    for i, (t, price, size_before, avg_before, size_after, avg_after) in enumerate(trade.path):
+    for (t, price, size_before, avg_before, size_after, avg_after), (lo, hi) in zip(
+        path, places, strict=True
+    ):
         if size_before > EPS:
             points.append((t, price, size_before, avg_before))
-        seg_end = trade.path[i + 1][0] if i + 1 < len(trade.path) else end
-        if size_after <= EPS:
-            continue
-        lo, hi = bisect.bisect_left(times, t), bisect.bisect_left(times, seg_end)
         for j in range(lo, hi):
             points.append((times[j], prices[j], size_after, avg_after))
-        n_ticks += hi - lo
-    if n_ticks == 0:
-        trade.incomplete.add("no_ticks")
     for t, price, size, avg in points:
         usd = (price - avg) * trade.direction * size
         bps = (price - avg) / avg * 1e4 * trade.direction
@@ -1269,6 +1296,7 @@ def _excursions(trade: Trade, ticks: Ticks | None) -> None:
             trade.mae = (usd, bps, t, size)
         if trade.mfe is None or usd > trade.mfe[0] + EPS:
             trade.mfe = (usd, bps, t, size)
+    known[trade.no] = _Excursions(path, places, trade.mae, trade.mfe)
 
 
 def rebuild(records: Iterable[dict]) -> Result:
