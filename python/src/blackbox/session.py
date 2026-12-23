@@ -1284,6 +1284,25 @@ def _held_entries(
 # --------------------------------------------------------------------------- accounts
 
 
+def _tile_lines(mine: list[dict], reported: bool) -> list[str]:
+    """What is open on one account, and its risk: of every position together, as in "Open risk at
+    stop". `reported`: the state already says "No stop", with its timer."""
+    if not mine:
+        return ["no position", ""]
+    n = len(mine)
+    p = mine[0]
+    what = f"{p['symbol']} {p['side'][:1].upper()} {fmt_size(p['size'])}"
+    bare = sum(1 for p in mine if not p["has_stop"])
+    risks = [p["risk_usd"] for p in mine if p["risk_usd"] is not None]
+    if 0 < bare < n:
+        risk = f"{bare} without a stop"
+    elif bare:
+        risk = "" if reported else "no stop"
+    else:
+        risk = f"{fmt_usd(sum(risks))} at stop" if len(risks) == n else ""
+    return [what if n == 1 else f"{n} positions", risk]
+
+
 def account_tiles(
     view: dict, sig: dict, naked_alerted: set, now: float | None, closed: bool = False
 ) -> list[dict[str, Any]]:
@@ -1335,18 +1354,6 @@ def account_tiles(
             level, state = "pause", "Rule break"
         elif no in on_marked:
             level, state = "violation", "Marked day"
-        lines = (
-            [f"{p['symbol']} {p['side'][:1].upper()} {fmt_size(p['size'])}" for p in mine[:1]]
-            + [
-                "no stop" if not mine[0]["has_stop"]
-                else f"{fmt_usd(mine[0]['risk_usd'])} at stop" if mine[0]["risk_usd"] is not None
-                else ""
-            ]
-            if mine
-            else ["no position", ""]
-        )  # fmt: skip
-        if naked and len(lines) > 1:
-            lines[1] = ""  # the state already says "No stop", with its timer
         tiles.append(
             {
                 "no": no,
@@ -1354,7 +1361,7 @@ def account_tiles(
                 "level": level,
                 "state": state,
                 "since_sec": since,
-                "lines": lines,
+                "lines": _tile_lines(mine, bool(naked)),
             }
         )
     weight = {"violation": 0, "limit": 1, "pause": 2}
