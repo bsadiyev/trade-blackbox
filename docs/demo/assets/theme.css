@@ -111,10 +111,11 @@
   --wa-color-neutral-border-loud: #8e2ba3; --wa-color-neutral-border-normal: #d7a6e3;
 }
 
-/* A filled button that waits for the form is quiet in both themes, its text still readable (D135) */
+/* A filled button that waits for the form is quiet, its text still readable; its thin outline and lighter ground tell it
+   from a grey button that can be pressed (D135) */
 .tb-theme wa-button[disabled][appearance~="accent"], .tb-theme wa-button[disabled][appearance~="accent"]::part(base) { opacity: 1; }
 .tb-theme wa-button[disabled][appearance~="accent"]::part(base) {
-  background: var(--surface-3); border-color: transparent; color: color-mix(in srgb, var(--text-2) 72%, var(--surface-3));
+  background: var(--surface-2); border-color: var(--line); color: color-mix(in srgb, var(--text-2) 72%, var(--surface-3));
 }
 
 /* Numbers: monospaced, tabular */
