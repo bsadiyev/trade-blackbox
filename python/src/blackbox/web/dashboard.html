@@ -357,7 +357,7 @@ const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
 // signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
-const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break"]);
+const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break", "no_plan"]);
 const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
 const ICON = {
   info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.2M8 4.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',
@@ -367,7 +367,8 @@ const ICON = {
 };
 const LEVEL_NAME = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
 // as the session screen says them (D108): a pause that broke a rule is a rule break; "->" and "2x" in signs
-const alertName = a => broke(a) && level(a.severity) === "pause" ? "Rule break" : LEVEL_NAME[level(a.severity)];
+const alertName = a => level(a.severity) !== "pause" ? LEVEL_NAME[level(a.severity)]
+  : broke(a) ? "Rule break" : a.code === "no_plan" ? "Reminder" : "Pause";
 const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of");
 // why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {

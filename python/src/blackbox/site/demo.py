@@ -40,6 +40,7 @@ from typing import Any
 from .. import __version__
 from ..alerts import parse
 from ..alerts.editor import current, form_schema, from_form, settings_data, write
+from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
 from ..alerts.params import SettingsError
 from ..dashboard import report_html
@@ -166,6 +167,8 @@ class Demo:
             self._rules()[0], self.data, status=lambda _line: None, clock=self._clock
         )
         self.alerts.catch_up(self.data / "none.jsonl", self.day.day)  # the alert file, empty
+        meta = {"type": PLAN_META, "on": True}  # the demo always offers the day plan (D133)
+        self.alerts.on_record({"recv_ms": self.vnow, "src": "meta", "frame": meta})
         self._receive(self.day.start_ms)  # what came before the start, at once
         self.alerts.tick()
 

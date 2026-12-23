@@ -106,6 +106,11 @@ class LiveAlerts:
         # (settings, `alert_settings` record), or None to keep the ones in force
         self.day_settings: Callable[[str], tuple[Settings, dict[str, Any]] | None] | None = None
         self.on_settings: Callable[[dict[str, Any]], None] | None = None  # into the raw log
+        # whether the trader plans the day before the session (D133), None when nobody knows; a
+        # change goes into the raw log, and from there to the rules, as in a replay
+        self.day_plan: Callable[[], bool | None] | None = None
+        self.on_day_plan: Callable[[bool], None] | None = None
+        self.day_plan_told: bool | None = None
         self.day = trading_day(self.clock()).isoformat()
         self._files: dict[str, TextIO] = {}
 
@@ -200,6 +205,14 @@ class LiveAlerts:
         if len(versions) > seen:
             self.session.add_plans(versions[seen:])
             self.plan_seen[day] = len(versions)
+
+    def look_at_day_plan(self) -> None:
+        """Log whether the day plan is on, at the start and when the trader changes it."""
+        on = self.day_plan() if self.day_plan is not None else None
+        if on is None or on == self.day_plan_told or self.on_day_plan is None:
+            return
+        self.day_plan_told = on
+        self.on_day_plan(on)
 
     # ---- the day closed by the trader (stage 10c, D56)
 
@@ -387,6 +400,7 @@ class LiveAlerts:
                 self._load_plans(today)
                 self._load_close(today, self.session.engine.accounts)
                 self.session.apply_plans(now)
+                self.look_at_day_plan()
             if self.offset is not None:
                 self.session.advance(float(now - self.offset - MARGIN_MS), now)
             clock = self.session.engine.now

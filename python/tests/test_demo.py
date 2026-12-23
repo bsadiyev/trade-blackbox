@@ -80,7 +80,9 @@ def test_the_demo_fires_what_a_replay_of_the_day_fires(demos, day):
         view = demo.view(clock())
     assert view["demo"]["ended"] and not view["can_close"]
     played = [r for r in day.records if r["recv_ms"] <= day.end_ms]
-    expected = replay(played, parse(DEMO_RULES, "demo"))
+    planning = {"type": "day_plan", "on": True}  # the demo offers the day plan (D133)
+    first = {"recv_ms": day.start_ms, "src": "meta", "frame": planning}
+    expected = replay([first, *played], parse(DEMO_RULES, "demo"))
     assert [(a["code"], a["time_ms"]) for a in view["alerts"]] == [
         (a.code, a.time) for a in expected
     ]
@@ -96,11 +98,12 @@ def test_an_alert_comes_while_the_page_watches(demos):
     for second in range(0, 400, 2):
         clock.t = 1000.0 + second
         view = demo.view(clock())
-        if view["alerts"]:
+        if len(view["alerts"]) > 1:  # after the reminder at the entry: no day plan
             seen_at = second
             break
     assert seen_at is not None
-    alert = view["alerts"][0]
+    plan, alert = view["alerts"]
+    assert plan["code"] == "no_plan"
     assert alert["code"] == "no_stop_short"
     assert view["now_ms"] - alert["time_ms"] < 2_500  # within one poll of its time
 

@@ -16,6 +16,7 @@ from blackbox.alerts import parse, replay, write_alerts
 from blackbox.alerts.live import plan_chips, read_alert_file
 from blackbox.alerts.plan import (
     check,
+    day_plan_on,
     first_fill_ms,
     form,
     last_plan,
@@ -87,7 +88,7 @@ def test_scheduled_break_holds_a_pause_and_reports_an_entry_in_it():
     brk, entry = only(alerts, "scheduled_break")
     assert (brk.code, brk.time, brk.severity) == ("scheduled_break", T0 + 60 * S, "pause")
     assert brk.data["countdown_sec"] == 60 and brk.message == "Break on schedule · countdown 1:00"
-    assert (entry.code, entry.trade_no, entry.severity) == ("entry_in_break", 2, "violation")
+    assert (entry.code, entry.trade_no, entry.severity) == ("entry_in_break", 2, "pause")
     assert entry.data["left_sec"] == pytest.approx(30)
     assert only(run(break_day()), "scheduled_break") == []  # off by default
 
@@ -317,8 +318,9 @@ def test_app_plan_screen_save_and_switch(served):  # noqa: F811 (pytest fixture)
     assert next(r for r in state["rows"] if r["key"] == "session")["inputs"][0]["value"] == "09:30"
     assert not run_.calls  # saving alone starts nothing
 
+    data = app.store.settings().data_path()
     assert _post(app, client, "/api/display", {"day_plan": False}).json()["ok"] is True
-    assert app.store.settings().day_plan is False
+    assert app.store.settings().day_plan is False and day_plan_on(data) is False  # `record` knows
     assert client.get("/api/state", headers=h).json()["settings"]["day_plan"] is False
     assert _post(app, client, "/api/display", {"day_plan": "no"}).status_code == 400
 
@@ -335,6 +337,7 @@ def test_app_no_session_today_and_start_opens_the_plan_again(served):  # noqa: F
     assert r.status_code == 409 and r.json()["need_plan"] is True  # the day can still start
     assert _post(app, client, "/api/plan/save", {"record": True}).json()["ok"] is True
     assert run_.started.wait(5)
+    assert day_plan_on(app.store.settings().data_path()) is True  # `record` knows the switch
 
 
 def test_app_start_without_a_plan_when_the_switch_is_off(served):  # noqa: F811

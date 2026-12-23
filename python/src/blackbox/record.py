@@ -18,6 +18,7 @@ from . import __version__
 from .account_stream import AccountStream, FatalStreamError
 from .accounts import META as ACCOUNTS_META
 from .accounts import Accounts
+from .alerts.engine import PLAN_META
 from .days import trading_day, trading_day_start_ms
 from .market_stream import Market, MarketStream
 from .prices import Prices
@@ -127,6 +128,14 @@ async def record(
         alerts.on_settings = new_settings
     elif alerts_off:
         log.meta("alerts_off")
+    if alerts is not None:
+
+        def day_plan(on: bool) -> None:  # an entry without a plan is judged by this (D133)
+            log.meta(PLAN_META, on=on)
+            log.keep(PLAN_META, on=on)
+
+        alerts.on_day_plan = day_plan
+        alerts.look_at_day_plan()
     if unattended is not None:
         log.meta(UNATTENDED_META)
         log.keep(UNATTENDED_META)

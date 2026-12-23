@@ -15,6 +15,7 @@ The API key and the bot token are write-only here: no response ever carries them
 from __future__ import annotations
 
 import collections
+import contextlib
 import hmac
 import json
 import re
@@ -33,7 +34,7 @@ import httpx
 from dotenv import dotenv_values, find_dotenv
 
 from . import __version__
-from .accounts import accounts_hidden, hide_accounts
+from .accounts import accounts_hidden, set_display
 from .appstore import AppSettings, AppStore, SecretError, app_home, protection_name
 from .assets import PREFIX, asset
 from .config import (
@@ -141,6 +142,8 @@ class Recorder:
                 return "; ".join(problems)
             settings = self.store.settings()
             environ = self.store.environ()
+            with contextlib.suppress(OSError):  # unknown to `record`, it reports no missing plan
+                set_display(settings.data_path(), "day_plan", settings.day_plan)
             self.stop_event = threading.Event()
             self.markets = list(settings.markets)
             self.since_ms = int(time.time() * 1000)
@@ -782,9 +785,9 @@ class App:
                 return 400, {"ok": False, "message": f"{' or '.join(names)}: true or false"}
             s = self.store.settings()
             for k, v in given.items():
-                if k == "hide_accounts":  # beside the days: the reports and the console read it too
-                    hide_accounts(s.data_path(), v)
-                else:
+                if k != "process_mode":  # beside the days: the reports and `record` read it there
+                    set_display(s.data_path(), k, v)
+                if k != "hide_accounts":
                     setattr(s, k, v)
             self.store.save_settings(s)
             text = "; ".join(f"{names[k]} {'on' if v else 'off'}" for k, v in given.items())

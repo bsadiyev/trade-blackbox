@@ -10,7 +10,8 @@ COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s
 
 # signals that tell the state of the day, not something the trader did: a loss streak, the pause
 # after a trade above the base risk (the risk itself was the break), a limit or the session's end
-# reached, profit given back, a break. An entry during one of them is a break.
+# reached, profit given back, a break. An entry during one of them is a break. An entry without a
+# day plan is a reminder to plan, not a rule broken (D133).
 STATE_CODES = frozenset(
     {
         "loss_streak",
@@ -20,14 +21,22 @@ STATE_CODES = frozenset(
         "state_limit",
         "peak_giveback",
         "scheduled_break",
+        "no_plan",
     }
 )
+
+# an order that added to a position when the day was over: closed, or past a limit of the day (D133)
+ADD_CODES = ("add_after_close", "add_over_limit", "add_after_deadline", "add_after_state_limit")
 
 BROKEN_TEXT = {  # what a violation was, in words
     "entry_in_countdown": "entry during a pause",
     "entry_in_break": "entry during a break",
     "entry_over_limit": "entry over a daily limit",
+    "add_over_limit": "add over a daily limit",
     "entry_after_deadline": "entry after the session deadline",
+    "add_after_deadline": "add after the session deadline",
+    "entry_after_state_limit": "entry after the state counter's limit",
+    "add_after_state_limit": "add after the state counter's limit",
     "entry_after_close": "entry after closing the day",
     "add_after_close": "add after closing the day",
     "entry_on_marked_day": "entry on a marked day",
@@ -43,6 +52,7 @@ BROKEN_TEXT = {  # what a violation was, in words
     "outside_hours": "entry outside trading hours",
     "cross_account": "entry on another account during a pause or a limit",
     "warmup": "entry during the warm-up",
+    "no_plan": "entry without a day plan",
 }
 
 

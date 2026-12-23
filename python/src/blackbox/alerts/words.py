@@ -94,6 +94,8 @@ CHOICE_TITLES = {
     "same_side_chain": "same side again",
     "stop_late": "late stop",
     "warmup": "entry during the warm-up",
+    "add_over_limit": "add over a daily limit",
+    "add_after_deadline": "add after the session deadline",
 }
 
 

@@ -38,11 +38,13 @@ tolerance_pct = 5       # moves up to this share of the stop's distance are igno
 [rules.size_increase]   # size raised after the entry window
 entry_window_sec = 5
 
-[rules.state_counter]   # counts the alerts below over the day, reports once at the threshold
+[rules.state_counter]   # counts the alerts below over the day, reports once at the threshold; entries and adds
+                        # after that are reported
 threshold = 20
 counts = ["fast_reentry", "entry_in_countdown", "no_stop", "size_increase"]
 
-[rules.session_deadline]  # deadline from the session start: the first fill, or the day plan's start time
+[rules.session_deadline]  # deadline from the session start: the first fill, or the day plan's start time;
+                          # entries and adds after it are reported
 minutes = 120
 
 # ---------------------------------------------------------------- beyond the loss branch (D37)
@@ -88,6 +90,9 @@ minutes = 10            # length of the break, then "I'm back"
 mode = "first_fill"     # session start: "first_fill" or "time" (the day plan's start time sets it)
 start = "09:30"         # used when mode = "time"
 timezone = "local"
+
+[rules.no_plan]         # the day's first entry without a day plan: a reminder, not a rule break
+                        # silent when the day plan is turned off in the screen settings
 
 [rules.day_closed]      # an entry, or an add to a position, after "Close the day" on the session screen
 
