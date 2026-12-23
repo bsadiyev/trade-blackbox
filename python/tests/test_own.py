@@ -13,6 +13,7 @@ import json
 import os
 import threading
 import time
+from datetime import date
 from importlib import resources
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from blackbox.checkout import checkout_path, read_checkout
 from blackbox.checkout import facts as checkout_facts
 from blackbox.companion import Companion, process_mode
 from blackbox.dashboard import page
-from blackbox.days import trading_day
+from blackbox.days import trading_day, trading_day_start_ms
 from blackbox.inbox import (
     INBOX,
     VIEW_FILE,
@@ -44,6 +45,7 @@ from blackbox.inbox import (
 )
 from blackbox.presses import press_path, read_presses
 from blackbox.reports import META
+from blackbox.site.own import Own
 
 S = 1000
 
@@ -476,6 +478,36 @@ def test_reports_of_each_trader_stay_apart(own):
     assert b.get("/my/reports/report_2026-12-01.html").status_code == 404
     assert a.get("/my/reports/alerts.toml").status_code == 404
     assert a.get("/my/reports/..%2Falerts.toml").status_code == 404
+
+
+def test_the_report_of_the_day_that_ended_is_announced(tmp_path):
+    midnight = trading_day_start_ms(date(2026, 12, 23))
+    said = {"state": "running", "since_ms": midnight - 9 * 3600 * S}
+    now = Clock(midnight - 1)
+    screens = Own(1, tmp_path, tmp_path / "in", lambda: said, lambda: "live", lambda: now() / S)
+
+    def due():
+        return screens.state()["site"]["report_due"]
+
+    log = tmp_path / "events_2026-12-22.jsonl"
+    log.write_text("", "utf-8")
+    assert due() is None  # the day still goes on
+    now.t = midnight
+    assert due() == {"day": "2026-12-22", "weekday": "Tue", "late": False}
+    now.t = midnight + 3600 * S + 1
+    assert due()["late"]
+    said["since_ms"] = now.t - 60 * S  # started again: it closes the day now
+    assert not due()["late"]
+    for state in ("refused", "failed"):  # nobody writes it
+        said["state"] = state
+        assert due() is None
+    said["state"] = "running"
+    (tmp_path / "report_2026-12-22.html").write_text("", "utf-8")
+    assert due() is None
+    # a day closed without trouble has a compressed log only
+    (tmp_path / "report_2026-12-22.html").unlink()
+    log.rename(log.with_name(log.name + ".gz"))
+    assert due() is None
 
 
 def test_an_input_waits_for_a_worker_that_is_down(own):

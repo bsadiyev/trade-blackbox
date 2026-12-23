@@ -144,7 +144,7 @@ entry that day is reported as a violation.
    an open position stays yours to manage, and a new entry is reported as a violation.
 2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
    summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
-   after midnight in New York.
+   after midnight in New York, and until then **Reports** says that it is being prepared.
 3. Open the **Check-out**, from the closed day or beside the day's report: the facts from the recording and two
    optional answers, your irritation from 0 to 10 and one line for the next session. That line shows in tomorrow's
    plan.
