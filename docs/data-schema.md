@@ -255,7 +255,7 @@ Then one line per alert, in time order:
 | `rule` | the rule's name in `alerts.toml` (`[rules.<name>]`) |
 | `template` | the kind of rule: a behavior pattern or an own-rule template |
 | `code` | what happened (table below) |
-| `severity` | `info`, `pause`, `violation` or `limit` (D35) |
+| `severity` | `info`, `pause`, `violation` or `limit` (D35); the screens call them quiet note, amber alert, red alert and limit (D138) |
 | `message` | one short English line |
 | `trade_no` | the trade's `trade_no` in `trades_<day>.csv`, or empty for day-level alerts |
 | `symbol` | market symbol of that trade |

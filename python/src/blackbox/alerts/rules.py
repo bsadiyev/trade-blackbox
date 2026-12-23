@@ -151,7 +151,7 @@ class NoStop(Rule):
     title = "Position without a stop"
     description = (
         "A very short stretch without a stop is ignored; a longer one that ends before the "
-        "alert gives an info alert; at the time you set the main alert fires."
+        "alert gives a quiet note; at the time you set the main alert fires."
     )
     codes = ("no_stop", "no_stop_short")
     builtin = True
@@ -1072,7 +1072,7 @@ class DayClosed(Rule):
         by_limit = ctx.shared.closed_by_limit
         if ev.kind == "entry":
             if by_limit:
-                return  # the limit itself reports it: one entry, one violation
+                return  # the limit itself reports it: one entry, one rule break
             self.alert(
                 ctx, ev.time, "entry_after_close", "Entry after you closed the day", ev.trade,
                 after_sec=after,
@@ -1094,7 +1094,7 @@ class DayClosed(Rule):
 @register
 class AfterViolations(Rule):
     template = "after_violations"
-    title = "After a day of violations"
+    title = "The day after a day of rule breaks"
     description = (
         "Marks a trading day when the day before it had an entry after a daily limit, or this many "
         'rule breaks. A limit you kept marks nothing. The count is the one of "Rule breaks today": '
@@ -1115,7 +1115,7 @@ class AfterViolations(Rule):
         Param(
             "action", "choice", "reminder",
             "reminder: the day plan says so and offers \"No session today\" first. alert: every "
-            "entry on the marked day, on any account, is a violation. message: the same, and the "
+            "entry on the marked day, on any account, is a rule break. message: the same, and the "
             "second recipient gets one message at the first entry (needs the second recipient on).",
             choices=("reminder", "alert", "message"), tighter="higher",
         ),

@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from .accounts import AccountNo, account_text, with_names, without_digits
+from .breaks import alert_label
 from .days import NEW_YORK
 from .sessions import resume_text
 
@@ -41,7 +42,8 @@ TIMEOUT_SEC = 10.0
 # A network error or a 5xx is tried again after these waits (seen on the owner's link, 2026-12-09:
 # about 1 call in 12 failed with ConnectError). A timeout retried may rarely send a message twice.
 NETWORK_WAITS_SEC = (1.0, 3.0)
-SEVERITY_MARK = {"info": "ℹ️", "pause": "⏸", "violation": "⛔", "limit": "🛑"}
+# the color and the shape of the level, as on the screens (D138)
+SEVERITY_MARK = {"info": "⚪", "pause": "⚠️", "violation": "♦️", "limit": "🟪"}
 
 # httpx logs every request URL at INFO; the URL holds the token.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -252,7 +254,7 @@ def alert_text(
     alert: Alert, *, second: bool = False, names: dict[int, AccountNo] | None = None
 ) -> str:
     mark = SEVERITY_MARK.get(alert.severity, "•")
-    head = f"{mark} {alert.severity.upper()} · {alert.code}"
+    head = f"{mark} {alert_label({'code': alert.code, 'severity': alert.severity})}"
     where = []
     if alert.symbol:
         where.append(alert.symbol)

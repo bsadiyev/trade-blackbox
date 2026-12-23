@@ -7,7 +7,7 @@
 #
 # Every rule also takes:
 #   enabled  = true | false
-#   severity = "info" | "pause" | "violation" | "limit"   (how loud the main alert is)
+#   severity = "info" | "pause" | "violation" | "limit"   (the level: quiet note, amber alert, red alert, limit)
 #   channels = ["console", "sound", "dashboard", "telegram"]   (telegram needs TG_BOT_TOKEN and TG_CHAT_ID in .env)
 
 # Loss / scratch / win of a closed trade. A scratch neither starts nor breaks a losing streak.
@@ -96,11 +96,11 @@ timezone = "local"
 
 [rules.day_closed]      # an entry, or an add to a position, after "Close the day" on the session screen
 
-[rules.after_violations] # the day after a day of violations
+[rules.after_violations] # the day after a day of rule breaks
 enabled = false         # off by default; turning it off or down takes effect after the marked day
 violations = 3          # a day with this many rule breaks marks the next one; so does an entry after a daily limit
 action = "reminder"     # "reminder" (the day plan says so), "alert" (every entry on the marked day is a
-                        # violation), "message" (the same, plus one message to the second recipient)
+                        # rule break), "message" (the same, plus one message to the second recipient)
 
 # ---------------------------------------------------------------- own rules (examples, off)
 # Any name; `template` picks the kind. A template can be used several times.

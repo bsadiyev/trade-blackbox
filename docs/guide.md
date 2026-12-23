@@ -143,7 +143,7 @@ Open it with **Open the live dashboard** in the program, or **Session screen** o
 firm's terminal.
 
 - **The signal on top:** what is happening now, why, and what to do: calm, a pause after two losses in a row or after
-  a trade above your base risk, a stop violation, a daily limit.
+  a trade above your base risk, a position without a stop, a daily limit.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. **?** explains the scale.
 - **Today:** the day's result, what was kept, the rule breaks and the plan.
@@ -153,12 +153,20 @@ firm's terminal.
 - **Trades today:** each trade with its result in dollars after fees, and in R of the risk at the entry. A loss of more
   than 1 R says why, for example "$80 past the stop · $30 fees": the exit was filled worse than the stop, and the fees
   come on top.
-- **Alerts today:** every alert of the day.
+- **Alerts today:** every alert of the day. The word says what it is: a **Rule break** is what the day counts, a **Pause**
+  has a countdown, at a **Limit** the day is over. The color and the shape say how loud it is:
+
+  | Level | Color and shape | By default, for example |
+  |---|---|---|
+  | Quiet note | gray circle | a short time without a stop |
+  | Amber alert | amber triangle | the pause after two losses in a row, a fast re-entry |
+  | Red alert | red diamond | no stop, size added, an entry after the limit |
+  | Limit | magenta square | a daily limit, the end of the session |
 - **Accounts:** `Live ··4821` is the environment and the last digits of the account number. **Hide account numbers** in
   the screen settings turns them into "Account 1", for a screenshot.
 
 At a daily limit, at the end of the session and at the number of rule breaks you chose, the screen says **Day over**. The
-program cannot block an order: every new entry that day is reported as a violation, and so is every order that adds to a
+program cannot block an order: every new entry that day is reported as a rule break, and so is every order that adds to a
 position. Only the last trade that your limit on trades allows may still be added to.
 
 ### 3. After: close the day and the check-out
@@ -166,7 +174,7 @@ position. Only the last trade that your limit on trades allows may still be adde
 ![Check-out: what was kept, and what was counted: 5 trades, 3 rule breaks, one entry during a pause](images/screen-check-out.png)
 
 1. To end the day early, press **End the day**, then **Close the day**. There is no undo that day. Recording goes on,
-   an open position stays yours to manage, and a new entry is reported as a violation.
+   an open position stays yours to manage, and a new entry is reported as a rule break.
 2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
    summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
    after midnight in New York, and until then **Reports** says that it is being prepared.

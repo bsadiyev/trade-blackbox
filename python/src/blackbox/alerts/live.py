@@ -260,7 +260,7 @@ class LiveAlerts:
             self.closes_seen.add((day, env))
             self.session.engine.close_day(day, at, env)
             if self.notify_from is not None:
-                self.status("day closed by you: a new entry today is reported as a violation")
+                self.status("day closed by you: a new entry today is reported as a rule break")
 
     def _close_by_limit(self, alert: Alert, day: str) -> None:
         """The limit on rule breaks closes the day (D99): the line a press would write."""

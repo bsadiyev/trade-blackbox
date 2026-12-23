@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..breaks import LEVEL_WORDS
 from .engine import OUTCOME_PARAMS, TEMPLATES
 from .params import FREE
 from .settings import SOUND_PARAMS, TELEGRAM_PARAMS
@@ -27,7 +28,7 @@ OWN_RULES = {
 }
 PARAM_TITLES = {
     "enabled": "On",
-    "severity": "How loud",
+    "severity": "Level",
     "channels": "Where it goes",
     "action": "What happens",
     "after_min": "Starts after (min)",
@@ -41,7 +42,7 @@ PARAM_TITLES = {
     "entry_window_sec": "Entry window (s)",
     "fee_multiple": "Scratch band, times the fees",
     "giveback_pct": "Given back (%)",
-    "info": "Info",
+    "info": "Quiet notes",
     "k": "Times the base",
     "limit": "Limit",
     "loss_r": "Loss (R)",
@@ -51,7 +52,7 @@ PARAM_TITLES = {
     "min_sec": "Not faster than (s)",
     "minutes": "Length (min)",
     "mode": "Session starts with",
-    "pause": "Pause",
+    "pause": "Other amber alerts",
     "pause_sec": "Pause after it (s)",
     "quiet_sec": "Ignored up to (s)",
     "r_band": "Scratch band (R)",
@@ -66,12 +67,12 @@ PARAM_TITLES = {
     "tolerance_pct": "Ignored up to (%)",
     "unit": "Counted in",
     "usd_band": "Scratch band (USD)",
-    "violation": "Violation",
+    "violation": "Other red alerts",
     "violations": "Rule breaks in a day",
     "window_min": "Window (min)",
     "window_sec": "Window (s)",
 }
-CHOICE_TITLES = {
+CHOICE_TITLES = {level: word.lower() for level, word in LEVEL_WORDS.items()} | {
     "loss_usd": "loss in USD",
     "loss_r": "loss in R",
     "breaks": "rule breaks",

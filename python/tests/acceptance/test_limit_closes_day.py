@@ -144,7 +144,7 @@ def test_a_position_open_at_the_limit(tmp_path):
     sig = screen(tmp_path, [*OPEN, stop], 8 * MIN)["session"]["signal"]
     assert sig["phrase"] == "Day over."
     assert sig["sub"][2] == (
-        "The open position can be managed and closed. Adding is reported as a violation."
+        "The open position can be managed and closed. Adding is reported as a rule break."
     )
 
 
@@ -154,7 +154,7 @@ def test_an_add_after_the_limit_holds_the_screen_and_the_limit_is_not_kept(tmp_p
     stop = stop_order(0, 5 * MIN + 20 * S, "so", "sell", 9.0, 99.0)
     v = screen(tmp_path, [*OPEN, stop, add(6 * MIN, "late", 3.0)], 8 * MIN)
     sig = v["session"]["signal"]
-    assert (sig["level"], sig["label"]) == ("violation", "Violation · add after the limit")
+    assert (sig["level"], sig["label"]) == ("violation", "Rule break · add after the limit")
     assert v["session"]["accounts"][0]["state"] == "Added after the limit"
     assert "the day was closed by your limit on rule breaks at " in sig["sub"][0]
     assert "Limit kept" not in [k["label"] for k in facts(v, [])["kept"]]

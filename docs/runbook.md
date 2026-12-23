@@ -272,7 +272,7 @@ Alerts and the day summary in Telegram (stage 8, D42). Optional: without `TG_BOT
 What arrives:
 
 - Each alert of a rule with `"telegram"` in `channels` (all rules by default), for example
-  `⏸ PAUSE · fast_reentry` / `Entry 20 s after a loss` / `BTCUSDT, trade 4`. No account ids. Alerts found while
+  `⚠️ Rule break · fast re-entry after a loss` / `Entry 20 s after a loss` / `BTCUSDT, trade 4`. No account ids. Alerts found while
   `record` replays the day after a restart are not sent again; those about what happened while it was off are sent then.
 - When `record` stops: the day summary (as printed in the console), with settings changes during the day and starts
   without alerts. `summary = false` under `[telegram]` in `alerts.toml` turns it off.
@@ -293,7 +293,7 @@ id or the token is missing at a start, `record` says so and the report lists it 
 python -m blackbox dashboard
 ```
 - Opens `http://127.0.0.1:8750/` in the browser: the session screen (stage 10a, D102). One large signal on top (calm,
-  pause, a stop violation, the daily limit), open positions in R ("?" explains the scale), "Today" with the day's
+  pause, a position without a stop, the daily limit), open positions in R ("?" explains the scale), "Today" with the day's
   figures and the plan, the trades; beside them "Urge to enter", "End the day", the accounts and the latest 8 alerts
   ("Show all" opens the rest). It reads the raw log that `record` is writing and updates every 2 s.
 - After two losses in a row, or when a trade whose risk went above your base risk closes (D104), the pause screen
@@ -361,16 +361,16 @@ python -m blackbox app
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "Close the day". There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
-  is reported as a violation (`[rules.day_closed]`). It is a note on this PC: nothing is sent to the firm, and the
+  is reported as a rule break (`[rules.day_closed]`). It is a note on this PC: nothing is sent to the firm, and the
   terminal still lets you trade. After a rule break the closed day is not green: the signal says how many rule breaks
   the day had (D97).
 - Check-out: the button on the closed day, or "check-out" beside a day report on the app page. It shows the facts of
   the day and takes two optional answers: irritation 0-10 and one line for the next session, shown in the next day
   plan. They are kept in `checkout_<day>.jsonl` in the data folder.
-- After a day of violations (0.2.3, D57): off until you turn on "After a day of violations" in your alert rules. The
+- After a day of rule breaks (0.2.3, D57): off until you turn on "The day after a day of rule breaks" in your alert rules. The
   next trading day is marked when a day had an entry after a daily limit, or as many rule breaks as your number (3 by
   default), counted as "Rule breaks today" on the session screen (D100). `action` is how far it goes: `reminder` (the day plan says so, "No session today" comes first), `alert`
-  (every entry that day is a violation), `message` (the same, and your second recipient gets one message at the first
+  (every entry that day is a rule break), `message` (the same, and your second recipient gets one message at the first
   entry). Turning it off or down takes effect after the marked day. "Your name for the message" is in the Telegram
   settings (`TG_YOUR_NAME` in `.env`); without it the message says "the trader".
 - Where things are: settings in `%APPDATA%\TradeBlackbox` (`settings.json`, `secrets.json`, `alerts.toml`),

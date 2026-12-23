@@ -214,7 +214,7 @@ def test_limit_holds_for_the_rest_of_the_day():
              "message": "Daily limit reached: 3 R loss", "trade_no": None, "data": {}}  # fmt: skip
     sig = signal(view_of(feed=[limit]), [], set(), T + 5 * 3600 * S)
     assert sig["level"] == "limit" and sig["phrase"] == "Day over."
-    assert sig["label"] == "Limit · daily limit" and "violation" in sig["sub"][1]
+    assert sig["label"] == "Limit · daily limit" and "rule break" in sig["sub"][1]
 
 
 def test_a_reached_limit_has_its_time_in_its_line():

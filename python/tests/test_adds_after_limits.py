@@ -169,7 +169,7 @@ def test_the_session_screen_names_the_add_and_the_limit_is_not_kept(tmp_path):
     late = [*loss(0, "a"), opened(100 * S, "b"), added(110 * S, "c", 2.0)]
     rules = limit("losses", 1)
     sig = the_day(tmp_path, late, rules, 111 * S)["session"]["signal"]
-    assert sig["label"] == "Violation · add after the limit" and sig["added"] == [1]
+    assert sig["label"] == "Rule break · add after the limit" and sig["added"] == [1]
     assert sig["phrase"] == "Added to a position over the daily limit of 1 losses."
     # no entry after the limit: an add alone breaks it
     held = [opened(0, "a"), *elsewhere(loss(10 * S, "z"))]
@@ -196,7 +196,7 @@ def test_day_over_says_what_is_reported_from_now_on(tmp_path):
         sig = the_day(folder, records, rules, 400 * S)["session"]["signal"]
         assert sig["phrase"] == "Day over.", name
         texts[name] = sig["sub"][1]
-    assert texts["trades"] == "A new entry today is reported as a violation."
+    assert texts["trades"] == "A new entry today is reported as a rule break."
     assert texts["losses"] == texts["counter"]
     assert texts["losses"].endswith("and so is adding to a position.")
 

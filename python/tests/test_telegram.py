@@ -366,7 +366,7 @@ def test_summary_setting_is_the_traders_own():
 def test_alert_text_has_no_ids():
     text = tg.alert_text(alert("pause"))
     assert text.splitlines() == [
-        "⏸ PAUSE · fast_reentry",
+        "⚠️ Rule break · fast re-entry after a loss",
         "Entry 20 s after a loss",
         "BTCUSDT, trade 2",
     ]
@@ -391,7 +391,7 @@ def test_live_alerts_go_to_telegram_after_catch_up_only(tmp_path):
     codes = [r["code"] for r in file_alerts(tmp_path)]
     assert "loss_streak" in codes and "fast_reentry" in codes
     texts = [text for _, text in t.outbox.put_calls]
-    assert len(texts) == 1 and "fast_reentry" in texts[0]
+    assert len(texts) == 1 and "fast re-entry" in texts[0]
 
 
 # --------------------------------------------------------------------------- settings and lock

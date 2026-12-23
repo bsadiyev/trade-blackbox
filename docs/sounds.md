@@ -27,11 +27,11 @@ Airliners have a rule for alerts to the crew, [14 CFR 25.1322](https://www.law.c
 
 | The rule asks | Here |
 |---|---|
-| Alerts are ranked by how soon the crew must know and act | Four levels, info, pause, violation and limit, each with its own sound |
+| Alerts are ranked by how soon the crew must know and act | Four levels, quiet note, amber alert, red alert and limit, each with its own sound |
 | An urgent alert reaches the crew through at least two senses | You hear the sound and read the reason on the screen |
 | An alert goes away when its cause is gone | A repeating sound stops when the stop is placed or the position is closed |
 | The crew can acknowledge an alert and silence it | **Mute** silences this one case; the next one sounds again |
-| False and needless alerts are kept to a minimum | Info is silent by default. An entry, an exit or a win makes no sound |
+| False and needless alerts are kept to a minimum | Quiet notes are silent by default. An entry, an exit or a win makes no sound |
 
 ## Borrowed from pilot training
 
@@ -49,7 +49,7 @@ Airliners have a rule for alerts to the crew, [14 CFR 25.1322](https://www.law.c
 - **The limit is calm.** You have just lost money, and an alarm would only add pressure. The insistent signal comes
   later, and only if you enter again.
 - **Nothing sounds like a reward.** No tone rises, and no sound marks a winning trade.
-- **No voice, bells or sirens.** The loudness of every sound is measured and set. The limit is quieter than a violation.
+- **No voice, bells or sirens.** The loudness of every sound is measured and set. The limit is quieter than a red alert.
 - **Once, unless you ask for more.** A sound plays once. Where a cause can be removed, you can have it repeat until
   then.
 

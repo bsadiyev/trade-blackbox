@@ -34,7 +34,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .accounts import account_text
-from .breaks import ADD_CODES, BROKEN_TEXT, COPY_MS, by_rules, is_break, rule_breaks
+from .breaks import (
+    ADD_CODES,
+    COPY_MS,
+    PAUSE_CODES,
+    alert_label,
+    alert_word,
+    by_rules,
+    is_break,
+    rule_breaks,
+)
 from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .marked import CODE as MARKED_CODE
 from .marked import reason
@@ -51,14 +60,13 @@ LATE_CODES = (  # entries and adds after a limit of the day
 )  # fmt: skip
 MARKED_CODES = (MARKED_CODE,)  # an entry on the day after a day of violations (stage 10c part B)
 PAUSE_KINDS = {"loss_streak": "streak", "risk_pause": "risk", "scheduled_break": "break"}
-PAUSE_CODES = tuple(PAUSE_KINDS)  # alerts that hold the pause screen
 LIMIT_REASON = {
     "daily_limit": "daily limit",
     "session_deadline": "session deadline",
     "state_limit": "state counter",
 }
-FOLLOW_UP = "A new entry today is reported as a violation."  # after a limit of the day
-FOLLOW_UP_ADDS = "A new entry today is reported as a violation, and so is adding to a position."
+FOLLOW_UP = "A new entry today is reported as a rule break."  # after a limit of the day
+FOLLOW_UP_ADDS = "A new entry today is reported as a rule break, and so is adding to a position."
 MINUS = "−"
 EPS = 1e-9
 
@@ -571,11 +579,6 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
     return rows
 
 
-def _reminder(a: dict) -> bool:
-    """An entry without a day plan (D133): of level pause, but nothing is paused or broken."""
-    return a.get("code") == "no_plan" and a.get("severity") == "pause"
-
-
 def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
     """The day's alerts, newest first; the same alert on several accounts within 5 s is one line.
     Two alerts on one account are two lines, however close."""
@@ -602,7 +605,7 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
                 "text": say(g[0].get("message")),
                 "accounts": accounts_text(nos) if nos else "",
                 "level": g[0].get("severity") or "info",
-                **({"word": "Reminder"} if _reminder(g[0]) else {}),
+                "word": alert_word(g[0]),
             }
         )
     rows.reverse()
@@ -724,7 +727,7 @@ def signal(
         facts = [f"{p['symbol']} {p['side']} {fmt_size(p['size'])}", where, _stop_rule(plan)]
         return base | {
             "level": "violation",
-            "label": "Violation · no stop",
+            "label": "Rule break · no stop",
             "phrase": "No stop. Set it now.",
             "sub": [" · ".join(x for x in facts if x)],
             "timer_sec": p["no_stop_now_sec"],
@@ -749,7 +752,7 @@ def signal(
             sub.append(_REST_OPEN)
         return base | {
             "level": "violation",
-            "label": f"Violation · {'add' if a['code'] in ADD_CODES else 'entry'} "
+            "label": f"Rule break · {'add' if a['code'] in ADD_CODES else 'entry'} "
             f"after the {'limit' if limits else 'session'}",
             "phrase": f"{a.get('message')}.",
             "sub": sub,
@@ -765,7 +768,7 @@ def signal(
         if a.get("account") is not None and not everywhere:
             sub[0] = f"{a.get('message')} on {accounts_text([a['account']], capital=False)}."
         sub[0] = _with_time(sub[0], a)
-        # adding to the last trade that a limit on trades allows is no violation (D133)
+        # adding to the last trade that a limit on trades allows is no rule break (D133)
         free = everywhere or (a.get("data") or {}).get("count") == "trades"
         sub.append(_entries_after(view, a["time_ms"]) or (FOLLOW_UP if free else FOLLOW_UP_ADDS))
         if everywhere:
@@ -776,7 +779,7 @@ def signal(
                 one = len(_group_copies(positions)) == 1
                 sub.append(
                     f"The open position{'' if one else 's'} can be managed and closed."
-                    + " Adding is reported as a violation."
+                    + " Adding is reported as a rule break."
                     * bool((view.get("rules") or {}).get("day_closed"))
                 )
         if a.get("code") == "session_deadline":
@@ -798,7 +801,7 @@ def signal(
         added = a.get("code") == "add_after_close"
         return base | {
             "level": "violation",
-            "label": f"Violation · {'add' if added else 'entry'} after "
+            "label": f"Rule break · {'add' if added else 'entry'} after "
             f"{'the day was closed' if by_limit else 'you closed the day'}",
             "phrase": f"{a.get('message')}.",
             "sub": [" · ".join(x for x in facts if x), f"{cover}Recording goes on."],
@@ -859,11 +862,11 @@ def signal(
             told = ", and your second recipient gets a message" * bool(marked.get("message"))
             return base | {
                 "level": "violation",
-                "label": "Violation · entry on a marked day",
+                "label": "Rule break · entry on a marked day",
                 "phrase": "Entry on a marked day.",
                 "sub": [
                     " · ".join(x for x in facts if x),
-                    "Your setting after a day of violations: every entry today, on any account, "
+                    "Your setting after a day of rule breaks: every entry today, on any account, "
                     f"is reported{told}.",
                 ],
             }
@@ -873,12 +876,12 @@ def signal(
             trade = f"trade {a['trade_no']}" if a.get("trade_no") is not None else ""
             return base | {
                 "level": a["severity"],
-                "label": _alert_label(a),
+                "label": alert_label(a),
                 "phrase": say(a.get("message")),
                 "sub": [
                     " · ".join(x for x in (where, trade) if x),
                     "Not a rule break. You can still set today's plan."
-                    if _reminder(a)
+                    if a.get("code") == "no_plan"
                     else resume_text(a.get("data") or {}),
                 ],
                 "since_ms": a["time_ms"],
@@ -918,7 +921,7 @@ def signal(
                 f"{it} on {where} can be managed and closed."
             ]
             if reported:
-                lines.append("Adding to it is an entry: it is reported as a violation.")
+                lines.append("Adding to it is an entry: it is reported as a rule break.")
         else:
             early = (
                 " before the daily limit" if any(c["label"] == "Daily limit" for c in plan) else ""
@@ -929,7 +932,7 @@ def signal(
             if entered:
                 lines.append(entered)
             elif reported:
-                lines.append("A new entry today on any account is reported as a violation.")
+                lines.append("A new entry today on any account is reported as a rule break.")
     elif positions:
         naked_now = [p for p in positions if not p["has_stop"]]
         sub = (
@@ -947,7 +950,7 @@ def signal(
         if marked:
             reported = marked.get("action") in ("alert", "message")
             lines.append(
-                "Today is marked after a day of violations"
+                "Today is marked after a day of rule breaks"
                 + (": an entry on any account is reported." if reported else ".")
             )
         for s in sessions:
@@ -959,7 +962,7 @@ def signal(
             elif now < s["free_ms"]:
                 lines.append(
                     f"{ended} A new one can start from {ny_time(s['free_ms'])} NY, {REST_HOURS} "
-                    "hours after your last trade closed; an entry before that is a violation."
+                    "hours after your last trade closed; an entry before that is a rule break."
                 )
     facts = _day_facts(view, now, sessions, over=closed_ms is not None)
     if closed_ms is not None:
@@ -1048,18 +1051,6 @@ def _entries_after(view: dict, ms: float) -> str:
     return f"{len(late)} entries after that · last at {fmt_time(max(late))}."
 
 
-def _alert_label(a: dict) -> str:
-    """The small line over an alert's text: whether a rule was broken, and which, in words."""
-    code = a.get("code") or ""
-    words = BROKEN_TEXT.get(code) or code.replace("_", " ")
-    kind = a["severity"].capitalize()
-    if _reminder(a):
-        kind = "Reminder"
-    elif kind == "Pause" and is_break(a):
-        kind = "Rule break"
-    return f"{kind} · {words}"
-
-
 def _closed_by(who: str) -> str:
     return "you closed the day" if who == "you" else f"the day was closed by {who}"
 
@@ -1125,7 +1116,7 @@ def _broken_open(
 
 _REST_OPEN = (
     f"The {REST_HOURS} hours before a new session start when your position is closed. "
-    "A new entry before that is reported as a violation."
+    "A new entry before that is reported as a rule break."
 )
 
 
@@ -1206,7 +1197,7 @@ def _session_over(s: dict[str, Any], minutes: float) -> dict[str, Any]:
     else:
         sub.append(
             f"{REST_HOURS} hours after your last trade closed at {ny_time(s['closed_ms'])}. "
-            "An entry before that is reported as a violation."
+            "An entry before that is reported as a rule break."
         )
     return {
         "level": "limit",

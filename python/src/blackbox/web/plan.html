@@ -473,7 +473,7 @@ function render() {
     const shape = '<svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>';
     const flag = (text, side) => `<div class="tb-flag">${shape}<span>${text}</span><span class="tb-s">${side}</span></div>`;
     $("marked").innerHTML = flag(`Yesterday ${esc(mark.reason)}.`, `${esc(mark.weekday)} <span class="m">${esc(mark.day)}</span> · last at <span class="m">${clockAt(mark.last_ms)}</span>`)
-      + flag("Today is marked: after a day of violations.", esc(mark.consequence));
+      + flag("Today is marked: after a day of rule breaks.", esc(mark.consequence));
   }
   const last = plan.last_note;
   $("last").hidden = !last;

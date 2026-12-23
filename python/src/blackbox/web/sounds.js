@@ -129,7 +129,7 @@ const TbSounds = (() => {
     limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
     info: '<circle class="o" cx="6" cy="6" r="4.5"/>',
   };
-  const MEANS = {pause: "Amber: a pause", violation: "Red: a violation", limit: "Magenta: a limit, the day is over", info: "Grey: for information"};
+  const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};  // as on every screen (D138)
   const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15.3 5a7 7 0 0 1 0 10"/></svg>';
   const WHY = "https://github.com/bsadiyev/trade-blackbox/blob/main/docs/sounds.md";
   // title, what it is, rows: its name in the settings, the level it looks like, title, what happened, and what the badge
@@ -143,16 +143,16 @@ const TbSounds = (() => {
     ]],
     ["Stop and think", "It has happened. One signal is enough.", [
       ["limit", "limit", "Limit reached", "One of your limits: the day is over."],
-      ["violation", "violation", "Rule broken", "Size added, an entry outside your hours, and the like."],
-      ["pause", "pause", "Pause", "A losing streak, a fast re-entry, risk above your base."],
+      ["violation", "violation", "Other red alerts", "Size added, an entry outside your hours, and the like."],
+      ["pause", "pause", "Other amber alerts", "A losing streak, a fast re-entry, risk above your base."],
     ]],
     ["Good to know", "Nothing to do now.", [
-      ["info", "info", "Info", "A short time without a stop, and the like."],
+      ["info", "info", "Quiet notes", "A short time without a stop, and the like."],
     ]],
   ];
   const FILES = [
-    ["pause", "No stop, and Pause"], ["violation", "Stop moved away, and Rule broken"], ["after_limit", "Entry after the limit"],
-    ["no_plan", "Entry without a plan"], ["limit", "Limit reached"], ["info", "Info"],
+    ["pause", "No stop, and other amber alerts"], ["violation", "Stop moved away, and other red alerts"], ["after_limit", "Entry after the limit"],
+    ["no_plan", "Entry without a plan"], ["limit", "Limit reached"], ["info", "Quiet notes"],
   ];
   const make = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -235,7 +235,7 @@ const TbSounds = (() => {
       for (const [kind, level, name, what, badge] of list) {
         const key = `${kind}_mode`, line = make("div", "tb-sounds-l"), text = make("div"), top = make("div", "tb-sounds-n", name),
           ear = make("button", "tb-sounds-ear");
-        line.innerHTML = `<svg class="tb-shape is-${level}" viewBox="0 0 12 12" role="img"><title>${MEANS[level]}</title>${SHAPES[level]}</svg>`;
+        line.innerHTML = `<svg class="tb-shape is-${level}" viewBox="0 0 12 12" role="img"><title>${LEVEL_NAME[level]}</title>${SHAPES[level]}</svg>`;
         if (badge) {
           const b = make("span", "tb-sounds-b", badge);
           draws.push(() => { b.hidden = values[key] !== "repeat"; });

@@ -64,7 +64,7 @@ before that is recorded as an entry during a pause.
 ![Session screen: a pause after two losses in a row, a countdown at 3:41 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
 
 *Not stopping on a bad day:* at the number of rule breaks you chose, the day is over. The program cannot block an order;
-every new entry that day is reported as a violation.
+every new entry that day is reported as a rule break.
 
 ![Session screen: "Day over.", the daily limit of 3 rule breaks reached at 10:41:02](docs/images/session-day-over.png)
 

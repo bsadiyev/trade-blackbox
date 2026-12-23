@@ -28,7 +28,19 @@ STATE_CODES = frozenset(
 # an order that added to a position when the day was over: closed, or past a limit of the day (D133)
 ADD_CODES = ("add_after_close", "add_over_limit", "add_after_deadline", "add_after_state_limit")
 
-BROKEN_TEXT = {  # what a violation was, in words
+# alerts that hold the pause screen with its countdown
+PAUSE_CODES = ("loss_streak", "risk_pause", "scheduled_break")
+
+# One dictionary for every screen (D138). A level is a color and a shape, and these are its names;
+# the files, the console and the raw log keep the short ones.
+LEVEL_WORDS = {
+    "info": "Quiet note",
+    "pause": "Amber alert",
+    "violation": "Red alert",
+    "limit": "Limit",
+}
+
+BROKEN_TEXT = {  # what an alert is about, in words
     "entry_in_countdown": "entry during a pause",
     "entry_in_break": "entry during a break",
     "entry_over_limit": "entry over a daily limit",
@@ -61,6 +73,26 @@ def is_break(a: dict) -> bool:
     of the day's state. A fast re-entry is one; the loss streak's pause itself is not, an entry
     during it is. The session screen, the check-out and the day report count with this."""
     return a.get("severity") in ("pause", "violation", "limit") and a.get("code") not in STATE_CODES
+
+
+def alert_word(a: dict) -> str:
+    """The word before an alert on every screen (D138): what it is. "Rule break" is what the day
+    counts, "Pause" has a countdown, at a "Limit" the day is over. How loud it is, its level, is the
+    color and the shape beside the word, and the word itself when it is none of these."""
+    code, level = a.get("code"), a.get("severity")
+    if code == "no_plan":  # nothing is paused or broken (D133)
+        return "Reminder"
+    if is_break(a):
+        return "Rule break"
+    if level == "pause" and code in PAUSE_CODES:
+        return "Pause"
+    return LEVEL_WORDS.get(level or "", LEVEL_WORDS["info"])
+
+
+def alert_label(a: dict) -> str:
+    """The word and what the alert is about: "Rule break · fast re-entry after a loss"."""
+    code = a.get("code") or ""
+    return f"{alert_word(a)} · {BROKEN_TEXT.get(code) or code.replace('_', ' ')}"
 
 
 def breaks(feed: list[dict] | None) -> list[dict[str, Any]]:

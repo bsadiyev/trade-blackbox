@@ -39,9 +39,9 @@ KINDS = (
     Kind("stop_moved", "violation", "The stop moved away.", gap_sec=5, until="the stop is back"),
     Kind("no_plan", "no_plan", "An entry without a day plan.", gap_sec=15, until="the plan is set"),
     Kind("limit", "limit", "A limit of the day is reached."),
-    Kind("violation", "violation", "Any other violation."),
-    Kind("pause", "pause", "Any other alert of the level pause."),
-    Kind("info", "info", "Alerts of the level info.", mode=OFF),
+    Kind("violation", "violation", "Any other red alert."),
+    Kind("pause", "pause", "Any other amber alert."),
+    Kind("info", "info", "Quiet notes.", mode=OFF),
 )
 BY_NAME = {k.name: k for k in KINDS}
 RANK = {k.name: i for i, k in enumerate(KINDS)}

@@ -158,6 +158,8 @@
   .mk circle { fill: currentColor; opacity: .16; } .mk path { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
   .win { color: var(--win); } .flat { color: var(--flat); }
   .tag { display: inline-block; border-radius: 4px; padding: 3px 7px; font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0; }
+  .lv { width: 12px; height: 12px; } .lv .o { fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .tag .lv { width: 9px; height: 9px; margin-right: 5px; }
   .tag.info { border: 1px solid var(--line); color: var(--dim); padding: 2px 7px; font-weight: 500; }
   .tag.pause { border: 1px solid var(--pause); color: var(--pause); background: var(--pause-wash); padding: 2px 7px; }
   .tag.violation { border: 1px solid var(--violation); color: var(--violation); background: var(--violation-wash); padding: 2px 7px; }
@@ -359,16 +361,18 @@ const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not
 // signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
 const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break", "no_plan"]);
 const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
-const ICON = {
-  info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.2M8 4.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',
-  pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2"/></svg>',
-  violation: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v4M8 11.6v.2" stroke="currentColor" stroke-width="1.6"/></svg>',
-  limit: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8h6" stroke="currentColor" stroke-width="1.8"/></svg>',
+// the level of an alert is its colour and its shape, one set for every screen (D138); its word comes with it
+const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};
+const SHAPES = {
+  info: '<circle class="o" cx="6" cy="6" r="4.5"/>',
+  pause: '<path d="M6 1 11.5 11H.5z"/>',
+  violation: '<path d="M6 .5 11.5 6 6 11.5.5 6z"/>',
+  limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
 };
-const LEVEL_NAME = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
-// as the session screen says them (D108): a pause that broke a rule is a rule break; "->" and "2x" in signs
-const alertName = a => level(a.severity) !== "pause" ? LEVEL_NAME[level(a.severity)]
-  : broke(a) ? "Rule break" : a.code === "no_plan" ? "Reminder" : "Pause";
+// read aloud unless the word beside it says it already
+const icon = (lv, word) => `<svg class="lv" viewBox="0 0 12 12" fill="currentColor" ${
+  word === LEVEL_NAME[lv] ? 'aria-hidden="true"' : `role="img" aria-label="${LEVEL_NAME[lv]}"`}>${SHAPES[lv]}</svg>`;
+// "->" and "2x" in signs, as on the session screen
 const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of");
 // why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {
@@ -762,7 +766,7 @@ function position(p, t) {
   if (t && t.mae_r != null && !t.risk_grew) rows.push(["MAE", `<span class="m">${rr(t.mae_r, false)}</span>`], ["MFE", `<span class="m">${rr(t.mfe_r, false)}</span>`]);
   else if (t && t.mae_usd != null) rows.push(["MAE", `<span class="m">${usd(t.mae_usd)}</span>`]);
   if (p.uncovered_size > 1e-9) rows.push(["Uncovered size", `<span class="m bad">${size(p.uncovered_size)}</span>`]);
-  const solid = p.no_stop_now_sec != null ? `<div class="solid" role="status">${ICON.violation} No stop <span class="m">${dur(p.no_stop_now_sec)}</span></div>` : "";
+  const solid = p.no_stop_now_sec != null ? `<div class="solid" role="status">${icon("violation")} No stop <span class="m">${dur(p.no_stop_now_sec)}</span></div>` : "";
   return `<article class="card${p.has_stop ? "" : " alert"}" aria-label="Open position ${esc(p.symbol)}">
     <div class="pos-h"><b>${esc(p.symbol)}</b><span class="dim">${p.side === "long" ? "Long" : "Short"} · ${size(p.size)}</span>
       <span class="cap" style="margin-left:auto">trade ${p.trade_no} · open <span class="m">${dur(span)}</span></span></div>
@@ -778,7 +782,7 @@ function alertList(feed) {
   $("alerts-n").textContent = `All alerts · ${feed.length}`;
   $("alerts-list").innerHTML = feed.length ? feed.map(a => {
     const lv = level(a.severity);
-    return `<li class="${lv}">${ICON[lv]}<span class="t">${clock(a.time_ms)}</span><span>${alertName(a)} · ${esc(say(a.message))}</span>` +
+    return `<li class="${lv}">${icon(lv, a.word)}<span class="t">${clock(a.time_ms)}</span><span>${esc(a.word)} · ${esc(say(a.message))}</span>` +
       `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : "the day"}</span></li>`;
   }).join("") : '<li class="info">No alerts.</li>';
 }
@@ -792,9 +796,9 @@ function ruleTags(t) {
   const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
   const all = mine.filter(a => a !== paused).map(a => {
     const sec = a.code === "size_vs_base" && paused ? paused.data?.countdown_sec : null;
-    return [level(a.severity), `${alertName(a)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${sec ? ` · pause ${sec} s` : ""}`];
+    return [level(a.severity), `${icon(level(a.severity), a.word)}${esc(a.word)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${sec ? ` · pause ${sec} s` : ""}`];
   });
-  if (t.pause_entry) all.push(["pause", `Pause · Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
+  if (t.pause_entry) all.push(["pause", `${icon("pause")}Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
   all.sort((a, b) => GRAVE.indexOf(a[0]) - GRAVE.indexOf(b[0]));
   const said = all.map(x => tag(...x)), more = all.length > TAGS + 1 ? all.length - TAGS : 0;
   if (!more) return said;
@@ -885,9 +889,10 @@ function reportSpan(today, first) {
 
 function legendCard() {
   return `<article class="card stack"><div class="cap">How to read it</div>
-    <div class="lvl pause">${ICON.pause}<b>Pause</b><span>think before the next entry</span></div>
-    <div class="lvl violation">${ICON.violation}<b>Violation</b><span>a rule is broken now</span></div>
-    <div class="lvl limit">${ICON.limit}<b>Limit</b><span>the session is over</span></div>
+    <div class="lvl info">${icon("info", "Quiet note")}<b>Quiet note</b><span>nothing is broken</span></div>
+    <div class="lvl pause">${icon("pause", "Amber alert")}<b>Amber alert</b><span>a pause or a rule break</span></div>
+    <div class="lvl violation">${icon("violation", "Red alert")}<b>Red alert</b><span>a serious rule break</span></div>
+    <div class="lvl limit">${icon("limit", "Limit")}<b>Limit</b><span>the day is over</span></div>
     <div class="row">${MARK.win}<span>Win</span></div>
     <div class="row">${MARK.loss}<span>Loss</span><span class="r">never red</span></div>
     <div class="row">${MARK.scratch}<span>Scratch</span><span class="r">within the band</span></div>

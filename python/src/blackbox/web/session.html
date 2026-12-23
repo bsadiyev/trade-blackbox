@@ -122,14 +122,18 @@ const MARKS = {
 };
 // a number stays on one line with its unit
 const words = text => esc(text).replace(/(\d) (s|min|h|R|adds|trades|rule breaks)\b/g, "$1\u00a0$2");
+// the level of an alert is its colour and its shape, one set for every screen (D138)
+const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};
+// read aloud unless the text says it already
+const sign = (level, text) => !LEVEL_NAME[level] ? "" : `<svg class="tb-shape is-in" viewBox="0 0 12 12" ${
+  text === LEVEL_NAME[level] ? 'aria-hidden="true"' : `role="img" aria-label="${LEVEL_NAME[level]}"`}>${SHAPES[level] || SHAPES.flat}</svg>`;
 function tag(level, text) {
-  const t = words(text);
+  const t = sign(level, text) + words(text);
   if (level === "pause") return `<wa-badge variant="warning" appearance="filled" pill>${t}</wa-badge>`;
   if (level === "violation") return `<wa-badge variant="danger" appearance="filled-outlined" pill>${t}</wa-badge>`;
   if (level === "limit") return `<span class="tb-limit"><wa-badge variant="neutral" appearance="filled-outlined" pill>${t}</wa-badge></span>`;
   return `<wa-badge variant="neutral" appearance="filled" pill>${t}</wa-badge>`;
 }
-const LEVEL_WORD = {info: "Info", pause: "Pause", violation: "Violation", limit: "Limit"};
 
 // ---- casing: REC and the strip that says what is wrong with the recording
 function casing() {
@@ -415,8 +419,8 @@ function alerts() {
   more.textContent = allAlerts ? `Show the latest ${ALERTS_SHORT}` : `Show all ${rows.length}`;
   more.setAttribute("aria-expanded", allAlerts);
   $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
-    `<div class="tb-row tb-alert is-${LEVEL_WORD[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${words(a.text)}</div>` +
-    `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, a.word || LEVEL_WORD[a.level] || "Info")}</div>`).join("")
+    `<div class="tb-row tb-alert is-${LEVEL_NAME[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div style="flex:1;min-width:0"><div style="font-size:14px">${words(a.text)}</div>` +
+    `<div class="tb-s">${esc(a.accounts)}</div></div>${tag(a.level, a.word || LEVEL_NAME[a.level] || LEVEL_NAME.info)}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
 }
 $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });
