@@ -165,7 +165,12 @@ jobs:
           test "$(sudo stat -c '%a %U' /etc/blackbox/supervisor.key)" = "600 root"
           test "$(sudo stat -c '%a %U' /etc/blackbox/keys.env)" = "600 root"
           test "$(sudo stat -c '%a %U' /var/lib/blackbox-keys)" = "700 root"
-          test "$(sudo stat -c '%a %U %G' /run/blackbox-keys/supervisor.sock)" = "660 root blackbox"
+          sock=/run/blackbox-keys/supervisor.sock
+          for _ in $(seq 1 100); do  # install.sh has just restarted it: the socket comes a moment later
+            if [[ "$(sudo stat -c '%a %U %G' $sock 2>/dev/null)" = "660 root blackbox" ]]; then break; fi
+            sleep 0.2
+          done
+          test "$(sudo stat -c '%a %U %G' $sock)" = "660 root blackbox"
           test "$(sudo stat -c '%a' /var/lib/blackbox/traders)" = 2751
           ping='from blackbox.site.supervisor import SupervisorClient as C; print(C("/run/blackbox-keys/supervisor.sock").ask({"op": "ping"}))'
           sudo -u blackbox /opt/blackbox/venv/bin/python -c "$ping" | grep -q "'ok': True"
@@ -303,17 +308,27 @@ jobs:
           test "$(sudo stat -c '%a %u %g' /var/lib/blackbox/traders/77)" = "2750 300077 10001"
           test "$(sudo stat -c '%u %g' /var/lib/blackbox/traders/77/events.jsonl)" = "300077 10001"
           test "$(sudo stat -c '%a %u %g' /var/lib/blackbox/inputs/77/inbox)" = "2770 10001 300077"
-          # an earlier report written again by the trader's own user, the command of docs/docker.md
+          # the commands of docs/docker.md, as the trader's own user: an earlier report written again, and the
+          # choices of the card "Sounds" taken out before going back
           folder=/var/lib/blackbox/traders/77
           gzip -c ../examples/sample/events_2026-11-16.jsonl | sudo tee $folder/events_2026-11-16.jsonl.gz >/dev/null
           echo 'an old report' | sudo tee $folder/report_2026-11-16.html >/dev/null
+          printf '%s\n' '[rules.size_vs_base]' 'base_usd = 100' '' '[sound]' 'volume = 80' 'no_stop_mode = "repeat"' '' \
+            '[telegram]' 'summary = false' | sudo tee $folder/alerts.toml >/dev/null
+          sudo chmod 0640 $folder/alerts.toml
           sudo chown -R 300077:10001 $folder
           grep -F 'docker compose exec -T --user 300001:300001 supervisor' ../docs/docker.md \
             | sed -e 's|^cd [^ ]* && ||' -e 's|300001|300077|g' -e 's|/traders/1|/traders/77|g' > again.sh
-          cat again.sh && bash again.sh
+          cat again.sh
+          test "$(wc -l < again.sh)" = 2
+          bash -e again.sh
           sudo grep -q '<nav class="days"' $folder/report_2026-11-16.html
           test "$(sudo stat -c '%u %g' $folder/report_2026-11-16.html)" = "300077 10001"
           test "$(sudo stat -c '%a %u %g' $folder/trades_2026-11-16.csv)" = "640 300077 10001"
+          sudo cat $folder/alerts.toml
+          test "$(sudo cat $folder/alerts.toml)" \
+            = "$(printf '%s\n' '[rules.size_vs_base]' 'base_usd = 100' '' '[telegram]' 'summary = false')"
+          test "$(sudo stat -c '%a %u %g' $folder/alerts.toml)" = "640 300077 10001"
           rm again.sh
           sudo rm -rf /var/lib/blackbox/traders/77 /var/lib/blackbox/inputs/77
       - name: A wrong key is not restarted in a loop

@@ -16,7 +16,7 @@ firm's terminal as usual, and the decisions stay yours.
 > recorded sandbox day on the session screen, no account needed. Registration is open. Recording your own account is a
 > small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
 >
-> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.14 (2026-12-23); new
+> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.15 (2026-12-23); new
 > ones have come out several times a week ([changelog](CHANGELOG.md)).
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
@@ -61,7 +61,7 @@ chime: the flight is over. [Every sound, and the reason for it](docs/sounds.md)
 *Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
 before that is recorded as an entry during a pause.
 
-![Session screen: a pause after two losses in a row, a countdown at 3:41 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
+![Session screen: a pause after two losses in a row, a countdown at 3:40 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
 
 *Not stopping on a bad day:* at the number of rule breaks you chose, the day is over. The program cannot block an order;
 every new entry that day is reported as a rule break.
@@ -79,7 +79,8 @@ answers.
 
 **Your rules stay where you set them.** A change that tightens a rule applies at the next start of recording, on the
 website at once; one that loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad
-session. The lock is yours to turn off, from the next trading day. Every change is logged and shown in the day report.
+session. The lock starts with your first trade, and it is yours to turn off, from the next trading day. Every change is
+logged and shown in the day report.
 
 ## On the website and on a phone
 
@@ -89,7 +90,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*All pictures: v0.4.14, taken on 2026-12-23. The day, the prices and the account are synthetic: no real account is
+*All pictures: v0.4.15, taken on 2026-12-23. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">
@@ -128,7 +129,8 @@ program also encourages tools that serve traders at other firms, and other firms
 3. To record your own account, read the notice in **Settings** and connect a **read-only** key, sandbox or live. A
    live key needs the second step at sign-in, under **Account & Security**. When every place is taken, you join a
    waiting list.
-4. Set your limits on **Rules**. Before you trade, open **Plan**, choose the markets and press **Start session**.
+4. Choose your first rules: four numbers and three questions. Then the plan of the day opens: choose the markets and
+   press **Start session**. The page **Guide** shows the next step.
 
 If the website is down, the session screen also runs as a
 [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
@@ -141,8 +143,8 @@ You need Windows 10 or 11 and a **read-only** MyFundedPerps API key (Settings �
    [Releases](https://github.com/bsadiyev/trade-blackbox/releases/latest) and unzip it.
 2. Double-click `TradeBlackbox.exe` in the unzipped folder. The program is not code-signed yet: if Windows
    SmartScreen says "Windows protected your PC", choose **More info → Run anyway**.
-3. The app page opens in the browser. Paste the key, pick the markets you trade, save; set your rules on
-   the **Rules** tab and, if you like, Telegram in **Settings**.
+3. The app page opens in the browser. Paste the key, pick the markets you trade, save; choose your first rules on
+   the **Rules** tab and, if you like, set up Telegram in **Settings**.
 4. Before a session press **Start recording**, trade as usual, press **Stop** after it: the day is rebuilt and its
    report is on the page. Keep the console window open while you trade.
 
@@ -209,7 +211,7 @@ Telegram; `alerts_<day>.jsonl` keeps every alert. What they watch:
 - **Risk:** no stop, a stop moved away from the entry, size added after the entry, risk above your base, with a pause
   after such a trade.
 - **The day:** a first entry without a day plan (a reminder), giveback from the day's peak, the number of alerts in one
-  day, the session deadline, an entry on one account during a pause or after a limit on another, a warm-up (off by
+  day, the session length, an entry on one account during a pause or after a limit on another, a warm-up (off by
   default).
 - **Your own limits:** trades, losses and rule breaks a day, a stop within N seconds, no adding to a loser, trading
   hours.
@@ -243,8 +245,8 @@ and a beta with a wide circle of traders.
 
 **After that:**
 
-1. **Rules from a questionnaire.** A few questions about your trading give a suggested set of rules; you review
-   and accept it.
+1. **Rules from a questionnaire.** The first rules from four numbers and three questions are there. Next: more questions,
+   and each suggested rule says which answer it comes from.
 2. **Daily review.** The result of trades that broke a rule against clean ones, history over all days.
 3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
    from the API, and recommended rules from your own behavior, each accepted by you.

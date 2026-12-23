@@ -80,12 +80,13 @@ The first lines of the journal show the key masked, the alert rules and Telegram
 ## 5. Update
 
 ```bash
-sudo /opt/blackbox/src/server/update.sh v0.4.14
+sudo /opt/blackbox/src/server/update.sh v0.4.15
 ```
 
 A release tag (or a commit). It refuses while a trade is open, because a restart during a trade flags it; `--force`
 restarts anyway. It fetches the code, reinstalls, restarts and shows the service state. Going back is the same
-command with the earlier tag.
+command with the earlier tag. Did you add a part `[sound]` to `/etc/blackbox/alerts.toml` for 0.4.15? Delete it before
+going back: an earlier version does not know its settings and does not start recording with them.
 
 ## 6. Logs to the PC
 
