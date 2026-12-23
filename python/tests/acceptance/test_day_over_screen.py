@@ -56,8 +56,12 @@ def alert(code: str, severity: str) -> dict:
     ("code", "severity", "label"),
     [
         ("size_vs_base", "pause", "Rule break · risk above the base"),
-        ("size_increase", "violation", "Violation · size increase"),
-        ("peak_giveback", "pause", "Pause · peak giveback"),  # a state of the day, not a break
+        ("size_increase", "violation", "Rule break · size increase"),
+        (
+            "peak_giveback",
+            "pause",
+            "Amber alert · peak giveback",
+        ),  # a state of the day, not a break
     ],
 )
 def test_the_signal_names_the_rule_in_words(code, severity, label):

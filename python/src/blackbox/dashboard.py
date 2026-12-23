@@ -30,6 +30,7 @@ from .accounts import Accounts, accounts_hidden, read_accounts
 from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .alerts.sound import Sound
 from .assets import PREFIX, asset
+from .breaks import alert_word
 from .chronology import chronology, day_ends
 from .days import trading_day
 from .logfiles import PriceReader, day_lines, in_order, log_file
@@ -106,6 +107,7 @@ def report_html(
         view["day_ends"] = day_ends(folder, day, view["trades"], rows, view["env"].lower())
         by_trade: dict[tuple, list[dict]] = {}
         for a in view["alerts"] or []:
+            a["word"] = alert_word(a)
             by_trade.setdefault((a.get("account"), a.get("trade_no")), []).append(a)
         for t in view["trades"]:  # the tags of its row; the list of alerts keeps each one
             t["tags"] = fold_alerts(by_trade.get((t["account"], t["trade_no"]), []))

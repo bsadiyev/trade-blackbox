@@ -376,6 +376,8 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-shape.is-violation { color: var(--violation); }
 .tb-shape.is-limit { color: var(--limit); }
 .tb-shape.is-flat, .tb-shape.is-info { color: var(--text-2); }
+/* before a word, in the color of the text */
+.tb-shape.is-in { width: 9px; height: 9px; margin-right: 5px; }
 .tb-shape.is-xl { width: 44px; height: 44px; }
 .tb-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
 

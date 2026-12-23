@@ -252,7 +252,7 @@ def test_session_screen_on_a_marked_day(tmp_path):
     assert "an entry on any account is reported" in calm["sub"][-1]
     day_files(tmp_path, [*long_trade(0, "a", 5 * S), heartbeat(20 * S)], rules("alert"))
     s = LiveView(tmp_path, clock=lambda: T0 + 20 * S).current()["session"]
-    assert s["signal"]["label"] == "Violation · entry on a marked day"
+    assert s["signal"]["label"] == "Rule break · entry on a marked day"
     assert "yesterday your rules were broken 4 times" in s["signal"]["sub"][0]
     assert "second recipient" not in s["signal"]["sub"][1]
     assert s["accounts"][0]["state"] == "Marked day"

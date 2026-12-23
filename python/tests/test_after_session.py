@@ -142,7 +142,7 @@ def test_screen_of_a_closed_day(tmp_path):
     assert [f["value"] for f in sig["facts"]] == ["1 of 1", "0"]
     assert sig["sub"] == [
         "Closed by you. New entries stop here; recording goes on.",
-        "A new entry today on any account is reported as a violation.",
+        "A new entry today on any account is reported as a rule break.",
     ]
     assert s["alerts"][0]["text"] == "Day closed by you"
     assert s["alerts"][0]["time_ms"] == CLOSE

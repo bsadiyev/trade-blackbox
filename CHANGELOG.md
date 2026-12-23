@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — The same words and shapes for alerts on every screen (D138)
+- A **Rule break** is a rule you broke, the thing "Rule breaks today" counts. A **Pause** has a countdown. At a **Limit**
+  the day is over. The session screen, the day report, the guide and the Telegram messages use these words alike.
+- How loud an alert is shows in its color and its shape: a red diamond for a red alert, an amber triangle for an amber
+  one, a magenta square for a limit, a gray circle for a quiet note. The words "Violation" and "Info" are gone.
+- The day report had shapes of its own, a triangle for red among them. It now has the shapes of the session screen.
+- Sounds: "Rule broken" is "Other red alerts", "Pause" is "Other amber alerts", "Info" is "Quiet notes".
+- Rules: "How loud" is "Level", with the same names. "After a day of violations" is "The day after a day of rule breaks".
+- Nothing else changes: the rules, what counts and `alerts.toml` stay as they were. Reports of earlier days keep their
+  words.
+
 ### 2026-12-23 — Trading hours on the website go by the trader's clock (D137)
 - Website and demo: a rule with a fixed time of day (Trading hours, and the session deadline, the warm-up and the planned
   break when their session starts at a fixed time) uses the time zone of the trader's browser. Before, "local" meant the

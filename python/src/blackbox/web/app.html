@@ -270,7 +270,7 @@
           below.</span>
       </wa-input>
       <wa-input id="tgName" class="narrow" label="Your name for the message (optional)" maxlength="40" autocomplete="off" spellcheck="false"
-        hint="Used in the message to the second recipient after a day of violations. Without it, the message says &quot;the trader&quot;."></wa-input>
+        hint="Used in the message to the second recipient after a day of rule breaks. Without it, the message says &quot;the trader&quot;."></wa-input>
       <div class="row">
         <wa-button id="findChats" variant="neutral" appearance="filled" pill>Find chats</wa-button>
         <wa-button id="testTg" variant="neutral" appearance="filled" pill>Send a test message</wa-button>
@@ -346,9 +346,10 @@
     <h3 class="tb-sec">What the colors mean</h3>
     <ul class="signs">
       <li><svg class="tb-shape is-ok" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>Green: in order</li>
-      <li><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg>Amber: a pause, or a trade that broke a rule</li>
-      <li><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg>Red: a violation now</li>
-      <li><svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>Magenta: a limit, the day is over</li>
+      <li><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg>Amber alert: a pause or a rule break</li>
+      <li><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg>Red alert: a serious rule break</li>
+      <li><svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>Limit: the day is over</li>
+      <li><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true"><circle class="o" cx="6" cy="6" r="4.5"/></svg>Quiet note: nothing is broken</li>
     </ul>
     <p class="tb-s">It never places, changes or cancels orders: what to do is always your decision.
       <a href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">Full guide</a></p>
@@ -1159,7 +1160,7 @@ function drawLock() {
   const when = rules.site ? "when the day is replayed" : rules.own ? "within seconds of saving" : "at the next start";
   $("lockNote").textContent = rules.site ? "" : rules.locked
     ? `The lock is on: a change that loosens a rule waits until the next trading day, one that tightens it applies ${when}. Review shows which is which.`
-    : `The lock is off: a looser rule also applies ${when}, from then on. What was broken before stays, a limit already reached holds until midnight in New York, and the change goes on the day's record. Still held until the next trading day: ${onSite() ? "" : "turning off your second recipient, "}the rule after a day of violations, the loss and win bands.`;
+    : `The lock is off: a looser rule also applies ${when}, from then on. What was broken before stays, a limit already reached holds until midnight in New York, and the change goes on the day's record. Still held until the next trading day: ${onSite() ? "" : "turning off your second recipient, "}the day after a day of rule breaks, the loss and win bands.`;
 }
 $("lockOn").addEventListener("change", () => { if (form) { form.lock.enabled = $("lockOn").checked; touched(); } });
 
