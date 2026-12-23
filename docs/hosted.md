@@ -162,7 +162,7 @@ browser ── web ──reads──────────── traders/<id>/
 | A stolen web session | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Lax`; "sign out everywhere"; the key is write-only on the page |
 | A foreign site sends requests | The checks of D43 stay: JSON body, own header, `Origin`; the strict CSP stays |
 | A key that can trade is connected | See "Read-only cannot be verified" |
-| One trader uses up the server | One key and at most three markets each, a memory limit per worker; pages that read a day's log limited per trader (D101); a disk quota per trader (H4 part E) |
+| One trader uses up the server | One key and at most three markets each, a memory limit per worker; pages that read a day's log limited per trader (D101); the operator is told in time when the disk fills up, and new keys then wait (D130); a disk quota per trader (H4 part E) |
 | The operator reads a trader's log | Possible by design, and the privacy page says so. During the beta the author looks at totals only; single trades and a trader's own words are opened only at that trader's request (D127) |
 
 ## Sign-in
@@ -321,6 +321,22 @@ The seams that make this possible, kept explicit from now on:
 40 MB with the account stream, at under 1% of one CPU. The day view adds memory only while a page of the trader is
 open: about 30 MB for a day of 15 000 frames (4.6 MB of raw log), computed in about 40 ms. Prices (part C3) add to
 both; they are measured there.
+
+**Measured for the small beta** (2026-12-23, a Windows PC, the workers held to 4 cores, a stand-in for the firm on the
+same PC): every worker started with a day of 588 000 records, recorded 3 markets at the rate of the sandbox with a page
+open, and all closed that day at the same moment.
+
+| | 20 workers | 50 workers |
+|---|---|---|
+| Memory while recording, a page open for each | about 1.0 GB | about 3.1 GB |
+| Most memory, all closing the day at once | 1.9 GB | 5.6 GB |
+| The last day closed after | 77 s | 389 s |
+| Delay of a recorded price during the closing, 99% | 0.08 s | 0.4 s |
+| The same while all start at once and each page is computed first, 99% | 0.6 s | 7 s |
+
+No worker ended or was started again. A run with 20 workers held to one core and every price numbered: none missing
+while a market was subscribed. So 20 workers fit the 4 GB of the service with room to spare. For more than about 25 the
+days have to be closed in turn, which comes before the limit of 20 is raised.
 
 The raw log stays the source of truth throughout: the derived tables can be dropped and rebuilt from it. Nothing
 depends on one provider; the formats are JSONL and SQLite, the installs systemd or Docker Compose.

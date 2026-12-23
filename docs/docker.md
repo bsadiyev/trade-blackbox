@@ -162,6 +162,8 @@ joins the waiting list when every place (`BLACKBOX_WORKERS_MAX` in `keys.env`, 2
 trader keeps the place. With `BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account, each
 trader joining the waiting list, each message sent as feedback and each request to delete an account (D113). The
 privacy page promises that such a request is carried out within 7 days; the trader's mail follows from `delete`.
+The same address gets a mail when less than 10 GB are free on the disk of the recordings; below 5 GB new keys wait too
+(D130, the limits are optional lines of `site.env`, see [server.md](server.md), section 10).
 
 Do not edit `compose.yaml` or `Caddyfile` on the server: an update replaces them. Every choice they need is an
 option of `setup.sh`.
@@ -311,6 +313,7 @@ Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver;
 | `Pool overlaps with other one on this address space` | the network `172.30.77.0/24` is taken on this server | Change the subnet and the three addresses in `docker/compose.yaml` (and `FORWARDED_ALLOW_IPS`) |
 | Website: "The recording service does not answer" | `supervisor` stopped | `docker compose ps`, its log, `setup.sh` |
 | `supervisor` log: `trader N: the firm refused the key; recording stopped` | the key was revoked or has expired | The trader disconnects it and connects a new one |
+| Mail: "the disk is nearly full, no new keys" | less free space than `BLACKBOX_DISK_STOP_GB` (5 GB) on the disk of `/var/lib/blackbox` | `df -h /var/lib/blackbox`; make room, for example old images: `docker image prune`. New keys are taken again at once |
 | Website: "This server takes no more keys for now" | `BLACKBOX_WORKERS_MAX` keys are stored (`keys.env`, see [server.md](server.md), section 10) | Raise it if the server has the memory, run `setup.sh` |
 
 ## 8. Remove

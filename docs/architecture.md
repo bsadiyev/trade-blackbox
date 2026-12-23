@@ -289,7 +289,8 @@ browser ── HTTPS ── Caddy or nginx ── website ──(local socket)�
 ```
 
 - Website (`site/web.py`, `blackbox site`): accounts, the demo (`site/demo.py`) and the pages of the PC app on the
-  trader's own recording (`site/own.py`, D75). It reads a trader's folder and never writes there.
+  trader's own recording (`site/own.py`, D75). It reads a trader's folder and never writes there. It also watches the
+  free space on the disk of the recordings (`site/disk.py`, D130).
 - Supervisor (`site/supervisor.py`, `site/workers.py`): the one process that opens the stored keys (`site/keys.py`,
   D70). It starts, restarts and stops a worker per key, each under its trader's own user (`site/isolation.py`, D81), and
   in Docker moves them to a new release while no position is open (`site/releases.py`, D82).

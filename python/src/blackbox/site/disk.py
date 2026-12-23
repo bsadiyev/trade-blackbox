@@ -1,9 +1,9 @@
 """Room on the disk the traders are recorded to (D130).
 
-The website looks at it every few minutes. Below `BLACKBOX_DISK_WARN_GB` the operator gets a mail;
-below `BLACKBOX_DISK_STOP_GB` a new key is not taken either and its trader joins the waiting list,
-so the room left is for those who are recorded already. The operator is told again once a day while
-it lasts, and when there is room again.
+The website looks at it once an hour, and again before it takes a new key. Below
+`BLACKBOX_DISK_WARN_GB` the operator gets a mail; below `BLACKBOX_DISK_STOP_GB` a new key is not
+taken either and its trader joins the waiting list, so the room left is for those who are recorded
+already. The operator is told again once a day while it lasts, and when there is room again.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 GB = 1 << 30
 WARN_GB, STOP_GB = 10.0, 5.0
-EVERY_S = 300.0
+EVERY_S = 3600.0
 AGAIN_S = 24 * 3600.0
 BACK = 1.1  # room again only a tenth above the limit: no mail at every look around it
 OK, LOW, FULL = 0, 1, 2
