@@ -42,10 +42,10 @@ def test_every_screen_has_the_same_names_and_shapes():
         assert _names(_text(page)) == LEVEL_WORDS, page
         assert _shapes(_text(page)) == first, page
     # the guide on the app page, and the limit's flag on the day plan
-    guide = _text("app.html")
+    guide = _text("app.html").split('<table class="signs"')[1].split("</table>")[0]
     for level, word in LEVEL_WORDS.items():
         sign = f'<svg class="tb-shape is-{level}" viewBox="0 0 12 12" aria-hidden="true">'
-        assert f"{sign}{first[level]}</svg>{word}: " in guide, level
+        assert f"<i>{sign}{first[level]}</svg></i>{word}</th>" in guide, level
     assert first["limit"] in _text("plan.html")
     legend = _text("dashboard.html").split("How to read it")[1]
     for level, word in LEVEL_WORDS.items():

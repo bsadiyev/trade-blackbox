@@ -71,28 +71,34 @@
   .stack { display: flex; flex-direction: column; gap: var(--space-l); }
   .app form { display: flex; flex-direction: column; gap: var(--space-m); }
   #rulesDirty { width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
-  /* the Rules page (D139): sections on the left, the rules of one section, the bar that saves at the foot */
-  #rulesPage { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 28px; align-items: start; }
-  #rulesPage h1 { grid-column: 1 / -1; margin: 0 0 -10px; font-size: 28px; font-weight: 700; line-height: 1.2; }
-  #rulesPage .stack { gap: 18px; min-width: 0; }
+  /* a page in sections, Rules (D139) and Guide (D141): the menu on the left, one section beside it */
+  :is(#rulesPage, #guidePage) { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 28px; align-items: start; }
+  :is(#rulesPage, #guidePage) h1 { grid-column: 1 / -1; margin: 0 0 -10px; font-size: 28px; font-weight: 700; line-height: 1.2; }
+  :is(#rulesPage, #guidePage) .stack { gap: 18px; min-width: 0; }
   #rulesPage button { font: inherit; }
-  #rulesPage .nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 4px; }
-  #rulesPage .nav button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+  :is(#rulesPage, #guidePage) .nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 4px; }
+  :is(#rulesPage, #guidePage) .nav :is(button, a) { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
     box-sizing: border-box; border-radius: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-  #rulesPage .nav button:is(:hover, [aria-current]) { color: var(--text); background: var(--surface-2); }
-  .wa-light #rulesPage .nav button[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  :is(#rulesPage, #guidePage) .nav :is(button, a):is(:hover, [aria-current]) { color: var(--text); background: var(--surface-2); }
+  .wa-light :is(#rulesPage, #guidePage) .nav :is(button, a):hover { background: var(--surface-3); }
+  .wa-light :is(#rulesPage, #guidePage) .nav :is(button, a)[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
   #rulesPage .nav i { font: 400 12px var(--font-mono); color: var(--text-2); margin-left: auto; }
-  #rulesPage .nav .apart { margin-top: 13px; position: relative; }
-  #rulesPage .nav .apart::before { content: ""; position: absolute; left: 14px; right: 14px; top: -9px; border-top: 1px solid var(--line); }
-  #rulesPage .card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-card); }
-  .wa-light #rulesPage .card { box-shadow: 0 0 0 1px var(--line); }
+  :is(#rulesPage, #guidePage) .nav .apart { margin-top: 13px; position: relative; }
+  :is(#rulesPage, #guidePage) .nav .apart::before { content: ""; position: absolute; left: 14px; right: 14px; top: -9px; border-top: 1px solid var(--line); }
+  :is(#rulesPage, #guidePage) .nav.more { mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }  /* it goes on past the edge */
+  :is(#rulesPage, #guidePage) .card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-card); }
+  .wa-light :is(#rulesPage, #guidePage) .card { box-shadow: 0 0 0 1px var(--line); }
+  :is(#rulesPage, #guidePage) .lock { display: grid; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
+  :is(#rulesPage, #guidePage) .lock svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
+  :is(#rulesPage, #guidePage) .lock.is-open svg { stroke: var(--text-2); }
+  :is(#rulesPage, #guidePage) .lock b { font-size: 15px; }
+  :is(#rulesPage, #guidePage) .ch { width: 12px; height: 12px; fill: none; stroke: var(--text-2); stroke-width: 1.6; transition: transform .12s; }
+  :is(#rulesPage, #guidePage) :is(.ro, .nav button, .nav a, .b, .ln, .chip button, .next, .lock a, summary):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  /* the Rules page (D139): the rules of one section, the bar that saves at the foot */
   #rulesPage .note { padding: 12px 18px; border-radius: 14px; background: var(--violation-wash); font-size: 14px; overflow-wrap: anywhere; }
   #rulesPage wa-switch { --width: 44px; --height: 26px; --thumb-size: 20px; flex: none; display: inline-grid; place-items: center; width: 56px; height: 44px;
     margin-right: -6px; }
-  #rulesPage .lock { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
-  #rulesPage .lock svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
-  #rulesPage .lock.is-open svg { stroke: var(--text-2); }
-  #rulesPage .lock b { font-size: 15px; }
+  #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   #rulesPage .lock :is(p, .t) { color: var(--text-2); font-size: 13px; }
   #rulesPage .lock .t { text-align: right; }
   #rulesPage .lock .t:empty { display: none; }
@@ -106,14 +112,12 @@
   #rulesPage .rh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
   #rulesPage .ro { all: unset; cursor: pointer; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 16px; gap: 14px; align-items: center;
     min-height: 52px; border-radius: 8px; }
-  #rulesPage :is(.ro, .nav button, .b, .ln, .chip button):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   #rulesPage .ro .n { font-weight: 600; }
   #rulesPage .ro .own { font-weight: 400; color: var(--text-2); }
   #rulesPage .ro .v { font: 14px var(--font-mono); color: var(--value-ink); text-align: right; }
   #rulesPage .ro .v.need { font: 600 13px var(--font-sans); color: var(--pause-ink); }
   #rulesPage .ro .v small { display: block; font: 12px var(--font-sans); color: var(--text-2); }
   #rulesPage .ro .v small:empty { display: none; }
-  #rulesPage .ch { width: 12px; height: 12px; fill: none; stroke: var(--text-2); stroke-width: 1.6; transition: transform .12s; }
   #rulesPage .open .ch { transform: rotate(180deg); }
   #rulesPage .ro:hover .ch { stroke: var(--text); }
   #rulesPage .off :is(.n, .v) { color: var(--text-2); font-weight: 400; }
@@ -221,17 +225,18 @@
   #rulesPage .acts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 22px; }
   #rulesPage .under { color: var(--text-2); font-size: 13px; margin-top: 10px; }
   @media (max-width: 1023px) {
-    #rulesPage { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-    #rulesPage h1 { margin-bottom: 0; }
-    #rulesPage .nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
-    #rulesPage .nav button { flex: none; padding: 0 11px; font-size: 14px; }
-    #rulesPage .nav .apart { margin: 0; }
-    #rulesPage .nav .apart::before { display: none; }
+    :is(#rulesPage, #guidePage) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    :is(#rulesPage, #guidePage) h1 { margin-bottom: 0; }
+    :is(#rulesPage, #guidePage) .nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: -4px; padding: 4px; }  /* room for the focus ring */
+    :is(#rulesPage, #guidePage) .nav :is(button, a) { flex: none; padding: 0 11px; font-size: 14px; }
+    :is(#rulesPage, #guidePage) .nav .apart { margin: 0 0 0 13px; }
+    :is(#rulesPage, #guidePage) .nav .apart::before { left: -7px; right: auto; top: 10px; bottom: 10px; border-top: 0; border-left: 1px solid var(--line); }
   }
   @media (max-width: 700px) {
-    #rulesPage .card { padding: 16px; }
+    :is(#rulesPage, #guidePage) .card { padding: 16px; }
     #rulesPage .list { padding-block: 18px 6px; }
-    #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto; padding: 14px 16px; }
+    :is(#rulesPage, #guidePage) .lock { padding: 14px 16px; }
+    #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto; }
     #rulesPage .lock > svg { grid-area: 1 / 1; }
     #rulesPage .lock wa-switch { grid-area: 1 / 3; }
     #rulesPage .lock .t { grid-area: 2 / 2 / 3 / -1; text-align: left; }
@@ -249,18 +254,73 @@
     #rulesPage .chip button { width: 44px; height: 44px; }
     #rulesPage .add { --wa-form-control-height: 44px; }
   }
-  /* the quick start: one text per place, the PC program, the trader's own recording on the website, the demo */
-  .guide ol { margin: 8px 0 12px; padding: 0; list-style: none; counter-reset: step; }
-  .guide ol li { position: relative; margin: 0; padding: 12px 0 12px 44px; border-top: 1px solid var(--divider); counter-increment: step; }
-  .guide ol li:first-child { border-top: 0; }
-  .guide ol li::before { content: counter(step); position: absolute; left: 0; top: 12px; width: 28px; height: 28px; border-radius: 50%;
-                         background: var(--surface-2); color: var(--text); font: 600 14px/28px var(--font-mono); text-align: center; }
-  .guide ol b { display: block; font-size: 15px; }
-  .guide ol span { font-size: 15px; line-height: 1.5; color: var(--text-soft); }
-  .guide .signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 24px; margin: 6px 0 16px; padding: 0;
-                  list-style: none; font-size: 15px; color: var(--text-soft); }
-  .guide .signs li { display: flex; margin: 0; align-items: center; gap: 10px; }
-  body:not([data-where="pc"]) .for-pc, body:not([data-where="own"]) .for-own, body:not([data-where="demo"]) .for-demo { display: none; }
+  /* the Guide (D141): one text per place, the PC program, the trader's own recording on the website, the demo */
+  #guidePage .lead { color: var(--text-2); font-size: 14px; max-width: 84ch; margin-top: 2px; }
+  #guidePage h2 { font-size: 19px; line-height: 1.35; }
+  #guidePage h2:focus { outline: none; }  /* led here from a link in the text */
+  #guidePage em { font-style: normal; font-weight: 600; color: var(--text); }  /* the name of a page or a button */
+  #guidePage .steps { list-style: none; margin: 12px 0 -16px; padding: 0; }  /* the last step shown differs by place */
+  #guidePage .st { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; margin: 0; padding: 16px 0;
+    border-top: 1px solid var(--divider); line-height: 1.5; }
+  #guidePage .st:first-child { border-top: 0; }
+  #guidePage .st b { display: block; }
+  #guidePage .st p { color: var(--text-soft); max-width: 62ch; }
+  #guidePage .st small { color: var(--text-2); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  #guidePage .no { align-self: start; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); font: 600 14px/28px var(--font-mono); text-align: center; }
+  .wa-light #guidePage .no { box-shadow: inset 0 0 0 1px var(--line); }
+  #guidePage .no svg { width: 14px; height: 14px; fill: none; stroke: var(--ok); stroke-width: 2; vertical-align: -2px; }
+  #guidePage .st:not(.done) .no svg, #guidePage .done .no i { display: none; }
+  #guidePage .no i { font-style: normal; }
+  #guidePage :is(.done, .off) p, #guidePage .off :is(b, .no) { color: var(--text-2); }
+  #guidePage .off b { font-weight: 400; }
+  #guidePage :is(.done, .off) p em { color: inherit; }
+  #guidePage .b { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 44px; padding: 0 18px; border-radius: 99px;
+    border: 1px solid var(--control-border); color: var(--text); font: 600 14px/1 var(--font-sans); text-decoration: none; white-space: nowrap; }
+  #guidePage .b:hover { background: var(--surface-2); }
+  #guidePage .next-step .b { background: var(--text); border-color: var(--text); color: var(--bg); }
+  #guidePage .next-step .b:hover { opacity: .88; }
+  #guidePage .b:active { transform: translateY(1px); }
+  #guidePage .next { align-self: start; display: inline-flex; align-items: center; min-height: 44px; border-radius: 6px; color: var(--value-ink); font-weight: 600;
+    text-decoration: none; }
+  #guidePage .next:hover { text-decoration: underline; }
+  #guidePage .lock { grid-template-columns: auto minmax(0, 1fr); }
+  #guidePage .lock p { color: var(--text-2); font-size: 13px; }
+  #guidePage .lock a { color: var(--value-ink); border-radius: 4px; }
+  #guidePage .signs { display: block; margin: 12px 0 0; line-height: 1.5; }
+  #guidePage .signs :is(thead, tbody) { display: block; }
+  #guidePage .signs tr { display: grid; grid-template-columns: 136px minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 13px 0; border: 0;
+    border-top: 1px solid var(--divider); background: none; }
+  #guidePage .signs :is(th, td) { padding: 0; border: 0; text-align: left; vertical-align: baseline; font-size: 15px; font-weight: 400; }
+  #guidePage .signs thead tr { border-top: 0; padding: 0 0 8px; }
+  #guidePage .signs thead th { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  #guidePage .signs tbody tr:last-child { padding-bottom: 0; }
+  #guidePage .signs tbody th { display: flex; gap: 16px; font-weight: 600; }
+  #guidePage .signs i { flex: none; display: grid; place-items: center; width: 14px; height: 1.5em; }
+  #guidePage .signs td { color: var(--text-2); }
+  #guidePage .signs td:last-child { color: var(--text); }
+  #guidePage .qa { margin: 6px 0 -14px; }
+  #guidePage .qa details { margin: 0; border-top: 1px solid var(--divider); }
+  #guidePage .qa details:first-child { border-top: 0; }
+  #guidePage .qa summary { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 14px; align-items: center; min-height: 52px; padding: 12px 0;
+    box-sizing: border-box; border-radius: 8px; line-height: 1.5; }
+  #guidePage .qa summary::after { display: none; }
+  #guidePage .qa summary:hover .ch { stroke: var(--text); }
+  #guidePage .qa [open] .ch { transform: rotate(180deg); }
+  #guidePage .qa details::details-content { padding: 0; }
+  #guidePage .qa p { color: var(--text-soft); max-width: 72ch; padding: 0 0 16px; line-height: 1.5; }
+  @media (max-width: 700px) {
+    #guidePage .st { grid-template-columns: 28px minmax(0, 1fr); gap: 4px 12px; }
+    #guidePage .st .b { grid-column: 2; justify-self: start; margin-top: 8px; }
+    #guidePage .signs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #guidePage .signs tbody tr:first-child { border-top: 0; }
+    #guidePage .signs tr { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    #guidePage .signs tbody th { gap: 12px; }
+    #guidePage .signs td { padding-left: 26px; }
+    #guidePage .qa { margin-bottom: -10px; }
+  }
+  /* stronger than the display of the element itself, as [hidden] below */
+  body:not([data-where="pc"]) .for-pc, body:not([data-where="own"]) .for-own, body:not([data-where="demo"]) .for-demo,
+  body[data-where="demo"] .not-demo, body[data-where="pc"] .not-pc { display: none !important; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
     .tb-casing { padding: 11px 16px; }
@@ -284,7 +344,7 @@
        It is read-only: it never places, changes or cancels orders. A read-only API key is enough.</p>
     <p class="tb-s">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
        and never shown again in full.</p>
-    <p>New here? <a href="#guide">Quick start: a trading day in six steps</a></p>
+    <p>New here? <a href="#guide">The first steps are in the Guide</a></p>
   </section>
 
   <wa-tab-group id="tabs" active="session">
@@ -444,41 +504,162 @@
   </section>
     </div></wa-tab-panel>
 
-    <wa-tab-panel name="guide"><div class="stack">
-  <section class="tb-card guide" aria-labelledby="guideTitle">
-    <h2 id="guideTitle">Quick start</h2>
-    <p class="tb-s">A trading day in six steps.</p>
-    <ol>
-      <li><b>Connect</b>
-        <span class="for-pc">Save a read-only key and pick your markets in <a href="#settings">Settings</a>.</span>
-        <span class="for-own">Your read-only key is connected, and recording runs on the server. <a href="#session">Overview</a> shows its state.</span>
-        <span class="for-demo">The demo needs no key: it plays a recorded day. With an account your rules are kept, see <a href="#settings">Settings</a>.</span></li>
-      <li><b>Set your rules</b>
-        <span>On <a href="#rules">Rules</a>, Quick setup: four numbers you know and three questions. Every other rule is in its section.</span></li>
-      <li><b>Plan the day</b>
-        <span class="for-pc">Before the first entry press Start recording on <a href="#session">Session</a>. The first start of a day opens the plan.</span>
-        <span class="for-own">Before the first entry open <a href="plan/">Plan</a>, choose the markets and press Start session.</span>
-        <span class="for-demo">Open <a href="plan/">Plan</a> to see the limits of the day and three questions about your state.</span></li>
-      <li><b>Trade with the screen beside you</b>
-        <span>Trade as usual in the firm's terminal and keep the <a href="dashboard/" id="guideScreen">session screen</a> open next to it.</span></li>
-      <li><b>Follow the signal</b>
-        <span>On a pause, step away and press "I'm back" after the countdown. At "Day over", stop for the day.</span></li>
-      <li><b>Close the day</b>
-        <span class="for-pc">Press End the day on the session screen, then Stop on Session. The check-out and the report are on <a href="#reports">Reports</a>.</span>
-        <span class="for-own">Press End the day on the session screen and fill in the check-out. The report is on <a href="#reports">Reports</a> a few minutes after midnight in New York.</span>
-        <span class="for-demo">When the recorded day is over, its check-out and its report are on <a href="#reports">Reports</a>.</span></li>
+    <wa-tab-panel name="guide"><div id="guidePage">
+  <h1>Guide</h1>
+  <nav class="nav" id="guideNav" aria-label="Sections of the guide">
+    <a href="#guide/start"><span class="not-demo">Getting started</span><span class="for-demo">Try the demo</span></a>
+    <a href="#guide/day">Trading day</a>
+    <a href="#guide/signals">Signals</a>
+    <a href="#guide/questions">Questions</a>
+    <a class="apart" href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">Full guide ↗</a>
+  </nav>
+  <!-- data-if: shown while all its words hold, "!" is "not"; data-step: a step that can be done, next or not possible yet (drawGuide) -->
+  <div class="stack" data-part="start" hidden>
+  <section class="card">
+    <h2 tabindex="-1"><span class="not-demo">Getting started</span><span class="for-demo">Try the demo</span></h2>
+    <p class="lead not-demo">Once, before your first day.</p>
+    <p class="lead for-demo">A recorded day on the real screens. No key<span data-if="!signed"> and no account</span> needed.</p>
+    <ol class="steps not-demo">
+      <li class="st" data-step="key"><span class="no"><i>1</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Connect your key</b>
+          <p class="for-own" data-if="!recorder">At the firm create a key with the access level <em>Read Only</em> and paste it in <em>Settings</em>. Recording then runs on the server around the clock.</p>
+          <p class="for-own" data-if="recorder">Your read-only key is connected. Recording runs on the server around the clock, even when this page is closed. <em>REC</em> at the top of every page shows that it is on.</p>
+          <p class="for-pc" data-if="!recorder">At the firm create a key with the access level <em>Read Only</em>, save it in <em>Settings</em> and pick your markets. The key stays on this PC, encrypted.</p>
+          <p class="for-pc" data-if="recorder">Your read-only key is saved on this PC, encrypted. Recording runs while the program is open.</p></div>
+        <a class="b for-own" href="/app">Open Settings</a>
+        <a class="b for-pc" href="#settings">Open Settings</a></li>
+      <li class="st" data-step="rules"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Choose your first rules</b>
+          <p data-if="!rules">Four numbers you know already and three questions about your habits. It takes half a minute.</p>
+          <p data-if="rules"><span id="guideRules"></span> Every rule is in its section on <em>Rules</em>. The four numbers and three questions are there too, under <em>Quick setup</em>.</p></div>
+        <a class="b" href="#rules" data-if="!rules">Choose the rules</a>
+        <a class="b" href="#rules" data-if="rules">Open Rules</a></li>
+      <li class="st" data-step="sounds"><span class="no"><i>3</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Hear the sounds</b>
+          <p class="for-own">Every alert has its own sound: listen to them once. The session screen plays them, so keep it open. A browser allows no sound before your first click on that page.</p>
+          <p class="for-pc">Every alert has its own sound: listen to them once. They play while recording runs, even when the browser is closed.</p></div>
+        <a class="b for-own" href="/app#sounds">Open Sounds</a>
+        <a class="b for-pc" href="#settings/sounds">Open Sounds</a></li>
+      <li class="st for-pc" data-step="phone"><span class="no"><i>4</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Get alerts on your phone<small>optional</small></b>
+          <p>A Telegram bot of your own sends the alerts and the summary of the day.</p></div>
+        <a class="b" href="#settings/notifications">Open Notifications</a></li>
     </ol>
-    <h3 class="tb-sec">What the colors mean</h3>
-    <ul class="signs">
-      <li><svg class="tb-shape is-ok" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>Green: in order</li>
-      <li><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg>Amber alert: a pause or a rule break</li>
-      <li><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg>Red alert: a serious rule break</li>
-      <li><svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>Limit: the day is over</li>
-      <li><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true"><circle class="o" cx="6" cy="6" r="4.5"/></svg>Quiet note: nothing is broken</li>
-    </ul>
-    <p class="tb-s">It never places, changes or cancels orders: what to do is always your decision.
-      <a href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">Full guide</a></p>
+    <ol class="steps for-demo">
+      <li class="st next-step"><span class="no"><i>1</i></span>
+        <div><b>Watch the day</b>
+          <p>Trades, alerts and pauses come as they happened, on the same screen you would have beside your terminal.</p></div>
+        <a class="b" href="dashboard/">Session screen</a></li>
+      <li class="st"><span class="no"><i>2</i></span>
+        <div><b>Change a rule</b>
+          <p>For example a lower limit on trades. In the demo every change is allowed.</p></div>
+        <a class="b" href="#rules">Open Rules</a></li>
+      <li class="st"><span class="no"><i>3</i></span>
+        <div><b>Replay the day</b>
+          <p>On <em>Overview</em> press <em>Replay the day</em>. It starts again, now with your rule.</p></div>
+        <a class="b" href="#session">Open Overview</a></li>
+      <li class="st"><span class="no"><i>4</i></span>
+        <div><b>Record your own trades</b>
+          <p data-if="!signed">Create an account and connect a read-only key. Your own rules come first, then the plan of your day. Places in the beta are limited.</p>
+          <p data-if="signed">Connect a read-only key. Your own rules come first, then the plan of your day. If the server is full, you join a waiting list.</p></div>
+        <a class="b" href="/create" data-if="!signed">Create account</a>
+        <a class="b" href="/app" data-if="signed">Open Settings</a></li>
+    </ol>
   </section>
+  <section class="card lock not-demo" id="guideLock">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path data-if="!open" d="M8 11V8a4 4 0 0 1 8 0v3"/><path data-if="open" d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>
+    <div><b data-if="lock !traded">The settings lock starts with your first trade</b><b data-if="lock traded">The settings lock is on</b>
+      <b data-if="open today">The settings lock is off from tomorrow</b><b data-if="open !today">The settings lock is off</b>
+      <p><span data-if="lock !traded">Until then every change of a rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. After it a looser rule waits for the next trading day.</span>
+        <span data-if="lock traded">A stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. A looser one waits for the next trading day.</span>
+        <span data-if="open today">Today it still holds: a looser rule waits for the next trading day.</span>
+        <span data-if="open !today">Every change applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>, a looser one too. It goes on the day's record.</span>
+        <span data-if="key">The switch is at the top of <a href="#rules">Rules</a>.</span></p></div>
+  </section>
+  <a class="next" href="#guide/day">Next: the trading day →</a>
+  </div>
+  <div class="stack" data-part="day" hidden>
+  <section class="card">
+    <h2 tabindex="-1">Trading day</h2>
+    <p class="lead">The same four steps every day<span data-if="!key">, once your key is connected</span>.<span class="not-demo"> A trading day starts at midnight in New York<span data-if="time">, <span class="guide-midnight"></span> your time</span>.</span></p>
+    <ol class="steps">
+      <li class="st" data-step="plan"><span class="no"><i>1</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Plan the day</b>
+          <p class="for-own">Before the first entry: check the limits, choose the markets and press <em>Start session</em>, so that their prices are recorded from the first second. Not trading? Press <em>No session today</em>.</p>
+          <p class="for-pc">Before the first entry press <em>Start recording</em> on the <em>Session</em> tab. The first start of a day opens the plan: check the limits and press <em>Start with this plan</em>.</p>
+          <p class="for-demo">Today's limits, and three questions about your state. A limit in the plan can be stricter than your rule, not looser.</p></div>
+        <a class="b for-pc" href="#session">Open Session</a>
+        <a class="b not-pc" href="plan/">Open Plan</a></li>
+      <li class="st" data-step="screen"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Keep the session screen open</b>
+          <p>Trade as usual in the firm's terminal, with this screen beside it. It shows what is happening now, your risk in R and how much of each limit is used.<span class="for-own"> It also plays the sounds.</span><span class="for-pc"> It is a page of its own: <em>Open the live dashboard</em> on the <em>Session</em> tab.</span></p></div>
+        <a class="b for-pc" href="dashboard/" target="_blank" rel="noopener">Session screen</a>
+        <a class="b not-pc" href="dashboard/">Session screen</a></li>
+      <li class="st"><span class="no"><i>3</i></span>
+        <div><b>Act on the signal</b>
+          <p>On a pause step away, and press <em>I'm back</em> after the countdown. At a limit the screen says <em>Day over</em>: stop for the day. If you feel pulled into a trade, press <em>Urge to enter</em>: it only notes the time.</p></div>
+        <a class="b" href="#guide/signals">See the signals</a></li>
+      <li class="st" data-step="close"><span class="no"><i>4</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
+        <div><b>Close the day</b>
+          <p class="for-own">Press <em>End the day</em> and fill in the check-out. What you note for the next session shows in the next plan. The report is ready a few minutes after midnight in New York.</p>
+          <p class="for-pc">Press <em>End the day</em> on the session screen, then <em>Stop</em> on the <em>Session</em> tab. The check-out and the report are on <em>Reports</em>. What you note for the next session shows in the next plan.</p>
+          <p class="for-demo">When the recorded day is over, its check-out and its report are on <em>Reports</em>.</p></div>
+        <a class="b" href="#reports">Open Reports</a></li>
+    </ol>
+  </section>
+  <a class="next" href="#guide/signals">Next: the signals →</a>
+  </div>
+  <div class="stack" data-part="signals" hidden>
+  <section class="card">
+    <h2 tabindex="-1">Signals</h2>
+    <p class="lead">The color and the shape say how serious it is. They are the same on the session screen, in the report and in <em>Rules</em>.</p>
+    <table class="signs" role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Signal</th><th role="columnheader">What it means</th><th role="columnheader">What to do</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-ok" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg></i>In order</th>
+          <td role="cell">No signal is waiting for you.</td><td role="cell">Nothing to do.</td></tr>
+        <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true"><circle class="o" cx="6" cy="6" r="4.5"/></svg></i>Quiet note</th>
+          <td role="cell">Nothing is broken. Silent by default.</td><td role="cell">Read it when you have time.</td></tr>
+        <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg></i>Amber alert</th>
+          <td role="cell">A pause or a rule break.</td><td role="cell">On a pause step away until the countdown is over, then press <em>I'm back</em>. A rule break is counted; there is nothing to press.</td></tr>
+        <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg></i>Red alert</th>
+          <td role="cell">A serious rule break, for example a position without a stop.</td><td role="cell">If it can still be put right, do it: once the stop is placed, the signal goes away.</td></tr>
+        <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg></i>Limit</th>
+          <td role="cell">The day is over. The screen says <em>Day over</em>.</td><td role="cell">Stop for today. Every new entry is a rule break.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <a class="next" href="#guide/questions">Next: questions →</a>
+  </div>
+  <div class="stack" data-part="questions" hidden>
+  <section class="card">
+    <h2 tabindex="-1">Questions</h2>
+    <div class="qa">
+      <details name="guide"><summary>Can it close a trade or block an entry?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>No. It works with a read-only key: it records and warns. The firm's terminal keeps accepting orders, and what to do is always your decision.</p></details>
+      <details name="guide" class="for-demo"><summary>Whose trades are these?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>They were made on a sandbox account, with practice money, and recorded. The rules of the demo are an example, not advice.</p></details>
+      <details name="guide" class="for-demo"><summary>Are my changes kept?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>With an account your rules are kept. Without one they are gone when the demo ends.</p></details>
+      <details name="guide" class="for-demo"><summary>What do I need for my own trades?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>A MyFundedPerps account and its read-only key. Then either an account on this website or the program for Windows.</p></details>
+      <details name="guide" class="not-demo"><summary>Why can't I loosen a rule now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>That is the settings lock. It starts with your first trade. From then on a stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span> and a looser one waits for the next trading day, so that a limit cannot be lifted in the middle of a bad session. The switch is at the top of <em>Rules</em>.</p></details>
+      <details name="guide" class="not-demo"><summary>Why did I hear nothing?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p class="for-own">The session screen has to be open, and a browser allows no sound before your first click on it. A phone stops the sounds when its screen is off. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p>
+        <p class="for-pc">Sounds play only while recording runs. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p></details>
+      <details name="guide" class="not-demo"><summary>When is the report ready?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p class="for-own">A few minutes after midnight in New York<span data-if="time">, <span class="guide-midnight"></span> your time</span>. That is when the firm resets its daily loss and a new trading day starts. The check-out opens at once with <em>End the day</em>.</p>
+        <p class="for-pc">When you press <em>Stop</em> on the <em>Session</em> tab. A new trading day starts at midnight in New York<span data-if="time">, <span class="guide-midnight"></span> your time</span>, when the firm resets its daily loss.</p></details>
+      <details name="guide" class="not-demo"><summary>The recording has stopped. What now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p class="for-own"><em>OFF</em> stands at the top instead of <em>REC</em>, and <em>Overview</em> says why. Usually it starts again by itself. After 5 min without recording you get an email. If the firm refused the key, connect a new one in <em>Settings</em>. A trade that fell into the gap is marked, not guessed.</p>
+        <p class="for-pc">Keep the console window open while you trade: closing it stops the recording. Press <em>Start recording</em> again. A trade that fell into the gap is marked, not guessed.</p></details>
+      <details name="guide" class="for-own"><summary>Can I change to another account?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, the lock and your recorded days stay. If the new account has another size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
+    </div>
+  </section>
+  <a class="next" href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">More answers in the full guide ↗</a>
+  </div>
     </div></wa-tab-panel>
   </wa-tab-group>
 
@@ -522,6 +703,7 @@ function soundCard() {
       listen: (kind, volume) => post("api/sounds/listen", {kind, volume}),
     });
     $("soundCard").hidden = !$("soundCard").childElementCount;
+    if ($("tabs").active === "settings") toCard();  // opened by its address before it was there
   };
   document.head.append(s);
 }
@@ -547,11 +729,13 @@ const FILL = {
 let toFill = new Set(Object.keys(FILL));
 
 // ---------------------------------------------------------------- tabs: each has its own address (#rules)
+// and so has a part of a tab: a section of the Guide (#guide/signals), a card of Settings (#settings/sounds)
 const TABS = ["session", "rules", "reports", "settings", "guide"];
+const place = () => location.hash.slice(1).split("/");
 let configured = null;
 
 function showTab() {
-  const name = location.hash.slice(1);
+  const [name] = place();
   $("tabs").active = !configured ? (name === "guide" ? "guide" : "settings") : TABS.includes(name) ? name : "session";
 }
 
@@ -572,8 +756,9 @@ function layout(ready) {
 $("tabs").addEventListener("wa-tab-show", (e) => {
   scrollTo(0, 0);
   runTape(e.detail.name);
-  if (configured && location.hash.slice(1) !== e.detail.name && (location.hash || e.detail.name !== "session"))
+  if (configured && place()[0] !== e.detail.name && (location.hash || e.detail.name !== "session"))
     location.hash = e.detail.name;
+  requestAnimationFrame(toCard);  // the tab is drawn by then
   // the website's bar of links over this page (the PC has none): the tab shown is the current link
   for (const a of document.querySelectorAll(".tb-sitenav a")) {
     const tab = a.hash ? a.hash.slice(1) : a.pathname === location.pathname ? "session" : "";
@@ -585,11 +770,21 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
     else a.removeAttribute("aria-current");
   }
 });
-addEventListener("hashchange", showTab);
+addEventListener("hashchange", () => { showTab(); showPart(); });
+
+const CARDS = {sounds: "soundCard", notifications: "notifyCard"};
+function toCard() {
+  const [name, part] = place();
+  if (name === "settings" && CARDS[part]) $(CARDS[part]).scrollIntoView();
+}
 // the website needs no setup, so its reports are open while the list is still loading
 if (document.querySelector(".tb-sitenav") && location.hash === "#reports") $("tabs").setAttribute("active", "reports");
 
 function render(s) {
+  show(s);
+  drawGuide();
+}
+function show(s) {
   $("hideAccounts").hidden = s.settings.hide_accounts == null;  // the demo has a made-up account
   $("hideAccounts").checked = s.settings.hide_accounts === true;
   if (s.site) return renderSite(s);
@@ -598,7 +793,6 @@ function render(s) {
   state = s;
   layout(s.configured);
   document.body.dataset.where = "pc";
-  $("guideScreen").target = "_blank";  // as "Open the live dashboard": this page stays open
   for (const block of toFill) FILL[block](s);
   toFill.clear();
   const rec = s.recording.state;
@@ -1038,6 +1232,8 @@ async function loadPlan() {
     const r = await fetch("api/plan", {cache: "no-store"});
     if (!r.ok) return;
     const p = await r.json();
+    noPlan = p.enabled && !p.saved_ms && !p.no_session_ms && !p.entered;
+    drawGuide();
     const line = $("planLine");
     line.replaceChildren();
     // New York time, as on the plan page and in the header clock
@@ -1085,6 +1281,70 @@ function pill(text) {
   return b;
 }
 
+// ---------------------------------------------------------------- the Guide (D141): what the trader has done and what is next
+// From what the page has already: the state, the rules, today's plan. The texts are in the page, `data-if` picks them.
+let rulesAsked = false;  // the rules came, or did not come
+let noPlan = false;      // the PC program: today has no plan yet
+function drawGuide() {
+  if (!state || !rulesAsked) return;
+  const d = state.site, own = !!d && d.own, demo = !!d && !d.own, rules = rulesPage.data();
+  const key = demo || (own ? d.key : state.configured), recorder = key && !(own && ["refused", "failed"].includes(d.worker));
+  // without a key the website does not offer the first rules: a saved file says that they were chosen
+  const chosen = !!rules && (own && !key ? rules.exists : !rules.first_rules);
+  const lock = !!rules && rules.current.lock.enabled;
+  const is = {key, recorder, signed: demo && d.signed_in, rules: chosen, time: !!rules?.next_start_ms, traded: !!rules?.traded,
+    lock, open: !!rules && !lock, today: !!rules?.in_force.lock.enabled};
+  for (const e of $("guidePage").querySelectorAll("[data-if]"))
+    e.toggleAttribute("hidden", !e.dataset.if.split(" ").every((w) => w[0] === "!" ? !is[w.slice(1)] : is[w]));
+  $("guideLock").hidden = !rules;
+  $("guideLock").classList.toggle("is-open", is.open);
+  if (rules) {
+    const n = rulesPage.count();
+    $("guideRules").textContent = n === 0 ? "No rule is on." : n === 1 ? "1 rule is on." : `${n} rules are on.`;
+    const at = new Date(rules.next_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
+    for (const e of document.querySelectorAll(".guide-midnight")) e.textContent = at;
+  }
+  // a step: done, next (the filled button), off (dim, not possible yet) or none of them; open: its button leads somewhere
+  const planned = own ? !d.plan_first : !noPlan || state.recording.state !== "idle";
+  const steps = {
+    key: [recorder ? "done" : "next-step", true],
+    rules: [chosen ? "done" : !key ? "off" : rules && recorder ? "next-step" : "", key || (own && chosen)],
+    sounds: [key ? "" : "off", key],
+    phone: [state.telegram.saved ? "done" : key ? "" : "off", key],
+    plan: [key && !demo && chosen && !planned ? "next-step" : "", key],
+    screen: ["", key],
+    close: ["", key || (own && state.reports.length > 0)],
+  };
+  for (const [name, [cls, open]] of Object.entries(steps)) {
+    const li = $("guidePage").querySelector(`[data-step="${name}"]`);
+    for (const c of ["done", "next-step", "off"]) li.classList.toggle(c, c === cls);
+    for (const a of li.querySelectorAll(".b")) if (!open) a.hidden = true; else if (!a.dataset.if) a.hidden = false;
+  }
+  showPart();
+}
+
+const guideMenu = TbRules.menu($("guideNav"));
+let guidePart = "", guideHome = "";  // the section shown; the one "#guide" opens, chosen once so that it stays under a reader
+function showPart() {
+  const [tab, want] = place(), parts = [...$("guidePage").querySelectorAll("[data-part]")];
+  if (tab !== "guide") { guidePart = guideHome = ""; return; }
+  if (!state || !rulesAsked) return;
+  guideHome ||= document.body.dataset.where !== "demo" && rulesPage.data()?.traded ? "day" : "start";
+  const name = parts.some((p) => p.dataset.part === want) ? want : guideHome, before = guidePart;
+  if (name === before) return;
+  guidePart = name;
+  for (const p of parts) p.hidden = p.dataset.part !== name;
+  for (const a of $("guideNav").children) {
+    if (a.hash === `#guide/${name}`) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+  }
+  guideMenu();
+  if (!before) return;  // the tab was opened
+  scrollTo(0, 0);
+  // from the menu the focus stays there; from a link in the text, or by "back", it goes to the heading
+  if (!document.activeElement?.matches("#guideNav [aria-current]"))
+    parts.find((p) => p.dataset.part === name).querySelector("h2").focus({preventScroll: true});
+}
+
 let telegram = null;   // the messages being edited: the part of the rules file shown in Settings, Notifications
 const rulesPage = TbRules.page($("rulesPage"), {
   load: () => fetch("api/rules", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).catch(() => null),
@@ -1096,7 +1356,7 @@ const rulesPage = TbRules.page($("rulesPage"), {
     location.assign("dashboard/");
   },
   changed: () => { $("rulesDirty").hidden = !rulesPage.dirty(); },
-  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); },
+  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); drawGuide(); },
 });
 const loadRules = () => rulesPage.load();
 const rulesDirty = () => rulesPage.dirty();
@@ -1138,7 +1398,7 @@ $("saveNotify").addEventListener("click", async () => {
   if (r.ok) { telegram = null; await rulesPage.load(true); }
 });
 
-loadRules();
+loadRules().finally(() => { rulesAsked = true; drawGuide(); });
 setInterval(() => rulesPage.tick(), 30000);
 
 refresh();

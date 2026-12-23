@@ -5,8 +5,8 @@ re-entry right after a loss, a position without a stop, size added to a loser, a
 reads: it never places, changes or cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.14. The same day in
-six short steps is on the **Guide** tab of the program and the website.
+[runbook.md](runbook.md). Everything here is for version 0.4.14. The short form is the page
+**Guide** of the program and the website: the first steps, the trading day, the signals and common questions.
 
 ## Three ways to start
 
@@ -44,12 +44,11 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
    and accept it** and **My key is Read Only**.
 3. Choose **Sandbox** or **Live**. A live key needs the second step at sign-in: turn it on first, under
    **Account & Security**.
-4. Paste the key and press **Connect the key**. The key is checked with the firm by one read request, then
-   **Overview** opens.
-5. **Overview** says "Recording" and the header shows **REC**: from now on every trade is recorded, day and night, also
-   with the browser closed.
-6. The first time **Your first rules** opens before that: see [Once: your rules](#once-your-rules). Then plan the day:
-   [A trading day, step by step](#a-trading-day-step-by-step).
+4. Paste the key and press **Connect the key**. The key is checked with the firm by one read request.
+5. The header shows **REC**: from now on every trade is recorded, day and night, also with the browser closed.
+6. With the first key **Your first rules** opens: see [Once: your rules](#once-your-rules). Then comes the plan of the
+   day: [A trading day, step by step](#a-trading-day-step-by-step). With a later key your rules are there already, and
+   the plan of the day or **Overview** opens at once.
 
 If the recording stops for more than 5 minutes, you get an email, and another one when it is back; trades that closed or
 changed in between are flagged. No more than two interruptions within 24 hours are told this way. If the firm refuses
@@ -75,7 +74,8 @@ API Keys). A sandbox key or a live key both work.
 3. A console window opens, and the app page opens in the browser. Choose **Sandbox** or **Live**, paste the key, tick
    your markets with **Pick from the MyFundedPerps list**, press **Save connection**.
 4. Press **Check the saved key** to see that the firm accepts it.
-5. Set your limits on **Rules** and, if you like, Telegram in **Settings → Notifications**.
+5. Open **Rules** and choose your first rules: see [Once: your rules](#once-your-rules). If you like, set up Telegram in
+   **Settings → Notifications**.
 
 Keep the console window open while you trade: closing it stops the recording. To update, close the program, unzip
 the new version beside the old one, start it and delete the old folder. Settings, the key, the rules and the recorded

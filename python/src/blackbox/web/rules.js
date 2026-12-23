@@ -77,6 +77,24 @@ const TbRules = (() => {
     risk_zone: (t) => t("threshold"),
   };
 
+  // ---- the menu of a page in sections, here and on the Guide: under 1024 px a row that scrolls. The section shown is
+  // brought into it only when it is cut off, and the row fades where it goes on. Returns: do that now
+  function menu(nav) {
+    const fade = () => nav.classList.toggle("more", nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 4);
+    const toCurrent = () => {
+      const at = nav.querySelector("[aria-current]");
+      if (at && nav.scrollWidth > nav.clientWidth) {
+        const row = nav.getBoundingClientRect(), box = at.getBoundingClientRect();
+        if (box.left < row.left + 4) nav.scrollLeft += box.left - row.left - 20;
+        else if (box.right > row.right - 44) nav.scrollLeft += box.right - row.right + 64;
+      }
+      fade();
+    };
+    nav.addEventListener("scroll", fade, {passive: true});
+    new ResizeObserver(toCurrent).observe(nav);  // also when its tab is opened
+    return toCurrent;
+  }
+
   // ---- the page. o: load, preview, save and own (requests; own: "I'll set them myself"), changed (after every edit),
   // loaded (what the server sent), started (the first rules are saved and the trader was led to them)
   function page(root, o) {
@@ -621,6 +639,7 @@ const TbRules = (() => {
     const nav = el("nav", "nav"), stack = el("div", "stack"), lockCard = el("div", "card lock"), card = el("section", "card list");
     const others = el("section", "card list"), foot = el("div", "foot-line"), note = el("p", "note bad"), bar = el("div", "bar");
     nav.setAttribute("aria-label", "Sections of the rules");
+    const toCurrent = menu(nav);
     stack.append(note, told, lockCard, setup, card, others, foot, bar);
     root.append(heading, nav, stack);
 
@@ -705,8 +724,7 @@ const TbRules = (() => {
       note.hidden = !data.error;
       note.textContent = data.error ? "The rules file cannot be read, so this page shows the defaults. Saving replaces it; the old file is kept as alerts.toml.bak. " + data.error : "";
       update();
-      const at = nav.querySelector("[aria-current]");
-      if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = at.offsetLeft - nav.offsetLeft - 20;
+      toCurrent();
     }
 
     function drawSection(known) {
@@ -832,7 +850,9 @@ const TbRules = (() => {
       led = words;
       if (data && choosing) update();
     }
-    return {load, tick, dirty, lead, data: () => data};
+    // how many rules are on today, counted as the first rules count them
+    const count = () => Object.entries(data.in_force.rules).filter(([name, v]) => used(name, v)).length;
+    return {load, tick, dirty, lead, count, data: () => data};
   }
-  return {page};
+  return {page, menu};
 })();
