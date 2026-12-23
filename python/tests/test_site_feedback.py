@@ -4,6 +4,12 @@
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
+from importlib import resources
+
 import pytest
 
 pytest.importorskip("starlette")
@@ -13,7 +19,12 @@ pytest.importorskip("nacl")
 from test_site_keys import connect, env, post, trader, uid  # noqa: E402, F401
 from test_site_users import OWNER, fresh, mails_to, users  # noqa: E402
 
-from blackbox.site.accounts import FEEDBACK_MAX, plain_text  # noqa: E402
+from blackbox.site.accounts import (  # noqa: E402
+    FEEDBACK_MAX,
+    FEEDBACK_PAGES,
+    about_line,
+    plain_text,
+)
 from blackbox.site.users import UsersError  # noqa: E402
 
 
@@ -66,6 +77,74 @@ def test_feedback_refuses_what_it_cannot_take(env):
     for _ in range(4):
         assert post(a, "feedback", {"text": "again"}).status_code == 200
     assert post(a, "feedback", {"text": "again"}).status_code == 429
+
+
+def test_the_page_a_message_is_about_is_its_first_line(env):
+    """D136: in the operator's mail and in `blackbox users feedback`."""
+    env["accounts"].owner_email = OWNER
+    a = trader(env, "a@example.com")
+    words = "x" * FEEDBACK_MAX  # the line does not count towards the limit
+    sent = {"text": words, "about": "report/2026-12-02"}
+    assert post(a, "feedback", sent).status_code == 200
+    whole = f"About: Day report, 2026-12-02\n\n{words}"
+    assert mails_to(env, OWNER)[-1][2].endswith(f"(a@example.com) wrote:\n\n{whole}")
+    assert users(env).feedback(1).endswith(whole)
+    # the label alone is no message, and a wrong one does not lose the message
+    assert post(a, "feedback", {"text": " ", "about": "report/2026-12-02"}).status_code == 400
+    for about in ("admin/2026-12-02", "report/2026-02-31", 7):
+        text = f"about {about}"
+        assert post(a, "feedback", {"text": text, "about": about}).status_code == 200
+        assert mails_to(env, OWNER)[-1][2].endswith(f"wrote:\n\n{text}")
+
+
+WRONG_PAGES = (
+    "",
+    "report",
+    "report/",
+    "report/20261202",
+    "report/2026-W49-3",
+    "report/2026-02-31",
+    "report/2026-12-02/x",
+    "report/2026-12-02\nBcc: x",
+    "Report/2026-12-02",
+    "constructor/2026-12-02",
+    "/2026-12-02",
+)
+
+
+def test_only_a_known_page_and_a_real_day_are_named():
+    assert about_line("session/2026-12-23") == "About: Session screen, 2026-12-23"
+    assert about_line("checkout/2028-02-29") == "About: Check-out, 2028-02-29"
+    for about in WRONG_PAGES:
+        assert about_line(about) == "", about
+
+
+def test_the_script_reads_the_address_as_the_server_does():
+    """The script and the server know the same pages and days; the sign-in and the form go by the
+    script's `address()`, so what it keeps is what the trader's label says."""
+    script = resources.files("blackbox").joinpath("web/site/site.js").read_text("utf-8")
+    pages = re.search(r"const PAGES = \{(.*?)\};", script)[1]
+    assert dict(re.findall(r'(\w+): "([^"]+)"', pages)) == FEEDBACK_PAGES
+    assert "`/app#${address()}`" in script.split("    signin() {")[1].split("    reset() {")[0]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node to run the script with")
+    part = script[script.index("  const SECTIONS =") : script.index("  function hashToken()")]
+    hashes = {f"#feedback/{p}/2026-12-02": f"feedback/{p}/2026-12-02" for p in FEEDBACK_PAGES}
+    hashes |= {f"#feedback/{about}": "feedback" for about in WRONG_PAGES}
+    hashes |= {"#sounds": "sounds", "#sounds/report/2026-12-02": "sounds", "#x": "", "": ""}
+    run = (
+        f"const location = {{}};\n{part}\nconst out = {json.dumps(list(hashes))}"
+        ".map((h) => { location.hash = h; return address(); });\n"
+        'location.hash = "#feedback/session"; out.push(address());\n'
+        "console.log(JSON.stringify(out));"
+    )
+    done = subprocess.run([node, "-e", run], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    *kept, session = json.loads(done.stdout)
+    assert dict(zip(hashes, kept, strict=True)) == hashes
+    # the session screen names no day: the form takes today's
+    assert about_line(session.removeprefix("feedback/")).startswith("About: Session screen, 20")
 
 
 def test_feedback_cannot_command_the_operators_terminal():

@@ -11,6 +11,7 @@ import asyncio
 import gzip
 import json
 import os
+import re
 import threading
 import time
 from datetime import date
@@ -620,6 +621,52 @@ def test_every_own_page_carries_the_navigation(own):
         assert 'href="report_2026-12-0' in html
     assert "data-served" in html
     assert a.get("/my/api/state").json()["recording"]["state"] in ("recording", "idle")
+
+
+def links_to_feedback(html: str) -> list[str]:
+    return re.findall(r'<a href="(/app#feedback[^"]*)" target="_blank" rel="noopener">', html)
+
+
+def test_three_pages_of_the_trader_link_to_the_feedback(own):
+    """D136: the session screen, the check-out and the day report, each with the day it shows."""
+    a, folder = recording(own, "a@example.com")
+    checkout = "/app#feedback/checkout"
+    for path, link in (
+        ("/my/dashboard/", "/app#feedback/session"),  # open past midnight: the form takes the day
+        ("/my/checkout/?day=2026-12-02", f"{checkout}/2026-12-02"),
+        ("/my/checkout/", f"{checkout}/{today()}"),
+        ("/my/checkout/?day=", f"{checkout}/{today()}"),
+        ("/my/checkout/?day=2026-02-31", checkout),
+        ("/my/checkout/?day=%22%3E%3Cscript%3E", checkout),
+    ):
+        r = a.get(path)
+        assert links_to_feedback(r.text) == [link], path
+        assert one_script(r.text) in r.headers["content-security-policy"]  # no script came with it
+    # the report as it is written now, and one of v0.3.1, the first version of the website's
+    now = page({"day": "2026-12-03"})
+    old = "<body><main><footer><span></span></footer></main><script>1;</script></body>"
+    for day, html in (("2026-12-02", old), ("2026-12-03", now)):
+        assert not links_to_feedback(html)
+        (folder / f"report_{day}.html").write_text(html, encoding="utf-8")
+        r = a.get(f"/my/reports/report_{day}.html")
+        assert links_to_feedback(r.text) == [f"/app#feedback/report/{day}"]
+        assert "<style>" in r.text.split("<footer>")[1].split("Send feedback")[0]
+        assert one_script(r.text) in r.headers["content-security-policy"]
+
+
+def test_no_other_page_links_to_the_feedback(own):
+    from blackbox.dashboard import session_page
+
+    a, _ = recording(own, "a@example.com")
+    for path in ("/my/", "/my/plan/", "/app", "/privacy"):
+        assert "Something unclear" not in a.get(path).text, path
+    # the demo has no account and the program no website
+    for name in ("", "dashboard", "plan", "checkout"):
+        assert "#feedback" not in screen(name, DEMO)[0], name
+    for name in ("app.html", "plan.html", "checkout.html", "dashboard.html"):
+        text = resources.files("blackbox").joinpath(f"web/{name}").read_text("utf-8")
+        assert "#feedback" not in text, name
+    assert "#feedback" not in session_page(None)
 
 
 def test_the_casing_address_is_escaped(own):

@@ -243,7 +243,8 @@ token to yourself. A second recipient, such as a mentor, gets only limit alerts 
   official software.
 - The program is for Windows 10 and 11 and is not code-signed yet.
 - On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
-  terms](https://traderbox.norm.kz/privacy). "Send feedback" is in the menu of Settings, "Request deletion" under
-  Settings → Account & Security. Telegram and a download of your data come with a later stage.
+  terms](https://traderbox.norm.kz/privacy). "Send feedback" is in the menu of Settings and at the bottom of the session
+  screen, the day report and the check-out; from there the message says which page and day it is about. "Request
+  deletion" is under Settings → Account & Security. Telegram and a download of your data come with a later stage.
 - No trading advice and no promise of results. Check the numbers against the firm's statements.
 - The recording files (`events_*.jsonl`, `trades_*.csv`) contain your account ids. Do not share them as they are.

@@ -154,6 +154,9 @@ browser ── web ──reads──────────── traders/<id>/
   them. For a trader with a key the Settings tab is the account page `/app`, with the same bar (D88). Its
   sections have addresses of their own, `/app#connection`, `#sounds`, `#account` and `#feedback`, which the sign-in
   keeps; the emails link to them (D135).
+- The session screen, the day report and the check-out end with a link to the feedback form (D136). The website adds it
+  when it serves them, as it adds the bar. The address names the page and the day, `/app#feedback/report/2026-12-02`; the
+  server checks both and makes them the first line of the message.
 - With a key the overview `/my/` is home (D88): the recording, the trading day (plan, session, alerts, check-out),
   the display switches and a line to the demo. The session and the alerts are those of the key in use; the other
   environment of the day has one line (D117).
