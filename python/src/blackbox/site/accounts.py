@@ -17,6 +17,7 @@ import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from . import totp
@@ -40,6 +41,8 @@ TICKET_TRIES = 5
 RECOVERY_CODES = 10
 DEVICE_NEW_AFTER_MS = 90 * DAY
 FEEDBACK_MAX = 3000  # characters; with 4 bytes each it still fits the largest request body
+# the pages with a link "Send feedback" (D136), as the address and the message name them
+FEEDBACK_PAGES = {"session": "Session screen", "report": "Day report", "checkout": "Check-out"}
 DELETION_DAYS = 7  # the promise of the privacy page
 # the dot-atom of RFC 5322: no quotes, commas, semicolons or angle brackets, which a mail header
 # would read as more than one address; the domain in letters, digits and hyphens
@@ -92,6 +95,23 @@ def plain_text(text: str) -> str:
     return "".join(
         c for c in lines if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs")
     ).strip()
+
+
+def is_day(text: str) -> bool:
+    """Whether `text` is a day of the calendar, written 2026-12-02 and no other way."""
+    try:
+        return date.fromisoformat(text).isoformat() == text
+    except ValueError:
+        return False
+
+
+def about_line(about: str) -> str:
+    """The first line of a message about a page: "report/2026-12-02" is "About: Day report,
+    2026-12-02". Empty for anything but a known page and a day."""
+    page, _, day = about.partition("/")
+    if page not in FEEDBACK_PAGES or not is_day(day):
+        return ""
+    return f"About: {FEEDBACK_PAGES[page]}, {day}"
 
 
 def device_label(user_agent: str) -> str:
@@ -768,14 +788,18 @@ class Accounts:
 
     # ---- to the operator: feedback and a request to delete everything (D113)
 
-    def feedback(self, s: Session, text: str) -> None:
-        """Kept in `app.db` and sent to the operator: a mail that fails loses nothing."""
+    def feedback(self, s: Session, text: str, about: str = "") -> None:
+        """Kept in `app.db` and sent to the operator: a mail that fails loses nothing. `about`: the
+        page the trader came from (`about_line`). The limit counts the trader's words only, and a
+        page that is not known is left out: the message matters more than its label."""
         words = plain_text(text)
         if not words:
             raise AccountError("Write something first.")
         if len(words) > FEEDBACK_MAX:
             raise AccountError(f"Keep it under {FEEDBACK_MAX} characters.")
         self._limit(f"feedback:{s.user_id}", 5, 3600)
+        if line := about_line(about):
+            words = f"{line}\n\n{words}"
         with self.store.tx() as db:
             db.execute(
                 "INSERT INTO feedback (user_id, sent_ms, text) VALUES (?,?,?)",

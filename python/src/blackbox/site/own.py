@@ -624,9 +624,13 @@ class Own:
 
     # ---- check-out
 
+    def checkout_shown(self, raw: Any) -> Any:
+        """The day of a check-out opened with `?day=raw`, not checked: today without one."""
+        return self._today().isoformat() if raw in (None, "") else raw
+
     def _checkout_day(self, raw: Any) -> str:
         today = self._today().isoformat()
-        day = today if raw in (None, "") else raw
+        day = self.checkout_shown(raw)
         if not isinstance(day, str) or not DAY_NAME.fullmatch(day) or day > today:
             raise DemoError("No recording for this day.", 404)
         if not self._log(day).is_file():

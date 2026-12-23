@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-23 — "Send feedback" at the bottom of three pages (D136)
+- Website: the session screen, the day report and the check-out end with "Something unclear or wrong on this page? Send
+  feedback". The link opens the form in Settings in a new tab, so the session screen stays open and its sounds go on.
+  Reports of earlier days have it too. The demo and the program do not.
+- The form says which page and day the message is about, for example "About: Day report, 2026-12-02"; the cross takes it
+  away. The sign-in keeps it. The operator reads it as the first line, in the mail and in `blackbox users feedback`.
+
 ### 2026-12-23 — Settings of the website in sections (D135)
 - Settings has a menu: Connection, Sounds, Account & Security, Send feedback. Each section has an address of its own, for
   example `/app#sounds`, and the emails lead to the right one, also through the sign-in.

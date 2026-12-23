@@ -40,7 +40,7 @@ from starlette.routing import Route
 from .. import __version__, assets
 from ..dashboard import ASSETS, session_page
 from ..presses import KINDS
-from .accounts import AccountError, Accounts, Session
+from .accounts import AccountError, Accounts, Session, is_day
 from .connect import KeyService
 from .demo import Demo, DemoError, Demos
 from .keys import NOTICE_VERSION
@@ -151,6 +151,43 @@ def with_nav(html: str, base: str, current: str) -> str:
     if found is None:
         return html
     return html[: found.end()] + site_nav(base, current) + html[found.end() :]
+
+
+# "Send feedback" at the bottom of three pages of a signed-in trader (D136). The website adds it
+# when it serves them, like the bar above: the PC and the demo show the same pages and have no
+# account, and the reports written before get the line too. A new tab: the session screen has to
+# stay open to be heard (D134), and the check-out may hold answers that are not saved.
+FEEDBACK_STYLE = (
+    "<style>"
+    ".tb-fb{flex-basis:100%;margin:0;font-size:14px;line-height:1.5;"
+    "color:var(--text-2,var(--dim,inherit))}"
+    ".tb-fb a{color:var(--text,inherit);font-weight:600;text-underline-offset:3px;"
+    "white-space:nowrap}"
+    ".tb-fb a:focus-visible{outline:2px solid var(--value,currentColor);outline-offset:2px}"
+    # the check-out has no footer; its two forms are hidden until one of them is filled
+    ".tb-fbfoot{max-width:var(--page-max);margin:-24px auto 0;box-sizing:border-box;"
+    "padding:0 var(--space-page,16px) 40px}"
+    ".tb-fbfoot .tb-fb{border-top:1px solid var(--line);padding-top:16px}"
+    "main[hidden]~main[hidden]~.tb-fbfoot{display:none}"
+    "@media (max-width:1000px){.tb-fbfoot{padding:0 20px 32px}}"
+    "@media print{.tb-fb{display:none}}"
+    "</style>"
+)
+
+
+def with_feedback(html: str, page: str, day: str = "") -> str:
+    """`html` with the link "Send feedback" at its bottom. `page`: one of FEEDBACK_PAGES; `day`: the
+    day it shows. The session screen gives none: it stays open past midnight, so the form takes the
+    day of the click."""
+    href = f"/app#feedback/{page}" + (f"/{day}" if is_day(day) else "")
+    line = (
+        f'{FEEDBACK_STYLE}<p class="tb-fb">Something unclear or wrong on this page? '
+        f'<a href="{href}" target="_blank" rel="noopener">Send feedback</a></p>'
+    )
+    if "<footer>" in html:
+        return html.replace("<footer>", f"<footer>{line}", 1)
+    head, end, tail = html.rpartition("</main>")
+    return f'{head}{end}<footer class="tb-fbfoot">{line}</footer>{tail}' if end else html
 
 
 @cache
@@ -500,6 +537,11 @@ class Site:
         html, script = screen(name, OWN)
         own = self.keys.own(session)
         html = own_casing(html, own.key_env() if own is not None else None, session.email)
+        if name == "dashboard":
+            html = with_feedback(html, "session")
+        elif name == "checkout":
+            asked = request.query_params.get("day")
+            html = with_feedback(html, name, own.checkout_shown(asked) if own is not None else "")
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(script)
         return self._secure(response)
@@ -587,10 +629,12 @@ class Site:
             own = self._own(request)
         except AccountError:
             return self._off()
-        html = await run_in_threadpool(own.report, request.path_params["name"])
+        name = request.path_params["name"]
+        html = await run_in_threadpool(own.report, name)
         if html is None:
             return self._off()
         html = with_nav(html, OWN, "reports")
+        html = with_feedback(html, "report", name.removeprefix("report_").removesuffix(".html"))
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(one_script(html))
         return self._secure(response)
@@ -730,7 +774,7 @@ class Site:
     # ---- to the operator (D113)
 
     def api_feedback(self, request, data, s) -> Response:
-        self.accounts.feedback(s, self._str(data, "text"))
+        self.accounts.feedback(s, self._str(data, "text"), self._str(data, "about"))
         return self._json({"ok": True})
 
     def api_deletion_request(self, request, data, s) -> Response:

@@ -55,7 +55,24 @@
 
   // The sections of Settings, each with an address of its own (D135): /app#sounds.
   const SECTIONS = ["connection", "sounds", "account", "feedback"];
-  const section = () => { const name = location.hash.slice(1); return SECTIONS.includes(name) ? name : ""; };
+  const section = () => { const name = location.hash.slice(1).split("/")[0]; return SECTIONS.includes(name) ? name : ""; };
+
+  // The page a message is about (D136): #feedback/report/2026-12-02, from the link at the bottom of that page. Only a
+  // known page and a real day count. The session screen names no day, it may be open since yesterday: today in New York.
+  const PAGES = {session: "Session screen", report: "Day report", checkout: "Check-out"};
+  const isDay = (text) => {
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : NaN;
+    return !isNaN(at) && at.toISOString().startsWith(text);
+  };
+  const about = () => {
+    const [name, page, day, ...more] = location.hash.slice(1).split("/");
+    if (name !== "feedback" || !Object.hasOwn(PAGES, page) || more.length) return null;
+    if (day === undefined && page === "session")
+      return {page, day: new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(new Date())};
+    return isDay(day) ? {page, day} : null;
+  };
+  // what is kept of the address: the section, and the page a message is about
+  const address = () => { const a = about(); return a ? `feedback/${a.page}/${a.day}` : section(); };
 
   function hashToken() {
     const m = /[#&]t=([A-Za-z0-9_-]{20,})/.exec(location.hash);
@@ -92,8 +109,8 @@
 
     signin() {
       let ticket = "";
-      // a mail links to a section of Settings; the browser keeps the section over the redirect to this page
-      const next = (home) => (section() ? `/app#${section()}` : home);
+      // a mail or a page links to a section of Settings; the browser keeps it over the redirect to this page
+      const next = (home) => (section() ? `/app#${address()}` : home);
       onSubmit("form", "go", async () => {
         const r = await call("signin", {email: val("email"), password: raw("password"), keep: $("keep").checked});
         if (r.step === "code") {
@@ -168,7 +185,11 @@
         const want = section(), noSounds = want === "sounds" && !keyed;
         if (noSounds && keyed === null) return;  // decided when the key is known
         const name = noSounds || !want ? "connection" : want;
-        if (location.hash && name !== want) history.replaceState(null, "", `#${name}`);
+        const kept = name === want ? address() : name;
+        if (location.hash && location.hash !== `#${kept}`) history.replaceState(null, "", `#${kept}`);
+        const a = about();
+        $("fbAbout").hidden = !a;
+        $("fbPage").textContent = a ? `${PAGES[a.page]}, ${a.day}` : "";
         $("soundsTip").hidden = !noSounds;
         for (const one of SECTIONS) $(`pane${one[0].toUpperCase()}${one.slice(1)}`).hidden = one !== name;
         for (const a of $("setNav").children) {
@@ -180,6 +201,7 @@
       };
       window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
       go();
+      if (about()) $("fbText").focus({preventScroll: true});  // opened to write
 
       // ---- "Sign-in": a row opens its form under it, one at a time; Cancel and Escape close it and empty it
       const folds = {};
@@ -312,11 +334,17 @@
       const fbLook = waits($("fbForm"), $("fbGo"), () => filled("fbText"));
       $("fbGo").addEventListener("click", async () => {
         busy($("fbGo"), true);
-        const r = await call("feedback", {text: raw("fbText")});
+        const a = about();
+        const r = await call("feedback", {text: raw("fbText"), about: a ? `${a.page}/${a.day}` : ""});
         $("fbGo").loading = false;
         say("fbMsg", r.ok, r.ok ? "Sent. Thank you." : r.error);
         if (r.ok) $("fbText").value = "";
         fbLook();
+      });
+      $("fbAboutOff").addEventListener("click", () => {
+        history.replaceState(null, "", "#feedback");
+        go();
+        $("fbText").focus();
       });
       $("delAsk").addEventListener("click", () => {
         $("delAsk").hidden = true;
