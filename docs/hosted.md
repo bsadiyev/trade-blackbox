@@ -144,6 +144,9 @@ browser ── web ──reads──────────── traders/<id>/
 - Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
   trading day. For a trader who turned the lock off a looser rule counts from the moment of saving on (D105). The
   worker replays the day with them without restarting the recording.
+- The alert sounds (D134) are played by the open session screen, also in a background tab; the worker writes the view at
+  once when an alert comes or a cause is gone. The card "Sounds" is on `/app` once a key is connected; its choices reach
+  the worker as an input and replay nothing. The demo is silent.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
 - The website adds a bar of links under the casing and its stripes on every page under `/my/` and `/demo/`, and on
   the day reports: session screen, overview, plan, rules, reports, settings. A page opened from a tab marks

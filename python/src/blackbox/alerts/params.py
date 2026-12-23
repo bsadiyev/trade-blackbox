@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SEVERITIES = ("info", "pause", "violation", "limit")  # D35
 CHANNELS = ("console", "sound", "dashboard", "telegram")
+FREE = "free"  # a change the settings lock has nothing to say about
 NO_MAX = 1e9  # a top that only keeps a typing error out: not a limit to name
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -104,7 +105,7 @@ class Param:
         if self.kind == "time":
             return 'a time "HH:MM"'
         if self.kind == "wav":
-            return 'a path to a .wav file, or "" for the Windows sound'
+            return 'a path to a .wav file, or "" for the program\'s own sound'
         return '"local" or a time zone name such as "America/New_York"'
 
 
@@ -132,11 +133,16 @@ def common_params(severity: str, enabled: bool) -> tuple[Param, ...]:
 
 
 def compare(p: Param, old: Any, new: Any) -> str:
-    """Direction of a settings change (D38): "same", "tighter" or "looser"."""
+    """Direction of a settings change (D38): "same", "tighter" or "looser"; `FREE` for a rule's
+    sound turned on or off, which is no part of the rule (D134)."""
     if old == new:
         return "same"
     if p.off is not None and (new == p.off or old == p.off):
         return "looser" if new == p.off else "tighter"
+    if p.name == "channels" and set(new) ^ set(old) <= {"sound"}:
+        return FREE
+    if p.name == "channels":
+        old, new = set(old) - {"sound"}, set(new) - {"sound"}
     if p.tighter == "more":
         return "tighter" if set(new) >= set(old) else "looser"
     if p.tighter in ("lower", "higher"):

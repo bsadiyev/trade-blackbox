@@ -210,8 +210,11 @@ def test_live_it_is_told_when_it_is_found(tmp_path):
     class Player:
         played: list = []
 
-        def play(self, severity):
-            self.played.append(severity)
+        def play(self, kind):
+            self.played.append(kind)
+
+        def stand(self, causes):
+            pass
 
     hours = {"h": {"template": "trading_hours", "start": "01:00", "end": "01:01",
                    "timezone": "UTC", "enabled": True, "channels": ["sound"]}}  # fmt: skip

@@ -19,6 +19,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
 | `display.json` | the screen settings: `process_mode` (D79) on the website, `day_plan` (D79, D133) and `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
+| `sounds_muted.json` | "Mute" on the session screen: the ids of the causes whose repeating sound is silenced (D134). Replaced whole; ids of causes that are gone are dropped | implemented |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
 | `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
 
@@ -352,6 +353,13 @@ daily limit was on that day). A limit that was reached decides the category what
 closed trade are left out; days with a raw log but no trades table are named. A day is marked `*` when a trade is
 flagged `gap` or `restart`.
 
+## Sounds in the view
+
+`sound` of the session screen's view (D134) is there only where sounds are played: `page` (true: this page plays them,
+false: the program does), `on`, `volume`, `told` (the alerts of the last minute that have a sound: `id`, growing,
+`sound`, `rank`, 0 the most urgent) and `repeat`, null or the cause that repeats: `id`
+(`<row>:<account>:<trade>:<since, epoch ms>`), `kind`, `sound`, `gap_sec`, `until` (words), `muted`.
+
 ## Hosted version: `view.json` and `inputs/<id>/`
 
 On the server (D75) the trader's folder is `traders/<id>/`, written only by the trader's worker. `view.json` there is
@@ -360,7 +368,8 @@ clock when it was written; it is replaced whole every 2 s while a page of the tr
 not serve one older than 10 s.
 
 What the trader does on the website waits in `inputs/<id>/inbox/`, one JSON object per file named
-`<recv_ms>-<random>.json`, applied in name order and then deleted:
+`<recv_ms>-<random>.json`, applied in name order and then deleted (`rules` leaves the sounds of `alerts.toml` as they
+are):
 
 | `kind` | Fields | Applied as |
 |---|---|---|
@@ -369,6 +378,8 @@ What the trader does on the website waits in `inputs/<id>/inbox/`, one JSON obje
 | `no_session` | — | a `no_session` line of `plan_<day>.jsonl` |
 | `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
 | `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
+| `sounds` | `values`: the settings of `[sound]` that change, without file paths | `[sound]` of `alerts.toml`, at once |
+| `mute` | `id` of the cause, `on` | `sounds_muted.json` (D134) |
 | `display` | `process_mode`, `day_plan` and/or `hide_accounts` | `display.json` |
 | `session` | `markets` (up to 3, `provider:COIN`) | a line of `session_<day>.jsonl` (D76) |
 

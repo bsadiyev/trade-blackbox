@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import bisect
 import math
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import Any
 
 from .accounts import ENV_NAMES, with_names
@@ -405,10 +405,12 @@ def view_of(
     process_mode: bool = True,
     hide_accounts: bool = False,
     env: str | None = None,
+    held: Collection[tuple] = (),
 ) -> dict[str, Any]:
     """The day view from a builder and a status that have read the day's records. The builder is
     finished here: pass `builder.snapshot()` to keep reading a growing log into the original.
-    `env`: the environment to show; None = the one of the key in use."""
+    `env`: the environment to show; None = the one of the key in use. `held`: the alerts, as
+    (account, trade, code), that stay on the screen while their sound repeats (D134)."""
     outcome = {p.name: p.default for p in OUTCOME_PARAMS}
     if alerts and alerts.get("outcome"):
         outcome.update(alerts["outcome"])
@@ -487,5 +489,5 @@ def view_of(
         },
         "plan": (alerts.get("plan") or []) if alerts else [],
     }
-    view["session"] = session_view(view, pause_list, presses, offset, process_mode)
+    view["session"] = session_view(view, pause_list, presses, offset, process_mode, held)
     return view

@@ -82,10 +82,12 @@ def _alert_settings(config_arg: str | None, default: Path | None = None):
         return None
 
 
-def _live_alerts(config_arg: str | None, data_dir: Path, status, default: Path | None = None):
+def _live_alerts(
+    config_arg: str | None, data_dir: Path, status, default: Path | None = None, sound=None
+):
+    from .alerts import DEFAULT_FILE
     from .alerts.live import LiveAlerts
     from .alerts.lock import describe_change, lock_for_day
-    from .alerts.sound import Sound, winsound_player
     from .days import trading_day
     from .rawlog import now_ms
 
@@ -103,11 +105,22 @@ def _live_alerts(config_arg: str | None, data_dir: Path, status, default: Path |
 
             when = next_day_start_local(date.fromisoformat(day))
             print(f"  the next trading day starts at {when} this PC's time (midnight in New York)")
-    sound = Sound(settings.sound, winsound_player())
+    sound = sound or _sound()
+    sound.begin(settings.sound, data_dir)
     rules = sum(1 for s in settings.rules if s.settings["enabled"])
     where = "console, dashboard" + (", sound" if sound.available else "")
     print(f"alerts: {rules} rules from {settings.source} -> {where}")
-    return LiveAlerts(settings, data_dir, status=status, sound=sound, lock_record=lock_record)
+    live = LiveAlerts(settings, data_dir, status=status, sound=sound, lock_record=lock_record)
+    live.sound_file = Path(config_arg) if config_arg else (default or Path.cwd() / DEFAULT_FILE)
+    return live
+
+
+def _sound(page: bool = False):
+    """The sounds of a recording (D134): the Windows program plays them itself, a worker of the
+    website leaves them to the page of the session screen."""
+    from .alerts.sound import Sound, winsound_player
+
+    return Sound(page=True) if page else Sound(player=winsound_player())
 
 
 def _record(
@@ -123,11 +136,12 @@ def _record(
     unattended: bool = False,
     inputs_dir: Path | None = None,
     place: int = 0,
+    sound=None,
 ) -> int:
     """`record` from the command line, or from the app (stage 9): there `environ` holds the
     settings from the app's own store, `alerts_default` its alerts.toml, and `stop` ends the run.
     `inputs_dir`: a worker of the hosted version takes the website's inputs from there (D75);
-    `place`: its turn to close a day (D131)."""
+    `place`: its turn to close a day (D131). `sound`: the app's, shared with its pages (D134)."""
     try:
         cfg = load_config(environ)
     except ConfigError as exc:
@@ -155,7 +169,8 @@ def _record(
     print(f"markets: {chosen}. {how}")
     live = None
     if alerts:
-        live = _live_alerts(alerts_config, cfg.data_dir, status, alerts_default)
+        sound = sound or _sound(page=inputs_dir is not None)
+        live = _live_alerts(alerts_config, cfg.data_dir, status, alerts_default, sound)
         if live is None:
             print("Fix the file or start with --no-alerts.", file=sys.stderr)
             return 2
@@ -192,7 +207,9 @@ def _record(
     if inputs_dir is not None:
         companion = _companion(cfg.data_dir, inputs_dir, live, alerts_default, status)
     if dashboard_port is not None:
-        _start_dashboard(cfg.data_dir, None, dashboard_port, open_browser=True, background=True)
+        _start_dashboard(
+            cfg.data_dir, None, dashboard_port, open_browser=True, background=True, sound=sound
+        )
     endpoints = Endpoints(
         account_stream=cfg.account_stream_url,
         market_data=cfg.market_data_url,
@@ -288,7 +305,8 @@ def _companion(data_dir: Path, inputs_dir: Path, live, alerts_default, status):
         for change in held:
             status(f"  {describe_change(change)}")
 
-    return Companion(data_dir, inputs_dir, status=status, reload_rules=reload_rules)
+    sound = live.sound if live is not None else None
+    return Companion(data_dir, inputs_dir, status=status, reload_rules=reload_rules, sound=sound)
 
 
 def _settings_of_new_day(config_arg, default, data_dir: Path, watch, day: str):
@@ -501,7 +519,13 @@ def _local_data_dir() -> Path:
 
 
 def _start_dashboard(
-    data_dir: Path, day: date | None, port: int, *, open_browser: bool, background: bool
+    data_dir: Path,
+    day: date | None,
+    port: int,
+    *,
+    open_browser: bool,
+    background: bool,
+    sound=None,
 ):
     """Serve the live dashboard on 127.0.0.1. In the background a failure never stops `record`."""
     import threading
@@ -510,7 +534,7 @@ def _start_dashboard(
     from .dashboard import LiveView, make_server
 
     try:
-        server = make_server(LiveView(data_dir, day), port)
+        server = make_server(LiveView(data_dir, day, sound=sound), port)
     except OSError as exc:
         print(f"dashboard not started: port {port}: {exc}", file=sys.stderr)
         return None

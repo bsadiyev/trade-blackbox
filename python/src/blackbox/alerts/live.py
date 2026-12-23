@@ -41,8 +41,10 @@ from ..rebuild import read_log
 from ..sessions import Session, sessions_before
 from .engine import Alert, AlertSession
 from .lock import LOCK_META, day_versions, lock_records
+from .params import SettingsError
 from .plan import alert_row, plan_path, read_plans
-from .settings import Settings
+from .settings import Settings, load
+from .signals import kind_of
 from .sound import Sound
 from .words import loosened_text
 
@@ -83,6 +85,9 @@ class LiveAlerts:
         self.data_dir = Path(data_dir)
         self.status = status
         self.sound = sound
+        # the settings file, looked at while recording: a change of `[sound]` applies at once (D134)
+        self.sound_file: Path | None = None
+        self.sound_seen: int | None = None
         self.telegram = telegram  # stage 8; its outbox is closed by the caller, after `record`
         self.clock = clock
         self.env = ""  # of the key `record` runs with (D114), known before its `start` is written
@@ -213,6 +218,31 @@ class LiveAlerts:
             return
         self.day_plan_told = on
         self.on_day_plan(on)
+
+    # ---- sounds (D134)
+
+    def _look_at_sounds(self) -> None:
+        if self.sound is None or self.sound_file is None:
+            return
+        try:
+            stamp = self.sound_file.stat().st_mtime_ns
+        except OSError:
+            stamp = None
+        if stamp == self.sound_seen:
+            return
+        self.sound_seen = stamp
+        try:
+            self.sound.configure(load(self.sound_file).sound)
+        except SettingsError:
+            self.status("alerts: the settings file does not read; the sounds stay as they were")
+
+    def _stand(self) -> None:
+        """Which causes are still there, for the sounds that repeat. Without a connection nobody
+        knows: a repeat stops, and goes on once the stream tells what happens again."""
+        if self.sound is None:
+            return
+        causes = self.session.engine.causes() if self.session.connected else []
+        self.sound.stand(c for c in causes if "sound" in self.channels.get(c.alert.rule, ()))
 
     # ---- the day closed by the trader (stage 10c, D56)
 
@@ -401,6 +431,7 @@ class LiveAlerts:
                 self._load_close(today, self.session.engine.accounts)
                 self.session.apply_plans(now)
                 self.look_at_day_plan()
+                self._look_at_sounds()
             if self.offset is not None:
                 self.session.advance(float(now - self.offset - MARGIN_MS), now)
             clock = self.session.engine.now
@@ -410,6 +441,7 @@ class LiveAlerts:
                     self._new_day(day)  # both clocks: the raw log has changed its file as well
                 self._note_mark(day, self.session.engine.accounts.env)
                 self._note_sessions(day)
+            self._stand()
         except Exception as exc:
             self._fail(exc)
 
@@ -488,7 +520,7 @@ class LiveAlerts:
         if "console" in channels:
             self.status(console_line(alert, names))
         if "sound" in channels and self.sound is not None:
-            self.sound.play(alert.severity)
+            self.sound.play(kind_of(alert.code, alert.severity, alert.data))
         if self.telegram is not None:
             self.telegram.alert(alert, to_trader="telegram" in channels, names=names)
             if first_marked and self.mark_action == "message":
@@ -510,6 +542,8 @@ class LiveAlerts:
 
     def _fail(self, exc: Exception) -> None:
         self.failed = True
+        if self.sound is not None:
+            self.sound.stand(())  # nobody watches the causes any more
         self.status(
             f"alerts stopped: {type(exc).__name__}: {exc}. Recording goes on; "
             "`python -m blackbox alerts --replay` rebuilds them from the log later."

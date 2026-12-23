@@ -453,6 +453,25 @@ def test_plan_rules_display_and_checkout_of_each_trader_stay_apart(own):
     assert a.get("/my/api/checkout", params={"day": "../../x"}).status_code == 404
 
 
+def test_the_sounds_of_each_trader_stay_apart(own):
+    a, folder = recording(own, "a@example.org")
+    b, _ = recording(own, "b@example.org")
+    answer = mypost(a, "sounds", {"no_stop_mode": "repeat", "volume": 40})
+    assert answer.status_code == 200 and answer.json()["values"]["volume"] == 40
+    assert 'no_stop_mode = "repeat"' in (folder / "alerts.toml").read_text("utf-8")
+    seen = a.get("/my/api/sounds").json()
+    assert seen["values"]["no_stop_mode"] == "repeat" and "pause" not in seen["values"]  # no paths
+    assert b.get("/my/api/sounds").json()["values"]["no_stop_mode"] == "once"
+    for bad in ({"pause": "C:/a.wav"}, {"volume": 1}, {"no_stop_mode": "loud"}, {}):
+        assert mypost(a, "sounds", bad).status_code == 400
+    assert mypost(a, "mute", {"id": "no_stop:1:1:5", "on": "yes"}).status_code == 400
+    rules = a.get("/my/api/rules").json()["defaults"]
+    assert mypost(a, "rules/save", {"settings": rules}).status_code == 200
+    assert a.get("/my/api/sounds").json()["values"]["volume"] == 40
+    # the demo has no sounds: nothing to set, nothing to hear
+    assert a.get("/demo/api/sounds").status_code == 404
+
+
 def test_the_check_out_is_limited_per_trader(own):
     a, folder_a = recording(own, "a@example.com")
     b, folder_b = recording(own, "b@example.com")

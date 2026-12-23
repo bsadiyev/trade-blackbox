@@ -28,6 +28,7 @@ from typing import IO, Any
 
 from .accounts import Accounts, accounts_hidden, read_accounts
 from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
+from .alerts.sound import Sound
 from .assets import PREFIX, asset
 from .chronology import chronology, day_ends
 from .days import trading_day
@@ -195,11 +196,13 @@ class LiveView:
         day: date | None = None,
         clock: Callable[[], int] = lambda: int(time.time() * 1000),
         process_mode: Callable[[], bool] = lambda: True,
+        sound: Sound | None = None,
     ) -> None:
         self.data_dir = data_dir
         self.fixed_day = day
         self.clock = clock
         self.process_mode = process_mode
+        self.sound = sound  # of the recording in this process (D134)
         self.lock = threading.Lock()
         self.close_lock = threading.Lock()
         self.reader: _Reader | None = None
@@ -234,7 +237,11 @@ class LiveView:
                 presses=presses,
                 process_mode=self.process_mode(),
                 hide_accounts=accounts_hidden(self.data_dir),
+                held=self.sound.held() if self.sound is not None else (),
             )
+            sound = self.sound.state() if self.sound is not None else None
+            if sound is not None:
+                view["sound"] = sound
             # "End the day" is offered for today only, never on a past day opened on purpose
             return {**view, "can_close": self.fixed_day is None}
 
@@ -262,6 +269,15 @@ class LiveView:
 
     def _accounts(self) -> Accounts:
         return read_accounts(log_file(self.data_dir, self.fixed_day or trading_day(self.clock())))
+
+
+def mute_body(body: Any) -> tuple[str, bool] | None:
+    """The press on "Mute" or "Unmute", `{"id": ..., "on": true}`, or None when it is not one."""
+    if not isinstance(body, dict):
+        return None
+    cause, on = body.get("id"), body.get("on")
+    ok = isinstance(cause, str) and 0 < len(cause) <= 100 and isinstance(on, bool)
+    return (cause, on) if ok else None
 
 
 def press_body(raw: bytes) -> str | None:
@@ -298,8 +314,9 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
                 self._send(404, "text/plain; charset=utf-8", b"not found")
 
         def do_POST(self) -> None:  # noqa: N802 (http.server API)
-            """The one write: a press. Same-origin only: the page sends JSON with a custom header,
-            which a page on another site cannot do without a preflight this server never answers."""
+            """The writes: a press, and "Mute" (D134). Same-origin only: the page sends JSON with a
+            custom header, which a page on another site cannot do without a preflight this server
+            never answers."""
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
@@ -319,7 +336,17 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
                 or self.headers.get("X-Blackbox") != "1"
             ):
                 return self._send(403, "text/plain; charset=utf-8", b"forbidden")
-            if self.path.split("?", 1)[0] != "/api/press":
+            route = self.path.split("?", 1)[0]
+            if route == "/api/mute" and live.sound is not None:
+                try:
+                    given = mute_body(json.loads(raw or b"{}"))
+                except ValueError:
+                    given = None
+                if given is None:
+                    return self._send(400, "text/plain; charset=utf-8", b"bad request")
+                live.sound.mute(*given)
+                return self._send(200, "application/json", b'{"ok": true}')
+            if route != "/api/press":
                 return self._send(404, "text/plain; charset=utf-8", b"not found")
             kind = press_body(raw)
             if kind is None:

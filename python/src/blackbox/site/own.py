@@ -31,8 +31,11 @@ from ..alerts.editor import (
     lock_preview,
     lock_records,
     settings_data,
+    sound_data,
+    with_sound,
 )
 from ..alerts.params import SettingsError
+from ..dashboard import mute_body
 from ..days import trading_day, trading_day_start_ms
 from ..inbox import (
     DISPLAY_FILE,
@@ -427,7 +430,8 @@ class Own:
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         existing, _ = self._rules()
         try:
-            new = from_form(body.get("settings"), {r.name for r in existing.rules})
+            names = {r.name for r in existing.rules}
+            new = from_form(body.get("settings"), names, existing.sound)
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
         day, next_day, log = self._rules_day()
@@ -443,6 +447,33 @@ class Own:
         done = self._hand({"kind": "rules", "toml": text, "recv_ms": self._now_ms()})
         answer["message"] = self._later(done, "Saved to your account.")
         return 200, answer
+
+    # ---- sounds (D134): no rules, so nothing is held or replayed
+
+    def sounds_state(self) -> dict[str, Any]:
+        settings, error = self._rules()
+        return {"values": sound_data(settings, files=False), "error": error, "available": True}
+
+    def sounds_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        existing, error = self._rules()
+        if error is not None:
+            return 409, {"ok": False, "message": error}
+        try:
+            new = with_sound(existing, body, files=False)
+        except SettingsError as exc:
+            return 400, {"ok": False, "message": str(exc)}
+        done = self._hand({"kind": "sounds", "values": body, "recv_ms": self._now_ms()})
+        message = "" if done else self._later(done, "Saved.")
+        return 200, {"ok": True, "message": message, "values": sound_data(new, files=False)}
+
+    def mute(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        given = mute_body(body)
+        if given is None:
+            return 400, {"ok": False, "message": "unknown sound"}
+        done = self._hand(
+            {"kind": "mute", "id": given[0], "on": given[1], "recv_ms": self._now_ms()}
+        )
+        return (200 if done else 503), {"ok": done, "message": ""}
 
     # ---- day plan
 

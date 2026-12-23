@@ -17,6 +17,8 @@ events_*.jsonl.gz
 *.bak
 state_*.txt
 *.wav
+# the program's own alert sounds (scripts/sounds.py)
+!python/src/blackbox/web/sounds/*.wav
 *.log
 
 # --- Secrets (API keys for the Python service)

@@ -9,8 +9,9 @@ from the log. A start with `--no-alerts` writes `alerts_off`.
 A rule moves as a whole: if every changed setting of it is stricter, the new rule applies now;
 if any one loosens, the rule keeps the locked settings until the next trading day. A rule turned
 on, or added, is stricter; turned off, or removed, is looser. Outcome bands have no order: any
-change waits. Sounds are not rules and always apply. In `[telegram]` (stage 8, D42) the second
-recipient is locked like a rule setting; the trader's own summary always applies.
+change waits. Sounds are not rules and always apply, a rule's own mark "Sound" too (D134). In
+`[telegram]` (stage 8, D42) the second recipient is locked like a rule setting; the trader's own
+summary always applies.
 
 The trader may turn the lock off (`[lock]`, D105): from the next trading day on; turned on, it
 holds at once. Without it a looser rule applies at once too, but only forward: `day_versions` gives
@@ -34,8 +35,8 @@ from typing import Any
 from ..marked import RULE as MARK_RULE
 from ..marked import alerts_before, mark
 from ..rebuild import read_log
-from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec
-from .params import Param, SettingsError, compare
+from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
+from .params import FREE, Param, SettingsError, compare
 from .settings import LOCK_PARAMS, TELEGRAM_PARAMS, Settings, parse
 
 LOCK_META = "alert_settings"
@@ -121,10 +122,13 @@ def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str
             continue
         diffs = _diffs(TEMPLATES[spec.template].schema(), old.settings, spec.settings)
         directions = [compare(p, a, b) for p, a, b in diffs]
-        applied = loose or all(d == "tighter" for d in directions)
+        applied = loose or all(d in ("tighter", FREE) for d in directions)
+        if not applied and FREE in directions:  # its sound does not wait with the rest
+            kept = {**old.settings, "channels": spec.settings["channels"]}
+            old = RuleSpec(name, old.template, kept, params_id(old.template, kept))
         rules.append(spec if applied else old)
         for (p, a, b), d in zip(diffs, directions, strict=True):
-            changes.append(_change(name, p.name, a, b, d, applied))
+            changes.append(_change(name, p.name, a, b, d, applied or d == FREE))
 
     telegram = dict(new.telegram)
     for p in TELEGRAM_PARAMS:
@@ -325,7 +329,7 @@ def describe_change(c: dict[str, Any]) -> str:
     else:
         text = f"{what} {_value(c['old'])} -> {_value(c['new'])}"
     when = "now" if c["applied"] else "from the next trading day"
-    return f"{text} ({c['direction']}): {when}"
+    return f"{text}: {when}" if c["direction"] == FREE else f"{text} ({c['direction']}): {when}"
 
 
 def _value(v: Any) -> str:

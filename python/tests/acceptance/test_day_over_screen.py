@@ -77,7 +77,7 @@ def test_the_result_of_an_open_position_says_what_it_paid_in_fees():
 
 def test_every_setting_has_a_name_in_words():
     schema = form_schema()
-    groups = [schema[k] for k in ("outcome", "sound", "telegram", "lock")]
+    groups = [schema[k] for k in ("outcome", "telegram", "lock")]  # the sounds have their own card
     for p in [p for g in [*groups, *(t["params"] for t in schema["templates"])] for p in g]:
         assert p["name"] in PARAM_TITLES, p["name"]
         assert len(p["choice_titles"]) == len(p["choices"])

@@ -219,17 +219,19 @@ python -m blackbox alerts --replay --day 2026-12-02
   dashboard, sound`. A broken file stops it before anything is recorded; fix the file or add `--no-alerts`.
 - Each alert prints one console line, for example
   `14:44:05 ALERT PAUSE fast_reentry: Entry 20 s after a loss (Sandbox ··0377, trade 4)`,
-  plays a Windows sound (info: Asterisk, pause: Exclamation, violation and limit: Critical Stop) and appears in the
+  plays its sound (D134, [sounds.md](sounds.md)) and appears in the
   dashboard's Alerts panel. A rule's `channels` decides which of these it uses; `alerts_<day>.jsonl` always
   gets every alert.
-- Own sounds: a `[sound]` table in `alerts.toml` with `info`, `pause`, `violation`, `limit` = path to a `.wav` file.
-  Windows' own sounds follow the Windows sound scheme and volume.
+- Sounds: the `[sound]` table of `alerts.toml` (`alerts.example.toml` lists it), or the card "Sounds" in Settings. `on`
+  and `volume` for all of them, `<name>_mode` = `off`, `once` or `repeat` for each, and a path to your own `.wav` file
+  for each of the six sounds. A change applies within a few seconds while recording. On top of `volume` the Windows
+  volume of the program counts. No sound at all: `self-test` must say `sound: winsound`; then look at the volume mixer.
 - Settings lock (D38): `record` logs the settings in force at every start. After a restart on the same trading day
   it compares `alerts.toml` with them, rule by rule. A rule whose changes are all stricter (a lower limit, a
   longer pause or window, a rule turned on or added, a louder level, more channels) takes the new settings at once.
   A rule with any looser change (a higher limit, a shorter pause, a rule turned off or removed, a change to times,
   time zones or modes) keeps today's settings until the first start after New York midnight. Outcome bands wait
-  too; sounds always apply. Every change is printed, for example
+  too; sounds always apply, also the mark "sound" of a rule. Every change is printed, for example
   `loss_streak.losses 2 -> 3 (looser): from the next trading day`, and listed in the report under Session.
   A start with `--no-alerts` is logged and listed there as well. A `record` that runs past midnight keeps its
   settings; restart it to take the deferred changes.
@@ -380,8 +382,9 @@ python -m blackbox app
 - The Rules tab (stage 9b, D45; tabs in 10e, D59): every behavior pattern with its switch, level, channels and
   settings; your limits and rules in the same list (max trades, max losing trades, max loss in USD or R per day,
   stop within N seconds, no adding to a losing position, trading hours: off until switched on); rules with other
-  names from a hand-edited file, listed as they are; the loss / scratch / win bands. Sounds, the day
-  summary and the second recipient are in Settings, Notifications, with their own Save and the same lock.
+  names from a hand-edited file, listed as they are; the loss / scratch / win bands. The day
+  summary and the second recipient are in Settings, Notifications, with their own Save and the same lock. The sounds
+  have their own card in Settings, saved at once and never locked.
   "Review changes" shows, against the rules in force today, what applies at the next start (tighter) and what waits
   for the next trading day (looser), with the time that day starts on your clock (midnight in New York: 10:00 at
   UTC+5 in winter, 09:00 in summer); only then "Save rules" is enabled. The top of the section counts down to the

@@ -24,6 +24,7 @@ MODULES = (
     "blackbox.alerts.plan",
     "blackbox.alerts.rules",
     "blackbox.alerts.settings",
+    "blackbox.alerts.signals",
     "blackbox.alerts.sound",
     "blackbox.alerts.words",
     "blackbox.anonymize",
@@ -149,8 +150,14 @@ def _secrets() -> str:
 
 
 def _sound() -> str:
-    from .alerts.sound import winsound_player
+    from .alerts.settings import SOUND_PARAMS
+    from .alerts.signals import KINDS
+    from .alerts.sound import sound_of, winsound_player
 
+    settings = {p.name: p.default for p in SOUND_PARAMS}
+    for kind in KINDS:  # every file is in the package and reads
+        if len(sound_of(kind.name, settings, 50)) < 1000:
+            raise RuntimeError(f"the sound of {kind.name} is empty")
     return "winsound" if winsound_player() is not None else "none on this system"
 
 

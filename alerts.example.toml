@@ -140,15 +140,29 @@ start = "09:30"
 end = "16:00"
 timezone = "America/New_York"   # or "local" for this PC's time zone
 
-# ---------------------------------------------------------------- sound (record, Windows)
+# ---------------------------------------------------------------- sound
 
-# A .wav file per severity; "" = the Windows system sound
-# (info: Asterisk, pause: Exclamation, violation and limit: Critical Stop).
+# The alert sounds (docs/sounds.md). A change applies at once, also while recording and under the settings lock.
+# "repeat" is for what can still be fixed: it sounds until the cause is gone or "Mute" on the session screen.
 [sound]
-info = ""
+on = true
+volume = 100                   # percent, 10 to 100
+no_stop_mode = "once"          # off | once | repeat (continuous until a stop is set)
+after_limit_mode = "once"      # off | once | repeat (every 5 s until the position is closed)
+stop_moved_mode = "once"       # off | once | repeat (every 5 s until the stop is back)
+no_plan_mode = "once"          # off | once | repeat (every 15 s until the plan is set)
+limit_mode = "once"            # off | once
+violation_mode = "once"        # off | once
+pause_mode = "once"            # off | once
+info_mode = "off"              # off | once
+# Your own .wav files, in the Windows program only; "" = the program's own sound. `pause` also sounds for a position
+# without a stop, `violation` also for a stop moved away.
 pause = ""
+after_limit = ""
 violation = ""
+no_plan = ""
 limit = ""
+info = ""
 
 # ---------------------------------------------------------------- settings lock
 

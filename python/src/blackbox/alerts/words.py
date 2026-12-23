@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from .engine import OUTCOME_PARAMS, TEMPLATES
+from .params import FREE
 from .settings import SOUND_PARAMS, TELEGRAM_PARAMS
 
 LIMIT_TITLES = {  # a daily limit by what it counts; other rules by their template's title
@@ -145,7 +146,7 @@ def values(name: str, old: Any, new: Any, kind: str | None = None) -> str:
 def change_text(c: dict[str, Any]) -> str:
     """A change of the settings against those in force, as the pages and the report show it."""
     when = "now" if c["applied"] else "from the next trading day"
-    tail = f" ({c['direction']}): {when}"
+    tail = f": {when}" if c["direction"] == FREE else f" ({c['direction']}): {when}"
     section, rule, name = c.get("section"), c["rule"], c["param"]
     if section == "lock":
         return f"Settings lock {'on' if c['new'] else 'off'}{tail}"

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import threading
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,7 @@ from test_record import handshake, idle, rest_ok, run_record, stop
 
 from blackbox.alerts import parse, replay
 from blackbox.alerts.live import LiveAlerts, console_line, feed, read_alert_file
-from blackbox.alerts.sound import SYSTEM_SOUNDS, Sound
+from blackbox.alerts.sound import Sound, sound_of
 from blackbox.days import trading_day
 from blackbox.rawlog import now_ms
 from blackbox.rebuild import _Builder, read_log, rebuild
@@ -208,25 +207,19 @@ def test_an_engine_error_stops_alerts_not_the_caller(tmp_path):
 
 
 def test_channels_decide_console_and_sound(tmp_path):
-    played: list[tuple[str, bool]] = []
-    done = threading.Event()
-
-    def player(name, is_file):
-        played.append((name, is_file))
-        done.set()
-
+    played: list[bytes] = []
+    sound = Sound(player=played.append)
     clock = Clock(T0)
     rules = {"fast_reentry": {"channels": ["sound"]}, "loss_streak": {"channels": ["dashboard"]}}
-    live, statuses = make(tmp_path, rules, clock, Sound({"pause": ""}, player))
+    live, statuses = make(tmp_path, rules, clock, sound)
     live.notify_from = 0
     recs = [arrived(r) for r in [*loss(0, "a"), *loss(10 * S, "b"), *long_trade(45 * S, "c", S)]]
     run_live(live, clock, recs)
-    assert done.wait(2)
-    live.close()
+    live.close()  # what waits is still played
     codes = [r["code"] for r in file_alerts(tmp_path)]
     assert "fast_reentry" in codes and "loss_streak" in codes  # the file holds every alert
     assert not any("fast_reentry" in s or "loss_streak" in s for s in statuses)
-    assert ("SystemExclamation", False) in played
+    assert set(played) == {sound_of("pause", sound.settings)}
 
 
 def test_console_line_has_no_ids():
@@ -234,48 +227,6 @@ def test_console_line_has_no_ids():
     line = console_line(next(a for a in alerts if a.code == "fast_reentry"))
     assert line.startswith("ALERT PAUSE fast_reentry: ") and line.endswith("(account 1, trade 2)")
     assert "acc_1" not in line
-
-
-# --------------------------------------------------------------------------- sound
-
-
-def test_sound_uses_files_drops_overflow_and_survives_errors():
-    gate = threading.Event()
-    played: list[tuple[str, bool]] = []
-
-    def player(name, is_file):
-        gate.wait(2)
-        played.append((name, is_file))
-        if name == "SystemHand":
-            raise OSError("no device")
-
-    sound = Sound({"pause": "C:/x/pause.wav", "limit": ""}, player)
-    for sev in ["pause", "info", "limit", "info", "info", "info", "info"]:
-        sound.play(sev)  # never blocks; overflow is dropped
-    gate.set()
-    sound.close()
-    assert played[0] == ("C:/x/pause.wav", True)
-    assert ("SystemHand", False) in played and sound.errors == 1
-    assert len(played) <= 1 + 3 + 1
-    assert set(SYSTEM_SOUNDS) == {"info", "pause", "violation", "limit"}
-
-
-def test_sound_without_a_player_is_silent():
-    sound = Sound({}, None)
-    assert not sound.available
-    sound.play("limit")
-    sound.close()
-
-
-def test_sound_settings(tmp_path):
-    wav = tmp_path / "a.wav"
-    wav.write_bytes(b"RIFF")
-    s = parse({"sound": {"limit": str(wav)}})
-    assert s.sound == {"info": "", "pause": "", "violation": "", "limit": str(wav)}
-    with pytest.raises(ValueError, match="sound.info"):
-        parse({"sound": {"info": str(tmp_path / "missing.wav")}})
-    with pytest.raises(ValueError, match="sound.size"):
-        parse({"sound": {"size": 1}})
 
 
 # --------------------------------------------------------------------------- dashboard feed

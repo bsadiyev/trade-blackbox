@@ -1,0 +1,295 @@
+// The alert sounds in a page (D134). `card` is the card "Sounds" of the settings, the same in the program and on the
+// website. `player` plays the alerts on the website's session screen; the Windows program plays its own, so its session
+// screen stays silent. Web Audio and not <audio>: the sounds are read like any other file, and a repeat has no gap.
+"use strict";
+const TbSounds = (() => {
+  const BASE = document.currentScript.src.replace(/sounds\.js.*$/, "");
+
+  // ---- one sound
+  let ctx = null, playing = null;
+  const files = new Map();
+  const context = () => ctx || (ctx = new AudioContext());
+  function read(name) {
+    if (!files.has(name)) {
+      files.set(name, fetch(`${BASE}sounds/${name}.wav`).then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.arrayBuffer();
+      }).then((data) => context().decodeAudioData(data)).catch((e) => { files.delete(name); throw e; }));
+    }
+    return files.get(name);
+  }
+  function stop() {
+    if (playing) try { playing.stop(); } catch (e) { /* it has ended */ }
+    playing = null;
+  }
+  // plays `name` in place of the one that plays now; gives its length in ms
+  async function play(name, volume) {
+    const data = await read(name), source = context().createBufferSource(), gain = context().createGain();
+    gain.gain.value = volume / 100;
+    source.buffer = data;
+    source.connect(gain).connect(context().destination);
+    stop();
+    source.start();
+    playing = source;
+    return data.duration * 1000;
+  }
+
+  // ---- a timer that also runs while the tab is hidden
+  const waits = new Map();
+  let ticker = null, count = 0;
+  function after(ms, work) {
+    if (ticker === null) {
+      try {
+        ticker = new Worker(`${BASE}ticker.js`);
+        ticker.onmessage = (e) => { const f = waits.get(e.data); waits.delete(e.data); if (f) f(); };
+        ticker.onerror = () => {  // no worker here: the page's own timers, slower in the background
+          ticker = false;
+          for (const f of waits.values()) setTimeout(f, 1000);
+          waits.clear();
+        };
+      } catch (e) { ticker = false; }
+    }
+    if (!ticker) { setTimeout(work, ms); return; }
+    waits.set(++count, work);
+    ticker.postMessage({id: count, ms});
+  }
+
+  // ---- the session screen of the website
+  const FRESH_MS = 6000;  // an older view: the connection is lost, and nobody knows whether the cause is still there
+  const LOCK = "tb-sounds";
+  function player(changed) {
+    let state = null, seen = 0, last = null, freeAt = 0, waiting = false;
+    let mine = !navigator.locks, asked = false, elsewhere = false;
+    const running = () => ctx !== null && ctx.state === "running";
+    // two tabs of one browser do not sound twice: one holds the lock, the next takes over when it closes
+    const allowed = () => {
+      if (!running()) return;
+      if (navigator.locks && !asked) {
+        asked = true;
+        navigator.locks.request(LOCK, () => { mine = true; step(); return new Promise(() => {}); }).catch(() => {
+          mine = true;
+        });
+      }
+      changed(); step();
+    };
+    context().onstatechange = allowed;
+    const wake = () => { if (!running()) context().resume().then(allowed, () => {}); };
+    for (const name of ["pointerdown", "pointerup", "keydown"]) addEventListener(name, wake, true);
+    addEventListener("visibilitychange", wake);
+    wake();
+
+    async function sound(name) {
+      freeAt = Infinity;  // while the file is read
+      try { freeAt = Date.now() + await play(name, state.volume); }
+      catch (e) { freeAt = Date.now() + 2000; }
+    }
+    function repeating() {
+      const r = state && state.repeat;
+      return r && !r.muted && running() && mine && Date.now() - seen < FRESH_MS ? r : null;
+    }
+    // sets the next repeat; just before it sounds its cause is looked at again
+    function step() {
+      const r = repeating();
+      if (waiting || !r || freeAt === Infinity) return;
+      waiting = true;
+      after(Math.max(0, freeAt + r.gap_sec * 1000 - Date.now()), async () => {
+        waiting = false;
+        const now = repeating();
+        if (!now) return;
+        // a new alert sounded meanwhile: the repeat waits for its end
+        if (freeAt + now.gap_sec * 1000 - Date.now() < 20) await sound(now.sound);
+        step();
+      });
+    }
+    return {
+      // every view: what was told since the one before, and the cause that repeats
+      async update(next) {
+        const told = next.told || [], news = last === null ? [] : told.filter((x) => x.id > last);
+        last = Math.max(last === null ? 0 : last, ...told.map((x) => x.id));
+        state = next; seen = Date.now();
+        if (!running() && navigator.locks) {
+          const held = (await navigator.locks.query()).held || [];
+          elsewhere = held.some((x) => x.name === LOCK);
+        }
+        if (news.length && running() && mine) await sound(news.sort((a, b) => a.rank - b.rank)[0].sound);
+        step();
+      },
+      // the browser allows no sound yet, and no other tab makes it
+      blocked: () => !!state && state.on && !running() && !elsewhere,
+      wake,
+      // "Mute" cuts the sound that plays; "Unmute" goes on at once
+      mute(on) { if (on) { stop(); freeAt = Math.min(freeAt, Date.now()); } step(); },
+    };
+  }
+
+  // ---- the card
+  const SHAPES = {
+    pause: '<path d="M6 1 11.5 11H.5z"/>',
+    violation: '<path d="M6 .5 11.5 6 6 11.5.5 6z"/>',
+    limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
+    info: '<circle class="o" cx="6" cy="6" r="4.5"/>',
+  };
+  const MEANS = {pause: "Amber: a pause", violation: "Red: a violation", limit: "Magenta: a limit, the day is over", info: "Grey: for information"};
+  const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15.3 5a7 7 0 0 1 0 10"/></svg>';
+  const WHY = "https://github.com/bsadiyev/trade-blackbox/blob/main/docs/sounds.md";
+  // title, what it is, rows: its name in the settings, the level it looks like, title, what happened, and what the badge
+  // of a repeat says (none: it never repeats)
+  const GROUPS = [
+    ["Act now", "You can still fix it. Repeat sounds until you do, or until you press Mute on the session screen.", [
+      ["no_stop", "violation", "No stop", "An open position has no stop.", "continuous until a stop is set"],
+      ["stop_moved", "violation", "Stop moved away", "The stop is further from the entry than it was.", "every 5 s until it is back"],
+      ["after_limit", "violation", "Entry after the limit", "A new position, or an add to one, after your day was over.", "every 5 s until it is closed"],
+      ["no_plan", "pause", "Entry without a plan", "The first trade before today's plan is set.", "every 15 s until it is set"],
+    ]],
+    ["Stop and think", "It has happened. One signal is enough.", [
+      ["limit", "limit", "Limit reached", "One of your limits: the day is over."],
+      ["violation", "violation", "Rule broken", "Size added, an entry outside your hours, and the like."],
+      ["pause", "pause", "Pause", "A losing streak, a fast re-entry, risk above your base."],
+    ]],
+    ["Good to know", "Nothing to do now.", [
+      ["info", "info", "Info", "A short time without a stop, and the like."],
+    ]],
+  ];
+  const FILES = [
+    ["pause", "No stop, and Pause"], ["violation", "Stop moved away, and Rule broken"], ["after_limit", "Entry after the limit"],
+    ["no_plan", "Entry without a plan"], ["limit", "Limit reached"], ["info", "Info"],
+  ];
+  const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  };
+
+  // `el`: an empty section. `load()` gives {values, available, error}, `save(changes)` {ok, message, values}, `listen(kind,
+  // volume)` plays one sound and ends with it. A choice is saved at once: the settings lock has nothing to say here.
+  async function card(el, {load, save, listen}) {
+    const got = await load();
+    if (!got || !got.values) return;
+    let values = got.values;
+    const head = make("div", "tb-sounds-h"), lead = make("p", "tb-sounds-lead"), silent = make("p", "tb-sounds-lead"),
+      rows = make("div"), message = make("p", "tb-sounds-msg"), why = make("a", "", "Why an airplane? →");
+    el.classList.add("tb-sounds");
+    message.setAttribute("role", "status");
+    const draws = [];
+    const draw = () => draws.forEach((f) => f());
+    async function set(changes) {
+      const before = values;
+      values = {...values, ...changes};
+      draw();
+      message.textContent = "";
+      const r = await save(changes);
+      const ok = !!(r && r.ok);
+      if (!ok) { values = before; draw(); }
+      message.textContent = ok ? r.message || "" : `Not saved. ${(r && (r.message || r.error)) || "Try again."}`;
+      return ok;
+    }
+
+    // the head: volume and the master switch
+    const volume = make("div", "tb-sounds-vol"), label = make("label", "", "Volume"), range = make("input"), out = make("output");
+    range.type = "range"; range.id = "soundVolume"; range.min = 10; range.max = 100; range.step = 5;
+    label.htmlFor = range.id; out.htmlFor = range.id;
+    range.oninput = () => { out.textContent = `${range.value}%`; };
+    range.onchange = () => set({volume: Number(range.value)});
+    volume.append(label, range, out);
+    const master = onOff("All sounds", () => values.on, (on) => set({on}));
+    master.append(make("span"));
+    draws.push(() => {
+      range.value = values.volume; out.textContent = `${values.volume}%`;
+      master.lastChild.textContent = values.on ? "On" : "Off";
+      el.classList.toggle("is-silent", !values.on);
+      lead.hidden = !values.on; silent.hidden = values.on;
+    });
+    head.append(make("h2", "", "Sounds"), volume, master);
+    why.href = WHY; why.target = "_blank"; why.rel = "noopener";
+    lead.append(got.available ? "Modeled on airplane signals: clear at once, even under pressure. "
+      : "The program plays sounds on Windows only. On this computer the alerts show on the screen. ", why);
+    silent.textContent = "All sounds are off. Alerts still show on the screen, and your choices are kept.";
+
+    // two states are a switch, three are a choice
+    function onOff(name, get, put) {
+      const b = make("button", "tb-sounds-sw");
+      b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-label", name);
+      b.append(make("i"));
+      b.onclick = () => put(!get());
+      draws.push(() => b.setAttribute("aria-checked", String(get())));
+      return b;
+    }
+    function choice(name, key) {
+      const box = make("fieldset", "tb-sounds-modes");
+      box.setAttribute("aria-label", name);
+      for (const [mode, text] of [["off", "Off"], ["once", "Once"], ["repeat", "Repeat"]]) {
+        const l = make("label"), input = make("input");
+        input.type = "radio"; input.name = key; input.value = mode;
+        input.onchange = () => set({[key]: mode});
+        draws.push(() => { input.checked = values[key] === mode; });
+        l.append(input, text);
+        box.append(l);
+      }
+      return box;
+    }
+    let now = null;
+    for (const [title, about, list] of GROUPS) {
+      const group = make("section", "tb-sounds-g");
+      group.append(make("h3", "", title), make("p", "", about));
+      for (const [kind, level, name, what, badge] of list) {
+        const key = `${kind}_mode`, line = make("div", "tb-sounds-l"), text = make("div"), top = make("div", "tb-sounds-n", name),
+          ear = make("button", "tb-sounds-ear");
+        line.innerHTML = `<svg class="tb-shape is-${level}" viewBox="0 0 12 12" role="img"><title>${MEANS[level]}</title>${SHAPES[level]}</svg>`;
+        if (badge) {
+          const b = make("span", "tb-sounds-b", badge);
+          draws.push(() => { b.hidden = values[key] !== "repeat"; });
+          top.append(b);
+        }
+        text.append(top, make("div", "tb-sounds-w", what));
+        const pick = badge ? choice(`Sound: ${name}`, key)
+          : onOff(`Sound: ${name}`, () => values[key] !== "off", (on) => set({[key]: on ? "once" : "off"}));
+        draws.push(() => { line.classList.toggle("is-off", values[key] === "off"); pick.disabled = !values.on; });
+        ear.type = "button"; ear.innerHTML = SPEAKER; ear.title = "Listen";
+        ear.setAttribute("aria-label", `Listen: ${name}`);
+        ear.disabled = !got.available;
+        ear.onclick = async () => {  // always heard, also with this sound or all of them off
+          if (now) now.classList.remove("on");
+          now = ear; ear.classList.add("on");
+          message.textContent = "";
+          const r = await Promise.resolve(listen(kind, Number(range.value))).catch(() => ({ok: false}));
+          if (r && r.ok === false) message.textContent = r.message || "The sound could not be played.";
+          if (now === ear) { ear.classList.remove("on"); now = null; }
+        };
+        line.append(text, pick, ear);
+        group.append(line);
+      }
+      rows.append(group);
+    }
+
+    // the trader's own files: in the program only, where a path means something
+    const own = make("details", "tb-sounds-own");
+    if ("pause" in values) {
+      own.append(make("summary", "", "Your own .wav files"), make("p", "tb-sounds-w", "The full path of a .wav file on this PC. An empty line is the program's own sound."));
+      for (const [name, title] of FILES) {
+        const l = make("label", "", title), input = make("input");
+        input.type = "text"; input.spellcheck = false; input.autocomplete = "off"; input.placeholder = "the program's own sound";
+        input.onchange = async () => {
+          const typed = input.value;
+          if (!await set({[name]: typed.trim().replace(/^"(.*)"$/, "$1")})) input.value = typed;
+        };
+        draws.push(() => { input.value = values[name]; });
+        l.append(input);
+        own.append(l);
+      }
+    }
+    el.replaceChildren(head, lead, silent, rows, ...("pause" in values ? [own] : []), message);
+    if (got.error) message.textContent = `The settings file has an error, and nothing can be saved: ${got.error}`;
+    draw();
+  }
+
+  // "Listen" on the website: the page plays it itself
+  const FILE_OF = {no_stop: "pause", stop_moved: "violation"};
+  async function listen(kind, volume) {
+    await context().resume();
+    const ms = await play(FILE_OF[kind] || kind, volume);
+    await new Promise((done) => setTimeout(done, ms));
+  }
+
+  return {card, player, after, listen};
+})();

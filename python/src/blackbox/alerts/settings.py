@@ -13,8 +13,10 @@ Layout:
     count = "trades"
     max = 5
 
-    [sound]                 # stage 7: a .wav per severity; "" = the Windows system sound
-    pause = "C:/sounds/pause.wav"
+    [sound]                 # D134: how each kind of alert sounds; no part of any rule
+    volume = 80
+    no_stop_mode = "repeat"
+    pause = "C:/sounds/pause.wav"    # your own file for one of the six sounds
 
     [telegram]              # stage 8 (D42); the token and chat ids live in .env
     summary = true
@@ -36,15 +38,33 @@ from typing import Any
 from . import rules as _rules  # noqa: F401  (registers the templates)
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
 from .params import Param, SettingsError, validate
+from .signals import KINDS, OFF, ONCE, REPEAT, SOUNDS
 
 DEFAULT_FILE = "alerts.toml"
 SECTIONS = ("outcome", "rules", "sound", "telegram", "lock")
 
+_OWN_SOUND = {
+    "pause": "a pause, a position without a stop",
+    "violation": "a broken rule, a stop moved away",
+    "after_limit": "an entry or an add after the limit",
+    "no_plan": "an entry without a day plan",
+    "limit": "a limit reached",
+    "info": "an info alert",
+}
 SOUND_PARAMS = (
-    Param("info", "wav", "", "Sound of info alerts."),
-    Param("pause", "wav", "", "Sound of pause alerts."),
-    Param("violation", "wav", "", "Sound of violation alerts."),
-    Param("limit", "wav", "", "Sound of limit alerts."),
+    Param("on", "bool", True, "All sounds. Turned off, the choices below are kept."),
+    Param("volume", "int", 100, "Volume of every sound, in percent.", 10, 100),
+    *(
+        Param(
+            f"{k.name}_mode",
+            "choice",
+            k.mode,
+            k.help + (f' "repeat" goes on until {k.until}.' if k.until else ""),
+            choices=(OFF, ONCE, REPEAT) if k.until else (OFF, ONCE),
+        )
+        for k in KINDS
+    ),
+    *(Param(s, "wav", "", f"Your own .wav file for {_OWN_SOUND[s]}.") for s in SOUNDS),
 )
 
 # Stage 8 (D42). `summary` is the trader's own message and always applies, like the sounds;
@@ -83,7 +103,7 @@ class Settings:
     outcome: dict[str, Any]
     rules: list[RuleSpec] = field(default_factory=list)
     source: str = "defaults"
-    sound: dict[str, str] = field(default_factory=lambda: {p.name: "" for p in SOUND_PARAMS})
+    sound: dict[str, Any] = field(default_factory=lambda: {p.name: p.default for p in SOUND_PARAMS})
     telegram: dict[str, Any] = field(
         default_factory=lambda: {p.name: p.default for p in TELEGRAM_PARAMS}
     )

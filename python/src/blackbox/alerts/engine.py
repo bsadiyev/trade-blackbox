@@ -24,6 +24,7 @@ from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent, _Builder
 from ..sessions import Session
 from .params import Param, common_params
+from .signals import kind_of, repeats
 
 if TYPE_CHECKING:
     from .settings import Settings
@@ -113,6 +114,20 @@ class Alert:
             "params_id": self.params_id,
             "data": self.data,
         }
+
+
+@dataclass(frozen=True)
+class Cause:
+    """An alert whose cause is still there while its position is open, so that the trader can
+    remove it: its sound may repeat until then (D134). `kind`: a row of `signals.KINDS`."""
+
+    kind: str
+    alert: Alert
+    since: float  # server time, ms: a cause that went away and came back begins again
+
+    @property
+    def id(self) -> str:
+        return f"{self.kind}:{self.alert.account}:{self.alert.trade_no}:{int(self.since)}"
 
 
 # --------------------------------------------------------------------------- shared context
@@ -319,6 +334,11 @@ class Rule:
         the settings or the plan become (D105)."""
         return False
 
+    def stands(self, no: int, alert: Alert) -> float | None:
+        """Since when the cause of `alert`, on the open trade `no`, is there; None while it is
+        gone (D134). Asked only for alerts whose sound may repeat (`signals.repeats`)."""
+        return alert.time
+
     # ---- helper
 
     def alert(
@@ -395,6 +415,8 @@ class Engine:
         self.specs = [s for s in specs if s.settings["enabled"]]
         self.sink = sink
         self.alerts: list[Alert] = []
+        # the alerts that may repeat, by (kind, account, trade): the day and the rule they are of
+        self.raised: dict[tuple[str, int, int], tuple[_Day, Rule, Alert]] = {}
         self.now = 0.0
         self.numbers: dict[str, int] = {}
         self.days: dict[str, _Day] = {}  # by account id: the current trading day
@@ -569,11 +591,44 @@ class Engine:
                 day.ctx.shared.add_break(alert)
             if self.sink is not None:
                 self.sink(alert)
+            self._raise(day, origin, alert)
             for rule in day.rules:
                 if rule is not origin:
                     rule.on_alert(alert, day.ctx)
                     pending.extend((a, rule) for a in rule.out)
                     rule.out.clear()
+
+    # ---- what the trader can still put right (D134)
+
+    def _raise(self, day: _Day, rule: Rule, alert: Alert) -> None:
+        kind = kind_of(alert.code, alert.severity, alert.data)
+        self.causes()  # forgets the closed trades: their numbers are given again after midnight
+        # by its number when the day began: after midnight the trade may have a new one
+        no = next((n for n, t in day.ctx.open.items() if t.no == alert.trade_no), None)
+        if no is None or not repeats(kind):
+            return
+        key = (kind, alert.account, no)
+        if key not in self.raised or self._since(key) is None:  # an add is no new cause
+            self.raised[key] = (day, rule, alert)
+
+    def _since(self, key: tuple[str, int, int]) -> float | None:
+        day, rule, alert = self.raised[key]
+        if key[0] == "no_plan" and (day.ctx.day in self.planned or not self.day_plan):
+            return None
+        return rule.stands(key[2], alert)
+
+    def causes(self) -> list[Cause]:
+        """What still needs a hand in the environment of the key in use, as things are now."""
+        out = []
+        for key, (day, rule, alert) in list(self.raised.items()):
+            known = any(day is d for d in self.days.values())
+            if not known or key[2] not in day.ctx.open or rule not in day.rules:
+                del self.raised[key]  # closed, or its rule was turned off
+                continue
+            since = self._since(key)
+            if since is not None and alert.env == self.accounts.env:
+                out.append(Cause(key[0], alert, since))
+        return out
 
 
 class AlertSession:
@@ -608,6 +663,7 @@ class AlertSession:
         self.plan: dict[str, dict] = {}  # by trading day: the plan version in force
         self.applied: dict[tuple[str, str | None], dict] = {}  # the plan's values in force
         self.hold_until: float | None = None  # PC time until which the clock stands still
+        self.connected = False  # the account stream tells what happens now, nothing is missed
         self.add_plans(plans)
 
     def know(self, accounts: Accounts) -> None:
@@ -735,10 +791,13 @@ class AlertSession:
             begins = kind == "hello"
             if not begins and kind != "snapshot" and frame.get("replay") is not True:
                 self.hold_until = None
+                self.connected = True
         else:
             begins = src == "meta" and (
                 kind == "start" or (kind == "disconnect" and frame.get("stream") == "account")
             )
+        if begins:
+            self.connected = False
         if begins and isinstance(rec.get("recv_ms"), (int, float)):
             self.hold_until = rec["recv_ms"] + HOLD_MS
 
