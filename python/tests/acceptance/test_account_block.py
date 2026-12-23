@@ -1,21 +1,27 @@
-"""Acceptance (TB-47): the block of an account with positions in two markets says the risk of both,
-the same sum as "Open risk at stop". Rules and screens are the real ones."""
+"""Acceptance (TB-47, TB-48): the block of an account with positions in two markets says the risk of
+both, the same sum as "Open risk at stop", and the time without a stop that the large signal says.
+Rules and screens are the real ones."""
 
 from __future__ import annotations
 
 import json
 
+import pytest
 from test_alerts import S
 from test_alerts_beyond_loss import on_account
 from test_counters_after_day_over import day
 from test_rebuild import fill, stop_order
 
 
-def held(oid: str, at: int, size: float, stop: float | None, market: str = "X") -> list[dict]:
-    """A long from 100, with its stop right before the entry."""
+def held(
+    oid: str, at: int, size: float, stop: float | None, market: str = "X", off: int | None = None
+) -> list[dict]:
+    """A long from 100, with its stop right before the entry. `off`: when the stop is taken off."""
     out = [fill(1, at, f"{oid}e", "buy", size, 100.0, "long", size)]
     if stop is not None:
         out.insert(0, stop_order(0, at - 1, f"{oid}s", "sell", size, stop))
+    if off is not None:
+        out.append(stop_order(2, off, f"{oid}s", "sell", size, stop, "canceled", "canceled"))
     text = json.dumps(out).replace('"p|X"', f'"p|{market}"').replace('"X"', f'"{market}"')
     return json.loads(text)
 
@@ -53,3 +59,17 @@ def test_one_of_two_positions_without_a_stop(tmp_path):
         assert open_risk(view) == "not bounded · 2 positions"
         found = block(view, 1)
         assert (found["state"], found["lines"]) == (state, ["2 positions", "1 without a stop"])
+
+
+@pytest.mark.parametrize("late", ["first", "second"])
+def test_two_positions_without_a_stop_show_the_longer_time(tmp_path, late):
+    """The stop of one was taken off at 100 s, the other never had one."""
+    off = held("a", 0, 2.0, 99.0, off=100 * S)
+    never = held("b", 5 * S, 1.0, None, "Y")
+    if late == "second":
+        off, never = held("a", 5 * S, 2.0, 99.0, off=100 * S), held("b", 0, 1.0, None, "Y")
+    view = day(tmp_path, [*off, *never], 200 * S, {})
+    signal, found = view["session"]["signal"], block(view, 1)
+    assert signal["phrase"] == "No stop. Set it now."
+    assert found["since_sec"] == signal["timer_sec"] == (195.0 if late == "first" else 200.0)
+    assert (found["state"], found["lines"]) == ("No stop", ["2 positions", ""])

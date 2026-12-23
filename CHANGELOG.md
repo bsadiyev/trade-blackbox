@@ -21,6 +21,8 @@ Every entry carries the date the change was made.
 - On the session screen the block of an account with two or more open positions showed the first one and its risk only.
   Now it says how many are open, "2 positions", and their risk at the stops together, counted as in "Open risk at stop".
   With a stop missing it says "1 without a stop" in place of a sum. With one position nothing changes.
+- With several of them without a stop the time beside "No stop" in the block is the longest one, as in the large signal.
+  It was the time of one of them, which could be shorter.
 
 ## [0.4.15] — 2026-12-23
 

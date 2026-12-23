@@ -1332,7 +1332,8 @@ def account_tiles(
             and a.get("code") not in (*STOP_CODES, *MARKED_CODES)
         ]  # fmt: skip
         if naked:
-            level, state, since = "violation", "No stop", naked[0]["no_stop_now_sec"]
+            level, state = "violation", "No stop"
+            since = max(p["no_stop_now_sec"] for p in naked)  # as the large signal
         elif no in sig.get("after", ()):
             added = no in sig.get("added", ())
             over = "Added after the limit" if added else "Entry after the limit"
