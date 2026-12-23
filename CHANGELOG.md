@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.14] — 2026-12-23
+
+### 2026-12-23 — New pictures, and the guides for 0.4.14
+- The README's pictures of a pause and of a closed day show the signs and the words of D126. The other five were taken
+  again and show the same.
+- `docs/docker.md`: what the update to 0.4.14 needs, its optional settings, and what an earlier version does not read
+  after going back.
+- README and guide: the note that the confirmation email may land in spam is gone; the guide's help for an email that
+  did not come stays.
+
 ### 2026-12-23 — Reports: the page says that a report is being prepared
 - Website: from New York midnight until the report of the day is written, Reports says so and the tape of the casing
   runs. The report appears in the list by itself. One that is not there an hour later is called late, without the tape.
@@ -1607,7 +1617,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.13...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.14...HEAD
+[0.4.14]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.14
 [0.4.13]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.13
 [0.4.12]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.12
 [0.4.11]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.11

@@ -5,7 +5,7 @@ re-entry right after a loss, a position without a stop, size added to a loser, a
 reads: it never places, changes or cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.13. The same day in
+[runbook.md](runbook.md). Everything here is for version 0.4.14. The same day in
 six short steps is on the **Guide** tab of the program and the website.
 
 ## Three ways to start
@@ -30,7 +30,7 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
 
 1. On [traderbox.norm.kz](https://traderbox.norm.kz/) press **Create account**: an email address and a password of
    at least 10 characters.
-2. Open the confirmation link in the email. It works once, for 24 hours. For now the email may land in spam.
+2. Open the confirmation link in the email. It works once, for 24 hours.
 3. Enter the same password and press **Confirm and sign in**.
 4. On the account page press **Open the session screen**: the demo day, with your rules kept in your account.
 5. Optional, and needed for a live key: turn on **Second step at sign-in** on the account page, a code from an

@@ -16,7 +16,7 @@ firm's terminal as usual, and the decisions stay yours.
 > recorded sandbox day on the session screen, no account needed. Registration is open. Recording your own account is a
 > small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
 >
-> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.13 (2026-12-22); new
+> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.14 (2026-12-23); new
 > ones have come out several times a week ([changelog](CHANGELOG.md)).
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
@@ -77,7 +77,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*All pictures: v0.4.13, taken on 2026-12-22. The day, the prices and the account are synthetic: no real account is
+*All pictures: v0.4.14, taken on 2026-12-23. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">
@@ -112,7 +112,7 @@ program also encourages tools that serve traders at other firms, and other firms
 
 1. Look around first: the [demo](https://traderbox.norm.kz/demo/) needs no account and saves nothing.
 2. Press **Create account** on [traderbox.norm.kz](https://traderbox.norm.kz/), open the link in the confirmation email
-   and sign in. For now the email may land in spam.
+   and sign in.
 3. To record your own account, read the notice on the account page and connect a **read-only** key, sandbox or live. A
    live key needs the second step at sign-in, on the same page. When every place is taken, you join a waiting list.
 4. Set your limits on **Rules**. Before you trade, open **Plan**, choose the markets and press **Start session**.

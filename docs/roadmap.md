@@ -3,14 +3,14 @@
 Status values: `done`, `in progress`, `next`, `planned`. The details of each stage are in the decisions it names
 ([decisions.md](decisions.md)) and in [CHANGELOG.md](../CHANGELOG.md).
 
-## Now (2026-12-22)
+## Now (2026-12-23)
 
-- **Testing.** The author tests the released version (0.4.13) on the sandbox, on the website and in the Windows program
+- **Testing.** The author tests the released version (0.4.14) on the sandbox, on the website and in the Windows program
   (stage 10). What the tests find is fixed in short releases.
-- **Next: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the website.
-  What it needs is in the program since 0.4.10: the privacy and beta terms page, feedback and a deletion request from
-  the website, a waiting list and account tools on the server (D112, D113). Backups, the shared bot and the rest of
-  H4 parts D and E come after it.
+- **Next: the small beta opens with 0.4.15 (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on
+  the website. In the program are the privacy and beta terms page, feedback and a deletion request from the website, a
+  waiting list and account tools on the server (D112, D113), and room for 20 traders on one server (D128, D130, D131).
+  Backups, the shared bot and the rest of H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
   [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.
@@ -122,6 +122,7 @@ has passed after parts D and E.
 | 0.4.11 | 2026-12-22 | Sandbox and live counted apart, accounts named by their last digits (D114); a broken pause counted at once (D115); no position size card, more alerts (D116) |
 | 0.4.12 | 2026-12-22 | The Overview shows the key in use (D117); a loss of more than 1 R says why (D118) |
 | 0.4.13 | 2026-12-22 | What was missed during a restart is judged and asked for (D119, D120); the day report for two environments and many adds, with the real state of the recorder (D121, D122); limits reached exactly; the Builders Program in the notice (D123) |
+| 0.4.14 | 2026-12-23 | Prices until midnight after a trade (D125); plus, minus and equals signs, tags that fit (D126); prices in files of an hour (D128); room on the disk watched (D130); days closed in turn (D131); Reports says that a report is being prepared |
 
 ## Rules from a questionnaire — planned
 
