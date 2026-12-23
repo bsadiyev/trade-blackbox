@@ -54,6 +54,7 @@ VIEW_FRESH_MS = 10_000  # an older view means the worker is not writing it
 APPLY_WAIT_S = 3.0  # an answer waits this long for the worker to apply an input
 QUEUE_MAX = 100  # inputs waiting for a worker that is down
 REPORTS_SHOWN = 14
+REPORT_LATE_MS = 3_600_000  # the last of a full server is written about 20 minutes after midnight
 NO_KEY = "Connect a read-only API key on the account page: recording starts with it."
 
 
@@ -262,6 +263,28 @@ class Own:
     def reports(self) -> list[str]:
         return report_names(self.folder)[:REPORTS_SHOWN]
 
+    def report_due(self, found: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The last finished day whose report the worker still has to write: its log is plain until
+        the day is closed. `late`: it should be there by now; a day that could not be closed is
+        tried again after the next midnight. `found`: the worker's state."""
+        if (found or {}).get("state") not in ("running", "starting", "waiting"):
+            return None  # nobody writes it now
+        today = self._today()
+        logs = {p.name for p in self.folder.glob("events_*.jsonl")}
+        for back in range(1, 8):
+            day = today - timedelta(days=back)
+            if f"events_{day}.jsonl" not in logs:
+                continue
+            if (self.folder / f"report_{day}.html").is_file():
+                return None
+            since = max(trading_day_start_ms(today), found.get("since_ms") or 0)
+            return {
+                "day": day.isoformat(),
+                "weekday": day.strftime("%a"),
+                "late": self._now_ms() - since > REPORT_LATE_MS,
+            }
+        return None
+
     def state(self) -> dict[str, Any]:
         """The app page's state, in the shape the PC sends, with `site` for what differs."""
         found = self.recording()
@@ -307,6 +330,7 @@ class Own:
                 "worker": worker if found is not None or not key else "unknown",
                 "plan_first": key and self.plan_first(),
                 "today": self.today_state() if key else None,
+                "report_due": self.report_due(found) if key else None,
                 "key_info": self.key_info() if key else None,
             },
         }

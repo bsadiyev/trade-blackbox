@@ -42,6 +42,7 @@
   .chats { display: flex; flex-direction: column; gap: var(--space-s); }
   .chats:empty { display: none; }
   .reports { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  .reports:empty { display: none; }
   .reports .day { display: inline-flex; align-items: baseline; gap: 10px; font: 15px/1.4 var(--font-mono); }
   .reports .day .out { font: 13px/1.4 var(--font-sans); }
   /* one alert rule: the switch beside a line that opens its numbers */
@@ -207,8 +208,9 @@
     <wa-tab-panel name="reports">
   <section class="tb-card">
     <h2>Day reports</h2>
+    <p id="reportDue" role="status">Loading the reports…</p>
     <div class="reports" id="reports"></div>
-    <p class="tb-s" id="reportsNote">A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
+    <p class="tb-s" id="reportsNote" hidden>A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
   </section>
     </wa-tab-panel>
 
@@ -420,6 +422,7 @@ function layout(ready) {
 
 $("tabs").addEventListener("wa-tab-show", (e) => {
   scrollTo(0, 0);
+  runTape(e.detail.name);
   if (configured && location.hash.slice(1) !== e.detail.name && (location.hash || e.detail.name !== "session"))
     location.hash = e.detail.name;
   // the website's bar of links over this page (the PC has none): the tab shown is the current link
@@ -434,6 +437,8 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
   }
 });
 addEventListener("hashchange", showTab);
+// the website needs no setup, so its reports are open while the list is still loading
+if (document.querySelector(".tb-sitenav") && location.hash === "#reports") $("tabs").setAttribute("active", "reports");
 
 function render(s) {
   $("hideAccounts").hidden = s.settings.hide_accounts == null;  // the demo has a made-up account
@@ -484,10 +489,28 @@ function render(s) {
   if (s.problems.length && s.key.saved) say($("setupMsg"), false, s.problems.join("; "));
 }
 
-function drawReports(list) {
+// the tape of the casing runs while the page waits for what it shows: its state, and on Reports the
+// report of the day that ended (`due`) while the server writes it
+let loaded = false, reportsShown = false, reportComing = false;
+function runTape(tab = $("tabs").active) {
+  $("stripes").classList.toggle("is-loading", !loaded || (reportComing && tab === "reports"));
+}
+
+function reportNote(text) {
+  if ($("reportDue").textContent !== text) $("reportDue").textContent = text;
+}
+
+function drawReports(list, due) {
+  reportsShown = true;
+  $("reportsNote").hidden = false;
+  reportComing = !!due && !due.late;
+  const day = due ? `${due.weekday}, ${dayMonth(due.day)}` : "";
+  reportNote(!due ? "" : due.late
+    ? `The report of ${day} is not ready yet. The server tries again after the next midnight in New York.`
+    : `The report of ${day} is being prepared. It appears here by itself, usually within 10 minutes after midnight in New York.`);
   const reports = $("reports");
   reports.replaceChildren();
-  if (!list.length) {
+  if (!list.length && !due) {
     const span = document.createElement("span");
     span.className = "tb-s";
     span.textContent = "No reports yet.";
@@ -535,7 +558,9 @@ async function refresh() {
     $("rec").classList.add("is-off");
     $("recText").textContent = "NO CONNECTION";
   } finally {
-    $("stripes").classList.remove("is-loading");
+    loaded = true;
+    runTape();
+    if (!reportsShown) reportNote("The reports could not be loaded. The page tries again by itself.");
   }
 }
 
@@ -775,7 +800,7 @@ function renderOwn(s) {
   $("planBtn").hidden = !d.plan_first;
   showKeyLine(d.key_info);
   drawToday(d.today);
-  drawReports(s.reports);
+  drawReports(s.reports, d.report_due);
 }
 
 // the key behind the recording, as Settings shows it (D88): its environment, mask and date only

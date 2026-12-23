@@ -210,6 +210,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   trader's own recording, the demo), chosen by `data-where` on the body. Connection, Notifications and This PC each
   send only their own fields to `POST /api/setup`. Rules and Notifications edit two parts of one `alerts.toml`
   (`NOTIFY` in the script): each saves the whole file with the other part as last read.
+- Reports on the website: `site.report_due` of the state names the last finished day whose log is still plain and that has
+  no report. The tape of the casing runs for it while Reports is open; an hour after midnight, or after the worker's
+  start, it is `late`.
 - `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is
   in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup. The day report cannot load
   it, so `web/dashboard.html` holds a copy of the header's styles and of the switch: change both together.
