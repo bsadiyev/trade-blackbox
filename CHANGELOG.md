@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — What the tool is for, in one page (D148)
+- New `docs/vision.md`: the problem and what research shows about it, one cycle of five steps, seven principles and the
+  words of the screens.
+- The three modes are named Flexible, Balanced and Strict. The roadmap says what each one promises, in which steps they
+  come, and that the small beta opens after the first four.
+- The README and the guide open with the same thought: your limits, set while calm, come back when the pressure is on.
+  They no longer say that the tool shows what each habit cost, nor that many accounts are lost to habits. In its place
+  are two findings with their sources.
+- `docs/api-notes.md`: the account snapshot of the stream carries the firm's loss limits, seen on the sandbox.
+
 ### 2026-12-24 — Profit and loss of each account by itself
 - With two or more accounts the session screen no longer adds their results up (D147). "Today" has a line for every
   account: its result in dollars, its R and how many trades the R covers. An account that closed nothing says so.

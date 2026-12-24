@@ -3,8 +3,8 @@
 [![CI](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bsadiyev/trade-blackbox)](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
-**A flight recorder and live discipline alerts for traders on MyFundedPerps.** It records every fill and price tick,
-rebuilds each trade, and speaks up while a bad habit is happening, not after the day is lost. You trade in the
+**A flight recorder and live discipline alerts for traders on MyFundedPerps.** You set your limits while you are calm.
+Trade Blackbox brings them back when the pressure is on, and shows afterwards what really happened. You trade in the
 firm's terminal as usual, and the decisions stay yours.
 
 ### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
@@ -26,9 +26,18 @@ counts it: 2 rule breaks of the 3 you allow yourself a day.*
 
 ## What problem it solves
 
-A journal tells you *what* you traded. It rarely tells you how far a trade went against you before it worked, whether
-the stop was still there after you added size, or that you re-entered 20 seconds after a loss for the third time today.
-Many accounts are lost to these habits, not to bad entries.
+A trader is two people. The calm one, before the session, knows the risk and when to stop. The one under pressure,
+after two losses or a good start that melts away, enters again at once, moves the stop, adds to a loser. In the
+evening a journal tells *what* was traded. It rarely tells how far a trade went against you before it worked, whether
+the stop was still there after you added size, or that you re-entered 20 seconds after a loss for the third time
+today.
+
+Trade Blackbox stands between the two. It keeps the limits the calm one set, says so at the moment they are forgotten,
+and keeps the record for the evening.
+
+This is not only the author's experience. In the records of 187,521 traders of one broker, the most common reaction to
+an open loss was to move the stop further away. On the Chicago futures floor professionals took above-average risk
+more often after a losing morning. [Sources, and what they do not show](docs/vision.md#what-research-shows)
 
 It is for discretionary traders on prop-firm accounts whose entries are fine, but who give back days through how they
 execute.
@@ -39,6 +48,10 @@ moment is similar: real risk, little time, and a decision to make under pressure
 Hence the name. An airplane's black box keeps what happened, so that others can learn from it. This one keeps your
 trading day, so that you can. The app is designed around what pilots are trained to do: set the limits on the ground,
 act on a signal while there is still time, and go over the flight afterwards.
+
+**What it is not.** Not a source of trade ideas, not a game with streaks and rewards, not a promise of better results.
+It warns and cannot block an order: the decision stays yours. The principles behind the screens:
+[docs/vision.md](docs/vision.md).
 
 ## One session with it
 
@@ -225,37 +238,38 @@ The author trades futures on prop-firm accounts and found that the bad days rare
 version, two C# strategies for Quantower, has run in the author's own sessions since August 2026:
 [docs/quantower.md](docs/quantower.md). The version for the MyFundedPerps API has been out since 2026-12-06 (v0.1.0).
 
-The goal is a record of what the journal leaves out and a prompt at the moment a habit starts to repeat. It does not
-suggest trades and does not promise better results. When a trader can see what each habit cost, a bad run becomes
-something to work on rather than a reason to quit.
+The goal is a record of what the journal leaves out and a prompt at the moment a habit starts to repeat. When a trader
+can see what repeats and how it ends, a bad run becomes something to work on rather than a reason to quit.
 
 It is built together with Claude (Anthropic's AI assistant, through Claude Code): the author sets the rules and the
 plan, reviews every change and runs it on the sandbox. The working rules are in [CLAUDE.md](CLAUDE.md).
 
 ## Roadmap
 
-**Working now.** The Windows program: recording, live alerts, the day plan, the check-out and the day report. The website:
-the demo, open to everyone, and recording with a connected key, a small beta with a limited number of places.
+**Working now.** The Windows program: recording, live alerts, the day plan, the check-out and the day report. The
+website: the demo, open to everyone, and recording with a connected key, a small beta with a limited number of places.
 
 **Now:** the author tests every version on sandbox accounts; what the tests find is fixed in short releases.
 
-**Next, other traders in the small beta:** up to 20, with their own keys and feedback from the website. **Then, ready for
-many users:** alerts in Telegram through one shared bot, a download of your data, "Delete everything", encrypted backups,
-and a beta with a wide circle of traders.
+**Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Balanced*, as
+today: a looser rule waits for the next trading day. *Strict*: you keep your word for a week. With them comes "How you
+trade": which habits repeat in your own trades and how those trades ended, in every mode.
+
+**Then, other traders in the small beta:** up to 20, with their own keys and feedback from the website. **After it,
+ready for many users:** alerts in Telegram through one shared bot, a download of your data, "Delete everything",
+encrypted backups, and a beta with a wide circle of traders.
 
 **After that:**
 
-1. **Rules from a questionnaire.** The first rules from four numbers and three questions are there. Next: more questions,
-   and each suggested rule says which answer it comes from.
+1. **Rules from a questionnaire.** The first rules from four numbers and three questions are there. Next: rules
+   suggested from your answers and from your own recording, each with the reason for it.
 2. **Daily review.** The result of trades that broke a rule against clean ones, history over all days.
 3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
    from the API, and recommended rules from your own behavior, each accepted by you.
 4. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
-5. **Three modes.** Strict, for a week at least; balanced, as today; and free, which only watches and then recommends
-   the rules that fit your habits.
-6. **Account lockout**, after an active beta. After a limit the firm closes the account to new trades until the next
-   day: a part of the strict mode, an option in the others. It needs a key with trading permission and closes open
-   trades first. Without it the tool stays read-only.
+5. **Account lockout**, after an active beta. After a limit the firm closes the account to new trades until the next
+   day: a required part of the Strict mode, an option in the others. It needs a key with trading permission and closes
+   open trades first. Without it the tool stays read-only.
 
 Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -264,6 +278,7 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
 | Document | What's inside |
 |---|---|
 | [docs/guide.md](docs/guide.md) | User guide: ways to start, a trading day step by step, questions |
+| [docs/vision.md](docs/vision.md) | What it is for, the principles and the words of the screens |
 | [docs/roadmap.md](docs/roadmap.md) | Stages and current status |
 | [docs/architecture.md](docs/architecture.md) | Components and data flow |
 | [docs/hosted.md](docs/hosted.md) | Design of the hosted version |

@@ -1,8 +1,9 @@
 # User guide
 
-Trade Blackbox records every fill of your MyFundedPerps account and warns you while a bad habit is happening: a
-re-entry right after a loss, a position without a stop, size added to a loser, a day past its own limit. It only
-reads: it never places, changes or cancels an order.
+You set your limits while you are calm. Trade Blackbox brings them back when the pressure is on: it records every fill
+of your MyFundedPerps account and speaks up at a re-entry right after a loss, a position without a stop, size added to a
+loser, a day past its own limit. Afterwards it shows what really happened. It only reads: it never places, changes or
+cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
 [runbook.md](runbook.md). Everything here is for version 0.4.16. The short form is the page

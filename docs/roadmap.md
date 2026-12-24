@@ -5,32 +5,27 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-24)
 
-- **Testing.** The author tests the released version (0.4.16) on the sandbox, on the website and in the Windows program
-  (stage 10). What the tests find is fixed in short releases.
-- **Next: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on
-  the website. In the program are the privacy and beta terms page, feedback and a deletion request from the website, a
-  waiting list and account tools on the server (D112, D113), and room for 20 traders on one server (D128, D130, D131).
-  0.4.15 added an email when recording stopped and when it is back (D132), a reminder at an entry without a day
-  plan, and a report of every add after a limit (D133), the alert sounds, also on the website (D134), Settings of the
-  website in sections (D135), a link to the feedback form on three pages (D136), trading hours by the trader's own
-  clock on the website (D137), one set of words and shapes for alerts on every screen (D138), the Rules page in
-  sections (D139), first rules from four numbers and three questions (D140), and the Guide in sections with the first
-  steps apart from the trading day (D141). 0.4.16 adds Today's plan in sections (D145), a market list that starts with
-  the trader's own and the most traded markets (D144), and one account alone on the session screen (D143).
-  Backups, the shared bot and the rest of H4 parts D and E come after it.
-- **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
-  survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
+- **Testing.** The author tests the released version (0.4.16) on the sandbox, on the website and in the Windows
+  program (stage 10). What the tests find is fixed in short releases.
+- **Next: the three modes**, up to the first question of a new trader (steps 1 to 4 of "Three modes" below).
+- **Then: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the
+  website. What it needs has been in the program since 0.4.15 ("Releases" below). It opens after the modes, so that
+  the first thing a new trader meets is the choice of a mode, and the rules of the beta do not change on the way. The
+  mode Strict follows while it runs. Backups, the shared bot and the rest of H4 parts D and E come after it.
+- **After it: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a
+  short survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
   [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.
 
-## Direction (2026-12-08)
+## Direction
 
-Three layers: **record** what happened (v0.1), **warn** while a habit repeats (v0.2), and **review** what it cost
-and whether it is fading over weeks (the stages after the hosted version). The aim is practice with feedback: a trader
-sees which habits cost what, in USD and R, and works on one at a time. No trade ideas, no promise of better results or
-of passing an evaluation. Everything is built and proven on one firm's data (MyFundedPerps) first. Reasons: D31.
+What the tool is for, its principles and its words are in [vision.md](vision.md). In short: it brings the decisions a
+trader made while calm back when the pressure is on, and shows afterwards what really happened. It is practice with
+feedback: a trader sees which habits repeat and how those trades ended, and works on one at a time. No trade ideas, no
+promise of better results or of passing an evaluation. Everything is built and proven on one firm's data
+(MyFundedPerps) first. Reasons: D31, D148.
 
 Delivery (D49): the Windows program came first, to work out the bugs and the interface in a beta. The hosted version
-follows, so a trader sets everything up in the browser with nothing to install; the review layers are built on top of
+follows, so a trader sets everything up in the browser with nothing to install; the review stages are built on top of
 it. They carry names and no version numbers (D107).
 
 ## Foundation — done (2026-11-24)
@@ -92,7 +87,7 @@ alerts in the browser and, when linked, in Telegram. Design: [hosted.md](hosted.
 | H2. Server for one | Recording around the clock on a Linux server: compressed logs, trades across midnight, the day closed by itself, install and updates (D62–D64, D71; [server.md](server.md), [docker.md](docker.md)) | done (2026-12-20): five New York midnights and three restarts checked on the server |
 | H3. Website | Registration and sign-in by email, the demo, the app's tabs, HTTPS (D66–D69) | done: [traderbox.norm.kz](https://traderbox.norm.kz/) |
 | H4. Keys for every trader | Parts below | in progress |
-| H5a. Small beta | Up to 20 traders with their own keys (D111): the privacy and beta terms page, feedback and a deletion request on the website, a waiting list when the server is full, account tools on the server (`blackbox users`) | next |
+| H5a. Small beta | Up to 20 traders with their own keys (D111): the privacy and beta terms page, feedback and a deletion request on the website, a waiting list when the server is full, account tools on the server (`blackbox users`) | next, after steps 1 to 4 of the modes |
 | H5b. Ready for many users | H4 parts D and E, the terms checked against the law on personal data, the plan for a leak. Opens the beta with a wide circle of traders | planned |
 
 H4 is done when every route is tested with a second user, a restore from backup has been tried and a security review
@@ -133,18 +128,43 @@ has passed after parts D and E.
 | 0.4.15 | 2026-12-23 | For the small beta: an email when recording stopped (D132), a reminder without a day plan and adds after a limit (D133), alert sounds (D134), Settings, Rules and the Guide in sections (D135, D139, D141), feedback links (D136), trading hours by the trader's clock (D137), one set of words and shapes (D138), first rules and a lock from the first trade (D140) |
 | 0.4.16 | 2026-12-24 | Today's plan in sections, by the trader's clock (D145); the market list starts with the trader's and the most traded markets (D144); one account alone on the session screen (D143); pauses, risk and stop counted right after the day is over (D142); the risk of all positions in an account's block |
 
+## Three modes: Flexible, Balanced, Strict — next
+
+One strictness for everybody frightens a new trader away or gives way on a bad day. The trader chooses how firmly the
+rules hold: until they change their mind, until tomorrow or for a week. A mode changes only that, and the lockout in
+Strict is a part of it. Which rules are on, and their numbers, stay the trader's own, a rule that is on works in full
+in every mode, and recording and counting are the same in all three.
+
+- **Flexible**: every change applies at once. For a trader who wants to see first how they trade, and for one who
+  wants no lock. A limit that was reached and a day that was ended still hold until midnight in New York.
+- **Balanced**: the settings lock as it is today. A stricter rule applies at once, a looser one waits for the next
+  trading day. The mode has no minimum time.
+- **Strict**: for a trader who wants the rules to hold. It is turned on for a week at least, so that nobody jumps
+  between modes. The account lockout (below) is a required part of it once it is built. From then on Strict needs a
+  key with trading permission, and the page says so before the trader turns it on.
+
+| Step | What | Status |
+|---|---|---|
+| 1. Only the rules that are on | With no rule on, the screens and the report say that they record: facts, no praise and no blame. "Kept" names only rules that are on. After "End the day" every new entry is reported | next |
+| 2. Flexible and Balanced | The mode takes the place of the switch of the settings lock. A new built-in rule comes switched off | planned |
+| 3. "How you trade" | In every mode the main habits are counted from the recording, and a habit without a rule raises no alert. After five days with trades a page shows which habits repeat, in how many cases, and how those trades ended. Until then the day reports are there from the first day | planned |
+| 4. The first question | A new trader is asked whether they know their rules. "Yes" leads to Balanced and the first rules (D140), "Not yet" to Flexible and the recording. Until the answer no rule is on, and the screen says so | planned |
+| 5. Strict | The week, with its last day on the screens | planned, while the small beta runs |
+
+Recommended rules come later, from "Behavior profile and weekly review".
+
 ## Rules from a questionnaire — first part done (0.4.15)
 
 Setting up the rules is the longest step for a new trader. A short questionnaire makes it simpler. Done: four numbers and
 three questions about habits give the first rules, and "Quick setup" has them again at any time (D140). Planned is the
 longer form:
 
-- The trader answers questions about their trading and habits: markets, account size and the firm's daily loss limit,
-  usual risk per trade, session hours, and what usually goes wrong (re-entries after a loss, adding to a loser, moving
-  the stop, giving back a good day, trading too long).
-- The answers give a suggested set of rules with their numbers, each with one line saying which answer it comes from.
-  The trader reviews the set, changes any number and accepts it; nothing is saved without that.
-- The accepted set is an ordinary `alerts.toml`: the settings lock and every later change work as for rules set by hand.
+- It asks only what the recording cannot show: the most the trader is ready to lose in a day, the session hours, what
+  they want to work on. Markets, account size, risk per trade and what usually goes wrong come from the recording
+  ("How you trade") and are shown, not asked.
+- The answers and the recording give a suggested set of rules with their numbers, each with one line saying where it
+  comes from. The trader reviews the set, changes any number and accepts it; nothing is saved without that.
+- The accepted set is an ordinary `alerts.toml`: every later change follows the mode, as for rules set by hand.
 - The questionnaire can be taken again later; a new set is offered as a change, not applied by itself.
 
 ## Daily review — planned
@@ -154,7 +174,7 @@ longer form:
   entries, losing trades, losses in a row, the day result in USD and R, giveback from the peak, time since the
   last loss, time of day, size and risk at entry, time without a stop, adds, side, instrument. Windows: the day,
   the last N minutes, the last N trades. The behavior patterns become cases of it. A new condition applies at
-  once; any edit of an existing one waits for the next trading day, except a threshold moved the stricter way.
+  once; a change of an existing one follows the mode, like every rule.
   No formulas or code. Built from the owner's own examples of conditions first.
 - **The day plan** (stage 10b) gains the size of the first trade, planned the day before. Red flags are computed from
   history, not asked: the previous trading day ended at a `limit` or at the firm's daily loss limit, two winning days in
@@ -176,6 +196,8 @@ longer form:
 
 ## Behavior profile and weekly review — planned
 
+It carries "How you trade" (step 3 of "Three modes") on from the first days to weeks and months.
+
 - Patterns over weeks: result by time of day, behavior after a loss, losers held longer than winners,
   size after a win and after a loss, MAE against the stop.
 - Personal thresholds derived from the trader's own data instead of fixed numbers (entry window, state counter).
@@ -191,7 +213,7 @@ longer form:
 - **Recommendations from the trader's own behavior**: a rule or a number suggested from the patterns above, such as a
   pause after the second loss when re-entries after it lose most, or trading hours that leave out the worst time of
   day. Each recommendation names the data behind it and its sample size, and none is made below a minimum number of
-  trades. The trader accepts or declines it; nothing changes by itself, and an accepted one follows the settings lock.
+  trades. The trader accepts or declines it; nothing changes by itself, and an accepted one follows the mode.
 
 ## AI coach, opt-in — planned
 
@@ -209,20 +231,6 @@ Provider and model are decided at that stage.
 - Limits: this is not therapy and does not replace a professional. When answers show strong distress,
   the coach suggests professional help.
 
-## Three modes: strict, balanced, free — planned
-
-One strictness for everybody frightens a new trader away or gives way on a bad day. The trader chooses how firm the
-rules are. A mode changes only that; which rules are on, and their numbers, stay the trader's own.
-
-- **Strict**: for a trader who wants the rules to hold. It is turned on for a week at least, so that nobody jumps
-  between modes. The account lockout (below) is a required part of it once it is built.
-- **Balanced**: the settings lock as it is today. A stricter rule applies at once, a looser one waits for the next
-  trading day. The mode has no minimum time.
-- **Free**: for a new trader, and for one who wants to learn their weak spots. Behavior is recorded and not judged.
-  After some trading days the tool shows which habits repeat and how the trades with them ended, and recommends rules
-  to turn on ("Recommendations from the trader's own behavior", above). The trader turns on each one; nothing changes
-  by itself.
-
 ## Account lockout — planned, after the beta
 
 Alerts warn; the trader still decides. A lockout acts directly: after a daily limit or a day closed for rule breaks,
@@ -230,8 +238,8 @@ the account stops accepting new trades. The firm offers it as Trader Lockout (`P
 Settings > Trading on its website). It is documented by the firm ([api-notes.md](api-notes.md)) and not yet seen in
 recorded frames.
 
-- **Where it belongs**: a required part of the strict mode, an option in the other two. Until it is built, the strict
-  mode works without it.
+- **Where it belongs**: a required part of the Strict mode, an option in the other two. Until it is built, Strict
+  works without it, and a week that is already running ends without it.
 - **When**: after the stages above have proven themselves with traders in an active beta. It is the first part of the
   tool that acts on an account, so everything it relies on has to be right first.
 - **First, study it on the sandbox**: a lockout the trader turns on by hand, recorded from its start to its end, on a
@@ -248,7 +256,7 @@ recorded frames.
   Whether that is enough is part of the study. The tool opens no trades, also with such a key.
 - **Agreed in advance**: neither the trader nor the firm's support can lift a lockout early. The trader says outside a
   session which rules start it, that open trades are closed for it and how long it lasts, and the choice follows the
-  settings lock. Only complete data starts it: a gap in the recording never does.
+  mode. Only complete data starts it: a gap in the recording never does.
 
 ## Later
 
