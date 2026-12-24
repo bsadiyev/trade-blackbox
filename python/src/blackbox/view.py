@@ -497,5 +497,8 @@ def view_of(
         },
         "plan": (alerts.get("plan") or []) if alerts else [],
     }
+    judged = alerts.get("judged_since") if alerts else None
+    if judged:  # from when the rules on one trade judge as they are, if not all day (D156)
+        view["rules"]["judged_since"] = {key: at + offset for key, at in judged.items()}
     view["session"] = session_view(view, pause_list, presses, offset, process_mode, held)
     return view

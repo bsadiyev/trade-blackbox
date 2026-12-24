@@ -90,7 +90,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `price_file` | `part` (the `<NN>` of the file) | A price file is opened, before its first price (D128). A reader that finds this line and no such file knows that the prices are gone |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
-| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day, or no trade recorded so far, D140), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) |
+| `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day, or no trade recorded so far, D140), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) and `new_day: true` (D156) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
 | `day_plan` | `on` (bool); `carried: true` on the copy after a `rotate` | Whether the trader plans the day before the session (`day_plan` of `display.json`, D133): at a start with alerts and at every change. Not there when nothing says so: `record` started by hand in a folder the program never used. The rule `no_plan` goes by it, so a day without the line has no such alert |
 | `unattended` | `carried: true` on the copy after a `rotate` | `record` starts with `--unattended`; the copy is at the top of every new day file (D63) |
@@ -102,9 +102,9 @@ A change in `alert_settings.changes`: `rule` (null for the outcome bands, `[tele
 added or removed; `template` when an own rule changed its template), `old`, `new`, `direction` (`tighter` or
 `looser`), `applied` (true: in force from this start; false: the locked value stays until the next trading day).
 The settings lock reads the last `alert_settings` of the day's log. `alerts --replay` without `--config` reads all of
-them (D105): the day starts with the first `effective` settings, a record that only tightens replaces them, and from the
-first record with an applied looser change on, each applies from its `recv_ms`. A record without `lock` was made
-with the lock on.
+them (D105): the day starts with the first `effective` settings, and each record with an applied change begins a version
+that applies from its `recv_ms`, stricter or looser (D156). A record with `first` or `new_day`, and one that changed only
+sounds or `[telegram]`, replaces the settings of the version before it. A record without `lock` was made with the lock on.
 
 ## Fills: `fills_<day>.csv`
 
@@ -216,9 +216,11 @@ The first line holds the settings the alerts were made with:
  "telegram": {"summary": true, "second_recipient": false}, "lock": {"enabled": true}}
 ```
 
-When rules became looser during the day (D105), a `settings` line stands where they took effect: `recv_ms`,
-`trading_day`, the fields of the config line as they apply from then on (a limit already reached that day as it was),
-and `loosened`. The alerts before it were made with the settings before it.
+When rules changed during the day (D105, D156), a `settings` line stands where the change took effect: `recv_ms`,
+`trading_day`, the fields of the config line as they apply from then on (a limit already reached and a session that ran
+out as they were), and `loosened`. The alerts before it were made with the settings before it. After it an alert may
+still have the `params_id` of the settings before: an entry in a pause that had begun, and something from before the
+change that was learned after it.
 
 When a day plan (stage 10b, D55) takes effect, a `plan` line follows, with the values that took effect (the ones
 stricter than the settings, and with a start time the session start of `session_deadline`, `scheduled_break` and
@@ -251,7 +253,7 @@ Then one line per alert, in time order:
 | Field | Meaning |
 |---|---|
 | `type` | `alert` |
-| `time_utc` | server time of the alert. A timed alert (no stop, deadline, stop late) carries the moment it became due |
+| `time_utc` | server time of the alert. A timed alert (no stop, deadline, stop late) carries the moment it became due; a limit the day had already passed when it was set, the moment it was saved (D156) |
 | `trading_day` | New York trading day of `time_utc` |
 | `account` | the account's place in the day (1, 2, ...), never the id or the firm's number |
 | `env` | `sandbox` or `live`: the environment whose limits, pauses and rule breaks the alert counts in (D114). Absent in older files |
@@ -308,6 +310,14 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close, the trader's or the limit's (once per order; not the rest of the entry order, nor the add that reached the limit) |
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
+
+Rules changed during the day (D156). A limit (`daily_limit`, `state_limit`, `session_deadline`) that the day has already
+passed when the rule is turned on or made stricter comes at that moment, without a trade; the entries and adds after it are
+reported, those before are not. `entry_in_countdown` and `entry_in_break` come for every pause and break that has begun,
+also after its rule changed or was turned off, with the level it had when it began. A `scheduled_break` turned on in the
+middle of its time has what is left of it as `countdown_sec`. The time of `no_stop` and `stop_late` counts from the save
+when the rule is turned on or made stricter, and never later than by the settings before; `no_stop` counts a position that
+was open then, `stop_late` only later entries.
 
 The codes `add_…` of a limit come once per order. The rest of an order that began before the limit, the entry order
 included, is not reported.

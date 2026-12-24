@@ -116,7 +116,16 @@ once. From then on a stricter rule applies at once: in the program at the next
 **Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
 lifted in the middle of a bad session. While a looser value waits, its rule shows the one that holds today: "from
 tomorrow, today: 5 trades". The switch at the top of **Rules** turns the lock off, from the next trading day. Without
-the lock a looser rule applies at once, but a limit already reached holds until midnight in New York.
+the lock a looser rule applies at once.
+
+With the lock or without it, a rule judges while it is on:
+
+- A rule you turn on or make stricter during the day judges from then on. Trades from before are no rule breaks under it.
+- A limit counts the whole day. If you set a limit the day has already passed, the day is over from that moment, and the
+  next entry is a rule break. The same goes for the session length.
+- A pause or a break that has begun runs to its end as it began, also when you change its rule or turn it off. An entry
+  inside it is a rule break. The change counts from the next pause on.
+- A limit you reached and a session length that ran out hold until midnight in New York, whatever you change.
 
 ### Once: the sounds
 

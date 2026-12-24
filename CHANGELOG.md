@@ -6,6 +6,23 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — A rule judges while it is on
+- A rule turned on or made stricter during the day counts from the moment it was saved, not from the morning (D156): a
+  trade from before is no rule break under it. A limit still counts the whole day. One that the day has already passed is
+  reached at the save, and the day is over from then on. The same goes for the day plan, the session length and the count
+  of warnings.
+- A pause and a scheduled break that have begun run to their end with their own numbers, whatever becomes of the rule
+  meanwhile, and an entry inside is a rule break. A change of the rule counts from the next pause on.
+- A session length that has run out holds until midnight in New York, as a daily limit does, also when the rule is loosened
+  or turned off.
+- Rules saved right after a trade: the trade is judged first, by the rules it was made under, then the new ones apply. The
+  same after a break in the recording, once the trades made meanwhile are known.
+- "Stop within" and "Risk within" in the check-out and the reports count the trades since their rule was on or as strict
+  as now.
+- Turned on in the middle of its time, a scheduled break holds what is left of it.
+- On a day without changed rules nothing is different. The alerts of a recorded day stay as they were written until its
+  alerts are replayed.
+
 ### 2026-12-25 — The accounts of a day on one chart
 - With two or more accounts the trader chooses whose lines "The day, minute by minute" shows by name (D155). Up to three
   accounts are all there, and a press on a name takes its line off or puts it back. With more the chart opens with the

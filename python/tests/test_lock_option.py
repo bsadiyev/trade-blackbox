@@ -104,15 +104,14 @@ def test_the_lock_is_on_by_default_and_the_file_says_when_it_is_off():
 # --------------------------------------------------------------------------- the day so far stays
 
 
-def test_a_stricter_rule_judges_the_whole_day_and_a_looser_one_begins_a_version():
+def test_a_stricter_rule_begins_a_version_as_a_looser_one_does():
     _, tighter = apply_lock(trades(5), trades(3))
     _, looser = apply_lock(trades(3), trades(4))
     _, back = apply_lock(trades(4), trades(2))
     log = [record(T0, trades(5), first=True), record(T0 + S, trades(3), tighter)]
-    assert [(t, s.rules[-1].settings["max"]) for t, s in day_versions(log)] == [(T0, 3)]
     log += [record(T0 + 2 * S, trades(4), looser), record(T0 + 3 * S, trades(2), back)]
     got = [(t - T0, s.rules[-1].settings["max"]) for t, s in day_versions(log)]
-    assert got == [(0, 3), (2 * S, 4), (3 * S, 2)]  # the loosening stays on record
+    assert got == [(0, 5), (S, 3), (2 * S, 4), (3 * S, 2)]  # each counts from its save (D156)
 
 
 def test_a_limit_loosened_before_it_is_reached_counts_from_then_on():

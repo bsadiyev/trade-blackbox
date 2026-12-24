@@ -204,6 +204,11 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `lock.day_versions` turns the day's `alert_settings` records into the settings the day ran with and since when
   (D105). `AlertSession` applies them between the frames, as it does the day plan; `Engine.reached` names the rules that
   already ended the day, which keep their settings. `record` and `alerts --replay` use the same functions.
+- A rule judges while it is on (D156). `AlertSession.apply_plans` first closes everything that came before a change, then
+  applies it. A `Rule` keeps the versions of its settings: `as_of` judges by those of the event's own time, also what is
+  learned late, `comes` and `runs_out` count its timers through them, and `look` counts the day as it stands when a rule was
+  turned on or changed. After a break in the recording that look waits until the stream has told what was missed. A pause
+  that has begun is a `Pause` with its own numbers, and a rule that is off still reports entries in it (`held`).
 - `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
   or, at a day's first start, against the settings of the day before when that marks the day. Nothing is held before the
   first trade in the trader's folder: `lock.traded` looks for it in the tables of fills, then in the logs (D140).

@@ -347,6 +347,7 @@ def test_rules_view_reads_the_trader_limits():
         "no_stop_alert_sec": None,
         "base_risk_usd": None,
         "risk_limit_usd": None,
+        "judged_since": {},
         "plan": [],
         "loosened": [],
         "locked": True,

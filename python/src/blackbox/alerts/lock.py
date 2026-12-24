@@ -14,10 +14,11 @@ change waits. Sounds are not rules and always apply, a rule's own mark "Sound" t
 summary always applies.
 
 The trader may turn the lock off (`[lock]`, D105): from the next trading day on; turned on, it
-holds at once. Without it a looser rule applies at once too, but only forward: `day_versions` gives
-the settings the day ran with and since when, so what was broken before stays broken. Three things
-wait for the next trading day either way: the second recipient turned off, `after_violations` made
-looser, and the outcome bands, so that one day is measured with one measure.
+holds at once. Without it a looser rule applies at once too. Every change counts from the moment it
+was saved, the stricter ones as well (D156): `day_versions` gives the settings the day ran with and
+since when, so what was broken before stays broken, and what was no break does not become one.
+Three things wait for the next trading day either way: the second recipient turned off,
+`after_violations` made looser, and the outcome bands, so that one day is measured with one measure.
 
 It starts with the first trade ever recorded in the trader's folder (`traded`, D140): until then
 no rule has judged anything, so every change applies at once and none is on the day's record.
@@ -286,15 +287,15 @@ def settings_for_new_day(new: Settings, log_path: Path) -> tuple[Settings, dict[
     effective, changes, first = in_force(new, None, log_path)
     record = effective.config_record()
     del record["type"]
-    return effective, {"effective": record, "first": first, "changes": changes}
+    return effective, {"effective": record, "first": first, "new_day": True, "changes": changes}
 
 
 def day_versions(records: Iterable[dict]) -> list[tuple[int, Settings]]:
     """The settings a day ran with, oldest first, each with the PC time it applies from (D105).
 
-    A change that only tightens replaces the version before it, so the whole day is judged by the
-    stricter rules. A rule loosened during the day, or the lock turned on, begins a new version;
-    after one, every later change does as well, so that the loosening stays on record."""
+    A change during the day begins a version, whichever way it goes: a rule judges while it is on
+    (D156). The settings of a new day, a change before the first trade ever (D140) and one that no
+    rule judges by, as where its alerts go, replace the version before them."""
     out: list[tuple[int, Settings]] = []
     for rec in records:
         frame = rec.get("frame")
@@ -307,10 +308,12 @@ def day_versions(records: Iterable[dict]) -> list[tuple[int, Settings]]:
         if settings is None or not isinstance(recv, int):
             continue
         settings.source = str(effective.get("source") or settings.source)
-        changed = [c for c in frame.get("changes") or [] if c.get("applied")]
-        begins = any(c["direction"] == "looser" or c.get("section") == "lock" for c in changed)
-        if out and not begins and len(out) == 1:
-            out[0] = (out[0][0], settings)
+        begins = any(
+            c.get("applied") and c["direction"] != FREE and c.get("section") != "telegram"
+            for c in frame.get("changes") or []
+        )
+        if out and (not begins or frame.get("first") or frame.get("new_day")):
+            out[-1] = (out[-1][0], settings)
         else:
             out.append((recv, settings))
     return out
