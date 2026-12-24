@@ -90,6 +90,25 @@ def test_an_entry_breaks_a_pause_at_once_without_i_am_back():
     assert pause(early, press, start + 30 * MIN) == "0 of 1"  # a later press does not mend it
 
 
+def test_a_pause_of_copies_is_one_pause():
+    """D150: the loss was copied to three accounts, so each of them started the same pause."""
+    copies = [trade(n, 1, T + n * 300) for n in (1, 2, 3)]
+    feed = [
+        alert(T + 2 * MIN + n * 900, "loss_streak", "pause", account=n, countdown_sec=300)
+        for n in (1, 2, 3)
+    ]
+    back = [{"kind": "back", "recv_ms": T + 9 * MIN, "server_ms": T + 9 * MIN}]
+
+    def pause(trades, *more):
+        return got(view(trades), [*feed, *more], back, 0.0, T + 30 * MIN)["pause"][1]
+
+    assert pause(copies) == "1 of 1"
+    assert pause([*copies, trade(3, 2, T + 4 * MIN)]) == "0 of 1"  # an entry on any account
+    # a second one on the same account is another pause, however soon
+    again = alert(T + 2 * MIN + 4000, "loss_streak", "pause", countdown_sec=300)
+    assert pause(copies, again) == "2 of 2"
+
+
 def test_each_pause_broken_in_a_row_counts():
     trades = [trade(1, n, T + 10 * n * MIN) for n in range(4)]
     feed = [

@@ -194,6 +194,27 @@ def test_the_alert_list_does_not_give_the_numbers_of_one_account_to_all():
     )
 
 
+def test_entries_on_other_accounts_say_what_they_followed():
+    """D150: each message names two accounts, so no one of them can stand for all."""
+
+    def feed(*reasons):
+        return {
+            n: f"Entry on account {n} {reasons[n % len(reasons)]} on account {n + 10}"
+            for n in range(1, 8)
+        }
+
+    after, pause = "after a limit", "during a pause"
+    for reasons, text in (
+        ((after,), "Entry on another account after a limit"),
+        ((pause,), "Entry on another account during a pause"),
+        ((after, pause), "Entry on another account during a pause or a limit"),
+    ):
+        said = feed(*reasons)
+        assert tags(9, said, "cross_account") == [f"Accounts 1–7: {text}"]
+        rows = [alert(T + n, "cross_account", account=n, message=m) for n, m in said.items()]
+        assert [a["text"] for a in alert_rows(rows)] == [text]
+
+
 # --------------------------------------------------------------------------- the rows and the table
 
 

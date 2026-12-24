@@ -12,7 +12,7 @@ from typing import Any
 
 from .alerts.layout import duration
 from .breaks import by_rules
-from .session import _group_copies, fmt_usd, pauses, press_time
+from .session import _group_copies, fmt_usd, pause_groups, pauses, press_time
 
 URGE_WINDOW_MS = 10 * 60_000  # an entry this soon after an urge press follows it (D58)
 
@@ -78,13 +78,14 @@ def kept(
         fact("stop", "Stop at entry", ok, sum(seen))
 
     # an entry breaks a pause at once, pressed "I'm back" or not; one still running and not broken
-    # is not counted yet (D115)
+    # is not counted yet (D115); one that copies started on several accounts is one (D150)
     held = broke = 0
-    for p in pauses(feed, presses, offset):
-        until = p["released_ms"] if p["released_ms"] is not None else float("inf")
-        if any(p["start_ms"] < e < until for e in entries):
+    for g in pause_groups(pauses(feed, presses, offset)):
+        ends = [p["released_ms"] if p["released_ms"] is not None else float("inf") for p in g]
+        spans = [(p["start_ms"], until) for p, until in zip(g, ends, strict=True)]
+        if any(start < e < until for start, until in spans for e in entries):
             broke += 1
-        elif until <= now and until != float("inf"):
+        elif max(ends) <= now and max(ends) != float("inf"):
             held += 1
     fact("pause", "Pause kept", held, held + broke)
 
