@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — The middle mode is called Steady
+- The three planned modes are Flexible, Steady and Strict (D153): `docs/vision.md`, `docs/roadmap.md` and the README have
+  the new name. What the mode does is the same: a looser rule waits for the next trading day.
+
 ### 2026-12-24 — The sound stays after a reload
 - The session screen of the website keeps its sound after F5 and Ctrl+R (D152). Before, each reload silenced it until the
   next click, and a large notice said so.

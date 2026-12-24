@@ -129,16 +129,16 @@ has passed after parts D and E.
 | 0.4.16 | 2026-12-24 | Today's plan in sections, by the trader's clock (D145); the market list starts with the trader's and the most traded markets (D144); one account alone on the session screen (D143); pauses, risk and stop counted right after the day is over (D142); the risk of all positions in an account's block |
 | 0.4.17 | 2026-12-24 | Every result is of one account, on the session screen, in the check-out and in the day report (D147, D150); a short session screen with many accounts (D149); a start that does not read the prices, and a day of prices read about three times faster (D146); what the tool is for, in one page (D148) |
 
-## Three modes: Flexible, Balanced, Strict — next
+## Three modes: Flexible, Steady, Strict — next
 
 One strictness for everybody frightens a new trader away or gives way on a bad day. The trader chooses how firmly the
-rules hold: until they change their mind, until tomorrow or for a week. A mode changes only that, and the lockout in
-Strict is a part of it. Which rules are on, and their numbers, stay the trader's own, a rule that is on works in full
-in every mode, and recording and counting are the same in all three.
+rules hold: until they change their mind, until tomorrow or for a week. A mode changes only that, step 2 ("Hold") of the
+cycle in [vision.md](vision.md), and the lockout in Strict is a part of it. Which rules are on, and their numbers, stay
+the trader's own, a rule that is on works in full in every mode, and recording and counting are the same in all three.
 
 - **Flexible**: every change applies at once. For a trader who wants to see first how they trade, and for one who
   wants no lock. A limit that was reached and a day that was ended still hold until midnight in New York.
-- **Balanced**: the settings lock as it is today. A stricter rule applies at once, a looser one waits for the next
+- **Steady**: the settings lock as it is today. A stricter rule applies at once, a looser one waits for the next
   trading day. The mode has no minimum time.
 - **Strict**: for a trader who wants the rules to hold. It is turned on for a week at least, so that nobody jumps
   between modes. The account lockout (below) is a required part of it once it is built. From then on Strict needs a
@@ -147,9 +147,9 @@ in every mode, and recording and counting are the same in all three.
 | Step | What | Status |
 |---|---|---|
 | 1. Only the rules that are on | With no rule on, the screens and the report say that they record: facts, no praise and no blame. "Kept" names only rules that are on. After "End the day" every new entry is reported | next |
-| 2. Flexible and Balanced | The mode takes the place of the switch of the settings lock. A new built-in rule comes switched off | planned |
+| 2. Flexible and Steady | The mode takes the place of the switch of the settings lock. A new built-in rule comes switched off | planned |
 | 3. "How you trade" | In every mode the main habits are counted from the recording, and a habit without a rule raises no alert. After five days with trades a page shows which habits repeat, in how many cases, and how those trades ended. Until then the day reports are there from the first day | planned |
-| 4. The first question | A new trader is asked whether they know their rules. "Yes" leads to Balanced and the first rules (D140), "Not yet" to Flexible and the recording. Until the answer no rule is on, and the screen says so | planned |
+| 4. The first question | A new trader is asked whether they know their rules. "Yes" leads to Steady and the first rules (D140), "Not yet" to Flexible and the recording. Until the answer no rule is on, and the screen says so | planned |
 | 5. Strict | The week, with its last day on the screens | planned, while the small beta runs |
 
 Recommended rules come later, from "Behavior profile and weekly review".
