@@ -42,7 +42,8 @@ Sources: <https://docs.myfundedperpetuals.com> (index: `/llms.txt`, spec: `/open
   `position_side_after` (`long`/`short`/`flat`), `position_size_after`, `side`, `order_type`, `market_id`, `symbol`.
 - Bracket orders: `parent_order_id`, `bracket_role` (`take_profit` / `stop_loss`), `take_profit_order_id`, `stop_loss_order_id`.
   Canceled: `cancel_reason`. Rejected: `reject_reason`, `reject_rule_id`.
-- The stream does **not** carry equity or rule room — those come from `GET /v1/accounts/{id}`.
+- The stream does **not** carry equity or rule room — those come from `GET /v1/accounts/{id}`. The loss limits
+  themselves were seen in a snapshot later: "account limits on the stream", 2026-12-19.
 - `seq` starts at 1, +1 per snapshot and event frame. `hello`, `heartbeat`, `pong`, `notice`, `error` have no `seq`.
 - Resume: `?resume=<stream_id>&last_seq=<seq>&since=<time>`. Same stream held ~60 s (`resumed: true`, no snapshot).
   Otherwise new stream: replace state with snapshots, replayed events flagged `"replay": true`, window ~100 s,
@@ -477,7 +478,20 @@ a stop and a target made in the breaks. `python/tests/test_missed_events.py` fol
 - **An entry order keeps `attached_stop_loss_price`** after its stop was moved: 5 of 5 such entries, read again over REST later.
 - No account frame came with a `time` earlier than a heartbeat received before it (524 frames).
 
+## Seen in sandbox — account limits on the stream, 2026-12-19
+
+Fixture `btc_2026-12-19.jsonl.gz`. The fixtures of 2026-12-02 and 2026-12-05 do not have these fields.
+
+- `snapshot.account.risk_limits` of the active evaluation account: `daily_loss_floor` and `max_drawdown_floor` in USD of
+  balance, `remaining_profit`, and `requirements` with `daily_loss_pct`, `max_drawdown_pct`, `profit_target_pct`. There
+  the floor was the balance less 4% of the starting balance.
+- The snapshot of an account with `status` `failed` has no `risk_limits`.
+- Equity and the room left are still not on the stream.
+
 ## Open questions
+
+17. `risk_limits` (2026-12-24): does a stream that stays open get the new `daily_loss_floor` after midnight in New York,
+    and is the field there on live? Check on recorded days before anything relies on it.
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
 2. ~~Stream fill id vs REST item id~~ — closed 2026-12-03: stream `fill.id` = `fill.order_id` = REST item `id`

@@ -1,7 +1,8 @@
 # Working rules for this repository
 
 Trade Blackbox is a read-only trade recorder and behavior alert tool for discretionary traders: `python/` is the
-product, `quantower/` the original C# modules. `docs/roadmap.md` says which stage is current.
+product, `quantower/` the original C# modules. `docs/roadmap.md` says which stage is current, `docs/vision.md` which
+principles and words every screen and text follows.
 
 ## Language
 
