@@ -334,8 +334,8 @@ browser ── HTTPS ── Caddy or nginx ── website ──(local socket)�
   D70). It starts, restarts and stops a worker per key, each under its trader's own user (`site/isolation.py`, D81), and
   in Docker moves them to a new release while no position is open (`site/releases.py`, D82).
 - Worker (`blackbox worker`): `record --unattended` with `companion.py` beside it, which applies what the trader did on the
-  website (`inbox.py`), decides which prices to record (`prices.py`, `session_markets.py`, D76) and writes the session
-  screen's view, `view.json`.
+  website (`inbox.py`), decides which prices to record (`prices.py`, `session_markets.py`, D76), reads what was traded in each
+  market for the order of the market list (`market_volume.py`, D144) and writes the session screen's view, `view.json`.
 - Design, threats and stages: [hosted.md](hosted.md). Install: [docker.md](docker.md), [server.md](server.md).
 
 ## Pricing policy for excursions

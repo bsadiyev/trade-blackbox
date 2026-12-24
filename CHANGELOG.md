@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — The market list starts with your markets and the most traded ones (D144)
+- On the website the markets on the day plan are no longer listed by name. First come the markets of your last sessions,
+  then the others by what was traded in them in 24 hours: BTC, ETH and so on. A market the firm sends no volume for
+  stands at the end, by name.
+- The volumes come from the firm's market data stream. The recording on the server reads them once after the market
+  list, on a connection of its own, so the recording of prices is not touched. When they cannot be read, the list stays
+  as it was.
+- `docs/api-notes.md` has the channel `marketStats` as it was seen on the sandbox. New fields of `markets.json` and two
+  new `meta` lines are in `docs/data-schema.md`. The Windows program does not change.
+
 ### 2026-12-24 — Roadmap: three modes, and where the account lockout belongs
 - `docs/roadmap.md` has the plan for three modes, strict, balanced and free. A mode changes how firm the rules are, not
   which rules are on. Free only watches and then recommends rules.

@@ -433,6 +433,26 @@ A probe script on the market socket alone (no account), 160 s: `sub` `composite:
 
 The recorder therefore logs an `unsubscribe` when it sends it (D76): there is nothing to wait for.
 
+## Seen in sandbox — volumes of the markets, 2026-12-24
+
+A probe script on the market socket alone (no account), 25 s: `GET /v1/markets?venues=all`, then `marketStats` for every
+market of the answer, one `sub` per provider and 32 symbols. Fixture: `market_stats_2026-12-24.jsonl.gz`, the same read
+by the recorder ten minutes later: the list, its 14 frames and 72 volumes (`xyz:SP500` is not in the form `provider:coin`).
+
+- **sandbox:** the list has 79 markets now (110 on 2026-12-03, 107 on 2026-12-11): `binance` 71, `veranta` 6,
+  `composite` 1, `hyperliquid` 1. No symbol stands twice. Gold is `XAU`, silver `XAG`.
+- **sandbox:** `marketStats` is answered like `ticks`: `sub_ok`, one or more `events` frames, `snapshot_end`. All six
+  subscriptions were complete 1.4 s after the connection was opened, 17 frames, 40 KB. Without an `unsub` it goes on.
+- **sandbox:** an event has `type` (`marketStats`), `provider`, `symbol` (the coin), `markPx`, `change24hPct`,
+  `openInterestUsd`, `dayNtlVlm`, the funding fields, `time`, `receivedAt`. The statistics are JSON numbers.
+- **doc:** an event is a patch: a field that is left out keeps its value, `null` clears it.
+- **sandbox:** `dayNtlVlm` came for 73 markets, before the `snapshot_end` of their subscription. The six currency pairs of
+  `veranta` sent no event at all. Its size fits the traded volume of 24 hours in USD (BTC 11.1 billion).
+- **doc:** at most 256 subscriptions per connection, 32 symbols in one; new connections from one address and
+  connections per key are limited.
+
+The worker of the hosted version reads it once after the market list, for the order of the picker (D144).
+
 ## Seen in sandbox — replay after a break, 2026-12-22
 
 Not a fixture. One steady account stream and three that were cut and opened again (30 s and 70 s away), one trade with

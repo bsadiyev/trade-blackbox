@@ -33,6 +33,7 @@ from .rawlog import RawLog
 from .reconnect import NETWORK_CAP_S, Backoff, Sleep
 
 CHANNEL = "ticks"
+MAX_SYMBOLS = 32  # in one `sub` (the firm's docs)
 CLOSE_INVALID_KEY = 4001
 CLOSE_KEY_REQUIRED = 4002
 FATAL_HTTP = (400, 401, 403)
@@ -56,21 +57,27 @@ def parse_market(text: str) -> Market:
     return Market(match.group(1), match.group(2))
 
 
-def subscribe_messages(markets: list[Market]) -> list[dict]:
-    """One `sub` per provider: symbols x providers in one message would be a cross product."""
+def subscribe_messages(markets: list[Market], channel: str = CHANNEL) -> list[dict]:
+    """One `sub` per provider and MAX_SYMBOLS symbols: symbols x providers in one message would be
+    a cross product."""
     by_provider: dict[str, list[str]] = {}
     for m in markets:
         symbols = by_provider.setdefault(m.provider, [])
         if m.symbol not in symbols:
             symbols.append(m.symbol)
+    parts = [
+        (provider, symbols[at : at + MAX_SYMBOLS])
+        for provider, symbols in by_provider.items()
+        for at in range(0, len(symbols), MAX_SYMBOLS)
+    ]
     return [
         {
             "op": "sub",
             "id": i,
-            "channel": CHANNEL,
+            "channel": channel,
             "payload": {"symbols": symbols, "providers": [provider]},
         }
-        for i, (provider, symbols) in enumerate(by_provider.items(), start=1)
+        for i, (provider, symbols) in enumerate(parts, start=1)
     ]
 
 
