@@ -130,8 +130,10 @@ in the program and, once a key is connected, on the website.
 - In the program the sounds play while recording runs, also with the browser closed. Your own `.wav` files can be set
   at the bottom of the card.
 - On the website the session screen plays them, so keep its page open; it may be in the background. A browser allows
-  sound only after a click on the page: until then a line at the top says so. A phone stops the page when its screen is
-  off, and the sounds with it.
+  sound only after a click or a tap: turning a sound on in **Settings** is one, and so is the menu. The sound stays after
+  F5 and Ctrl+R. After the browser's own reload button, or a page pulled down on a phone, press the page once. If an
+  alert comes before that, a line at the top says that it had no sound.
+- A phone stops the page when its screen is off, and the sounds with it.
 
 ### 1. Before: the day plan
 

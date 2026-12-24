@@ -495,3 +495,15 @@ def test_the_card_has_every_sound_with_its_file_and_its_gap():
     assert {k.name: others.get(k.name, k.name) for k in KINDS} == {k.name: k.sound for k in KINDS}
     own = re.findall(r'\["(\w+)", "[^"]+"\]', re.search(r"FILES = \[(.*?)\n  \];", page, re.S)[1])
     assert sorted(own) == sorted(SOUNDS)
+
+
+def test_a_reload_keeps_the_sound_and_the_notice_waits_for_an_alert():
+    """The page answers F5 and Ctrl+R itself, or the browser forgets that it may sound; the notice
+    is for an alert that nobody heard, not for every reload (D152)."""
+    page = (WEB / "sounds.js").read_text("utf-8")
+    keys = re.search(r'addEventListener\("keydown", \(e\) => \{(.*?)\n    \}\);', page, re.S)[1]
+    assert 'e.key === "F5"' in keys and 'e.code === "KeyR"' in keys
+    assert keys.index("e.preventDefault()") < keys.index("location.reload()")
+    # the name stays: for an hour after an update a browser may keep the script of the old version
+    assert "blocked: () => missed && " in page
+    assert "sounds.blocked()" in (WEB / "session.html").read_text("utf-8")

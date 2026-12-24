@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — The sound stays after a reload
+- The session screen of the website keeps its sound after F5 and Ctrl+R (D152). Before, each reload silenced it until the
+  next click, and a large notice said so.
+- The notice now comes only when an alert came without its sound, for example after the browser's own reload button. Any
+  click, tap or key on the page turns the sound on, and the notice goes.
+
 ### 2026-12-24 — A page opens in one step
 - Going from one section to another no longer jumps (D151). The header, the menu and the clock stand still, and the page
   below shows itself complete with its first data; before, empty cards came first and moved when the numbers arrived.
