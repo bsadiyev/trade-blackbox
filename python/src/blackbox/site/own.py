@@ -163,7 +163,7 @@ class Own:
         }
 
     def _market_choices(self) -> list[dict[str, Any]]:
-        from ..session_markets import read_markets
+        from ..session_markets import offered_markets
 
         return [
             {
@@ -172,8 +172,7 @@ class Own:
                 "provider": m.get("provider"),
                 "default_venue": m.get("default_venue") is True,
             }
-            for m in read_markets(self.folder)
-            if m.get("supported") is True
+            for m in offered_markets(self.folder)
         ]
 
     # ---- the session screen

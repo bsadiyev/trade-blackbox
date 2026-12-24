@@ -42,8 +42,10 @@ from blackbox.alerts.sound import Sound
 from blackbox.companion import Companion
 from blackbox.dashboard import write_report
 from blackbox.days import trading_day
+from blackbox.market_volume import volumes_of
 from blackbox.rawlog import RawLog
 from blackbox.rebuild import read_log, rebuild_file
+from blackbox.session_markets import write_markets, write_volumes
 from blackbox.site.accounts import Accounts, MailQueue
 from blackbox.site.box import Box, load_key
 from blackbox.site.connect import KeyService
@@ -59,6 +61,7 @@ LOGS = [
     ROOT / "python" / "tests" / "fixtures" / "scenario_2026-12-05.jsonl.gz",
     ROOT / "python" / "tests" / "fixtures" / "btc_2026-12-19.jsonl.gz",
 ]
+MARKETS = ROOT / "python" / "tests" / "fixtures" / "market_stats_2026-12-24.jsonl.gz"
 EMAIL = "preview@example.test"
 MY_START_SEC = 330  # the recording under /my/ begins here in its day: trades and a pause
 
@@ -169,6 +172,17 @@ class Worker(threading.Thread):
         asyncio.run(loop())
 
 
+def market_list(folder: Path, now: int) -> None:
+    """The firm's markets and their volumes, as a worker writes them for the day plan (D144)."""
+    volumes: dict[str, float] = {}
+    for rec in read_log(MARKETS):
+        if rec["src"] == "rest":
+            write_markets(folder, rec["frame"]["body"]["data"], now)
+        elif rec["frame"]["type"] == "market_stats":
+            volumes.update(volumes_of(rec["frame"]["frame"]))
+    write_volumes(folder, volumes, now)
+
+
 def build(
     home: Path,
     url: str,
@@ -205,6 +219,7 @@ def build(
         past.write_text("".join(json.dumps(r) + "\n" for r in first.records), "utf-8")
         rebuild_file(past, folder, first.day)
         write_report(past, folder, first.day)
+    market_list(folder, now)
     worker = Worker(days.get(my_day, first), folder, inputs, my_start, new)
 
     demos = Demos(home, day=first)

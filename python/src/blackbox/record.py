@@ -20,13 +20,14 @@ from .accounts import META as ACCOUNTS_META
 from .accounts import Accounts
 from .alerts.engine import PLAN_META
 from .days import trading_day, trading_day_start_ms
-from .market_stream import Market, MarketStream
+from .market_stream import Market, MarketStream, parse_market
+from .market_volume import RETRY_S, TRIES, read_volumes, wait_before
 from .prices import Prices
 from .rawlog import RawLog, last_heard, now_ms
 from .reconnect import Sleep
 from .rest import RestReader
 from .risk_poll import HOURLY_CAP, RiskPoller
-from .session_markets import write_markets
+from .session_markets import read_markets, volumes_read_ms, write_markets, write_volumes
 
 if TYPE_CHECKING:
     from .alerts.live import LiveAlerts
@@ -170,9 +171,33 @@ async def record(
                 return
             account_ids, fills_again = fills_again, None
 
+    async def volumes_once() -> None:
+        # What was traded in each market (D144): only the order of the website's list needs it.
+        wait = wait_before(volumes_read_ms(data_dir), log.clock())
+        if wait is None:
+            return
+        await sleep(wait)
+        for attempt in range(TRIES):
+            if attempt:
+                await sleep(RETRY_S)
+            listed = [
+                parse_market(m["market"]) for m in read_markets(data_dir) if m.get("supported")
+            ]
+            if not listed:
+                return
+            volumes, error = await read_volumes(endpoints.market_data, api_key, listed, log)
+            log.meta("market_volume", markets=len(volumes), error=error)
+            status(f"market volumes: {len(volumes)} read{f' ({error})' if error else ''}")
+            if volumes and (error is None or attempt == TRIES - 1):
+                with contextlib.suppress(OSError):
+                    write_volumes(data_dir, volumes, log.clock())
+            if error is None:
+                return
+
     async def markets_every_day() -> None:
         # The market list at start and again on each new trading day: the website's market picker
         # reads it, and every day's log carries it (D54, D116). A failed read is retried.
+        volumes_task: asyncio.Task | None = None
         with contextlib.suppress(Exception):
             await accounts_task  # the base URL may change there (api-notes, question 1)
         while True:
@@ -181,6 +206,9 @@ async def record(
             if count is not None and prices:  # the website's market picker
                 with contextlib.suppress(OSError):
                     write_markets(data_dir, rest.market_list, now)
+                if volumes_task is None or volumes_task.done():
+                    volumes_task = asyncio.create_task(volumes_once(), name="market-volumes")
+                    tasks.append(volumes_task)
             if count is None:
                 status(f"markets: not read; again in {MARKETS_RETRY_SEC} s")
                 await asyncio.sleep(MARKETS_RETRY_SEC)

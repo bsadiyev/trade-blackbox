@@ -43,6 +43,15 @@ def test_market_stream_uses_the_key_only_in_the_auth_header():
     ]
 
 
+def test_market_volumes_use_the_key_only_in_the_auth_header():
+    text = (SRC / "market_volume.py").read_text(encoding="utf-8")
+    uses = [ln.strip() for ln in text.splitlines() if "api_key" in ln]
+    assert uses == [
+        "url: str, api_key: str, markets: list[Market], log: RawLog, *, wait_s: float = WAIT_S",
+        'headers = {"Authorization": f"Bearer {api_key}"}',
+    ]
+
+
 def test_telegram_posts_only_to_the_bot_api():
     from blackbox import telegram
 

@@ -22,7 +22,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `first_rules.json` | that the trader has chosen the first rules (`chosen_ms`) and the `answers` to the three questions, each with whether it was pressed or left as offered (D140); beside `alerts.toml` | implemented |
 | `sounds_muted.json` | "Mute" on the session screen: the ids of the causes whose repeating sound is silenced (D134). Replaced whole; ids of causes that are gone are dropped | implemented |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
-| `markets.json` | the worker of the hosted version, after each `GET /markets` | implemented (stage H4 part C3, D76) |
+| `markets.json` | the worker of the hosted version, after each `GET /markets` and each read of the volumes | implemented (stage H4 part C3, D76, D144) |
 
 CSV: UTF-8, header row, `,` separator. Times ISO 8601 UTC with milliseconds (`...Z`), taken from the
 server, never from the PC clock. Numbers in plain decimal, at most 8 decimals. Empty cell = unknown.
@@ -85,6 +85,8 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `subscribe` | `stream`, `message` (the `sub` message sent); since D76 with markets changed while recording also `market` (`provider:COIN`) and `reason` (`session`, `position`, since D125 `traded`: why it was wanted when it was subscribed) | After each subscribe on the market socket. With `market`: one market per `sub`, so it can be dropped alone |
 | `unsubscribe` | `stream`, `market`, `message` (the `unsub` sent), `until_ms` (server time of the newest account frame: the market was needed up to then, or null) | A market is dropped (D76). The firm sends no answer to an `unsub`, so it is logged when sent |
 | `idle` | `stream` (`market`) | No market is wanted: the market socket is closed until one is (D76) |
+| `market_stats` | `frame`: one frame of the `marketStats` channel, exactly as received | The worker of the hosted version reads the volumes of the markets (D144). Not a `market` line: those are prices |
+| `market_volume` | `markets` (how many volumes came), `error` (why the read ended early, or null) | After each such read |
 | `price_file` | `part` (the `<NN>` of the file) | A price file is opened, before its first price (D128). A reader that finds this line and no such file knows that the prices are gone |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
@@ -410,7 +412,9 @@ its markets; with or without it, the market of every open position and the three
 
 `markets.json` (D76): `recv_ms` and `markets`, the list the website's picker offers, from the newest `GET /markets`:
 per market `market` (`provider:coin`), `provider`, `symbol` (the short name), `coin` (the stream name),
-`default_venue`, `supported` (false for a coin `provider:coin` cannot carry). Replaced whole.
+`default_venue`, `supported` (false for a coin `provider:coin` cannot carry) and `day_volume_usd` (D144: what was traded
+in 24 hours, null when the firm sends none). `volume_ms` is the time the volumes were read, null before the first read.
+Replaced whole.
 
 ## Presses: `presses_<day>.jsonl`
 

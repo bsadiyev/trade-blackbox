@@ -100,7 +100,7 @@ shown.*
 | What it uses | What for |
 |---|---|
 | **Account stream** (WebSocket) | Fills, orders and positions as they happen: every trade is rebuilt from them, and the alerts run on them. Resumes after an outage |
-| **Market data stream** (WebSocket) | Prices between the fills: how far a trade went against you and for you (MAE / MFE), open risk now |
+| **Market data stream** (WebSocket) | Prices between the fills: how far a trade went against you and for you (MAE / MFE), open risk now. On the website also what was traded in each market in 24 hours, for the order of the market picker |
 | **REST** `GET /accounts`, `/accounts/{id}` | The list of accounts and risk snapshots, kept in the log |
 | **REST** `GET /fills` | Fills missed during an outage |
 | **REST** `GET /markets` | The market picker |
