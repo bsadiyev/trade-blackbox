@@ -355,14 +355,18 @@ class Site:
         html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         html = html.replace("__BLACKBOX_VERSION__", __version__)
+        env = None
         if session is not None:
             own = self.keys.own(session)
             env = own.key_env() if own is not None else None
             menu = account_menu(session.email, env) + CASING_SCRIPT
             html = html.replace("<!--ACCOUNT_MENU-->", menu)
-        # on the account page: the bar to the trader's own pages, shown once a key is connected;
-        # with a key the account page is the trader's Settings tab
-        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "settings", hidden=True))
+        # on the account page: the bar to the trader's own pages and REC, shown with a key, when the
+        # account page is the trader's Settings tab; here and not by the script, so that the bar
+        # does not push the page down (D151). The script follows a key connected or taken away
+        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "settings", hidden=env is None))
+        if env is not None:
+            html = html.replace('id="rec" hidden>', 'id="rec">', 1)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp()
         return self._secure(response)

@@ -147,10 +147,16 @@ function tag(level, text) {
   return `<wa-badge variant="neutral" appearance="filled" pill>${t}</wa-badge>`;
 }
 
+// the clock runs from the first frame: on this device's time until a view brings the server's; the demo has its own
+function clock() {
+  const own = embedded || location.pathname.startsWith("/demo/") ? null : Date.now();
+  $("clock").textContent = `${clockAt(nowMs() ?? own)} NY`;
+}
+
 // ---- casing: REC and the strip that says what is wrong with the recording
 function casing() {
   const st = view.status, rec = $("rec"), strip = $("strip");
-  $("clock").textContent = `${clockAt(nowMs())} NY`;
+  clock();
   rec.classList.remove("is-gap", "is-off");
   rec.querySelector(".rec-label").textContent = "REC";
   strip.hidden = true;
@@ -730,11 +736,8 @@ function busy(text) {
 
 // between polls only the clocks move
 function tick() {
-  if (!view || !view.session) {  // the clock runs while the page waits; the demo's runs on its own time
-    if (!embedded && !location.pathname.startsWith("/demo/")) $("clock").textContent = `${clockAt(Date.now())} NY`;
-    return;
-  }
-  $("clock").textContent = `${clockAt(nowMs())} NY`;
+  clock();
+  if (!view || !view.session) return;
   const sig = view.session.signal;
   if (sig.level === "pause" && sig.pause) {
     const left = (sig.pause.end_ms - nowMs()) / 1000;
@@ -823,9 +826,9 @@ async function poll(again = true) {
     if (r.ok) {
       view = await r.json(); received = Date.now();
       keepMute();
-      $("stripes").classList.remove("is-loading");
       // the website's own recording: a trading day with no plan, no session and no entry opens the plan first
       if (view.own && view.plan_first && !planOffered(view.day)) { location.replace("../plan/"); return; }
+      $("stripes").classList.remove("is-loading");
       render();
       sound();
       if (sounds && view.sound && view.sound.repeat) wait = 1000;  // a repeat ends soon after its cause
@@ -844,7 +847,7 @@ async function poll(again = true) {
 }
 
 if (embedded) { view = embedded; $("stripes").classList.remove("is-loading"); render(); }
-else poll();
+else { tick(); poll(); }
 setInterval(tick, 1000);
 </script>
 </body>

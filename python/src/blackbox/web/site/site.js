@@ -201,7 +201,6 @@
       };
       window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
       go();
-      if (about()) $("fbText").focus({preventScroll: true});  // opened to write
 
       // ---- "Sign-in": a row opens its form under it, one at a time; Cancel and Escape close it and empty it
       const folds = {};
@@ -514,7 +513,8 @@
         go();
       });
 
-      await Promise.all([show(), showKey()]);
+      await Promise.all([show(), showKey()]).finally(() => $("stripes").classList.remove("is-loading"));
+      if (about() && document.activeElement === document.body) $("fbText").focus({preventScroll: true});  // opened to write
       if (keyed === null && section() === "sounds") location.replace("#connection");  // the key's state did not come
       go();
     },

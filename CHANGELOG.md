@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — A page opens in one step
+- Going from one section to another no longer jumps (D151). The header, the menu and the clock stand still, and the page
+  below shows itself complete with its first data; before, empty cards came first and moved when the numbers arrived.
+- The stripes under the header run only when the data takes longer than half a second. The page then shows what it has,
+  as before.
+- The scroll bar is always there, so the header no longer moves when a page is longer than the window. On the website's
+  Settings the menu is in the page from the start. On a phone the header has the same height on every page, and the clock
+  of Settings is on the right, as elsewhere.
+- The clock of the session screen also runs while nothing is recorded; it showed dashes.
+- On a day without a plan the website goes on to the plan without showing an empty screen first.
+
 ## [0.4.17] — 2026-12-24
 
 ### 2026-12-24 — New pictures, and the guides for 0.4.17
