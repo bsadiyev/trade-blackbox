@@ -192,7 +192,10 @@ def apply(data_dir: Path, item: Any, *, today: str, mute: Mute | None = None) ->
         plans.save(data_dir, plan, recv)
         return kind
     if kind == "no_session":
-        plans.save_no_session(data_dir, recv)
+        state, errors = plans.check_state(item.get("state"))
+        if errors:
+            raise InputError("bad state")
+        plans.save_no_session(data_dir, recv, state)
         return kind
     if kind == "checkout":
         day = item.get("day")

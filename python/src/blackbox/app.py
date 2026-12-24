@@ -672,39 +672,28 @@ class App:
         versions = read_plans(plan_path(self.store.settings().data_path(), day.isoformat()))
         return day, (versions[-1] if versions else None), first_fill_ms(log)
 
-    def plan_state(self) -> dict[str, Any]:
-        """What the plan screen shows (stage 10b, D55, the mock-ups A1-A5)."""
-        from datetime import timedelta
+    def _plan_close(self, day) -> dict[str, Any] | None:
+        """What ended the day for the key in use: from then on the plan is read only (D145)."""
+        from .presses import day_close, press_path, presses_in, read_presses
 
-        from .alerts.plan import STATE, form, last_plan, no_session_ms, plan_path
+        s = self.store.settings()
+        return day_close(
+            presses_in(read_presses(press_path(s.data_path(), day.isoformat())), s.env)
+        )
+
+    def plan_state(self) -> dict[str, Any]:
+        """What the plan page shows (stage 10b, D55, D145)."""
+        from .alerts.plan import last_plan, page_state, plan_path
         from .checkout import last_note
 
         data = self.store.settings().data_path()
         ceiling, locked, error = self._plan_ceiling()
-        day, today, first_ms = self._plan_now()
-        entered = first_ms is not None
-        last = None if today is not None else last_plan(data, day)
-        state = (today or {}).get("state") or {}
-        prior = day - timedelta(days=1)  # the market never closes: every day is a trading day
-        if today is not None:
-            source = "today"
-        elif last is not None:
-            source = "yesterday" if last["day"] == prior.isoformat() else "last"
-        else:
-            source = "settings"
+        day, _, first_ms = self._plan_now()
+        path = plan_path(data, day.isoformat())
+        close = self._plan_close(day)
         return {
-            "day": day.isoformat(),
-            "weekday": day.strftime("%a"),
+            **page_state(ceiling, locked, day, path, last_plan(data, day), first_ms, close),
             "enabled": self.store.settings().day_plan,
-            "source": source,
-            "last_day": last["day"] if last else None,
-            "saved_ms": today["recv_ms"] if today else None,
-            "entered": entered,
-            "first_fill_ms": first_ms or None,
-            "no_session_ms": no_session_ms(plan_path(data, day.isoformat())),
-            "rows": form(ceiling, today, last, entered, locked),
-            "locked": locked,  # false: a value may be looser than the rules (D105)
-            "state": {k: state.get(k) for k in STATE},
             "last_note": last_note(data, day),  # from the last check-out (stage 10c)
             "marked": self._marked(ceiling, data, day, self.store.settings().env),
             "error": error,
@@ -726,7 +715,9 @@ class App:
         from .alerts.plan import check, save
 
         ceiling, locked, _ = self._plan_ceiling()
-        _, latest, first_ms = self._plan_now()
+        day, latest, first_ms = self._plan_now()
+        if self._plan_close(day):
+            return 409, {"ok": False, "message": "The day is ended."}
         plan, errors = check(ceiling, body, latest, first_ms is not None, locked)
         if errors:
             return 400, {"ok": False, "message": "; ".join(errors)}
@@ -741,12 +732,16 @@ class App:
             message += " Recording started."
         return 200, {"ok": True, "message": message}
 
-    def plan_no_session(self) -> tuple[int, dict[str, Any]]:
-        """Note "No session today" in the day's plan file; nothing starts, nothing is judged."""
-        from .alerts.plan import save_no_session
+    def plan_no_session(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Note "No session today" and the answers about the trader's state in the day's plan file;
+        nothing starts, nothing is judged."""
+        from .alerts.plan import check_state, save_no_session
 
+        state, errors = check_state(body.get("state"))
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
         now = int(time.time() * 1000)
-        save_no_session(self.store.settings().data_path(), now)
+        save_no_session(self.store.settings().data_path(), now, state)
         return 200, {"ok": True, "message": "No session today, noted.", "at_ms": now}
 
     # ---- check-out (stage 10c, D56)
@@ -819,9 +814,13 @@ class App:
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route == "/api/record/start":
             plan_first = self.store.settings().day_plan and not self.store.problems()
-            if plan_first and self.recorder.state == "idle" and not self._plan_now()[1]:
-                # the first start of a trading day asks for the day plan (stage 10b, D55)
-                return 409, {"ok": False, "need_plan": True, "message": "Set the day plan first."}
+            if plan_first and self.recorder.state == "idle":
+                day, plan, _ = self._plan_now()
+                # the first start of a trading day asks for the day plan (stage 10b, D55); a day
+                # that was ended without one has none to make
+                if not plan and self._plan_close(day) is None:
+                    message = "Set the day plan first."
+                    return 409, {"ok": False, "need_plan": True, "message": message}
             reason = self.recorder.start()
             return (200 if reason is None else 409), {"ok": reason is None, "message": reason or ""}
         if route == "/api/plan/save":
@@ -829,7 +828,7 @@ class App:
         if route == "/api/checkout/save":
             return self.checkout_save(body)
         if route == "/api/plan/no-session":
-            return self.plan_no_session()
+            return self.plan_no_session(body)
         if route == "/api/record/stop":
             self.recorder.stop()
             return 200, {"ok": True, "message": "stopping"}

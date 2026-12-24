@@ -20,8 +20,9 @@ start for the deadline, the break and the warm-up. `state` is three 1-5 scales, 
 it is stored, never judged. The engine applies a version from its `recv_ms` on (PC time, as in
 the raw log), to that trading day only.
 
-"No session today" is a line of its own, `{"type": "no_session", "recv_ms": ...}`. It is not a
-plan: a later Start that day opens the plan again.
+"No session today" is a line of its own, `{"type": "no_session", "recv_ms": ...}`, with the answers
+under `state` when the trader gave any (D145). It is not a plan: a later Start that day opens the
+plan again.
 """
 
 from __future__ import annotations
@@ -30,15 +31,17 @@ import json
 import re
 import threading
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from ..accounts import DISPLAY_FILE
-from ..days import trading_day
+from ..days import NEW_YORK, trading_day, trading_day_start_ms
 from .engine import TEMPLATES, RuleSpec, params_id
-from .layout import duration
-from .params import Param, SettingsError, compare
+from .layout import line_for
+from .params import NO_MAX, Param, SettingsError, compare
+from .words import rule_title
 
 # What the plan may set, in the order of the form. Other settings stay as in alerts.toml.
 FIELDS: tuple[tuple[str, str], ...] = (
@@ -51,7 +54,8 @@ FIELDS: tuple[tuple[str, str], ...] = (
     ("scheduled_break", "after_min"),
     ("scheduled_break", "minutes"),
 )
-SESSION_TEMPLATES = ("session_deadline", "scheduled_break", "warmup")  # one start for all three
+# one start for all three, and what the page calls them
+SESSION_TEMPLATES = {"session_deadline": "session", "scheduled_break": "break", "warmup": "warm-up"}
 PLAN_TZ = "America/New_York"
 STATE = ("sleep", "pressure", "composure")
 STATE_RANGE = (1, 5)
@@ -205,8 +209,15 @@ def check(
         if start != kept and "start" in body:
             errors.append("session start: it can't move after the first entry")
         start = kept
+    state, wrong = check_state(body.get("state"))
+    return {"rules": rules, "start": start, "state": state}, errors + wrong
+
+
+def check_state(raw: Any) -> tuple[dict[str, int | None], list[str]]:
+    """The three answers as posted, each 1-5 or empty, and the problems."""
+    errors: list[str] = []
     state: dict[str, int | None] = {}
-    raw_state = body.get("state") if isinstance(body.get("state"), dict) else {}
+    raw_state = raw if isinstance(raw, dict) else {}
     for key in STATE:
         value = raw_state.get(key)
         if value is None or value == "":
@@ -219,7 +230,7 @@ def check(
             state[key] = value
         else:
             errors.append(f"{key}: a whole number {STATE_RANGE[0]}-{STATE_RANGE[1]}, or empty")
-    return {"rules": rules, "start": start, "state": state}, errors
+    return state, errors
 
 
 def _show(v: Any) -> str:
@@ -250,9 +261,15 @@ def save(data_dir: Path, plan: dict[str, Any], recv_ms: int) -> dict[str, Any]:
     return _append(data_dir, row)
 
 
-def save_no_session(data_dir: Path, recv_ms: int) -> dict[str, Any]:
-    """Note "No session today": a line of its own in the day's plan file."""
-    return _append(data_dir, {"type": "no_session", "recv_ms": int(recv_ms)})
+def save_no_session(
+    data_dir: Path, recv_ms: int, state: dict[str, int | None] | None = None
+) -> dict[str, Any]:
+    """Note "No session today": a line of its own in the day's plan file, with the answers about
+    the trader's state when there are any (D145)."""
+    row: dict[str, Any] = {"type": "no_session", "recv_ms": int(recv_ms)}
+    if any((state or {}).values()):
+        row["state"] = state
+    return _append(data_dir, row)
 
 
 def _lines(path: Path) -> list[dict[str, Any]]:
@@ -300,10 +317,20 @@ def read_plans(path: Path) -> list[dict[str, Any]]:
     return out
 
 
+def no_session(path: Path) -> dict[str, Any] | None:
+    """The day's last "No session today": `recv_ms` and `state`, or None."""
+    rows = [r for r in _lines(path) if r.get("type") == "no_session"]
+    if not rows:
+        return None
+    row = max(rows, key=lambda r: r["recv_ms"])
+    state = row.get("state") if isinstance(row.get("state"), dict) else {}
+    return {"recv_ms": row["recv_ms"], "state": {k: state.get(k) for k in STATE}}
+
+
 def no_session_ms(path: Path) -> int | None:
     """PC time of the day's last "No session today", or None."""
-    times = [r["recv_ms"] for r in _lines(path) if r.get("type") == "no_session"]
-    return max(times) if times else None
+    found = no_session(path)
+    return found["recv_ms"] if found else None
 
 
 def day_plan_on(data_dir: Path, default: bool | None = None) -> bool | None:
@@ -390,29 +417,42 @@ def first_fill_ms(log_path: Path) -> int | None:
 # --------------------------------------------------------------------------- the form
 
 
-def _num(x: float) -> str:
-    return f"{x:,.0f}".replace(",", " ") if float(x).is_integer() else f"{x:g}"
-
-
-def _input(spec: RuleSpec, param: str, value: Any, ceiling: Any, prev: Any, **extra) -> dict:
+def _input(spec: RuleSpec, param: str, value: Any, ceiling: Any, **extra) -> dict[str, Any]:
+    """One number of the form, described as on the Rules page (`layout`): the unit, the prefix and
+    what the page accepts."""
     p = _param(spec.template, param)
+    line = line_for(spec.name, spec.template, spec.settings)
+    f = next(f for f in line.fields if f.param == param)
     return {
         "id": f"{spec.name}.{param}",
         "rule": spec.name,
         "param": param,
         "kind": p.kind,
-        "min": p.min,
-        "max": p.max,
+        "min": p.min if f.least is None else f.least,
+        "max": None if p.max is None or p.max >= NO_MAX else p.max,
+        "above": f.above,
+        "whole": f.whole or p.kind == "int",
+        "seconds": f.seconds,
+        "prefix": f.prefix,
+        "unit": f.unit,
         "tighter": p.tighter,
         "off": p.off,  # the value that turns the rule off: from it, any other value is stricter
         "value": value,
-        "ceiling": ceiling,
-        "prev": prev,
-        "format": "number",
-        "prefix": "",
-        "width": 96,
+        "ceiling": ceiling,  # what the value may not be looser than: the rule, or the plan in force
+        "setting": spec.settings[param],
         **extra,
     }
+
+
+def rule_start(spec: RuleSpec, day: date) -> str | None:
+    """The start a rule itself has by the clock, in New York time on `day`; None: the first fill."""
+    s = spec.settings
+    if s.get("mode") != "time":
+        return None
+    moment = datetime.combine(day, time.fromisoformat(s["start"]))
+    local = s["timezone"] == "local"
+    moment = moment.astimezone() if local else moment.replace(tzinfo=ZoneInfo(s["timezone"]))
+    return moment.astimezone(NEW_YORK).strftime("%H:%M")
 
 
 def form(
@@ -421,54 +461,40 @@ def form(
     last: dict[str, Any] | None,
     entered: bool,
     locked: bool = True,
+    day: date | None = None,
 ) -> list[dict[str, Any]]:
-    """The rows of the plan screen, in the order of the mock-ups (A1).
+    """The rows of the plan page, each a rule with its title: `key`, `name`, `inputs`, and `words`
+    before the inputs where there are two.
 
-    Each row: `name`, `parts` (text, or the index of an input), `inputs`, `ceiling_text`, `note`.
     An input's `value` is today's plan, else the last plan within today's ceiling, else the
-    setting; its `ceiling` is the setting, or after the first entry the plan in force; `prev` is
-    the last plan's value, for "Stricter than yesterday's". Without the settings lock today's plan
-    may be looser than its ceiling; the last plan is still offered within it."""
+    setting; its `ceiling` is the setting, or after the first entry the plan in force. Without the
+    settings lock today's plan may be looser than its ceiling; the last plan is still offered
+    within it. The row `start` has the session start in New York time instead: `value` (null: the
+    rules' own), `fixed` (the start in the rules, null: the first trade) and `counts`, the rules
+    in force that count from it."""
     specs = _in_force(ceiling)
     _, now_vals = merge(specs, (today or {}).get("rules"), locked=locked)
     _, last_vals = merge(specs, (last or {}).get("rules"))
+    fresh = today is None and not entered
 
-    def values(spec: RuleSpec, param: str) -> tuple[Any, Any, Any]:
+    def number(spec: RuleSpec, param: str, **extra) -> dict[str, Any]:
         setting = spec.settings[param]
         in_force = (now_vals.get(spec.name) or {}).get(param, setting)
-        before = (last_vals.get(spec.name) or {}).get(param, setting) if last else None
-        if today is not None or entered:
-            value = in_force
-        elif last is not None:
-            value = before
-        else:
-            value = setting
-        return value, (in_force if entered else setting), (None if entered else before)
+        before = (last_vals.get(spec.name) or {}).get(param, setting)
+        value = before if fresh else in_force
+        return _input(spec, param, value, in_force if entered else setting, **extra)
 
     by_template: dict[str, list[RuleSpec]] = {}
     for s in specs:
         by_template.setdefault(s.template, []).append(s)
     rows: list[dict[str, Any]] = []
 
-    def row(key, name, inputs, parts, ceiling_text, note=""):
-        rows.append(
-            {
-                "key": key,
-                "name": name,
-                "inputs": inputs,
-                "parts": parts,
-                "ceiling_text": ceiling_text,
-                "note": note,
-            }
-        )
+    def row(key: str, spec: RuleSpec, inputs: list[dict], words: tuple[str, ...] = ()) -> None:
+        name = rule_title(spec.name if spec.template == "daily_limit" else spec.template)
+        rows.append({"key": key, "name": name, "inputs": inputs, "words": list(words)})
 
     for spec in by_template.get("size_vs_base", [])[:1]:
-        v, c, b = values(spec, "base_usd")
-        row(
-            "base", "Base risk per trade",
-            [_input(spec, "base_usd", v, c, b, prefix="$", width=120, unit="usd")],
-            [0], "off in your settings" if c == 0 else f"up to ${_num(c)}",
-        )  # fmt: skip
+        row("base", spec, [number(spec, "base_usd")])
     limits = sorted(
         by_template.get("daily_limit", []),
         key=lambda s: (
@@ -478,72 +504,74 @@ def form(
         ),
     )
     for spec in limits:
-        v, c, b = values(spec, "max")
-        count = spec.settings.get("count")
-        if count == "loss_r":
-            name, inp, parts, ceil = "Daily limit", {"unit": "r"}, [0, "R"], f"up to {_num(c)} R"
-        elif count == "loss_usd":
-            name, inp, parts = "Daily limit", {"prefix": "$", "width": 120, "unit": "usd"}, [0]
-            ceil = f"up to ${_num(c)}"
-        elif count == "trades":
-            name, inp, parts, ceil = "Daily trade limit", {}, [0, "trades"], f"up to {_num(c)}"
-        elif count == "breaks":
-            name, inp, parts = "Close the day after", {}, [0, "rule breaks"]
-            ceil = f"up to {_num(c)}"
-        else:
-            name, inp, parts = "Daily losing-trade limit", {}, [0, "losing trades"]
-            ceil = f"up to {_num(c)}"
-        row(f"limit.{spec.name}", name, [_input(spec, "max", v, c, b, **inp)], parts, ceil)
-    for spec in by_template.get("risk_zone", [])[:1]:
-        v, c, b = values(spec, "threshold")
-        row(
-            "risk_zone", "Risk zone",
-            [_input(spec, "threshold", v, c, b, prefix="$", width=120, unit="usd")],
-            [0, "per account"], f"up to ${_num(c)}",
-            "A typical good day. Past it, the day result is treated as a risk.",
-        )  # fmt: skip
-    for spec in by_template.get("loss_streak", [])[:1]:
-        lv, lc, lb = values(spec, "losses")
-        cv, cc, cb = values(spec, "countdown_sec")
-        row(
-            "pause", "Pause",
-            [_input(spec, "losses", lv, lc, lb), _input(spec, "countdown_sec", cv, cc, cb,
-                                                        format="seconds")],
-            [0, "losses in a row, then", 1],
-            f"at most {_num(lc)} losses, at least {duration(cc)}",
-        )  # fmt: skip
-    deadline = (by_template.get("session_deadline") or [None])[0]
-    timed = any(by_template.get(t) for t in SESSION_TEMPLATES)
+        row(f"limit.{spec.name}", spec, [number(spec, "max")])
+    for spec in by_template.get("session_deadline", [])[:1]:
+        row("session", spec, [number(spec, "minutes")])
+    timed = [s for t in SESSION_TEMPLATES for s in by_template.get(t, [])[:1]]
     if timed:
-        fresh = today is None and not entered
-        start = (last or {}).get("start") if fresh else (today or {}).get("start")
-        inputs: list[dict[str, Any]] = [
+        starts = [rule_start(s, day or date.today()) for s in timed]
+        rows.append(
             {
-                "id": "start",
-                "format": "time",
-                "value": start or "",
-                "disabled": entered,
-                "width": 96,
+                "key": "start",
+                "name": "Session start",
+                "inputs": [],
+                "value": ((last if fresh else today) or {}).get("start"),
+                "fixed": next((s for s in starts if s is not None), None),
+                "counts": [SESSION_TEMPLATES[s.template] for s in timed],
             }
-        ]
-        parts: list[Any] = ["from", 0]
-        ceil = "optional"
-        if deadline is not None:
-            v, c, b = values(deadline, "minutes")
-            inputs.append(_input(deadline, "minutes", v, c, b))
-            parts += ["for", 1, "min"]
-            ceil = f"up to {_num(c)} min"
-        row("session", "Session, NY", inputs, parts, ceil)
+        )
     for spec in by_template.get("scheduled_break", [])[:1]:
-        av, ac, ab = values(spec, "after_min")
-        mv, mc, mb = values(spec, "minutes")
-        row(
-            "break", "Break",
-            [_input(spec, "after_min", av, ac, ab), _input(spec, "minutes", mv, mc, mb)],
-            ["after", 0, "min, for", 1, "min"],
-            f"after {_num(ac)} min or sooner, {_num(mc)} min or longer",
-        )  # fmt: skip
+        row("break", spec, [number(spec, "after_min"), number(spec, "minutes")], ("after", "for"))
+    for spec in by_template.get("loss_streak", [])[:1]:
+        losses = number(spec, "losses", unit="losses")
+        row("pause", spec, [losses, number(spec, "countdown_sec")], ("after", "pause"))
+    for spec in by_template.get("risk_zone", [])[:1]:
+        row("risk_zone", spec, [number(spec, "threshold")])
     return rows
+
+
+def page_state(
+    ceiling: list[RuleSpec],
+    locked: bool,
+    day: date,
+    path: Path,
+    last: dict[str, Any] | None,
+    first_ms: int | None,
+    close: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """What the plan page shows of a trading day, the same in the program, on the website and in
+    the demo. path: the day's plan file; last: the last earlier plan; first_ms: PC time of the
+    first fill; close: the press or the limit that ended the day (`presses.day_close`)."""
+    versions, none = read_plans(path), no_session(path)
+    today = versions[-1] if versions else None
+    last = None if today is not None else last
+    entered = first_ms is not None
+    if today is not None:
+        source = "today"
+    elif last is not None:
+        prior = day - timedelta(days=1)  # the market never closes: every day is a trading day
+        source = "yesterday" if last["day"] == prior.isoformat() else "last"
+    else:
+        source = "settings"
+    # the answers go with what was said last: the plan or "No session today"
+    said = none if none and (today is None or none["recv_ms"] > today["recv_ms"]) else today
+    return {
+        "day": day.isoformat(),
+        "weekday": day.strftime("%a"),
+        "day_start_ms": trading_day_start_ms(day),
+        "next_start_ms": trading_day_start_ms(day + timedelta(days=1)),
+        "source": source,
+        "last_day": last["day"] if last else None,
+        "saved_ms": today["recv_ms"] if today else None,
+        "entered": entered,
+        "first_fill_ms": first_ms or None,
+        "no_session_ms": none["recv_ms"] if none else None,
+        "closed_ms": close["recv_ms"] if close else None,  # from then on the plan is read only
+        "closed_by_limit": bool(close and close.get("by")),
+        "rows": form(ceiling, today, last, entered, locked, day),
+        "locked": locked,  # false: a value may be looser than the rules (D105)
+        "state": {k: ((said or {}).get("state") or {}).get(k) for k in STATE},
+    }
 
 
 def body_values(rows: list[dict[str, Any]]) -> dict[str, dict]:
@@ -551,6 +579,5 @@ def body_values(rows: list[dict[str, Any]]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for r in rows:
         for i in r["inputs"]:
-            if i.get("rule"):
-                out.setdefault(i["rule"], {})[i["param"]] = i["value"]
+            out.setdefault(i["rule"], {})[i["param"]] = i["value"]
     return out

@@ -77,7 +77,31 @@ const TbRules = (() => {
     risk_zone: (t) => t("threshold"),
   };
 
-  // ---- the menu of a page in sections, here and on the Guide: under 1024 px a row that scrolls. The section shown is
+  // what is wrong with a number, in a few words; f: the field as the server describes it (also the day plan's)
+  function badNumber(f, v) {
+    const zero = f.min === 0 && !f.above, say = f.seconds ? duration : number;
+    if (typeof v !== "number" || (v === 0 && !zero)) return zero ? "0 or more" : "A number above 0";
+    if (f.whole && !Number.isInteger(v)) return "A whole number";
+    if (v < f.min || (f.max !== null && v > f.max)) return f.max === null ? `${say(f.min)} or more` : `${say(f.min)} to ${say(f.max)}`;
+    return "";
+  }
+
+  // a list of the kit; its width is that of its longest choice
+  function choice(options, value, levels) {
+    const s = el("wa-select");
+    for (const [c, words] of options) {
+      const line = el("wa-option", "", words);
+      line.value = c;
+      if (levels) { const sign = shape(c); sign.slot = "start"; line.append(sign); line.label = words; }
+      s.append(line);
+    }
+    s.setAttribute("value", value);
+    s.value = value;
+    s.style.setProperty("--chars", Math.max(...options.map(([, words]) => words.length)));
+    return s;
+  }
+
+  // ---- the menu of a page in sections, here, on the Guide and on the day plan: under 1024 px a row that scrolls. The section shown is
   // brought into it only when it is cut off, and the row fades where it goes on. Returns: do that now
   function menu(nav) {
     const fade = () => nav.classList.toggle("more", nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 4);
@@ -128,12 +152,7 @@ const TbRules = (() => {
       if (same(v, was)) return "";
       if (f.kind === "time") return TIME.test(v) ? "" : "A time, HH:MM";
       if (f.param === "counts") return v.length ? "" : "Choose at least one";
-      if (f.kind !== "int" && f.kind !== "float") return "";
-      const zero = f.min === 0 && !f.above, say = f.seconds ? duration : number;
-      if (typeof v !== "number" || (v === 0 && !zero)) return zero ? "0 or more" : "A number above 0";
-      if (f.whole && !Number.isInteger(v)) return "A whole number";
-      if (v < f.min || (f.max !== null && v > f.max)) return f.max === null ? `${say(f.min)} or more` : `${say(f.min)} to ${say(f.max)}`;
-      return "";
+      return f.kind === "int" || f.kind === "float" ? badNumber(f, v) : "";
     }
     const byClock = (v) => "timezone" in v && (v.mode || "time") === "time";
     const values = (name) => name ? draft.rules[name] : draft.outcome;
@@ -257,20 +276,6 @@ const TbRules = (() => {
       input.addEventListener("change", () => { input.value = values(name)[f.param]; });
       node.append(label, box, note);
       return (error) => { box.classList.toggle("bad", !!error); input.setAttribute("aria-invalid", !!error); };
-    }
-    // a list of the kit; its width is that of its longest choice
-    function choice(options, value, levels) {
-      const s = el("wa-select");
-      for (const [c, words] of options) {
-        const line = el("wa-option", "", words);
-        line.value = c;
-        if (levels) { const sign = shape(c); sign.slot = "start"; line.append(sign); line.label = words; }
-        s.append(line);
-      }
-      s.setAttribute("value", value);
-      s.value = value;
-      s.style.setProperty("--chars", Math.max(...options.map(([, words]) => words.length)));
-      return s;
     }
     function choiceField(name, f, node, note) {
       const now = values(name)[f.param];
@@ -854,5 +859,5 @@ const TbRules = (() => {
     const count = () => Object.entries(data.in_force.rules).filter(([name, v]) => used(name, v)).length;
     return {load, tick, dirty, lead, count, data: () => data};
   }
-  return {page, menu};
+  return {page, menu, choice, badNumber, clean, number, duration};
 })();

@@ -6,6 +6,22 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — Today's plan in sections (D145)
+- The page has the look of Rules, Settings and the Guide: a menu with **Numbers**, **State** and, on the website,
+  **Markets**. The button that starts the session is at the lower edge of every section. The page is the same in the
+  program, on the website and in the demo.
+- Under each number one line says whether it is as in your rules, stricter or looser, and against what. The menu and the
+  bar count the same. A number that is looser than allowed can be set back with one press.
+- The session start is typed by your own clock. The time in New York stands beside it, and so does the end of the session
+  and the time of the break.
+- Once the day is ended the plan is read only and shows what held. Before, a plan could still be saved then and changed
+  nothing.
+- The answers about your state are kept when you press **No session today** (a new optional field in
+  `plan_<day>.jsonl`).
+- On the website a number and the markets are saved in one press while the session is on.
+- A page left open past midnight in New York goes on to the new trading day.
+- What a plan may set, the settings lock and the reminder without a plan have not changed.
+
 ### 2026-12-24 — The market list starts with your markets and the most traded ones (D144)
 - On the website the markets on the day plan are no longer listed by name. First come the markets of your last sessions,
   then the others by what was traded in them in 24 hours: BTC, ETH and so on. A market the firm sends no volume for

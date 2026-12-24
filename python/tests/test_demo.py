@@ -362,7 +362,7 @@ def test_the_day_plan_of_the_demo_applies_and_tightens_after_the_first_entry(dem
     assert '"type": "plan"' in alerts or '"type":"plan"' in alerts  # the rules got it
     clock.t += 120  # past the first fill
     assert demo.plan_state(clock())["entered"]
-    status, answer = demo.plan_no_session(clock())
+    status, answer = demo.plan_no_session({}, clock())
     assert status == 200 and answer["at_ms"] == demo.vnow
     clock.t += 2000
     with pytest.raises(DemoError):
