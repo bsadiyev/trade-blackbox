@@ -7,17 +7,20 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 from pathlib import Path
 
 import pytest
 
 from blackbox.alerts import parse, replay
+from blackbox.alerts.plan import body_values, plan_path, read_plans
 from blackbox.presses import press_path, read_presses
 from blackbox.site import demo as demo_mod
 from blackbox.site.demo import (
     DEMO_RULES,
     LEASE_SEC,
+    MARK,
     MAX_PER_ADDRESS,
     STARTS_PER_MINUTE,
     DemoError,
@@ -82,7 +85,8 @@ def test_the_demo_fires_what_a_replay_of_the_day_fires(demos, day):
     played = [r for r in day.records if r["recv_ms"] <= day.end_ms]
     planning = {"type": "day_plan", "on": True}  # the demo offers the day plan (D133)
     first = {"recv_ms": day.start_ms, "src": "meta", "frame": planning}
-    expected = replay([first, *played], parse(DEMO_RULES, "demo"))
+    plans = read_plans(plan_path(demo.data, day.day))
+    expected = replay([first, *played], parse(DEMO_RULES, "demo"), plans)
     assert [(a["code"], a["time_ms"]) for a in view["alerts"]] == [
         (a.code, a.time) for a in expected
     ]
@@ -98,12 +102,11 @@ def test_an_alert_comes_while_the_page_watches(demos):
     for second in range(0, 400, 2):
         clock.t = 1000.0 + second
         view = demo.view(clock())
-        if len(view["alerts"]) > 1:  # after the reminder at the entry: no day plan
+        if view["alerts"]:
             seen_at = second
             break
     assert seen_at is not None
-    plan, alert = view["alerts"]
-    assert plan["code"] == "no_plan"
+    (alert,) = view["alerts"]
     assert alert["code"] == "no_stop_short"
     assert view["now_ms"] - alert["time_ms"] < 2_500  # within one poll of its time
 
@@ -343,13 +346,72 @@ def test_a_signed_in_trader_keeps_the_rules_for_the_next_demo(demos, tmp_path):
     assert guest.rules_state()["current"]["rules"]["loss_streak"]["enabled"]
 
 
-def test_the_day_plan_of_the_demo_applies_and_tightens_after_the_first_entry(demos):
-    from blackbox.alerts.plan import body_values
+def _tightened(demo) -> dict:
+    """The demo's rules with a lower base risk, a limit on trades and a longer pause."""
+    settings = demo.rules_state()["current"]
+    settings["rules"]["size_vs_base"]["base_usd"] = 50
+    settings["rules"]["loss_streak"]["countdown_sec"] = 300
+    settings["rules"]["max_trades"] |= {"enabled": True, "max": 4}
+    return {"settings": settings}
 
+
+def _plan_holds_the_rules(demo, clock) -> dict:
+    """A plan is saved from the first second on, and each of its numbers is the rule's."""
+    plan = demo.plan_state(clock())
+    assert plan["source"] == "today" and plan["saved_ms"] == demo.day.start_ms
+    assert not plan["entered"] and plan["recording"]
+    values = body_values(plan["rows"])
+    rules = {s.name: s.settings for s in demo.alerts.settings.rules}
+    assert values and all(rules[name][k] == v for name, of in values.items() for k, v in of.items())
+    assert not any(plan["state"].values())  # nobody answered for the guest
+    return values
+
+
+def test_a_replay_begins_with_a_day_plan_that_has_the_numbers_of_its_rules(demos):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    assert _plan_holds_the_rules(demo, clock)["size_vs_base"] == {"base_usd": 100}
+    assert demo.rules_action(True, _tightened(demo))[0] == 200
+    assert _plan_holds_the_rules(demo, clock)["size_vs_base"] == {"base_usd": 100}  # this replay's
+    demo.restart(clock())  # the plan is made again, from the rules this replay runs with
+    values = _plan_holds_the_rules(demo, clock)
+    assert values["size_vs_base"] == {"base_usd": 50} and values["max_trades"] == {"max": 4}
+    plan = demo.plan_state(clock())
+    body = {"rules": {**values, "max_trades": {"max": 3}}, "state": {}, "start": "10:00"}
+    assert demo.plan_save(body, clock())[0] == 200
+    assert demo.plan_state(clock())["saved_ms"] == plan["saved_ms"]  # the guest's own is in force
+    demo.restart(clock())
+    assert _plan_holds_the_rules(demo, clock)["max_trades"] == {"max": 4}
+
+
+def test_the_plan_of_a_signed_in_trader_is_never_looser_than_the_kept_rules(demos):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1", 7)
+    assert demo.rules_action(True, _tightened(demo))[0] == 200
+    clock.t += LEASE_SEC + 1
+    _token, again = found.start("10.0.0.1", 7)
+    values = _plan_holds_the_rules(again, clock)
+    assert values["size_vs_base"] == {"base_usd": 50} and values["max_trades"] == {"max": 4}
+    assert values["loss_streak"]["countdown_sec"] == 300
+    view = _play(again, clock)
+    assert "no_plan" not in {a["code"] for a in view["alerts"]}
+
+
+def test_an_untouched_replay_has_no_entry_without_a_day_plan(demos):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    for _ in range(2):
+        view = _play(demo, clock)
+        assert view["demo"]["ended"] and view["trades"]
+        assert "no_plan" not in {a["code"] for a in view["alerts"]}
+        demo.restart(clock())
+
+
+def test_the_day_plan_of_the_demo_applies_and_tightens_after_the_first_entry(demos):
     found, clock = demos
     _token, demo = found.start("10.0.0.1")
     plan = demo.plan_state(clock())
-    assert plan["source"] == "settings" and not plan["entered"] and plan["recording"]
+    assert not plan["entered"] and plan["recording"]
     assert plan["now_ms"] == demo.day.start_ms and plan["site"] is True
     body = {"rules": body_values(plan["rows"]), "state": {"sleep": 4}, "start": None}
     status, answer = demo.plan_save(body, clock())
@@ -376,8 +438,6 @@ def test_the_check_out_and_the_report_of_the_demo(demos, day):
     assert status == 200 and out["day"] == day.day and out["facts"]["trades"] == 0
     with pytest.raises(DemoError):
         demo.checkout_state("2026-12-01", clock())
-    assert demo.state(clock())["reports"] == []
-    assert demo.report(f"report_{day.day}.html", clock()) is None  # not before the day is over
     _play(demo, clock)
     status, out = demo.checkout_state(day.day, clock())
     assert out["facts"]["trades"] == 9 and out["saved"] is None
@@ -390,6 +450,92 @@ def test_the_check_out_and_the_report_of_the_demo(demos, day):
     html = demo.report(f"report_{day.day}.html", clock())
     assert html is not None and "Wait" not in html and day.day in html
     assert demo.report("report_2026-12-01.html", clock()) is None
+
+
+def test_the_report_of_the_whole_day_is_open_from_the_first_second(demos, day, tmp_path):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    name = f"report_{day.day}.html"
+    state = demo.state(clock())
+    assert state["reports"] == [name] and not state["site"]["ended"]
+    early = demo.report(name, clock())
+    assert early.count(MARK) == 1 and "The same recorded day, complete." in MARK
+    assert len(_report_view(early)["trades"]) == 9
+    assert str(tmp_path) not in early and "whole-day/" not in early  # no path of the server
+    assert demo.report("report_2026-12-01.html", clock()) is None
+    assert demo.view(clock())["trades"] == []  # the replay itself goes on at its pace
+    _play(demo, clock)
+    late = demo.report(name, clock())
+    assert late == early.replace(MARK, "")  # untouched, the replay ends as the report said
+    demo.restart(clock())
+    assert demo.report(name, clock()) == early
+
+
+def test_the_report_is_made_once_for_each_set_of_rules(demos, day, monkeypatch):
+    found, clock = demos
+    made = []
+    make = demo_mod.DayReports._make
+    monkeypatch.setattr(
+        demo_mod.DayReports, "_make", lambda *a: made.append(a[2]) or make(*a)
+    )  # fmt: skip
+    name = f"report_{day.day}.html"
+    _token, one = found.start("10.0.0.1")
+    _token, two = found.start("10.0.0.2")
+    _token, trader = found.start("10.0.0.3", 7)
+    pages = [d.report(name, clock()) for d in (one, two, one, trader)]
+    assert len(made) == 1 and len(set(pages)) == 1
+    one.rules_action(True, _tightened(one))
+    changed = one.report(name, clock())
+    assert changed != pages[0] and one.report(name, clock()) == changed and len(made) == 2
+    assert _report_view(changed)["rules"]["base_risk_usd"] == 50
+    assert _report_view(pages[0])["rules"]["base_risk_usd"] == 100
+    two.rules_action(True, _tightened(two))
+    assert two.report(name, clock()) == changed and len(made) == 2  # the same rules
+    assert trader.report(name, clock()) == pages[0] and len(made) == 2
+    one.restart(clock())  # the replay with these rules ends as the report says
+    _play(one, clock)
+    assert one.report(name, clock()) == changed.replace(MARK, "")
+
+
+def test_only_the_last_sets_of_rules_are_kept(demos, day, monkeypatch):
+    found, clock = demos
+    monkeypatch.setattr(demo_mod, "REPORTS_KEPT", 2)
+    _token, demo = found.start("10.0.0.1")
+    for base in (100, 60, 70, 80):
+        settings = demo.rules_state()["current"]
+        settings["rules"]["size_vs_base"]["base_usd"] = base
+        demo.rules_action(True, {"settings": settings})
+        demo.report(f"report_{day.day}.html", clock())
+    assert len(found.reports._made) == 2 and not found.reports.folder.exists()
+
+
+def test_the_early_report_has_nothing_of_a_guest(demos, day):
+    """Presses, a day plan and a check-out stay in the replay they were made in."""
+    found, clock = demos
+    name = f"report_{day.day}.html"
+    _token, other = found.start("10.0.0.2")
+    before = other.report(name, clock())
+    _token, guest = found.start("10.0.0.1")
+    values = body_values(guest.plan_state(clock())["rows"])
+    values["size_vs_base"]["base_usd"] = 20
+    body = {"rules": values, "state": {"sleep": 1}, "start": None}
+    assert guest.plan_save(body, clock())[0] == 200
+    clock.t += 80
+    guest.press("urge", clock())
+    guest.press("close", clock())
+    guest.checkout_save({"day": day.day, "irritation": 5, "note": "Mine alone"}, clock())
+    assert guest.report(name, clock()) == before  # not even in the guest's own early report
+    fresh = demo_mod.DayReports(found.root / "again")
+    assert fresh.get(day, other.alerts.settings) == before
+    _play(guest, clock)
+    late = _report_view(guest.report(name, clock()))
+    assert late["rules"]["base_risk_usd"] == 20 and late["presses"]  # the guest's own replay does
+    assert other.report(name, other.seen) == before
+
+
+def _report_view(html: str) -> dict:
+    data = re.search(r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', html, flags=re.S)
+    return json.loads(data[1])
 
 
 def test_the_process_mode_of_the_demo(demos):
@@ -418,6 +564,12 @@ def test_the_pages_of_the_app_link_by_relative_paths():
         text = (PACKAGE / "web" / name).read_text("utf-8")
         assert not re.search(r"""["'`]/(api|dashboard|plan|checkout|reports)/""", text), name
         assert 'href="/"' not in text, name
+
+
+def test_the_reports_tab_and_the_report_have_the_same_mark():
+    said = re.sub(r"<[^>]+>", "", MARK)
+    assert said in (PACKAGE / "web" / "app.html").read_text("utf-8")
+    assert demo_mod.MARK_AT in (PACKAGE / "web" / "dashboard.html").read_text("utf-8")
 
 
 def test_every_page_of_the_demo_runs_only_its_own_script(web):
@@ -456,12 +608,14 @@ def test_the_screens_over_http(web, day):
     assert c.get("/demo/api/checkout").json()["day"] == day.day
     assert c.get("/demo/api/checkout?day=2026-12-01").status_code == 404
     name = f"report_{day.day}.html"
-    assert c.get(f"/demo/reports/{name}").status_code == 404
+    r = c.get(f"/demo/reports/{name}")
+    assert r.status_code == 200 and MARK in r.text  # open from the start, with its mark (D157)
+    assert client().get(f"/demo/reports/{name}").status_code == 404  # no demo of this browser
     for _ in range(40):
         clock.t += 30
         c.get("/demo/api/state")
     r = c.get(f"/demo/reports/{name}")
-    assert r.status_code == 200
+    assert r.status_code == 200 and MARK not in r.text
     assert "data-served" in r.text and "All reports" not in r.text  # DEMO beside the name (D122)
     inline = re.findall(r"<script>(.*?)</script>", r.text, flags=re.S)
     sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode()

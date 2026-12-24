@@ -64,7 +64,7 @@ def test_the_guide_has_its_own_steps_for_every_place():
     assert re.findall(r'href="#guide/(\w+)"', menu) == parts
     places = {name: _Place(guide, name) for name in ("pc", "own", "demo")}
     count = {name: [len(p.steps["start"]), len(p.steps["day"])] for name, p in places.items()}
-    assert count == {"pc": [4, 4], "own": [3, 4], "demo": [4, 4]}
+    assert count == {"pc": [4, 4], "own": [3, 4], "demo": [5, 4]}
     pc, own, demo = places.values()
     # each place leads to its own pages, and to no page of another place
     assert pc.links["start"] == {
@@ -72,7 +72,7 @@ def test_the_guide_has_its_own_steps_for_every_place():
     }
     assert own.links["start"] == {"/app", "#rules", "/app#sounds", "#guide/day"}
     assert demo.links["start"] == {
-        *("dashboard/", "#rules", "#session", "/create", "/app", "#guide/day")
+        *("dashboard/", "#reports", "#rules", "#session", "/create", "/app", "#guide/day")
     }
     assert pc.links["day"] == {"#session", "dashboard/", "#guide/signals", "#reports"}
     assert own.links["day"] == demo.links["day"] == {*pc.links["day"], "plan/"} - {"#session"}

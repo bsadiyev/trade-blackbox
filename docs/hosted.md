@@ -22,7 +22,8 @@ Not in this version: payments, a mobile app, other firms, the review layers ([ro
   account from the start page, with nothing saved. Built in H3 part B (D67): the sandbox day of 2026-12-02 on the
   session screen. Part C1 (D68): the tabs of the app on the demo, under `/demo/`: the rules, the day plan, the
   check-out and the report of the day. Saved rules apply when the day is replayed; a signed-in trader's rules are kept
-  with the account (`users/<id>/`), a guest's go with the demo.
+  with the account (`users/<id>/`), a guest's go with the demo. A replay begins with a day plan saved, and the report of
+  the whole recorded day is open from the first second; it is made once for each set of rules and shared (D157).
 - **Connecting a key.** Before the field for the key, a notice the trader must read and confirm with a tick box:
   - Trade Blackbox is an independent tool. It is in the MyFundedPerps Builders Program, but it is not the firm's
     software, and the firm does not answer for it.
