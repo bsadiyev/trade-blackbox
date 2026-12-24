@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -54,6 +54,7 @@ HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal th
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
+NO_STOP_R, NO_ENTRY_R = "no stop at entry", "entry not recorded"  # why a trade has no R
 LATE_CODES = (  # entries and adds after a limit of the day
     "entry_over_limit", "add_over_limit", "entry_after_deadline", "add_after_deadline",
     "entry_after_state_limit", "add_after_state_limit",
@@ -235,6 +236,12 @@ def accounts_text(nos: list[int], capital: bool = True) -> str:
     return f"{'A' if capital else 'a'}ccounts {', '.join(runs)}"
 
 
+def short_text(no: int) -> str:
+    """The account inside a row, where the environment is said once: "··4821", or "Account 2"."""
+    tail = getattr(no, "tail", "")
+    return f"··{tail}" if tail else account_text(no)
+
+
 def fmt_times(x: float) -> str:
     """×8, ×1.5: how many times something grew."""
     return "×" + f"{x:.1f}".removesuffix(".0")
@@ -362,6 +369,46 @@ def _net_of(p: dict) -> float | None:
     return p["unrealized_usd"] + (p.get("realized_usd") or 0.0)
 
 
+def _open_result(p: dict) -> tuple[str, str, str]:
+    """An open position in dollars, first as in the trades (D90): its net result so far, the fees in
+    it, and what of it was taken. Empty before the first price."""
+    net = _net_of(p)
+    if net is None:
+        return "", "", ""
+    # the dollars are net and R is of the price: without the fees, a loss beside a plus in R
+    paid = p.get("fees_usd") or 0.0
+    fees = f"after {fmt_usd(paid)} fees" if paid >= 0.005 else ""
+    split = ""
+    if p.get("partly_closed"):
+        taken = p.get("realized_usd") or 0.0
+        split = f"taken {fmt_usd(taken, plus=True)} · open {fmt_usd(net - taken, plus=True)}"
+    return fmt_usd(net, plus=True), fees, split
+
+
+def _closed_result(t: dict) -> tuple[str, str, str]:
+    """A closed trade: its dollars, its R or why there is none, and what explains the R."""
+    usd = fmt_usd(t["result_usd_net"] or 0.0, plus=True)
+    if t["result_r"] is None:
+        return usd, NO_STOP_R if t.get("entry_known", True) else NO_ENTRY_R, ""
+    more = [f"risk grew {fmt_times(t['risk_grew'])}"] if t.get("risk_grew") else []
+    lost = t.get("loss_parts") or {}  # why the loss is more than 1 R (D118)
+    for key, name in (("past_stop_usd", "past the stop"), ("fees_usd", "fees")):
+        if lost.get(key):
+            more.append(f"{_about(lost[key])} {name}")
+    return usd, fmt_r(t["result_r"]), " · ".join(more)
+
+
+def _each(copies: list[dict], result: Callable[[dict], tuple[str, str, str]]) -> list[dict]:
+    """The result of a copied entry on every account, never summed (D147). Empty for one account,
+    and while no account has a result."""
+    rows = []
+    for x in sorted(copies, key=lambda x: x["account"]) if len(copies) > 1 else ():
+        usd, note, more = result(x)
+        rows.append({"name": short_text(x["account"]), "usd": usd or "—", "note": note,
+                     "more": more})  # fmt: skip
+    return rows if any(r["usd"] != "—" for r in rows) else []
+
+
 def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
     """Points of the range bar for one position: in price R from the stop at entry (D90) or the
     first stop after it (D97), else in dollars from the entry with the reason, or the hatched
@@ -427,18 +474,7 @@ def position_rows(
             for p in g
             if len(g) > 1 and abs(p["size"] - common) >= EPS
         ]
-        # dollars first, as in the trades (D90): the net result of the trade so far
-        nets = [n for n in (_net_of(p) for p in g) if n is not None]
-        result = fmt_usd(sum(nets), plus=True) + (" in all" if len(g) > 1 else "") if nets else ""
-        # the dollars are net and R is of the price: without this, a loss beside a plus in R
-        paid = sum(p.get("fees_usd") or 0.0 for p in g) if nets else 0.0
-        fees = f"after {fmt_usd(paid)} fees" if paid >= 0.005 else ""
-        split = ""
-        if nets and len(nets) == len(g) and any(p.get("partly_closed") for p in g):
-            taken = sum(p.get("realized_usd") or 0.0 for p in g)
-            split = (
-                f"taken {fmt_usd(taken, plus=True)} · open {fmt_usd(sum(nets) - taken, plus=True)}"
-            )
+        result, fees, split = _open_result(first) if len(g) == 1 else ("", "", "")
         risks = [p["risk_usd"] for p in stopped if p["risk_usd"] is not None]
         locked = False
         if len(stopped) < len(g):
@@ -488,6 +524,7 @@ def position_rows(
                 "result": result,
                 "fees": fees,
                 "split": split,
+                "each": _each(g, _open_result),
                 "risk": risk_text,
                 "locked": locked,
                 "warn": warn,
@@ -510,29 +547,18 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         first = g[0]
         nos = sorted(t["account"] for t in g)
         closed = [t for t in g if not t["open"]]
-        result_r = ""
+        result, result_r, each = "", "", []
         if len(closed) < len(g):
-            outcome, result = "open", ""
+            outcome = "open"
         else:
             kinds = Counter(t["outcome"] for t in g).most_common()
             outcome = kinds[0][0] if kinds[0][0] in ("win", "loss", "scratch") else "scratch"
-            # dollars first for every trade, R second where the trade had a stop at entry (D90)
-            result = fmt_usd(sum(t["result_usd_net"] or 0.0 for t in g), plus=True)
-            if len(g) > 1:
-                result += " in all"
-            rs = [t["result_r"] for t in g if t["result_r"] is not None]
-            no_r = "no stop at entry"
-            if not all(t.get("entry_known", True) for t in g):
-                no_r = "entry not recorded"
-            result_r = _span(rs, fmt_r) if len(rs) == len(g) else "" if rs else no_r
-            grew = [t["risk_grew"] for t in g if t.get("risk_grew")]
-            if rs and result_r and grew:
-                result_r += f" · risk grew {fmt_times(max(grew))}"
-            lost = [t["loss_parts"] for t in g if t.get("loss_parts")]
-            if rs and result_r and lost:  # why the loss is more than 1 R (D118)
-                for key, name in (("past_stop_usd", "past the stop"), ("fees_usd", "fees")):
-                    if usd := sum(p[key] for p in lost):
-                        result_r += f" · {_about(usd)} {name}"
+            if len(g) == 1:
+                # dollars first for every trade, R second where it had a stop at entry (D90)
+                result, *why = _closed_result(first)
+                result_r = " · ".join(x for x in why if x)
+            else:
+                each = _each(g, _closed_result)
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
         tags, seen = [], {}
         for t in g:
@@ -590,6 +616,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 "outcome": outcome,
                 "result": result,
                 "result_r": result_r,
+                "each": each,
                 "tags": tags,
                 "accounts": nos,
             }
@@ -649,30 +676,55 @@ def close_row(
 # --------------------------------------------------------------------------- the large signal
 
 
+def day_results(accounts: list[dict]) -> list[dict[str, str]]:
+    """The day of every account by itself: the results of two accounts are never summed (D147).
+    Empty with one account and on a day without a closed trade: `_day_result` says those."""
+    if len(accounts) < 2 or not any(a["summary"]["closed"] for a in accounts):
+        return []
+    rows = []
+    for a in accounts:
+        s, usd = a["summary"], "—"
+        if not s["closed"]:
+            note = "no closed trades"
+        else:
+            usd = fmt_usd(s["net_usd"], plus=True)
+            note = _day_r(s) or (NO_STOP_R if s.get("entries_known", True) else NO_ENTRY_R)
+            if s["net_r"] is not None and s.get("risk_grew"):
+                note += f" · risk grew {fmt_times(s['risk_grew'])}"
+        rows.append({"name": account_text(a["no"]), "usd": usd, "note": note})
+    return rows
+
+
+def _day_r(s: dict) -> str:
+    """The day of an account in R. It covers the trades with a stop at entry; when some had none,
+    it says how many it covers (D97)."""
+    if s["net_r"] is None:
+        return ""
+    cover = f" on {s['trades_with_r']} of {s['closed']} trades"
+    return (
+        fmt_r(s["net_r"])
+        + " of the entry risk" * bool(s.get("risk_grew"))
+        + cover * (s["trades_with_r"] < s["closed"])
+    )
+
+
 def _day_result(accounts: list[dict], named: bool = True) -> str:
-    """The day in R and dollars. R covers the trades with a stop at entry; when some had none, the
-    line says how many it covers (D97). When the risk of a trade grew after its entry, the dollars
-    come first: R is of the entry risk, less than what was at stake (D103). `named`: say on which
-    accounts."""
-    sums = [a["summary"] for a in accounts if a["summary"]["closed"]]
-    if not sums:
+    """The day in one line, in R and dollars. When the risk of a trade grew after its entry, the
+    dollars come first: R is of the entry risk, less than what was at stake (D103). `named`: say on
+    which account. Several accounts are named one by one (`day_results`)."""
+    if several := day_results(accounts):
+        return "Day result: " + " · ".join(f"{x['name']} {x['usd']}" for x in several)
+    acc = next((a for a in accounts if a["summary"]["closed"]), None)
+    if acc is None:
         return "Day result: no closed trades"
-    nos = [a["no"] for a in accounts if a["summary"]["closed"]]
-    usd = fmt_usd(sum(s["net_usd"] for s in sums), plus=True)
-    rs = [s["net_r"] for s in sums if s["net_r"] is not None]
-    where = f" on {accounts_text(nos, capital=False)}" if named else ""
-    if rs:
-        each = " per account" if len(sums) > 1 else ""
-        with_r, closed = (sum(s[k] for s in sums) for k in ("trades_with_r", "closed"))
-        cover = f" on {with_r} of {closed} trades" if with_r < closed else ""
-        grew = [s["risk_grew"] for s in sums if s.get("risk_grew")]
-        if grew:
-            return (
-                f"Day result: {usd}{where} · {_span(rs, fmt_r)} of the entry risk{each}{cover}"
-                f" · risk grew {fmt_times(max(grew))}"
-            )
-        return f"Day result: {_span(rs, fmt_r)}{each}{cover} · {usd}{where}"
-    return f"Day result: {usd}{where}"
+    s = acc["summary"]
+    usd = fmt_usd(s["net_usd"], plus=True)
+    if named:
+        usd += f" on {account_text(acc['no'], capital=False)}"
+    in_r = _day_r(s)
+    if in_r and s.get("risk_grew"):
+        return f"Day result: {usd} · {in_r} · risk grew {fmt_times(s['risk_grew'])}"
+    return f"Day result: {in_r} · {usd}" if in_r else f"Day result: {usd}"
 
 
 def _stop_rule(plan: list[dict]) -> str:
@@ -736,7 +788,12 @@ def signal(
     marked = (view.get("rules") or {}).get("marked") or {}
     positions = view["positions"]
     accounts = [a["no"] for a in view["accounts"]]
-    base = {"plan": plan, "day": _day_result(view["accounts"]), "zone": _zone(feed)}
+    base = {
+        "plan": plan,
+        "day": _day_result(view["accounts"]),
+        "results": day_results(view["accounts"]),
+        "zone": _zone(feed),
+    }
 
     naked = [
         p

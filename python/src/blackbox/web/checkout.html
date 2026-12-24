@@ -109,7 +109,11 @@ function dayFacts(f) {
     const late = (f.late_entries || []).filter(t => t > ms);
     return text + (!late.length ? "" : late.length === 1 ? ` 1 entry after it, at ${at(late[0])}.` : ` ${late.length} entries after it, the last at ${at(Math.max(...late))}.`);
   });
-  return `${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${esc(f.result)}</div></div>`;
+  // a result is always of one account (D147): with several, a line for each
+  const several = f.results || [];
+  const result = `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${several.length ? "Day result" : esc(f.result)}</div>`
+    + (!several.length ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>`);
+  return `${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + result + "</div>";
 }
 
 function steps() {

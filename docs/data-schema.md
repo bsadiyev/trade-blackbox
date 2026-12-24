@@ -363,6 +363,15 @@ false: the program does), `on`, `volume`, `told` (the alerts of the last minute 
 `sound`, `rank`, 0 the most urgent) and `repeat`, null or the cause that repeats: `id`
 (`<row>:<account>:<trade>:<since, epoch ms>`), `kind`, `sound`, `gap_sec`, `until` (words), `muted`.
 
+## Results of several accounts in the view
+
+The results of two accounts are never summed (D147). `results` of the signal and of the check-out's facts has one item
+per account: `name`, `usd` and `note` (its R and what the R covers, or why there is none), all in words. It is empty with
+one account and before the first closed trade; `day` and `result` then say the day in one line. `each` of a row in
+`positions` or `trades` has the same for an entry copied to several accounts: `name`, `usd`, `note` (the fees of an open
+position, the R of a closed trade) and `more` (the part already taken, or what explains the R). The row's own `result` is
+empty then.
+
 ## One account in the view
 
 `by_account` of the session screen's view (D143) is null with fewer than two accounts. `accounts` has one part per

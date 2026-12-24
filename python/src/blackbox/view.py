@@ -329,6 +329,7 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
         "net_r": sum(with_r) if with_r else None,
         "trades_with_r": len(with_r),
         "risk_grew": max(grew) if grew else None,  # dollars first then (D103)
+        "entries_known": all(t["entry_known"] for t in closed),
         "worst_mae_usd": worst["mae_usd"] if worst else None,
         "worst_mae_r": worst["mae_r"] if worst else None,
         "worst_mae_trade": worst["trade_no"] if worst else None,

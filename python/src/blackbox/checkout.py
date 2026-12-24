@@ -25,6 +25,7 @@ from .session import (
     _day_result,
     _group_copies,
     accounts_text,
+    day_results,
     press_time,
 )
 
@@ -115,6 +116,7 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
             g[0]["entry_ms"] for g in groups if ends and (g[0]["entry_ms"] or 0) > min(ends)
         ],
         "result": _day_result(view["accounts"]),
+        "results": day_results(view["accounts"]),  # each account by itself (D147)
     }
 
 

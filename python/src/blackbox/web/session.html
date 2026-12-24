@@ -276,14 +276,20 @@ function figures(t) {
     : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b></span>`).join("");
   return facts || kept ? `<div class="tb-facts">${facts}${kept ? `<div class="tb-kept-l">${kept}</div>` : ""}</div>` : "";
 }
+// a result is always of one account (D147): with several, a line for each; the server counts and words them
+const results = list => `<div class="tb-res" role="group" aria-label="Day result, each account">${
+  list.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>`;
+const each = list => `<div class="tb-each" role="group" aria-label="Result on each account">${list.map(x =>
+  `<span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}`).join("")}</div>`;
 function today() {
-  const s = view.session, sig = s.signal, a = alone();
+  const s = view.session, sig = s.signal, a = alone(), several = a ? [] : sig.results || [];
   const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
   const result = esc(a ? a.day : sig.day);
-  const day = s.process_mode ? `<span class="tb-day">${result}</span>` : "";
-  const large = s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
+  const day = s.process_mode && !several.length ? `<span class="tb-day">${result}</span>` : "";
+  const large = several.length ? results(several) : s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
   // the account's own figures first, then what holds for every account: the rule breaks and their limit, the pause
   const all = a ? figures(s.by_account.common) : "";
+  $("today").classList.toggle("is-large", !s.process_mode);
   $("today").innerHTML = `<div class="tb-today-h"><h2 class="tb-sec">Today${chip(a)}</h2>${day}</div>${large}${figures(a || t)}${
     all ? `<div class="tb-all-h">All accounts together</div>${all}` : ""}${plan(sig)}`;
 }
@@ -454,7 +460,7 @@ function rScale(b) {
 function rangeBar(b, row, i) {
   if (b.r) return rScale(b);
   const now = b.now_usd, W = barWidth(), mid = W / 2;
-  const nowText = now == null ? "now —" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
+  const nowText = now == null ? "now —" : (row.each || []).length ? "now" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
   const cx = now != null && now < 0 ? mid - 10 : mid + 10;
   const svg = (label, o) => `<svg class="tb-range" width="${W}" height="50" viewBox="0 0 ${W} 50" role="img" aria-label="${esc(label)}">${o}
       <line class="entry" x1="${mid}" y1="14" x2="${mid}" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text></svg>`;
@@ -485,7 +491,7 @@ function positions() {
     const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
     return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
       <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
-      <div class="tb-end"><div class="m tb-t">${esc(r.result)}</div>${r.fees ? `<div class="tb-s">${esc(r.fees)}</div>` : ""}${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
+      <div class="tb-end">${(r.each || []).length ? each(r.each) : `<div class="m tb-t">${esc(r.result)}</div>`}${r.fees ? `<div class="tb-s">${esc(r.fees)}</div>` : ""}${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
       <div class="bar-wrap">${rangeBar(r.bar, r, i)}${r.bar.late_sec != null ? `<div class="tb-s">R from the first stop, set <span class="m">${dur(r.bar.late_sec)}</span> after the entry</div>` : ""}</div></div>`;
   }).join("");
 }
@@ -525,9 +531,10 @@ function trades() {
     // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)
     const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");
     const doubts = t.tags.filter(x => x.level === "data").map(x => `<div class="tb-doubt">${words(x.text[0].toUpperCase() + x.text.slice(1))}</div>`).join("");
-    return `<div class="tb-row is-top is-trade"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
+    const many = (t.each || []).length > 0;
+    return `<div class="tb-row is-top is-trade${many ? " is-many" : ""}"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
       <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div></div>
-      <div class="tb-end"><div class="m tb-t">${esc(t.result)}</div>${
+      <div class="tb-end">${many ? each(t.each) : `<div class="m tb-t">${esc(t.result)}</div>`}${
         t.result_r ? t.result_r.split(" · ").map(x => `<div class="tb-s${x.endsWith("R") ? " m" : ""}">${esc(x)}</div>`).join("") : ""}</div>${
         rules ? `<div class="tb-tags">${rules}</div>` : ""}${doubts}</div>`;
   }).join("") : '<div class="tb-text">No trades yet today.</div>');

@@ -12,6 +12,7 @@ import httpx
 import pytest
 from test_app import _cookie, _post, served  # noqa: F401 (pytest fixture)
 
+from blackbox.accounts import AccountNo
 from blackbox.alerts import parse
 from blackbox.alerts.live import plan_chips, rules_view
 from blackbox.alerts.words import rule_title
@@ -23,6 +24,7 @@ from blackbox.session import (
     account_tiles,
     accounts_text,
     alert_rows,
+    day_results,
     fmt_r,
     fmt_time,
     fmt_usd,
@@ -463,7 +465,34 @@ def test_copies_within_five_seconds_are_one_row():
     row = rows[1]
     assert row["title"] == "XYZ100 · Long · accounts 1\u20136, 9"
     assert row["differs"] == ["Account 9 · size 0.75"]
-    assert "stop 26 222.50 on all 7" in row["line"] and row["result"] == "+$350 in all"
+    assert "stop 26 222.50 on all 7" in row["line"] and row["result"] == ""
+    assert [x["name"] for x in row["each"]] == [f"Account {n}" for n in (1, 2, 3, 4, 5, 6, 9)]
+    assert {x["usd"] for x in row["each"]} == {"+$50.00"}  # each its own, never a sum (D147)
+    assert rows[0]["result"] == "+$50.00" and rows[0]["each"] == []
+
+
+def test_a_copied_position_shows_each_account_with_its_fees():
+    first = position(1, realized_usd=-4.0, fees_usd=4.0)
+    second = position(2, unrealized_usd=-90.0, realized_usd=30.0, fees_usd=6.0, partly_closed=True)
+    [row] = position_rows([second, first], [], set(), T)
+    assert row["each"] == [
+        {"name": "Account 1", "usd": "+$46.00", "note": "after $4.00 fees", "more": ""},
+        {"name": "Account 2", "usd": "\u2212$60.00", "note": "after $6.00 fees",
+         "more": "taken +$30.00 · open \u2212$90.00"},
+    ]  # fmt: skip
+    assert (row["result"], row["fees"], row["split"]) == ("", "", "")
+    unknown = {"unrealized_usd": None}
+    [row] = position_rows([first, position(2, **unknown)], [], set(), T)
+    assert [x["usd"] for x in row["each"]] == ["+$46.00", "—"]  # no price yet: said, not left out
+    [row] = position_rows([position(1, **unknown), position(2, **unknown)], [], set(), T)
+    assert row["each"] == [] and row["result"] == ""
+
+
+def test_the_lines_of_a_row_name_the_account_by_its_digits():
+    nos = [AccountNo(1, 1, "Live", "0377"), AccountNo(2, 2, "Live", "4821")]
+    [row] = position_rows([position(no) for no in nos], [], set(), T)
+    assert row["title"] == "XYZ100 · Long · Live ··0377, ··4821"
+    assert [x["name"] for x in row["each"]] == ["··0377", "··4821"]
 
 
 def test_a_copy_without_a_stop_is_named():
@@ -488,8 +517,11 @@ def test_trades_and_alerts_merge_the_copies():
             "message": "Entry 18 s after a loss", "trade_no": 1}  # fmt: skip
     rows = trade_rows(trades, [fast])
     assert [r["title"] for r in rows] == ["XYZ100 long · Account 1", "XYZ100 long · 2 accounts"]
-    assert rows[1]["result"] == "\u2212$200 in all" and rows[1]["outcome"] == "loss"
-    assert rows[1]["result_r"] == "\u22121.00 R"  # dollars first, R second (D90)
+    assert rows[1]["result"] == rows[1]["result_r"] == "" and rows[1]["outcome"] == "loss"
+    line = {"usd": "\u2212$100", "note": "\u22121.00 R", "more": ""}  # dollars first (D90)
+    assert rows[1]["each"] == [{"name": f"Account {n}"} | line for n in (1, 2)]
+    assert rows[0]["result"] == "\u2212$100" and rows[0]["result_r"] == "+2.10 R"
+    assert rows[0]["each"] == []
     assert rows[1]["tags"] == [{"level": "pause", "text": "Account 2: Entry 18 s after a loss"}]
     same = [dict(fast, account=n, time_ms=T + n * 100) for n in (1, 2, 3)]
     [row] = alert_rows(same)
@@ -654,8 +686,34 @@ def test_the_day_in_r_says_how_many_trades_it_covers():
     assert day((2, 59.07, 0.57, 2)) == "Day result: +0.57 R · +$59.07 on account 1"
     assert day((3, 59.57, 0.57, 2)) == "Day result: +0.57 R on 2 of 3 trades · +$59.57 on account 1"
     assert day((1, 5.0, None, 0)) == "Day result: +$5.00 on account 1"
-    both = day((2, 10.0, 0.5, 1), (2, 12.0, 0.5, 2))
-    assert both == "Day result: +0.50 R per account on 3 of 4 trades · +$22.00 on accounts 1–2"
+    assert day((0, 0.0, None, 0), (0, 0.0, None, 0)) == "Day result: no closed trades"
+
+
+def test_the_day_of_several_accounts_is_never_summed():
+    """A profit on one account does not make up for a loss on another (D147)."""
+
+    def acc(no, closed, usd, r=None, with_r=0, **kw):
+        summary = {"closed": closed, "net_usd": usd, "net_r": r, "trades_with_r": with_r, **kw}
+        return {"no": no, "summary": summary}
+
+    accounts = [
+        acc(1, 2, 250.0, 0.5, 1),
+        acc(2, 3, -90.0, -0.34, 3, risk_grew=1.52),
+        acc(3, 0, 0.0),
+        acc(4, 1, -5.0, entries_known=True),
+        acc(5, 1, 7.0, entries_known=False),
+    ]
+    assert [(x["name"], x["usd"], x["note"]) for x in day_results(accounts)] == [
+        ("Account 1", "+$250", "+0.50 R on 1 of 2 trades"),
+        ("Account 2", "\u2212$90.00", "\u22120.34 R of the entry risk · risk grew ×1.5"),
+        ("Account 3", "—", "no closed trades"),
+        ("Account 4", "\u2212$5.00", "no stop at entry"),
+        ("Account 5", "+$7.00", "entry not recorded"),
+    ]
+    assert _day_result(accounts[:3]) == (
+        "Day result: Account 1 +$250 · Account 2 \u2212$90.00 · Account 3 —"
+    )
+    assert day_results(accounts[:1]) == [] == day_results([accounts[2], acc(6, 0, 0.0)])
 
 
 def test_a_grown_risk_puts_the_dollars_first():
@@ -684,8 +742,22 @@ def test_a_loss_past_the_stop_says_what_it_is_made_of():
     assert result((0.0, 1234.5)) == "\u22121.92 R · $1 234 fees"
     assert result((4.5, 0.0)) == "\u22121.92 R · $4.50 past the stop"
     assert result(None) == "\u22121.92 R"
-    # copies on several accounts: the dollars of all of them, as in the result
-    assert result((80.0, 30.0), None, (10.0, 30.0)) == "\u22121.92 R · $90 past the stop · $60 fees"
+    # copies on several accounts: each has its own
+    [row] = trade_rows(
+        [
+            trade(1, 1, T, -1.92) | {"loss_parts": {"past_stop_usd": 80.0, "fees_usd": 30.0}},
+            trade(2, 1, T, -1.49) | {"risk_grew": 1.52},
+            trade(3, 1, T, None),
+            trade(4, 1, T, None) | {"entry_known": False},
+        ],
+        [],
+    )
+    assert [(x["note"], x["more"]) for x in row["each"]] == [
+        ("\u22121.92 R", "$80 past the stop · $30 fees"),
+        ("\u22121.49 R", "risk grew ×1.5"),
+        ("no stop at entry", ""),
+        ("entry not recorded", ""),
+    ]
 
 
 def test_a_position_with_no_r_says_why():

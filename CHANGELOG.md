@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — Profit and loss of each account by itself
+- With two or more accounts the session screen no longer adds their results up (D147). "Today" has a line for every
+  account: its result in dollars, its R and how many trades the R covers. An account that closed nothing says so.
+- An open position copied to several accounts shows the result and the fees of each. So does a closed trade, with the R of
+  each account and, under its line, what explains it: a grown risk, a fill past the stop, the fees.
+- The check-out shows the day result in the same lines.
+- With one account nothing changes. The risk at the stops and the size of a copied entry still have their total, and the
+  rule breaks are still counted over all accounts, as the limit on them is.
+
 ### 2026-12-24 — A day of prices is read about three times faster
 - After a restart the session screen reads the day from its beginning before it shows anything. The prices are now read
   many lines at a time instead of one by one (D146): on a test day of 10 hours with three markets the first view takes
