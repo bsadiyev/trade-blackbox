@@ -176,7 +176,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.17      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.18      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -189,7 +189,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.17 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.18 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -214,6 +214,14 @@ cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 super
 
 It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
 the alerts and the day being recorded alone. It prints a summary of each day.
+
+**From 0.4.17 (or any version from 0.4.2) to 0.4.18.** The usual update above, no `--force` needed: no new folder or
+setting, and `setup.sh` is not needed. Only the pages changed. The website restarts; each worker moves to the new code once
+its trader has no open position. A browser keeps the website's scripts for up to an hour. Open **Settings** after the update
+and press Ctrl+F5 once: it fetches the new ones for every page. Until then the stripes under the header of Settings may keep
+running, and the session screen may still show the notice about the sound after a reload. On a phone this passes by itself
+within the hour. Going back to 0.4.17 needs no step on the server. In the browser press Ctrl+F5 on Settings once more: until
+then parts of that page can be missing. Coming from a version before 0.4.17, read the next paragraphs too.
 
 **From 0.4.16 (or any version from 0.4.2) to 0.4.17.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. The website restarts; each worker moves to the new code once its trader has no open
