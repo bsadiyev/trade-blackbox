@@ -105,6 +105,9 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "warmup": "Warm-up entry",
     "no_plan": "No day plan",
 }
+_ELSEWHERE = re.compile(
+    r"^Entry on .+? (after a limit|after the session deadline|during a pause) on "
+)
 GRAVE = ("limit", "violation", "pause", "info")  # a trade's tags, the gravest first (D121)
 FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
     "no_entry": "opened while not recording · no MAE and MFE",
@@ -343,6 +346,23 @@ def pauses(
     return out
 
 
+def pause_groups(pause_list: list[dict]) -> list[list[dict]]:
+    """The pauses as the trader had them: copies of one trade start one on every account, seconds
+    apart, and it is one pause (D150)."""
+    groups: list[list[dict]] = []
+    for p in sorted(pause_list, key=lambda p: p["start_ms"]):
+        g = groups[-1] if groups else None
+        if (
+            g
+            and p["start_ms"] - g[0]["start_ms"] <= COPY_MS
+            and p["account"] not in {x["account"] for x in g}
+        ):
+            g.append(p)
+        else:
+            groups.append([p])
+    return groups
+
+
 def mark_pause_entries(trades: list[dict], pause_list: list[dict], presses_known: bool) -> None:
     """`pause_entry` on a trade entered after a pause's countdown ended but before "I'm back":
     the kind of the pause, "streak", "risk" or "break", else False. An entry inside the countdown is
@@ -576,6 +596,16 @@ def position_rows(
     return rows
 
 
+def _in_common(code: str | None, texts: list[str]) -> str | None:
+    """One rule on many accounts that says something else on each, in the words they share."""
+    if code != "cross_account":
+        return common_text(texts, TILE_TEXT.get(code))
+    when = {m[1] for t in texts if (m := _ELSEWHERE.match(t))}
+    return (
+        f"Entry on another account {when.pop() if len(when) == 1 else 'during a pause or a limit'}"
+    )
+
+
 def _rule_tags(copies: list[dict], by_trade: dict[tuple, list[dict]]) -> list[dict[str, Any]]:
     """The rules a trade fired, with the accounts when not all of its copies did. Messages that
     differ between the accounts in their seconds only are one tag. On more than `FEW` accounts a
@@ -602,7 +632,7 @@ def _rule_tags(copies: list[dict], by_trade: dict[tuple, list[dict]]) -> list[di
         same, many = [x for key, x in seen.items() if key[0] == rule], len(on[rule]) > FEW
         if many and len(same) > 2:
             texts = [text for x in same for text in x["texts"]]
-            if shared := common_text(texts, TILE_TEXT.get(rule[0])):
+            if shared := _in_common(rule[0], texts):
                 times = max(x["times"] for x in same)
                 tag = tag | {"texts": [shared], "on": on[rule], "times": times}
                 merged.add(rule)
@@ -725,7 +755,7 @@ def _alert_text(copies: list[dict], nos: list[int]) -> str:
         return texts[0]
     if len({timeless(t) for t in texts}) == 1:
         return one_text(texts)
-    return common_text(texts, TILE_TEXT.get(copies[0].get("code"))) or texts[0]
+    return _in_common(copies[0].get("code"), texts) or texts[0]
 
 
 def closed_text(by: str | None) -> str:

@@ -9,7 +9,7 @@ import pytest
 from test_app import _post, _setup, served  # noqa: F401 (pytest fixture)
 from test_rebuild import T0, fill, rec, tick
 
-from blackbox.accounts import Accounts, accounts_hidden, read_accounts, set_display
+from blackbox.accounts import AccountNo, Accounts, accounts_hidden, read_accounts, set_display
 from blackbox.alerts import parse, replay, write_alerts
 from blackbox.alerts.live import LiveAlerts, console_line, read_alert_file
 from blackbox.checkout import day_facts
@@ -212,8 +212,9 @@ def test_the_report_and_the_check_out_keep_the_environments_apart(tmp_path):
     html = write_report(log, tmp_path, DAY).read_text("utf-8")
     data = json.loads(html.split('type="application/json">', 1)[1].split("</script>", 1)[0])
     assert data["env"] == "Live" and [v["env"] for v in data["others"]] == ["Sandbox"]
-    assert data["chronology"]["result"] == 5.0 and data["chronology"]["limit"] is None
-    assert data["others"][0]["chronology"]["limit"] is not None
+    (lv,), (sb,) = data["accounts"], data["others"][0]["accounts"]
+    assert lv["chronology"]["result"] == 5.0 and lv["chronology"]["limit"] is None
+    assert sb["chronology"]["limit"] is not None and lv["no"] != sb["no"]
     assert data["others"][0]["accounts"][0]["summary"]["net_usd"] == -20.0
 
     alerts = read_alert_file(tmp_path / f"alerts_{DAY}.jsonl")
@@ -231,8 +232,9 @@ def test_past_days_count_only_their_environment(tmp_path):
     write_day(tmp_path, SWITCH)
     rebuild_file(tmp_path / f"events_{DAY}.jsonl", tmp_path, DAY)
     for env, result in (("live", 5.0), ("sandbox", -20.0)):
-        days = day_ends(tmp_path, "2026-12-03", [], None, env)["days"]
-        assert [d["result"] for d in days] == [result]
+        no = AccountNo(1, 1, account_id={"live": "lv_1", "sandbox": "sb_1"}[env])
+        ends = day_ends(tmp_path, "2026-12-03", [no], [], None, env)
+        assert [d["result"] for d in ends["days"][1]] == [result] and ends["others"] == {1: 0}
 
 
 # --------------------------------------------------------------------------- the names

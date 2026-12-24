@@ -10,7 +10,7 @@ from test_live_alerts import arrived
 from test_rebuild import T0, fill, heartbeat
 
 from blackbox.alerts import parse, replay, write_alerts
-from blackbox.alerts.live import read_alert_rows
+from blackbox.alerts.live import feed, read_alert_rows
 from blackbox.breaks import ADD_CODES, BROKEN_TEXT
 from blackbox.checkout import facts
 from blackbox.chronology import day_end
@@ -179,7 +179,8 @@ def test_the_session_screen_names_the_add_and_the_limit_is_not_kept(tmp_path):
         view = the_day(folder, [*held, *more], rules, 200 * S)
         assert ("limit" in {k["key"] for k in facts(view, [])["kept"]}) is (value == "kept")
         rows = read_alert_rows(folder / f"alerts_{DAY}.jsonl")
-        assert day_end(DAY, view["trades"], rows)["category"] == value
+        alerts = feed(rows, everything=True)
+        assert day_end(DAY, view["trades"], alerts, True)["category"] == value
 
 
 def test_day_over_says_what_is_reported_from_now_on(tmp_path):

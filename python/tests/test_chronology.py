@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from blackbox.chronology import chronology, day_end, day_ends, limit_set
+from blackbox.accounts import AccountNo
+from blackbox.chronology import account_days, chronology, day_end, day_ends, limit_set
 from blackbox.dashboard import write_report
 from blackbox.rebuild import TRADE_COLUMNS
 
@@ -136,24 +137,97 @@ def test_one_entry_that_is_the_sign_and_the_last_is_one_event():
     assert c["peak"] < 0  # never above zero: no peak in the list
 
 
-def test_copies_on_two_accounts_are_one_entry_and_results_are_summed():
-    trades = [
-        trade(1, 0, 10, -100),
-        trade(1, 0.02, 10.02, -110, account=2),
-        trade(2, 20, 30, -50),
-        trade(2, 20.02, 30.02, -60, account=2),
+COPIES = [  # two entries copied to two accounts
+    trade(1, 0, 10, -100),
+    trade(1, 0.02, 10.02, -110, account=2),
+    trade(2, 20, 30, -50),
+    trade(2, 20.02, 30.02, -60, account=2),
+]
+
+
+def test_the_day_of_two_accounts_sums_nothing():
+    """D147, D150: the moments of the trader, a copied entry once, and no number of one account."""
+    v, feed = view(COPIES), [limit(10), limit(10.02, 2)]
+    c = chronology(v, feed, None)
+    assert c["trades"] == 2 and c["accounts"] == [1, 2] and len(c["entries"]) == 2
+    assert not {"result", "peak", "path", "limit"} & set(c)
+    assert "peak" not in events(c)
+    e = events(c)
+    # both reached it, each its own: nothing to name, and the last entry follows the first of them
+    assert e["limit"]["time_ms"] == T0 + 10 * MIN and e["limit"]["on"] == ""
+    assert e["last"]["text"] == "10 min after the first limit" and c["elsewhere"] is None
+    own = account_days(v, feed, None)
+    assert [own[n]["result"] for n in (1, 2)] == [-150, -170]
+    assert [own[n]["limit"]["result_then"] for n in (1, 2)] == [-100, -110]
+    assert [own[n]["limit"]["result_after"] for n in (1, 2)] == [-50, -60]
+    assert [own[n]["path"][-1]["result"] for n in (1, 2)] == [-150, -170]
+
+
+def test_an_account_beside_others_has_the_day_it_would_have_alone():
+    feed = [
+        alert(10, "loss_streak", trade_no=1, countdown_sec=600),
+        limit(10),
+        alert(20, "entry_over_limit", "violation", trade_no=2),
+        alert(20.02, "cross_account", "violation", account=2, trade_no=2),
     ]
-    c = chronology(view(trades), [limit(10), limit(10.02, 2)], None)
-    assert c["trades"] == 2 and c["accounts"] == [1, 2] and c["result"] == -320
-    assert c["limit"]["time_ms"] == T0 + 10 * MIN
-    assert c["limit"]["result_then"] == -210  # the copy closed a second later counts too
-    assert c["limit"]["entries_after"] == 1 and c["limit"]["result_after"] == -110
+    own = account_days(view(COPIES), feed, [press(15)])
+    for no in (1, 2):
+        mine = [a for a in feed if a["account"] == no]
+        alone = chronology(view([t for t in COPIES if t["account"] == no]), mine, [press(15)])
+        # a pause holds on every account; what was kept is said for the trades of the account only
+        assert own[no] | {"pauses": 0, "kept": 0} == alone | {"pauses": 0, "kept": 0}
+        assert [(p["start_ms"], p["kind"]) for p in own[no]["pauses"]] == [(T0 + 600_000, "streak")]
+        assert {k["key"] for k in own[no]["kept"]} <= {"stop", "risk", "limit"}
 
 
-def test_a_copy_of_the_entry_that_reached_a_trade_limit_is_not_an_entry_after_it():
-    trades = [trade(1, 0, 10, 50), trade(1, 0.02, 10, 50, account=2)]
-    c = chronology(view(trades), [limit(0, text="1 trades")], None)
-    assert c["limit"]["entries_after"] == 0 and c["limit"]["result_after"] is None
+def test_a_moment_says_whose_it_was():
+    trades = [trade(1, 0, 10, -100), trade(1, 5, 12, 40, account=2), trade(2, 30, 40, 7, account=2)]
+    c = chronology(view(trades), [limit(10)], [])
+    e = events(c)
+    assert (e["limit"]["on"], e["last"]["on"]) == ("Account 1", "Account 2")
+    assert e["last"]["text"] == "20 min after the limit on Account 1"
+    assert c["elsewhere"] == {"entries": 1, "on": "Account 2"}
+    # reached by two of three: the time is of the first
+    third = [*trades, trade(1, 50, 51, 1, account=3)]
+    e = events(chronology(view(third), [limit(10), limit(40, 2)], []))
+    assert e["limit"]["on"] == "the first of Account 1, Account 2"
+    many = [trade(1, 0, 9, 1, account=n) for n in range(1, 8)]
+    feed = [alert(0, "size_vs_base", trade_no=1, account=n, ratio=2.0) for n in range(1, 6)]
+    assert events(chronology(view(many), feed, []))["sign"]["on"] == "5 accounts"
+
+
+def test_moments_of_different_accounts_are_not_one_event():
+    """Both entered without a stop, one of them reached its limit with it."""
+    broken = [alert(0, "no_stop", "violation", trade_no=1, account=n) for n in (1, 2)]
+
+    def said(feed):
+        return [(e["title"], e["on"]) for e in chronology(view(COPIES), feed, [])["events"]]
+
+    assert said([*broken, limit(0)])[:2] == [
+        ("First rule break", ""),
+        ("Daily limit reached", "Account 1"),
+    ]
+    assert said([broken[0], limit(0)])[0] == (
+        "First rule break, also daily limit reached",
+        "Account 1",
+    )
+
+
+def test_a_limit_on_rule_breaks_is_one_for_all_accounts():
+    shared = limit(10, text="3 rule breaks") | {"data": {"count": "breaks"}}
+    own = account_days(view(COPIES), [shared], None)
+    assert [own[n]["limit"]["time_ms"] for n in (1, 2)] == [T0 + 10 * MIN] * 2
+    assert all(own[n]["limit"]["shared"] and own[n]["limit"]["entries_after"] == 1 for n in own)
+    c = chronology(view(COPIES), [shared], None)
+    assert events(c)["last"]["text"] == "10 min after the limit" and c["elsewhere"] is None
+
+
+def test_a_copy_of_the_entry_that_reached_a_limit_of_all_accounts_is_not_an_entry_after_it():
+    v = view([trade(1, 0, 10, 50), trade(1, 0.02, 10, 50, account=2)])
+    shared = limit(0, text="1 rule break") | {"data": {"count": "breaks"}}
+    own = account_days(v, [shared], None)
+    assert [own[n]["limit"]["entries_after"] for n in (1, 2)] == [0, 0]
+    assert own[2]["limit"]["result_after"] is None
 
 
 def test_what_was_not_recorded_is_unknown_not_zero():
@@ -161,10 +235,18 @@ def test_what_was_not_recorded_is_unknown_not_zero():
     assert c["alerts_known"] is False
     assert c["pause_entries"] is None and c["break_entries"] is None and c["urges"] is None
     assert c["sign_to_last_sec"] is None and c["limit"] is None
-    assert c["flagged"] == [{"account": 1, "name": "account 1", "trade_no": 1}]
+    assert c["flagged"] == [1]  # the number of the trade on its account
     # a flag about prices only (MAE) says nothing about the result
     c = chronology(view([trade(1, 0, 10, 80, flags=["tick_gap", "no_ticks"])]), [], [])
     assert c["flagged"] == [] and c["pause_entries"] == [] and c["urges"]["times"] == []
+
+
+def test_a_cut_recording_is_counted_over_the_accounts():
+    trades = [trade(1, 0, 10, 80, account=n, flags=["gap"]) for n in range(1, 6)]
+    trades.append(trade(2, 20, 30, 5))
+    assert chronology(view(trades), None, None)["flagged"] == "1 trade on 5 accounts"
+    assert chronology(view(trades[4:]), None, None)["flagged"] == "1 trade on Account 5"
+    assert chronology(view(COPIES), None, None)["flagged"] == ""
 
 
 def test_no_trades_and_an_open_trade():
@@ -202,7 +284,10 @@ def iso(minute):
 
 def test_categories():
     def category(trades, rows):
-        return day_end(DAY, trades, rows)["category"]
+        from blackbox.alerts.live import feed
+
+        alerts = None if rows is None else feed(rows, everything=True)
+        return day_end(DAY, trades, alerts, bool(rows) and limit_set(rows))["category"]
 
     lost, won = [trade(1, 0, 10, -40)], [trade(1, 0, 10, 40)]
     assert category(lost, [config()]) == "loss"
@@ -216,24 +301,28 @@ def test_categories():
     rows = [config(), limit_row(iso(10))]
     assert category(won, rows) == "kept"
     assert category([*won, trade(2, 20, 30, 5)], rows) == "after"
-    assert day_end(DAY, [trade(1, 0, None, None)], rows) is None
+    assert day_end(DAY, [trade(1, 0, None, None)], [], True) is None
 
 
-def write_trades(folder: Path, day: str, net: float, incomplete: str = "") -> None:
+def write_trades(folder: Path, day: str, net: float, incomplete="", accounts=("acc_secret",)):
     with open(folder / f"trades_{day}.csv", "w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=TRADE_COLUMNS)
         writer.writeheader()
-        writer.writerow(
+        writer.writerows(
             {
-                "account_id": "acc_secret",
+                "account_id": account,
                 "symbol": "BTC",
                 "side": "long",
                 "entry_time_utc": iso(0),
                 "exit_time_utc": iso(10),
-                "result_usd_net": net,
+                "result_usd_net": net * n,
                 "incomplete": incomplete,
             }
+            for n, account in enumerate(accounts, 1)
         )
+
+
+ONE = AccountNo(1, 1, "Live", "0377", "acc_secret")
 
 
 def test_past_days_stop_at_the_report_day(tmp_path):
@@ -243,15 +332,40 @@ def test_past_days_stop_at_the_report_day(tmp_path):
     write_trades(tmp_path, "2026-12-12", 500)  # after the report's day
     (tmp_path / "events_2026-12-07.jsonl").write_text("", "utf-8")  # never rebuilt
     (tmp_path / "events_2026-12-08.jsonl").write_text("", "utf-8")
-    ends = day_ends(tmp_path, DAY, [trade(1, 0, 10, -40)], [config()])
-    assert ends["missing"] == ["2026-12-07"]
-    assert [(d["day"], d["result"], d["category"], d["flagged"]) for d in ends["days"]] == [
+    ends = day_ends(tmp_path, DAY, [ONE], [trade(1, 0, 10, -40)], [config()])
+    assert ends["missing"] == ["2026-12-07"] and ends["others"] == {1: 0}
+    days = [
+        (d["day"], d["result"], d["category"], d.get("flagged", False)) for d in ends["days"][1]
+    ]
+    assert days == [
         ("2026-12-08", -35, "loss", False),
         ("2026-12-09", 60, "unknown", True),
         (DAY, -40, "loss", False),
     ]
     assert "acc_secret" not in json.dumps(ends)
-    assert day_ends(tmp_path, "scenario_1", [], None) is None
+    assert day_ends(tmp_path, "scenario_1", [], [], None) is None
+
+
+def test_past_days_are_those_of_the_account(tmp_path):
+    """Every day numbers its accounts anew, so an account is found in the days before by its id."""
+    two = AccountNo(2, 2, "Live", "4821", "acc_two")
+    new = AccountNo(3, 3, "Live", "9999", "acc_new")
+    write_trades(tmp_path, "2026-12-08", -10, accounts=("acc_two", "acc_secret"))
+    write_trades(tmp_path, "2026-12-09", 7, accounts=("acc_two",))
+    for day, no in (("2026-12-08", 2), ("2026-12-09", 1)):  # the limit was on the other account
+        rows = [config(), limit_row(iso(10)) | {"account": no}]
+        text = "".join(json.dumps(r) + "\n" for r in rows)
+        (tmp_path / f"alerts_{day}.jsonl").write_text(text, "utf-8")
+    today = [trade(1, 0, 10, 1), trade(1, 0, 10, 2, account=2)]
+    ends = day_ends(tmp_path, DAY, [ONE, two, new], today, [config()])
+    said = {n: [(d["day"][-2:], d["result"], d["category"]) for d in days]
+            for n, days in ends["days"].items()}  # fmt: skip
+    assert said == {
+        1: [("08", -20, "kept"), ("11", 1, "plus")],
+        2: [("08", -10, "loss"), ("09", 7, "kept"), ("11", 2, "plus")],
+        3: [],
+    }
+    assert ends["others"] == {1: 1, 2: 0, 3: 2}
 
 
 def test_the_report_carries_both(tmp_path):
@@ -260,9 +374,12 @@ def test_the_report_carries_both(tmp_path):
     key = '<script id="data" type="application/json">'
     start = html.index(key) + len(key)
     data = json.loads(html[start : html.index("</script>", start)])
-    c = data["chronology"]
+    (acc,) = data["accounts"]
+    c = acc["chronology"]
+    assert data["chronology"] is None  # one account: its own day is the whole of it
     assert c["trades"] == 4 and c["result"] == pytest.approx(35.53, abs=0.005)
     assert c["path"][-1]["result"] == pytest.approx(c["result"])
     assert events(c)["sign"]["text"].startswith("size increase")
-    assert [d["day"] for d in data["day_ends"]["days"]] == ["2026-11-16"]
-    assert data["day_ends"]["days"][0]["category"] == "unknown"  # the defaults set no daily limit
+    assert [d["day"] for d in acc["days"]] == ["2026-11-16"] and data["days_missing"] == []
+    assert acc["days"][0]["category"] == "unknown"  # the defaults set no daily limit
+    assert data["limit_set"] is False

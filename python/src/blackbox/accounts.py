@@ -32,21 +32,25 @@ _LABEL = re.compile(r"\w+ ··\d+")
 
 class AccountNo(int):
     """An account's number in the day, 1, 2, ..., that knows how the screens call the account. It
-    is an int everywhere else: as a key, in a comparison and in JSON."""
+    is an int everywhere else: as a key, in a comparison and in JSON. So the id, by which the day
+    report finds the account in the days before (D150), is in no page and no file."""
 
     label: str | None  # "Live ··4821"
     env_name: str
     tail: str
     nth: int  # its place among the accounts of its environment
+    account_id: str
 
-    def __new__(cls, no: int, nth: int, env_name: str = "", tail: str = "") -> AccountNo:
+    def __new__(
+        cls, no: int, nth: int, env_name: str = "", tail: str = "", account_id: str = ""
+    ) -> AccountNo:
         self = super().__new__(cls, no)
-        self.nth, self.env_name, self.tail = nth, env_name, tail
+        self.nth, self.env_name, self.tail, self.account_id = nth, env_name, tail, account_id
         self.label = f"{env_name or 'Account'} ··{tail}" if tail else None
         return self
 
     def __getnewargs__(self):
-        return int(self), self.nth, self.env_name, self.tail
+        return int(self), self.nth, self.env_name, self.tail, self.account_id
 
     def text(self, capital: bool = True) -> str:
         return self.label or f"{'A' if capital else 'a'}ccount {self.nth}"
@@ -156,9 +160,8 @@ class Accounts:
             env = self.env_of(account_id)
             counts[env] = counts.get(env, 0) + 1
             tail = "" if hide else self._tail(account_id, env)
-            out[account_id] = AccountNo(
-                len(out) + 1, counts[env], ENV_NAMES.get(env, env.capitalize()), tail
-            )
+            env_name = ENV_NAMES.get(env, env.capitalize())
+            out[account_id] = AccountNo(len(out) + 1, counts[env], env_name, tail, account_id)
         return out
 
     def _tail(self, account_id: str, env: str) -> str:

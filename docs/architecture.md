@@ -120,11 +120,15 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `rebuild` embeds the view into `report_<day>.html`, a self-contained page. `reports.py` adds the links to the days
   beside it when the app or the website serves the page (D103), and the mark `data-served`: such a page asks
   `../api/state` whether the recorder runs, for REC in its casing (D122). The file on the disk has neither.
-- `chronology.py` (stage 10d, D58) adds two parts to the report's view, computed each time and never stored:
-  `chronology`, the day over all accounts (closed result over time, entries, pauses, events, the facts after a daily
-  limit, urges against entries), from the day view, every alert of the day and the presses; `day_ends`, how each
-  recorded day up to this one ended, from `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. The facts
-  of pauses are the check-out's (`checkout.py`), the rule breaks those of `breaks.py`.
+- `report_view.py` completes the day view for the report (D150): every account gets its own chronology, rule breaks and past
+  days, and a day of several accounts one more chronology with the moments of the trader and nothing summed. The page
+  shows all accounts or one of them, chosen in its address (`#account-2`), and counts nothing itself.
+- `chronology.py` (stage 10d, D58) makes these parts, each time anew and never stored: `chronology` (closed result over
+  time, entries, pauses, events, the facts after a daily limit, urges against entries), from the day view, every alert
+  of the day and the presses; `day_ends`, how each recorded day up to this one ended on an account, from
+  `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. An account is found in the days before by its id
+  (`AccountNo.account_id`), which is in no page. The facts of pauses are the check-out's (`checkout.py`), the rule breaks
+  those of `breaks.py`.
 - The report's colours are copied from `theme.css` (D52), because the page loads nothing: change both.
 - `dashboard` serves the session screen (below) on 127.0.0.1 and answers `api/view`; it tails the day's raw log (only new lines
   are parsed) and follows New York midnight. `record --dashboard` runs it in a thread beside the recorder.
