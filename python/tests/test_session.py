@@ -824,6 +824,43 @@ def test_texts_of_the_screen():
     ]
 
 
+def test_an_entry_on_another_account_says_what_the_other_one_had():
+    """Not "Other account". Most often "Day over" or "Pause" stands on every account; the
+    words are there while a position without a stop holds the screen, and after "I'm back"."""
+
+    def states(first, state, message, entry, now, presses, naked=False):
+        entered = {
+            "time_ms": entry, "account": 2, "trade_no": 1, "code": "cross_account",
+            "severity": "violation", "message": f"Entry on account 2 {message}",
+            "data": {"other_account": 1, "state": state},
+        }  # fmt: skip
+        no_stop = {
+            "time_ms": entry + 31 * S, "account": 3, "trade_no": 1, "code": "no_stop",
+            "severity": "violation", "message": "No stop 30 s after entry", "data": {},
+        }  # fmt: skip
+        feed = [first, entered, *([no_stop] if naked else [])]
+        held = [position(2, entry=entry)] + [position(3, has_stop=False, entry=entry)] * naked
+        v = view_of(held, feed, accounts=(1, 2, 3)) | {"now_ms": now, "rules": {}}
+        for a in v["accounts"]:
+            a["name"] = f"Account {a['no']}"
+        out = session_view(v, pauses(feed, presses, 0.0), presses, 0.0, True)
+        return {a["no"]: a["state"] for a in out["accounts"]}
+
+    limit = {
+        "time_ms": T, "account": 1, "trade_no": 1, "code": "daily_limit", "severity": "limit",
+        "message": "Daily limit reached", "data": {"count": "loss_usd"},
+    }  # fmt: skip
+    after, during = "after a limit on account 1", "during a pause on account 1, 20 s left"
+    at = T + 100 * S
+    assert states(limit, "limit", after, at, at + 5 * S, []) == dict.fromkeys((1, 2, 3), "Day over")
+    naked = states(limit, "limit", after, at, at + 35 * S, [], naked=True)
+    assert naked == {1: "Flat", 2: "Limit elsewhere", 3: "No stop"}
+    naked = states(streak(T), "pause", during, at, at + 35 * S, [], naked=True)
+    assert naked == {1: "Flat", 2: "Pause elsewhere", 3: "No stop"}
+    released = states(streak(T), "pause", during, at, T + 130 * S, [back(T + 125 * S)])
+    assert released == {1: "Flat", 2: "Pause elsewhere", 3: "Flat"}
+
+
 def test_today_is_there_in_every_state():
     """The day's figures stand beside a violation as beside the calm state (D102)."""
     feed = [
