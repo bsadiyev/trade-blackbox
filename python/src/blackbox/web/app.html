@@ -268,7 +268,6 @@
   body[data-where="demo"] .not-demo, body[data-where="pc"] .not-pc { display: none !important; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
-    .tb-casing { padding: 11px 16px; }
     .app { padding: 16px 12px 32px; }
     .app .tb-card { padding: 18px 16px; }
     #tabs wa-tab { font-size: 15px; }
@@ -279,7 +278,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">…</span></span><span class="tb-clock" id="clock"></span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <main class="tb-dayplan app">
 
@@ -779,9 +778,10 @@ function show(s) {
 
 // the tape of the casing runs while the page waits for what it shows: its state, and on Reports the
 // report of the day that ended (`due`) while the server writes it
-let loaded = false, reportsShown = false, reportComing = false;
+let loaded = false, leaving = false, reportsShown = false, reportComing = false;
 function runTape(tab = $("tabs").active) {
-  $("stripes").classList.toggle("is-loading", !loaded || (reportComing && tab === "reports"));
+  $("stripes").classList.toggle("is-loading", !loaded);
+  $("stripes").classList.toggle("is-waiting", reportComing && tab === "reports");
 }
 
 function reportNote(text) {
@@ -846,7 +846,7 @@ async function refresh() {
     $("rec").classList.add("is-off");
     $("recText").textContent = "NO CONNECTION";
   } finally {
-    loaded = true;
+    loaded = !leaving;  // on its way to the plan the page shows nothing of its own
     runTape();
     if (!reportsShown) reportNote("The reports could not be loaded. The page tries again by itself.");
   }
@@ -1023,6 +1023,7 @@ function renderSite(s) {
   if (keyed && location.hash === "#rules") rulesPage.lead(`Key connected, recording is ${d.worker === "running" ? "on" : "starting"}.`);
   // the trader's own recording: the session tab of a day with no plan opens the plan first (D79)
   if (d.own && d.plan_first && !planOffered(d.day) && ["", "#session"].includes(location.hash)) {
+    leaving = true;
     location.replace("plan/");
     return;
   }

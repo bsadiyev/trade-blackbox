@@ -291,12 +291,13 @@
 .tb-name { text-transform: uppercase; color: var(--casing-ink); text-decoration: none; margin-right: 20px; }
 a.tb-name:hover { color: var(--casing-ink); }
 a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 3px; }
-.tb-rec { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: var(--radius-casing-chip);
+.tb-rec { display: inline-flex; align-items: center; gap: 7px; box-sizing: border-box; height: 28px; padding: 0 10px; border-radius: var(--radius-casing-chip);
           background: var(--casing-ink); color: var(--casing-chip-text); }
 .tb-rec i { width: 9px; height: 9px; border-radius: 50%; background: var(--rec-on); }
 .tb-rec.is-gap i { background: var(--rec-gap); }
 .tb-rec.is-off i { background: var(--rec-off); }
 .tb-rec[hidden] { display: none; }
+.tb-rec .rec-label { min-width: 2.35em; }  /* "…" is as wide as "REC" */
 .tb-clock, .tb-casing > .tb-theme-btn, .tb-chip-btn { box-sizing: border-box; height: 28px; margin: 0; }
 .tb-clock { display: inline-block; margin-left: auto; padding: 6px 10px; border-radius: var(--radius-casing-chip);
             background: var(--casing-ink); color: var(--casing-chip-text); font: 14px/16px var(--font-mono);
@@ -349,12 +350,17 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-crumb { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
 .tb-crumb a { color: var(--value); text-decoration: none; }
 .tb-crumb a:hover { text-decoration: underline; }
-/* the stripes under the casing; they run while a page waits for what it shows */
+/* A page opens in one step (D151): the casing and the menu stand still, and `main` shows itself with the first
+   answer (`is-loading`), not as empty cards that jump. An answer that takes longer than half a second is waited for
+   as it was: the page as it is, and the stripes under the casing run. `is-waiting`: they run for a part of the page. */
+:root { overflow-y: scroll; }  /* always there: a bar that comes with the content would move the casing */
+.tb-stripes.is-loading ~ main { animation: tb-hold 0.5s; }
+@keyframes tb-hold { from, to { visibility: hidden; } }
 .tb-stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--casing) 0 10px, var(--casing-ink) 10px 20px);
               background-size: 28.2843px 100%; }
-.tb-stripes.is-loading { animation: tb-stripes-run 0.9s linear infinite; }
+.tb-stripes:is(.is-loading, .is-waiting) { animation: tb-stripes-run 0.9s linear 0.5s infinite; }
 @keyframes tb-stripes-run { to { background-position: 28.2843px 0; } }
-@media (prefers-reduced-motion: reduce) { .tb-stripes.is-loading { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tb-stripes:is(.is-loading, .is-waiting) { animation: none; } }
 .tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }
 @media (max-width: 640px) { .tb-strip { padding: 10px 16px; } }  /* as the header */

@@ -707,6 +707,32 @@ def test_the_account_page_shows_the_navigation_only_with_a_key(own):
     assert 'aria-current="page">Settings</a>' in html.split(nav)[1].split("</nav>")[0]
     assert 'id="acctBtn"' in html and '<span id="who">a@example.com</span>' in html
     assert 'id="recCard"' not in html and 'id="demoCard"' in html
+    assert 'id="rec" hidden>' in html
+    # with a key the bar and REC are in the page itself: from the script they pushed it down (D151)
+    a, _ = recording(own, "b@example.com")
+    html = a.get("/app").text
+    assert '<nav class="tb-sitenav" aria-label="Pages">' in html and 'id="siteNav"' not in html
+    assert 'id="rec">' in html and 'id="rec" hidden>' not in html
+
+
+def test_a_page_opens_in_one_step(own):
+    """The theme holds `main` back until the first answer (D151): on every page of the menu `main`
+    has to stand after the stripes and beside them."""
+    a, _ = recording(own, "a@example.com")
+    for path in ("/my/", "/my/dashboard/", "/my/plan/", "/my/checkout/", "/app"):
+        html = a.get(path).text
+        assert html.count('class="tb-stripes is-loading" id="stripes"') == 1, path
+        between = html.split('id="stripes"></div>')[1].split("<main")[0]
+        between = re.sub(r"<style>.*?</style>", "", between, flags=re.S)
+        assert between.count("<div") == between.count("</div>"), path
+        assert between.count("<nav") == between.count("</nav>") == 1, path
+        # at once and not deferred: the open section is marked and in sight in the first frame
+        assert '</nav><script src="/assets/nav.js"></script>' in between, path
+    assert "aria-current" in a.get("/assets/nav.js").text
+    css = a.get("/assets/theme.css").text
+    assert ".tb-stripes.is-loading ~ main { animation: tb-hold 0.5s; }" in css
+    # a report that is being written keeps the stripes running and hides nothing
+    assert 'classList.toggle("is-waiting", reportComing' in a.get("/my/").text
 
 
 def test_a_trader_with_a_key_starts_on_the_overview(own):

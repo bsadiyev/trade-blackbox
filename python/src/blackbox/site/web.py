@@ -93,7 +93,8 @@ DEMO, OWN = "/demo/", "/my/"
 
 # The website's navigation over the pages of the app: the pages are the PC's, which has no such bar
 # (its session screen opens in a tab of its own), so the website adds it under the casing when it
-# serves them. Links only: no script. `current` marks the page shown.
+# serves them. Links only: `nav.js` right after them marks a tab of the app page and brings the link
+# into sight on a phone, before the first frame. `current` marks the page shown.
 NAV = (
     ("dashboard", "Session screen", "dashboard/"),
     ("", "Overview", ""),
@@ -133,7 +134,8 @@ def site_nav(base: str, current: str, *, hidden: bool = False) -> str:
         url = "/app" if base == OWN and name == "settings" else f"{base}{href}"
         links.append(f'<a href="{url}"{mark}>{text}</a>')
     attrs = ' id="siteNav" hidden' if hidden else ""
-    return f'{NAV_STYLE}<nav class="tb-sitenav" aria-label="Pages"{attrs}>{"".join(links)}</nav>'
+    bar = f'<nav class="tb-sitenav" aria-label="Pages"{attrs}>{"".join(links)}</nav>'
+    return f'{NAV_STYLE}{bar}<script src="{assets.PREFIX}nav.js"></script>'
 
 
 # a page opened from a tab marks that tab (the check-out is opened from the reports)
@@ -209,6 +211,7 @@ SITE_ASSETS = {
     "site.css": "text/css; charset=utf-8",
     "site.js": "text/javascript; charset=utf-8",
     "casing.js": "text/javascript; charset=utf-8",
+    "nav.js": "text/javascript; charset=utf-8",
     "screen.png": "image/png",  # the start page (D110), copies of docs/images
     "screen-phone.png": "image/png",
 }
@@ -355,14 +358,18 @@ class Site:
         html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         html = html.replace("__BLACKBOX_VERSION__", __version__)
+        env = None
         if session is not None:
             own = self.keys.own(session)
             env = own.key_env() if own is not None else None
             menu = account_menu(session.email, env) + CASING_SCRIPT
             html = html.replace("<!--ACCOUNT_MENU-->", menu)
-        # on the account page: the bar to the trader's own pages, shown once a key is connected;
-        # with a key the account page is the trader's Settings tab
-        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "settings", hidden=True))
+        # on the account page: the bar to the trader's own pages and REC, shown with a key, when the
+        # account page is the trader's Settings tab; here and not by the script, so that the bar
+        # does not push the page down (D151). The script follows a key connected or taken away
+        html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "settings", hidden=env is None))
+        if env is not None:
+            html = html.replace('id="rec" hidden>', 'id="rec">', 1)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp()
         return self._secure(response)
