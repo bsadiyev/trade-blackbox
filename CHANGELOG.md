@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — The session screen with many accounts
+- From the fourth account on, the session screen stays short (D149): on a day with 60 accounts two screens of a computer
+  instead of eight. Up to three accounts look as before.
+- A copied entry takes a few lines instead of one per account. Accounts with the same result share a line, "9 accounts
+  −$41.66 each"; many different results are ranges, for those in profit, in loss and with a grown risk. "Each of 9
+  accounts" opens the list with every account, the lowest result first, and it stays open while the screen goes on.
+- "Accounts" is a table with the day, the R and the risk at the stop of each. First the accounts that need attention, then
+  the lowest days: eight rows, and the rest on a press. If one that is not shown needs attention, the button says so. A
+  press on a row still shows that account alone.
+- "Today" says how many accounts are up and down, the lowest and the highest. The results are still never summed.
+- More than three account numbers in a sentence are a number: "34 accounts".
+- The check-out has the same line under "Day result", and each account on a press.
+- With any number of copies: an alert that came a second later on one of them is one tag with both times, "Size raised
+  84–87 s after entry". The big signal says every size it speaks of, "3 to 6", not only that of the first account.
+
 ### 2026-12-24 — What the tool is for, in one page (D148)
 - New `docs/vision.md`: the problem and what research shows about it, one cycle of five steps, seven principles and the
   words of the screens.

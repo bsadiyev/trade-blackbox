@@ -166,10 +166,13 @@ firm's terminal.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. **?** explains the scale.
 - **Today:** the day's result, what was kept, the rule breaks and the plan. With two or more accounts each has its own
-  result, on a line of its own: they are never added up, here and in the lists of positions and trades.
+  result, on a line of its own: they are never added up, here and in the lists of positions and trades. With more than
+  three the card says how many are up and down, the lowest and the highest.
 - **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
+- **One entry on many accounts:** with more than three, accounts with the same result share a line, "9 accounts −$41.66
+  each". Many different results are a range, from the lowest to the highest. **Each of 9 accounts** opens the list.
 - **Trades today:** each trade with its result in dollars after fees, and in R of the risk at the entry. A loss of more
   than 1 R says why, for example "$80 past the stop · $30 fees": the exit was filled worse than the stop, and the fees
   come on top.
@@ -187,7 +190,8 @@ firm's terminal.
   that account alone: its positions, trades, alerts and figures. A blue line says which account is shown and what is
   open on the others. The big signal and the sounds stay for all accounts, and so do the pause and the limit on rule
   breaks, under **All accounts together**. Press the block again or **Show all accounts** to go back; a reload also
-  shows all.
+  shows all. More than three accounts are a table: the ones that need attention on top, then the lowest results of the
+  day. A row is pressed like a block.
 
 At a daily limit, at the end of the session and at the number of rule breaks you chose, the screen says **Day over**. The
 program cannot block an order: every new entry that day is reported as a rule break, and so is every order that adds to a

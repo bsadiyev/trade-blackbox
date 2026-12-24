@@ -38,7 +38,7 @@
   @media (max-width: 640px) {
     #positions .tb-ic { display: none; }
   }
-  :is(#posHead, #today):focus { outline: none; }  /* the focus is put there, nothing is pressed */
+  :is(#posHead, #today, #accHead):focus { outline: none; }  /* the focus is put there, nothing is pressed */
 </style>
 </head>
 <body>
@@ -75,11 +75,12 @@
       <section class="tb-card tb-endday" id="endday" aria-label="End the day"></section>
       <section class="accs" aria-label="Accounts">
         <div class="tb-accs-h" id="accsH">
-          <h2 class="tb-sec tb-acc-head" id="accHead">Accounts</h2>
+          <h2 class="tb-sec tb-acc-head" id="accHead" tabindex="-1">Accounts</h2>
           <span class="hint" id="accHint" hidden></span>
           <button type="button" id="accAll" hidden>Show all</button>
         </div>
         <div class="tb-accounts" id="accounts"></div>
+        <button type="button" class="tb-unfold" id="accMore" aria-controls="accounts" aria-expanded="false" hidden></button>
       </section>
       <section class="tb-card" id="alerts" aria-label="Alerts today">
         <div id="alertList"></div>
@@ -281,17 +282,66 @@ const results = list => `<div class="tb-res" role="group" aria-label="Day result
   list.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>`;
 const each = list => `<div class="tb-each" role="group" aria-label="Result on each account">${list.map(x =>
   `<span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}`).join("")}</div>`;
+
+// ---- many accounts (D149): the server says a copied entry in a few lines and the day in one; a press opens every account
+const opened = new Set();  // what is open: the entry itself, not its place in the list, so a new row above changes nothing
+const unfold = (key, open, text, end = "") => `<button type="button" class="tb-unfold" data-row="${esc(key)}" aria-expanded="${open}"${end}>${text}</button>`;
+const folded = (r, key) => `<div class="tb-each is-folded" role="group" aria-label="Results on the accounts">${r.folded.map(x =>
+  `<span class="w">${esc(x.who)}</span><b>${esc(x.usd)}${x.each ? "<i> each</i>" : ""}</b><span class="t">${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}`).join("")}</div>` +
+  unfold(key, opened.has(key), opened.has(key) ? "Hide the list" : `Each of ${r.each.length} accounts`);
+const isMany = r => (r.folded || []).length > 0;  // a worker of an older version writes none
+const widest = list => Math.max(...list.map(x => x.length));
+// every account of an open row, under its tags and over its width: a rule break is never pushed down
+const everyone = (r, key) => !isMany(r) || !opened.has(key) ? "" :
+  `<div class="tb-every" role="group" aria-label="Result on each account" style="--a:${widest(r.each.map(x => x.name))}ch;--u:${widest(r.each.map(x => x.usd))}ch">${r.each.map(x =>
+    `<div><span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}</div>`).join("")}${
+    r.each.length > 20 ? unfold(key, true, "Hide the list", " data-end") : ""}</div>`;
+const summed = m => `<div class="tb-sum"><div class="c">${m.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div>
+  <div class="s">${m.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>`;
+// nothing is drawn anew or changes its place under a press, for 3 s at most, and the keyboard stays on the button
+let pressedAt = -Infinity;
+const pressing = () => performance.now() - pressedAt < 3000;
+document.addEventListener("pointerdown", e => { if (e.target.closest("[data-row], .tb-acc")) pressedAt = performance.now(); });
+for (const up of ["pointerup", "pointercancel"]) document.addEventListener(up, () => { pressedAt = -Infinity; });
+function draw(el, html) {
+  if (pressing() && el.was != null) return;  // the next answer draws it
+  const had = el.contains(document.activeElement) && document.activeElement.dataset.row ? document.activeElement : null;
+  put(el, html);
+  if (had && !had.isConnected) unfolder(el, had.dataset.row, "end" in had.dataset)?.focus({preventScroll: true});
+}
+const unfolder = (el, key, end) => {
+  const all = [...el.querySelectorAll("[data-row]")].filter(b => b.dataset.row === key);
+  return all.find(b => "end" in b.dataset === end) || all[0];
+};
+for (const id of ["positions", "trades"]) $(id).addEventListener("click", e => {
+  const b = e.target.closest("[data-row]");
+  if (!b) return;
+  const key = b.dataset.row, end = "end" in b.dataset;
+  if (!opened.delete(key)) opened.add(key);
+  positions(); trades();
+  const now = unfolder($(id), key, false);
+  now.focus({preventScroll: true});
+  if (end) now.closest(".tb-row").scrollIntoView({block: "nearest"});  // the list above the finger is gone
+});
+$("today").addEventListener("click", e => {
+  if (!e.target.closest("[data-row]")) return;
+  allRows = true;
+  accounts();
+  const top = $("accsH").getBoundingClientRect().top;
+  if (top < 60 || top > innerHeight - 200) $("accsH").scrollIntoView({block: "start"});  // beside this card it is in sight already
+  $("accHead").focus({preventScroll: true});
+});
 function today() {
   const s = view.session, sig = s.signal, a = alone(), several = a ? [] : sig.results || [];
   const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
   const result = esc(a ? a.day : sig.day);
   const day = s.process_mode && !several.length ? `<span class="tb-day">${result}</span>` : "";
-  const large = several.length ? results(several) : s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
+  const large = several.length ? (sig.summary ? summed(sig.summary) + unfold("today", allRows, "Each account", ' aria-controls="accounts"') : results(several)) : s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
   // the account's own figures first, then what holds for every account: the rule breaks and their limit, the pause
   const all = a ? figures(s.by_account.common) : "";
   $("today").classList.toggle("is-large", !s.process_mode);
-  $("today").innerHTML = `<div class="tb-today-h"><h2 class="tb-sec">Today${chip(a)}</h2>${day}</div>${large}${figures(a || t)}${
-    all ? `<div class="tb-all-h">All accounts together</div>${all}` : ""}${plan(sig)}`;
+  draw($("today"), `<div class="tb-today-h"><h2 class="tb-sec">Today${chip(a)}</h2>${day}</div>${large}${figures(a || t)}${
+    all ? `<div class="tb-all-h">All accounts together</div>${all}` : ""}${plan(sig)}`);
 }
 function plan(sig) {
   // the plan screen opens from here when the app serves this page (stage 10b): tighten only after an entry
@@ -331,7 +381,7 @@ $("accounts").addEventListener("click", e => {
 $("accAll").addEventListener("click", () => {
   const no = only;
   choose(null, $("accHead"));
-  block(no)?.focus({preventScroll: true});
+  (block(no) || $("accHead")).focus({preventScroll: true});
 });
 $("onlyAll").addEventListener("click", () => {  // this line goes away: the reading goes on right below it
   choose(null, $("signal"));
@@ -363,8 +413,14 @@ function onlyLine() {
 }
 
 // ---- accounts, positions, alerts, trades
+const ATTENTION = ["violation", "pause", "limit"];
+const FIRST = 8;  // of many accounts so many rows, those that need attention and the lowest days on top (D149)
+let allRows = false, chosen = null;  // the row chosen last stays in sight after a second press
+const accRow = (t, framed, state) => `${shape(t.level === "info" ? "flat" : t.level)}<span class="a">${esc(t.short)}</span><b>${esc(t.row.usd)}</b><span class="r">${esc(t.row.r)}</span>` +
+  `<span class="s${framed ? ` is-${t.level}` : ""}">${framed ? state : esc(t.row.risk)}</span>${t.row.more ? `<small>${esc(t.row.more)}</small>` : ""}`;
 const PICKED = '<span class="on" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-6"/></svg></span>';
 function accounts() {
+  if (pressing() && $("accounts").children.length) return;
   const s = view.session, tiles = s.accounts;
   const n = tiles.length;
   let head = n ? `${n} account${n === 1 ? "" : "s"}` : "Accounts";
@@ -383,16 +439,23 @@ function accounts() {
   $("accHint").hidden = !many;
   $("accHint").textContent = a ? "Press it again to show all" : "Press one to see it alone";
   $("accAll").hidden = !a;
-  const box = $("accounts");
+  const box = $("accounts"), table = many && tiles.some(t => t.row);  // the server gives rows from the fourth account on
+  if (only != null) chosen = only;
+  const shown = table && !allRows ? tiles.filter((t, i) => i < FIRST || t.no === chosen) : tiles;
+  box.classList.toggle("is-table", table);
+  box.classList.toggle("is-long", table && allRows && n > FIRST);
+  box.classList.toggle("no-r", table && !tiles.some(t => t.row.r));
+  accMore(table && n > FIRST, tiles, shown);
   if (!n) { box.innerHTML = `<div class="tb-text" style="grid-column:1/-1">No trades yet today.</div>`; return; }
   // a block stays the same element from one answer to the next: the focus and a press under way are not lost
   const had = document.activeElement, old = new Map([...box.children].map(b => [b.tagName + b.dataset.no, b]));
-  const now = tiles.map(t => {
+  const now = shown.map(t => {
     const tag = many ? "BUTTON" : "DIV", b = old.get(tag + t.no) || document.createElement(tag);
     b.dataset.no = t.no;
-    b.className = `tb-acc${["violation", "pause", "limit"].includes(t.level) ? ` is-${t.level}` : ""}`;
+    const framed = ATTENTION.includes(t.level);
+    b.className = `tb-acc${framed ? ` is-${t.level}` : ""}`;
     const state = t.since_sec != null ? `${esc(t.state)} <span class="m" data-tick="${t.since_sec}">${dur(t.since_sec + elapsed())}</span>` : esc(t.state);
-    put(b, `<div class="n">${esc(t.name)}${many ? PICKED : ""}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
+    put(b, table ? accRow(t, framed, state) : `<div class="n">${esc(t.name)}${many ? PICKED : ""}</div><span class="tb-state">${shape(t.level === "info" ? "flat" : t.level)}${state}</span>` +
       t.lines.map(l => `<div class="p">${l ? esc(l) : "&nbsp;"}</div>`).join(""));
     if (many) {
       b.type = "button";
@@ -401,10 +464,33 @@ function accounts() {
     }
     return b;
   });
+  if (table) {
+    const wide = (of, least) => Math.max(least, widest(tiles.map(of))) + "ch";
+    for (const [k, v] of [["--a", wide(t => t.short, 7)], ["--u", wide(t => t.row.usd, 7)], ["--r", wide(t => t.row.r, 0)]]) box.style.setProperty(k, v);
+    const h = box.querySelector(".tb-acc-h") || document.createElement("div");
+    h.className = "tb-acc-h";
+    h.setAttribute("aria-hidden", "true");
+    put(h, '<span></span><span>Account</span><span>Day</span><span class="r">R</span><span>At stop</span>');
+    now.unshift(h);
+  }
   for (const b of [...box.children]) if (!now.includes(b)) b.remove();
   now.forEach((b, i) => { if (box.children[i] !== b) box.insertBefore(b, box.children[i] || null); });
   if (had !== document.activeElement && box.contains(had)) had.focus({preventScroll: true});  // the blocks changed places
 }
+
+// the rest of the table: how many of its accounts need attention, as the heading counts them, so none is hidden in silence
+function accMore(on, tiles, shown) {
+  const b = $("accMore"), hidden = tiles.filter(t => !shown.includes(t) && ATTENTION.includes(t.level)), n = hidden.length;
+  b.hidden = !on;
+  b.setAttribute("aria-expanded", allRows);
+  put(b, allRows ? `Show the first ${FIRST}` : `<u>Show all ${tiles.length} accounts</u>${
+    n ? `<span class="is-${hidden[0].level}">${shape(hidden[0].level)}${n} more need${n === 1 ? "s" : ""} attention</span>` : ""}`);
+}
+$("accMore").addEventListener("click", () => {
+  allRows = !allRows;
+  accounts(); today();
+  if (!allRows && $("accsH").getBoundingClientRect().top < 0) $("accsH").scrollIntoView({block: "start"});
+});
 
 // Price R (D90): the scale grows to hold the stop, the price range, the exits and the price, with a tick on every
 // whole R. It is drawn at the width it has, and its texts keep clear of each other: from the top the partial
@@ -485,15 +571,17 @@ function positions() {
   $("legendBtn").hidden = !scale;
   $("legend").hidden = !scale || $("legendBtn").getAttribute("aria-expanded") !== "true";
   $("legendCuts").hidden = !rows.some(r => (r.bar.cuts || []).length);
-  $("posList").innerHTML = rows.map((r, i) => {
+  draw($("posList"), rows.map((r, i) => {
+    const key = `p:${r.key}`, many = isMany(r);
     const open = nowMs() != null ? ` · open <span class="m">${dur((nowMs() - r.entry_ms) / 1000)}</span>` : "";
     const tags = r.tags.map(t => tag(t.level, t.since_sec != null ? `${t.text} ${dur(t.since_sec + elapsed())}` : t.text)).join("");
-    const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>` : "";
+    const differs = r.differs.length ? `<div class="tb-s" style="margin-top:6px">Differs: ${r.differs.map(esc).join("; ")}</div>`
+      : r.sizes ? `<div class="tb-s" style="margin-top:6px">${esc(r.sizes)}</div>` : "";
     return `<div class="tb-row is-top" style="flex-wrap:wrap"><span class="tb-ic">${esc(r.symbol.slice(0, 2).toUpperCase())}</span>
       <div style="min-width:0"><div class="tb-t">${esc(r.title)}</div><div class="tb-s">${esc(r.line)}${open}</div>${differs}</div>
-      <div class="tb-end">${(r.each || []).length ? each(r.each) : `<div class="m tb-t">${esc(r.result)}</div>`}${r.fees ? `<div class="tb-s">${esc(r.fees)}</div>` : ""}${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
-      <div class="bar-wrap">${rangeBar(r.bar, r, i)}${r.bar.late_sec != null ? `<div class="tb-s">R from the first stop, set <span class="m">${dur(r.bar.late_sec)}</span> after the entry</div>` : ""}</div></div>`;
-  }).join("");
+      <div class="tb-end${many ? " is-wide" : ""}">${many ? folded(r, key) : (r.each || []).length ? each(r.each) : `<div class="m tb-t">${esc(r.result)}</div>`}${r.fees ? `<div class="tb-s">${esc(r.fees)}</div>` : ""}${r.split ? `<div class="tb-s">${esc(r.split)}</div>` : ""}<div class="tb-s${r.locked ? " is-locked" : ""}">${esc(r.risk)}</div>${r.warn ? `<div class="tb-s is-warn">${esc(r.warn)}</div>` : ""}${tags ? `<div style="margin-top:4px">${tags}</div>` : ""}</div>
+      ${everyone(r, key)}<div class="bar-wrap">${rangeBar(r.bar, r, i)}${r.bar.late_sec != null ? `<div class="tb-s">R from the first stop, set <span class="m">${dur(r.bar.late_sec)}</span> after the entry</div>` : ""}</div></div>`;
+  }).join(""));
 }
 $("legendBtn").addEventListener("click", () => {
   const open = $("legendBtn").getAttribute("aria-expanded") !== "true";
@@ -526,18 +614,18 @@ const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its
 function trades() {
   const a = alone(), rows = (a || view.session).trades;
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}</p>` : "";
-  $("trades").innerHTML = `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
+  draw($("trades"), `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)
     const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");
     const doubts = t.tags.filter(x => x.level === "data").map(x => `<div class="tb-doubt">${words(x.text[0].toUpperCase() + x.text.slice(1))}</div>`).join("");
-    const many = (t.each || []).length > 0;
-    return `<div class="tb-row is-top is-trade${many ? " is-many" : ""}"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
+    const key = `t:${t.key}`, copied = (t.each || []).length > 0, many = isMany(t);
+    return `<div class="tb-row is-top is-trade${copied ? " is-many" : ""}"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div style="flex:1;min-width:0">
       <div class="tb-t">${esc(t.title)}</div><div class="tb-s"><span class="m">${times}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}</div></div>
-      <div class="tb-end">${many ? each(t.each) : `<div class="m tb-t">${esc(t.result)}</div>`}${
+      <div class="tb-end${many ? " is-wide" : ""}">${many ? folded(t, key) : copied ? each(t.each) : `<div class="m tb-t">${esc(t.result)}</div>`}${
         t.result_r ? t.result_r.split(" · ").map(x => `<div class="tb-s${x.endsWith("R") ? " m" : ""}">${esc(x)}</div>`).join("") : ""}</div>${
-        rules ? `<div class="tb-tags">${rules}</div>` : ""}${doubts}</div>`;
-  }).join("") : '<div class="tb-text">No trades yet today.</div>');
+        rules ? `<div class="tb-tags">${rules}</div>` : ""}${doubts}${everyone(t, key)}</div>`;
+  }).join("") : '<div class="tb-text">No trades yet today.</div>'));
 }
 
 function urges() {

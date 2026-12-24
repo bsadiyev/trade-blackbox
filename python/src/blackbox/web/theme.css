@@ -439,6 +439,19 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-res .s { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
 .tb-today.is-large .tb-res .v { font-size: 26px; }
 .tb-cf-end .tb-res { margin-top: 6px; }
+/* the day of many accounts in one line (D149): never a sum of their results */
+.tb-sum { margin-top: 8px; font-size: 13px; color: var(--text-soft); }
+.tb-sum span { white-space: nowrap; }
+.tb-sum b { font: 600 13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.tb-sum .c { font-size: 16px; color: var(--text-2); }
+.tb-sum .c b { font-size: 20px; }
+.tb-sum .s { margin-top: 2px; }
+.tb-unfold { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; align-self: flex-start; gap: 2px 12px;
+             height: auto; min-height: 32px; padding: 4px 0; border: 0; background: none; font: 13px var(--font-sans); color: var(--value);
+             text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tb-unfold[hidden] { display: none; }
+.tb-unfold:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+@media (max-width: 1023px) { .tb-unfold { min-height: 44px; } }  /* for a finger */
 @media (max-width: 480px) {
   .tb-res { grid-template-columns: 1fr max-content; }
   .tb-res .s { grid-column: 1 / -1; margin-top: -4px; }
@@ -486,6 +499,26 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
            font: 13px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-soft); }
 .tb-each b { font-size: 14px; font-weight: 600; text-align: right; color: var(--text); }
 .tb-each small { grid-column: 1 / -1; width: 0; min-width: 100%; margin: -2px 0 2px; font: 12px/1.4 var(--font-sans); white-space: normal; }
+/* on many accounts a line is several of them: "each", so that one number is not read as their sum (D149) */
+.tb-each b i { font: 400 12px var(--font-sans); color: var(--text-soft); }
+@media (max-width: 480px) {  /* the R or the fees go under their number */
+  .tb-end.is-wide { flex-basis: 100%; min-width: 0; }
+  .tb-each.is-folded { grid-template-columns: minmax(0, 1fr) max-content; }
+  .is-folded > * { white-space: normal; }
+  .is-folded .w { text-align: left; }
+  .is-folded .t { grid-column: 1 / -1; margin-top: -2px; }
+  .is-folded > :empty { display: none; }
+}
+/* every account of a row, opened under its tags: in columns, on the line of the row's texts */
+.tb-every { flex-basis: 100%; min-width: 0; margin-top: 8px; padding-left: calc(36px + var(--space-m)); display: grid; gap: 2px 24px;
+            grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+            font: 13px/1.6 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-soft); }
+#posList .tb-every { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }  /* the fees are longer than an R */
+.tb-every > div { display: grid; grid-template-columns: var(--a) var(--u) minmax(0, 1fr); gap: 0 10px; align-content: start; }
+.tb-every b { font-weight: 600; text-align: right; color: var(--text); }
+.tb-every small { grid-column: 1 / -1; font: 12px/1.3 var(--font-sans); }
+.tb-every .tb-unfold { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 640px) { .tb-every { padding-left: 0; } }
 .tb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: 6px; }
 /* a sign taken from another font ("×", "→") must not make one tag taller than the next */
 .tb-tags wa-badge { min-height: 24px; padding-block: 3px; line-height: 1.25; white-space: normal; }  /* a long one wraps on a phone */
@@ -571,6 +604,52 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
   display: grid; place-items: center; visibility: hidden; }
 .tb-acc[aria-pressed="true"] .on { visibility: visible; }
 .tb-acc .on svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* ---- Many accounts (D149): a table, and a row of it is still the button of D143 ---- */
+.tb-accounts.is-table { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: var(--radius-card); background: var(--surface); }
+.is-table :is(.tb-acc-h, .tb-acc) { flex: none; display: grid; grid-template-columns: 12px var(--a) var(--u) var(--r) minmax(0, 1fr); gap: 0 10px;
+  align-items: center; padding: 0 10px; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+.is-table .tb-acc-h { padding-block: 6px 2px; background: var(--surface); color: var(--text-2); }
+.tb-acc-h span { font: 12px var(--font-sans); }
+.tb-acc-h span:nth-child(n+3) { text-align: right; }
+.is-table .tb-acc { width: 100%; min-height: 34px; border-radius: 10px; background: none; }
+.is-table .tb-acc:not(.is-violation, .is-pause, .is-limit) { --ring: inset 0 0 0 0 transparent; }
+.is-table .tb-acc:has(small) { padding-block: 6px; }
+.is-table .tb-acc svg { width: 11px; height: 11px; }
+.is-table .tb-acc :is(.a, b) { font-weight: 600; color: var(--text); }
+.is-table .tb-acc :is(b, .r, .s) { text-align: right; }
+.is-table .tb-acc .r { white-space: nowrap; color: var(--text-soft); }
+.is-table .tb-acc .s { font: 12px/1.25 var(--font-sans); color: var(--text-2); }
+.is-table .s:is(.is-violation, .is-pause, .is-limit) { font-weight: 600; }
+.is-table .s .m { white-space: nowrap; font: inherit; font-variant-numeric: tabular-nums; }
+.is-table .s.is-violation, #accMore .is-violation { color: var(--violation); }
+.is-table .s.is-pause, #accMore .is-pause { color: var(--pause-ink); }
+.is-table .s.is-limit, #accMore .is-limit { color: var(--limit); }
+.is-table .tb-acc small { grid-column: 2 / -1; font: 12px/1.3 var(--font-sans); color: var(--text-2); }
+/* the choice: a fill and a ring at the row; the frame of its state stays inside */
+.is-table .tb-acc[aria-pressed="true"] { background: var(--value-chip); box-shadow: var(--ring), 0 0 0 2px var(--value); }
+.is-table .tb-acc[aria-pressed="true"]:focus-visible { outline-offset: 3px; }
+.is-table.no-r :is(.tb-acc-h, .tb-acc) { grid-template-columns: 12px var(--a) var(--u) minmax(0, 1fr); }  /* no column before the first R */
+.is-table.no-r .r { display: none; }
+#accMore:has(u) { text-decoration: none; }
+#accMore u { text-underline-offset: 3px; }
+#accMore span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+#accMore svg { width: 11px; height: 11px; }
+@media (min-width: 1181px) {  /* two columns: the open table scrolls in itself, so the alerts under it stay near */
+  .is-table.is-long { max-height: min(60dvh, 620px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .is-long .tb-acc-h { position: sticky; top: -6px; z-index: 1; margin-inline: -6px; padding: 6px 16px; border-bottom: 1px solid var(--divider); }
+}
+@media (max-width: 1180px) {  /* one column: no scrolling inside the page's own, and the button that closes the table stays in sight */
+  .is-long + #accMore { position: sticky; bottom: 12px; z-index: 2; align-self: center; padding: 4px 18px; border: 1px solid var(--value-border);
+    border-radius: var(--radius-pill); background: var(--surface-2); box-shadow: 0 8px 30px #0006; text-decoration: none; font-weight: 600; }
+  .wa-light .is-long + #accMore { background: var(--surface); box-shadow: 0 8px 28px #0002; }
+}
+@media (max-width: 1023px) { .is-table .tb-acc { min-height: 44px; } }
+@media (max-width: 359px) {  /* no room for five columns: the R is in the view of one account */
+  .is-table :is(.tb-acc-h, .tb-acc) { grid-template-columns: 12px var(--a) var(--u) minmax(0, 1fr); }
+  .is-table .r { display: none; }
+}
+#accsH { scroll-margin-top: 16px; }
+#accHead:focus-visible { outline: 2px solid var(--value); outline-offset: 4px; border-radius: 4px; }
 .tb-accs-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; }
 .tb-accs-h .tb-sec { margin: 0; }
 .tb-accs-h .hint { font-size: 13px; line-height: 1.5; color: var(--text-2); }

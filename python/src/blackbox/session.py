@@ -45,6 +45,19 @@ from .breaks import (
     rule_breaks,
 )
 from .days import NEW_YORK, trading_day, trading_day_start_ms
+from .many import (
+    FEW,
+    LINES,
+    Result,
+    common_text,
+    count_text,
+    day_counts,
+    folded,
+    line,
+    lowest_first,
+    one_text,
+    timeless,
+)
 from .marked import CODE as MARKED_CODE
 from .marked import reason
 from .presses import day_close
@@ -218,7 +231,8 @@ def fmt_time(ms: float) -> str:
 
 def accounts_text(nos: list[int], capital: bool = True) -> str:
     """[7] -> "Account 7"; [1, 2, 3, 5] -> "accounts 1–3, 5" (en dash for a range). Accounts with
-    a known number are named by it: "Live ··4821, ··0377" (D114)."""
+    a known number are named by it: "Live ··4821, ··0377" (D114). More than `FEW` names in a row
+    are counted: "34 accounts" (D149)."""
     nos = sorted(set(nos))
     if len(nos) == 1:
         return account_text(nos[0], capital)
@@ -226,13 +240,15 @@ def accounts_text(nos: list[int], capital: bool = True) -> str:
         first = [no for no in nos if getattr(no, "label", None)]
         tails = [first[0].label, *(f"··{no.tail}" for no in first[1:])]
         rest = [account_text(no, capital=False) for no in nos if no not in first]
-        return ", ".join([*tails, *rest])
+        return ", ".join([*tails, *rest]) if len(nos) <= FEW else count_text(len(nos))
     nos = [getattr(no, "nth", no) for no in nos]
     runs, start = [], nos[0]
     for prev, cur in zip(nos, [*nos[1:], None], strict=True):
         if cur != prev + 1:
             runs.append(str(start) if start == prev else f"{start}–{prev}")
             start = cur
+    if len(runs) > FEW:
+        return count_text(len(nos))
     return f"{'A' if capital else 'a'}ccounts {', '.join(runs)}"
 
 
@@ -358,6 +374,11 @@ def _group_copies(items: list[dict], key=lambda x: (x["symbol"], x["side"])) -> 
     return groups
 
 
+def _row_key(first: dict) -> str:
+    """The entry of a row: the page keeps an opened list open by it when a new row comes above."""
+    return f"{first['symbol']}:{first['side']}:{first['entry_ms']:.0f}"
+
+
 def _side(side: str) -> str:
     return {"long": "Long", "short": "Short"}.get(side, side)
 
@@ -398,15 +419,30 @@ def _closed_result(t: dict) -> tuple[str, str, str]:
     return usd, fmt_r(t["result_r"]), " · ".join(more)
 
 
-def _each(copies: list[dict], result: Callable[[dict], tuple[str, str, str]]) -> list[dict]:
-    """The result of a copied entry on every account, never summed (D147). Empty for one account,
-    and while no account has a result."""
-    rows = []
-    for x in sorted(copies, key=lambda x: x["account"]) if len(copies) > 1 else ():
-        usd, note, more = result(x)
-        rows.append({"name": short_text(x["account"]), "usd": usd or "—", "note": note,
-                     "more": more})  # fmt: skip
-    return rows if any(r["usd"] != "—" for r in rows) else []
+def _results(copies: list[dict], result: Callable[[dict], Result]) -> dict[str, list]:
+    """A copied entry on every account, never summed (D147): `each`, a line per account, and with
+    more than `FEW` of them `folded`, the few lines in their place (D149). Both empty for one
+    account, and while no account has a result."""
+    rows = [result(x) for x in sorted(copies, key=lambda x: x["account"])]
+    if len(rows) < 2 or all(x.usd is None for x in rows):
+        return {"each": [], "folded": []}
+    if len(rows) > FEW:
+        rows = lowest_first(rows)
+    return {"each": [line(x) for x in rows], "folded": folded(rows, fmt_times)}
+
+
+def _open_line(p: dict) -> Result:
+    usd, fees, split = _open_result(p)
+    return Result(short_text(p["account"]), _net_of(p), usd or "—", fees, split, fees=bool(fees))
+
+
+def _closed_line(t: dict) -> Result:
+    usd, note, more = _closed_result(t)
+    name, net, r = short_text(t["account"]), t["result_usd_net"] or 0.0, t["result_r"]
+    if r is None:
+        return Result(name, net, usd, note, more)
+    past = bool((t.get("loss_parts") or {}).get("past_stop_usd"))
+    return Result(name, net, usd, note, more, r=r, grew=t.get("risk_grew"), past_stop=past)
 
 
 def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
@@ -469,11 +505,13 @@ def position_rows(
             parts.append(f"no stop on {accounts_text(naked, capital=False)}")
         else:
             parts.append("no stop")
-        differs = [
-            f"{accounts_text([p['account']])} · size {fmt_size(p['size'])}"
-            for p in g
-            if len(g) > 1 and abs(p["size"] - common) >= EPS
-        ]
+        others = [p for p in g if len(g) > 1 and abs(p["size"] - common) >= EPS]
+        differs = [f"{accounts_text([p['account']])} · size {fmt_size(p['size'])}" for p in others]
+        by_size = ""
+        if len(others) > FEW:  # how many have which size says more than so many names (D149)
+            differs, on_size = [], Counter(fmt_size(x) for x in sizes).most_common()
+            if len(on_size) <= LINES:
+                by_size = "Size " + ", ".join(f"{size} on {n}" for size, n in on_size)
         result, fees, split = _open_result(first) if len(g) == 1 else ("", "", "")
         risks = [p["risk_usd"] for p in stopped if p["risk_usd"] is not None]
         locked = False
@@ -512,6 +550,7 @@ def position_rows(
             tags.append({"level": "violation", "text": "No stop", "since_sec": max(bare)})
         rows.append(
             {
+                "key": _row_key(first),
                 "symbol": first["symbol"],
                 "market_id": first.get("market_id"),
                 "title": (
@@ -521,10 +560,11 @@ def position_rows(
                 "line": " · ".join(parts),
                 "entry_ms": first["entry_ms"],
                 "differs": differs,
+                "sizes": by_size,
                 "result": result,
                 "fees": fees,
                 "split": split,
-                "each": _each(g, _open_result),
+                **_results(g, _open_line),
                 "risk": risk_text,
                 "locked": locked,
                 "warn": warn,
@@ -534,6 +574,43 @@ def position_rows(
             }
         )
     return rows
+
+
+def _rule_tags(copies: list[dict], by_trade: dict[tuple, list[dict]]) -> list[dict[str, Any]]:
+    """The rules a trade fired, with the accounts when not all of its copies did. Messages that
+    differ between the accounts in their seconds only are one tag. On more than `FEW` accounts a
+    rule with more than two texts has one tag, with what they share (D149)."""
+    seen: dict[tuple, dict[str, Any]] = {}
+    on: dict[tuple, set[int]] = {}  # rule and level -> the accounts it fired on
+    for t in copies:
+        for a in fold_alerts(by_trade.get((t["account"], t["trade_no"]), [])):
+            if a.get("severity") not in GRAVE:
+                continue
+            rule, text = (a.get("code"), a["severity"]), say(a.get("message"))
+            tag = seen.setdefault(
+                (rule, timeless(text)),
+                {"level": a["severity"], "texts": [], "on": set(), "times": 1},
+            )
+            tag["texts"].append(text)
+            tag["on"].add(t["account"])
+            tag["times"] = max(tag["times"], a["times"])  # of the account with the most
+            on.setdefault(rule, set()).add(t["account"])
+    out, merged = [], set()
+    for (rule, _), tag in seen.items():
+        if rule in merged:
+            continue
+        same, many = [x for key, x in seen.items() if key[0] == rule], len(on[rule]) > FEW
+        if many and len(same) > 2:
+            texts = [text for x in same for text in x["texts"]]
+            if shared := common_text(texts, TILE_TEXT.get(rule[0])):
+                times = max(x["times"] for x in same)
+                tag = tag | {"texts": [shared], "on": on[rule], "times": times}
+                merged.add(rule)
+        who = tag["on"] if many else on[rule]
+        text = f"{accounts_text(list(who))}: " if len(who) < len(copies) else ""
+        text += one_text(tag["texts"]) + (f" ×{tag['times']}" if tag["times"] > 1 else "")
+        out.append({"level": tag["level"], "text": text})
+    return out
 
 
 def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, Any]]:
@@ -547,7 +624,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         first = g[0]
         nos = sorted(t["account"] for t in g)
         closed = [t for t in g if not t["open"]]
-        result, result_r, each = "", "", []
+        result, result_r, lines = "", "", {"each": [], "folded": []}
         if len(closed) < len(g):
             outcome = "open"
         else:
@@ -558,28 +635,9 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 result, *why = _closed_result(first)
                 result_r = " · ".join(x for x in why if x)
             else:
-                each = _each(g, _closed_result)
+                lines = _results(g, _closed_line)
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
-        tags, seen = [], {}
-        for t in g:
-            for a in fold_alerts(by_trade.get((t["account"], t["trade_no"]), [])):
-                if a.get("severity") not in ("pause", "violation", "limit", "info"):
-                    continue
-                key = (a.get("code"), a.get("message"))
-                if key in seen:  # a copy of the trade: the count of the account with the most
-                    seen[key]["times"] = max(seen[key]["times"], a["times"])
-                    continue
-                on = [x["account"] for x in g if any(
-                    b.get("code") == a.get("code")
-                    for b in by_trade.get((x["account"], x["trade_no"]), [])
-                )]  # fmt: skip
-                prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
-                seen[key] = {"level": a["severity"], "text": prefix + say(a.get("message"))}
-                seen[key]["times"] = a["times"]
-                tags.append(seen[key])
-        for tag in tags:
-            if (n := tag.pop("times")) > 1:
-                tag["text"] += f" ×{n}"
+        tags = _rule_tags(g, by_trade)
         if any(t.get("pause_entry") for t in g):
             on = [t["account"] for t in g if t.get("pause_entry")]
             prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
@@ -605,6 +663,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         }
         rows.append(
             {
+                "key": _row_key(first),
                 "title": f"{first['symbol']} {first['side']} · "
                 + (accounts_text(nos) if len(g) == 1 else f"{len(g)} accounts"),
                 "entry_ms": first["entry_ms"],
@@ -616,7 +675,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 "outcome": outcome,
                 "result": result,
                 "result_r": result_r,
-                "each": each,
+                **lines,
                 "tags": tags,
                 "accounts": nos,
             }
@@ -648,7 +707,7 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
         rows.append(
             {
                 "time_ms": g[0]["time_ms"],
-                "text": say(g[0].get("message")),
+                "text": _alert_text(g, nos),
                 "accounts": accounts_text(nos) if nos else "",
                 "level": g[0].get("severity") or "info",
                 "word": alert_word(g[0]),
@@ -656,6 +715,17 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
         )
     rows.reverse()
     return rows
+
+
+def _alert_text(copies: list[dict], nos: list[int]) -> str:
+    """On more than `FEW` accounts a line says what holds for all of them, not the first's numbers
+    (D149)."""
+    texts = [say(a.get("message")) for a in copies]
+    if len(nos) <= FEW or len(set(texts)) == 1:
+        return texts[0]
+    if len({timeless(t) for t in texts}) == 1:
+        return one_text(texts)
+    return common_text(texts, TILE_TEXT.get(copies[0].get("code"))) or texts[0]
 
 
 def closed_text(by: str | None) -> str:
@@ -676,22 +746,34 @@ def close_row(
 # --------------------------------------------------------------------------- the large signal
 
 
-def day_results(accounts: list[dict]) -> list[dict[str, str]]:
+def day_results(accounts: list[dict], lowest: bool = False) -> list[dict[str, str]]:
     """The day of every account by itself: the results of two accounts are never summed (D147).
-    Empty with one account and on a day without a closed trade: `_day_result` says those."""
+    Empty with one account and on a day without a closed trade: `_day_result` says those.
+    `lowest`: more than `FEW` accounts go from the lowest result up (D149)."""
+    rows = _day_lines(accounts)
+    if lowest and len(rows) > FEW:
+        rows = lowest_first(rows)
+    return [{"name": x.name, "usd": x.text, "note": x.note} for x in rows]
+
+
+def day_summary(accounts: list[dict]) -> dict[str, Any] | None:
+    """The day of more than `FEW` accounts in one line, None for fewer (D149)."""
+    return day_counts(_day_lines(accounts, short_text))
+
+
+def _day_lines(accounts: list[dict], name: Callable[[int], str] = account_text) -> list[Result]:
     if len(accounts) < 2 or not any(a["summary"]["closed"] for a in accounts):
         return []
     rows = []
     for a in accounts:
-        s, usd = a["summary"], "—"
+        s = a["summary"]
         if not s["closed"]:
-            note = "no closed trades"
-        else:
-            usd = fmt_usd(s["net_usd"], plus=True)
-            note = _day_r(s) or (NO_STOP_R if s.get("entries_known", True) else NO_ENTRY_R)
-            if s["net_r"] is not None and s.get("risk_grew"):
-                note += f" · risk grew {fmt_times(s['risk_grew'])}"
-        rows.append({"name": account_text(a["no"]), "usd": usd, "note": note})
+            rows.append(Result(name(a["no"]), None, "—", "no closed trades"))
+            continue
+        note = _day_r(s) or (NO_STOP_R if s.get("entries_known", True) else NO_ENTRY_R)
+        if s["net_r"] is not None and s.get("risk_grew"):
+            note += f" · risk grew {fmt_times(s['risk_grew'])}"
+        rows.append(Result(name(a["no"]), s["net_usd"], fmt_usd(s["net_usd"], plus=True), note))
     return rows
 
 
@@ -712,6 +794,8 @@ def _day_result(accounts: list[dict], named: bool = True) -> str:
     """The day in one line, in R and dollars. When the risk of a trade grew after its entry, the
     dollars come first: R is of the entry risk, less than what was at stake (D103). `named`: say on
     which account. Several accounts are named one by one (`day_results`)."""
+    if many := day_summary(accounts):
+        return "Day result: " + ", ".join(f"{x['n']} {x['text']}" for x in many["counts"])
     if several := day_results(accounts):
         return "Day result: " + " · ".join(f"{x['name']} {x['usd']}" for x in several)
     acc = next((a for a in accounts if a["summary"]["closed"]), None)
@@ -792,6 +876,7 @@ def signal(
         "plan": plan,
         "day": _day_result(view["accounts"]),
         "results": day_results(view["accounts"]),
+        "summary": day_summary(view["accounts"]),
         "zone": _zone(feed),
     }
 
@@ -804,7 +889,8 @@ def signal(
         p = max(naked, key=lambda x: x["no_stop_now_sec"])
         same = [x for x in naked if x["symbol"] == p["symbol"] and x["side"] == p["side"]]
         where = accounts_text([x["account"] for x in same])
-        facts = [f"{p['symbol']} {p['side']} {fmt_size(p['size'])}", where, _stop_rule(plan)]
+        size = _span([x["size"] for x in same], fmt_size)
+        facts = [f"{p['symbol']} {p['side']} {size}", where, _stop_rule(plan)]
         return base | {
             "level": "violation",
             "label": "Rule break · no stop",
@@ -1315,10 +1401,11 @@ def _entry_facts(alerts: list[dict], view: dict) -> list[str]:
     trade = next((t for t in view["trades"] if (t["account"], t["trade_no"]) == key), None)
     what = ""
     if trade is not None:
-        size = next(
-            (p["size"] for p in view["positions"] if (p["account"], p["trade_no"]) == key), None
-        )
-        what = f"{trade['symbol']} {trade['side']}" + (f" {fmt_size(size)}" if size else "")
+        copies = {(x.get("account"), x.get("trade_no")) for x in alerts}
+        sizes = [p["size"] for p in view["positions"] if (p["account"], p["trade_no"]) in copies]
+        what = f"{trade['symbol']} {trade['side']}"
+        if sizes:
+            what += f" {_span(sizes, fmt_size)}"
     where = accounts_text(nos, capital=len(nos) == 1) if nos else ""
     return [what, f"{where} at {fmt_time(a['time_ms'])}".strip()]
 
@@ -1363,6 +1450,40 @@ def _tile_lines(mine: list[dict], reported: bool) -> list[str]:
     else:
         risk = f"{fmt_usd(sum(risks))} at stop" if len(risks) == n else ""
     return [what if n == 1 else f"{n} positions", risk]
+
+
+def _table_row(s: dict, mine: list[dict], state: bool, reported: bool) -> dict[str, str]:
+    """One account in the table of many: its day in dollars and R, the risk of what is open and what
+    explains them. `state`: the last column has the state of the account, so the risk goes under the
+    row; `reported`: that state is "No stop"."""
+    more = []
+    r = fmt_r(s["net_r"]) if s["closed"] and s["net_r"] is not None else ""
+    if s["closed"] and not r:
+        more.append(NO_STOP_R if s.get("entries_known", True) else NO_ENTRY_R)
+    elif r and s["trades_with_r"] < s["closed"]:
+        more.append(f"R on {s['trades_with_r']} of {s['closed']} trades")
+    if r and s.get("risk_grew"):
+        more.append(f"risk grew {fmt_times(s['risk_grew'])}")
+    n, bare = len(mine), sum(1 for p in mine if not p["has_stop"])
+    risks = [p["risk_usd"] for p in mine if p["risk_usd"] is not None]
+    if not mine:
+        risk = "flat"
+    elif bare:
+        risk = "no stop" if bare == n else f"{bare} without a stop"
+    else:
+        risk = fmt_usd(sum(risks)) if len(risks) == n else "open"
+    if state and mine and not reported:
+        if bare:
+            what = "position" if n == 1 else f"{bare} of {n} positions"
+            more.append(f"{what} without a stop")
+        else:
+            more.append(f"{risk} at stop" if len(risks) == n else "position open")
+    return {
+        "usd": fmt_usd(s["net_usd"], plus=True) if s["closed"] else "—",
+        "r": r,
+        "risk": risk,
+        "more": " · ".join(more),
+    }
 
 
 def account_tiles(
@@ -1421,6 +1542,7 @@ def account_tiles(
             {
                 "no": no,
                 "name": account_text(no),
+                "short": short_text(no),
                 "level": level,
                 "state": state,
                 "since_sec": since,
@@ -1428,7 +1550,21 @@ def account_tiles(
             }
         )
     weight = {"violation": 0, "limit": 1, "pause": 2}
-    tiles.sort(key=lambda t: (weight.get(t["level"], 3), t["no"]))
+    if len(tiles) <= FEW:
+        tiles.sort(key=lambda t: (weight.get(t["level"], 3), t["no"]))
+        return tiles
+    # many accounts are a table (D149): the lowest day on top, the nearest to a daily limit
+    day = {a["no"]: a["summary"] for a in view["accounts"]}
+    for t in tiles:
+        mine = [p for p in view["positions"] if p["account"] == t["no"]]
+        t["row"] = _table_row(day[t["no"]], mine, t["level"] in weight, t["since_sec"] is not None)
+    tiles.sort(
+        key=lambda t: (
+            weight.get(t["level"], 3),
+            day[t["no"]]["net_usd"] if day[t["no"]]["closed"] else float("inf"),
+            t["no"],
+        )
+    )
     return tiles
 
 
