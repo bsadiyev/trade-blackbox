@@ -242,7 +242,7 @@ def test_the_screen_shows_the_position_and_names_the_gap():
     out = fill(5, 90 * S, "o2", "sell", 1.0, 104.0, "flat", 0.0, pnl=4.0)
     (row,) = trade_rows(day_view([*records, out], DAY)["trades"], [])
     assert row["result_r"] == "entry not recorded"
-    assert [t["text"] for t in row["tags"]] == ["opened while not recording · no MAE and MFE"]
+    assert [t["text"] for t in row["tags"]] == ["opened while not recording · max move unknown"]
 
 
 def test_one_line_for_missing_prices():
@@ -250,7 +250,7 @@ def test_one_line_for_missing_prices():
     trade |= {"exit_ms": T0 + S, "open": False, "outcome": "win", "result_usd_net": 1.0}
     trade |= {"result_r": 1.0, "exit_reason": "TAKE", "incomplete": ["no_ticks", "tick_gap"]}
     (row,) = trade_rows([trade], [])
-    assert [t["text"] for t in row["tags"]] == ["no prices · no MAE and MFE"]
+    assert [t["text"] for t in row["tags"]] == ["no prices · max move unknown"]
 
 
 def test_an_unknown_entry_is_neither_kept_nor_missed():

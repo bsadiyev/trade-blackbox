@@ -144,7 +144,7 @@ def _sign_text(a: dict) -> str:
         tail = f", {_words(after)} after the entry" if after is not None else ""
         return "size increase" + tail
     ratio = data.get("ratio")
-    return "risk above the base" + (f", {ratio:.1f}× your base" if ratio is not None else "")
+    return f"{ratio:.1f}× your usual risk" if ratio is not None else "above your usual risk"
 
 
 def _merge(events: list[dict]) -> list[dict]:
@@ -315,7 +315,7 @@ def chronology(
         closing = closing_limit(feed, closed_ms, by)
         # one moment: the limit that closed the day; not another one reached a moment before (D121)
         if by == "limit" and same is not None and (closing is None or closing is limit):
-            same["title"] = "Daily limit reached, day closed"
+            same["title"] = "Daily limit reached, day ended"
         else:
             event(closed_ms, "close", "flat", closed_text(by), tail)
 

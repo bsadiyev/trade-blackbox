@@ -46,7 +46,7 @@ def test_one_account():
     assert summary_lines("2026-12-06", rows) == [
         "day 2026-12-06 (New York): 3 trades closed, 1 still open",
         "  net        -19.50 USD  (1 won, 2 lost; +0.25 R over 2 trades with a stop at entry)",
-        "  worst MAE  45.25 USD, trade 2",
+        "  worst move against you: 45.25 USD (trade 2)",
         "  no stop    2 trades, 1 min 15 s in total",
         "  incomplete 1 trade (restart): numbers not fully trusted",
     ]
@@ -55,7 +55,7 @@ def test_one_account():
 def test_worst_mae_shows_r_when_known():
     rows = [_row(1, result_usd_net="-12", result_r="-1.2", mae_usd="15", mae_r="1.5")]
     lines = summary_lines("2026-12-06", rows)
-    assert "  worst MAE  15.00 USD (1.50 R), trade 1" in lines
+    assert "  worst move against you: 15.00 USD (1.50 R, trade 1)" in lines
     assert not any(line.startswith("  no stop") for line in lines)
 
 
@@ -68,7 +68,8 @@ def test_a_grown_risk_is_said_beside_r():
     ]
     lines = summary_lines("2026-12-06", rows)
     assert lines[1].endswith("+3.92 R over 2 trades with a stop at entry, risk grew x8)")
-    assert "  worst MAE  65.00 USD, trade 1" in lines  # 7.6 R would read as a price past the stop
+    # 7.6 R would read as a price past the stop
+    assert "  worst move against you: 65.00 USD (trade 1)" in lines
 
 
 def test_accounts_are_numbered_never_named():
@@ -91,7 +92,7 @@ def test_cli_rebuild_prints_summary_of_the_fixtures(tmp_path, capsys):
     assert "day scenario_2026-12-02 (New York): 9 trades closed" in out
     net = "  net        +41.14 USD  (4 won, 5 lost; +0.02 R over 5 trades with a stop at entry"
     assert net + ", risk grew x1.1)" in out
-    assert "  worst MAE  39.52 USD, trade 2" in out
+    assert "  worst move against you: 39.52 USD (trade 2)" in out
     assert "  no stop    4 trades, 2 min 10 s in total" in out
 
     assert main(["rebuild", "--file", str(FIXTURE_2), "--out", str(tmp_path)]) == 0

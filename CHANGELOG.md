@@ -6,6 +6,22 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — One word for one thing
+- The words of the program are the same everywhere: on the pages, in the alerts, in Telegram, in the emails and in the
+  guide (D158). Only words change. The rules, their counts, levels and sounds are the same, and so are the names in
+  `alerts.toml` and `display.json`, the CSV columns and the codes of the alerts.
+- "Base risk" is "usual risk": "Risk $450, 3.0x your usual $150".
+- The trader ends the day, and only positions are closed: "End the day", "Day ended", "Entry after you ended the day".
+- "Clean trades" are "Trades within your rules", in the report and on the session screen alike.
+- The "state counter" and its "warnings" are "Too many alerts" and "alerts".
+- "Your typical good day" is "your good-day mark".
+- MAE and MFE have words of their own: "Went against you (MAE)" and "Went your way (MFE)". On a phone each has its own line
+  in the day report.
+- The guide says what 1 R is, and `docs/vision.md` that Process mode is not one of the three modes.
+- Alerts of earlier days keep the text they were written with. An alert the trader was already told is no longer known by its
+  text, so an update in the middle of a day does not tell it a second time.
+- A test keeps the old words out of the pages, the alerts, the README and the guide.
+
 ### 2026-12-25 — The demo begins with a day plan, and its report is open at once
 - The replay of the website's demo begins with a day plan already saved (D157). Its numbers are those of the rules the
   replay runs with, so "Entry without a day plan" no longer comes to a visitor who has done nothing. The plan can be

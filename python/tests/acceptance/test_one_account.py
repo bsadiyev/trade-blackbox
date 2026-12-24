@@ -142,7 +142,7 @@ def test_the_close_of_the_day_is_on_every_account(tmp_path):
     record_press(tmp_path, "close", T0 + 60 * S, float(T0 + 60 * S))
     view = LiveView(tmp_path, clock=lambda: T0 + 90 * S).current()
     line = view["session"]["alerts"][0]
-    assert line["text"].startswith("Day closed") and "all 2 accounts" in line["accounts"]
+    assert line["text"] == "You ended the day" and "all 2 accounts" in line["accounts"]
     assert all(p["alerts"][0] == line for p in parts(view).values())
 
 

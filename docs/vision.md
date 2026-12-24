@@ -100,6 +100,7 @@ failure.
 | Word | What it means |
 |---|---|
 | Mode | How firmly the rules hold: Flexible, Steady, Strict |
+| Process mode | A toggle on the session screen, not one of the three modes. Process over profit: big focus on your state, small day result |
 | Settings lock | How Steady and Strict hold a rule. Until the modes are built, it has a switch of its own |
 | Rule | What the trader switched on |
 | Rule break | A rule that is on was broken |

@@ -17,6 +17,7 @@ appended to. Any error in the engine stops the alerts, never the recording.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from pathlib import Path
@@ -104,9 +105,10 @@ class LiveAlerts:
         self.failed = False
         self.count = 0
         self.told: set[tuple] = set()  # alerts told, and those in the alert file of the run before
+        self.met: Counter[tuple] = Counter()  # alerts since the day was read from its start
         # found while catching up at a change of the rules, as a limit already passed: news, told
         # once that is done (D156)
-        self.found: list[Alert] = []
+        self.found: list[tuple[Alert, tuple]] = []
         # unattended (D63): the settings for a trading day that begins while recording, as
         # (settings, `alert_settings` record), or None to keep the ones in force
         self.day_settings: Callable[[str], tuple[Settings, dict[str, Any]] | None] | None = None
@@ -176,7 +178,9 @@ class LiveAlerts:
         (D120). What they show is told although it is older than this start."""
         if heard is not None:
             rows = read_alert_rows(self.data_dir / f"alerts_{day}.jsonl") or []
-            self.told = {_told_key(r) for r in rows if r.get("type") == "alert"}
+            self.met.clear()
+            self.told = {self._key(r) for r in rows if r.get("type") == "alert"}
+        self.met.clear()
         self._day_so_far(log_path)
         self._file(day)
         before = self.count
@@ -206,7 +210,7 @@ class LiveAlerts:
 
     def _tell_found(self) -> None:
         while self.found:
-            self._tell(self.found.pop(0))
+            self._tell(*self.found.pop(0))
 
     # ---- day plan (stage 10b, D55)
 
@@ -257,7 +261,7 @@ class LiveAlerts:
     # ---- the day closed by the trader (stage 10c, D56)
 
     def _load_close(self, day: str, accounts: Accounts) -> None:
-        """Hand the day's "Close the day" press to the session, once in each environment."""
+        """Hand the day's "End the day" press to the session, once in each environment."""
         if (day, accounts.env) in self.closes_seen:
             return
         presses = read_presses(press_path(self.data_dir, day))
@@ -267,7 +271,7 @@ class LiveAlerts:
             self.closes_seen.add((day, env))
             self.session.engine.close_day(day, at, env)
             if self.notify_from is not None:
-                self.status("day closed by you: a new entry today is reported as a rule break")
+                self.status("day ended by you: a new entry today is reported as a rule break")
 
     def _close_by_limit(self, alert: Alert, day: str) -> None:
         """The limit on rule breaks closes the day (D99): the line a press would write."""
@@ -281,9 +285,9 @@ class LiveAlerts:
                 recv = int(alert.time)
             record_press(self.data_dir, "close", recv, alert.time, by="limit", env=alert.env)
         except OSError as exc:  # the rules go on: the entries after the limit are still reported
-            self.status(f"alerts: the close of the day not written ({type(exc).__name__})")
+            self.status(f"alerts: the end of the day not written ({type(exc).__name__})")
             return
-        self.status("day closed by your limit on rule breaks")
+        self.status("day ended by your limit on rule breaks")
 
     # ---- the day after a day of violations (stage 10c part B, D57)
 
@@ -497,6 +501,7 @@ class LiveAlerts:
 
     def _sink(self, alert: Alert) -> None:
         row = alert.as_dict()
+        key = self._key(row)
         fh = self._file(row["trading_day"])
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()
@@ -509,14 +514,21 @@ class LiveAlerts:
             self.marks_told.add(marked_day)  # also when found in the log after a restart
         if self.notify_from is None:
             if self.session.changing:
-                self.found.append(alert)
-        elif self._tell(alert) and first_marked and self.mark_action == "message":
+                self.found.append((alert, key))
+        elif self._tell(alert, key) and first_marked and self.mark_action == "message":
             if self.telegram is not None:
                 self.telegram.marked_day(alert.time)
 
-    def _tell(self, alert: Alert) -> bool:
+    def _key(self, row: dict) -> tuple:
+        """What an alert is known by when the day is read again: after a restart, or when a rule
+        changes. Not its text, which a new version may word anew (D158). Two of one moment that
+        have all of this in common are told apart by their order."""
+        key = tuple(row.get(k) for k in ("time_utc", "account", "rule", "code", "trade_no"))
+        self.met[key] += 1
+        return (*key, self.met[key])
+
+    def _tell(self, alert: Alert, key: tuple) -> bool:
         """Notify of an alert, once and only while it is news."""
-        key = _told_key(alert.as_dict())
         # an entry nobody watched is told when it is found, though it is older (D119)
         if (alert.seen or alert.time) < self.notify_from or key in self.told:
             return False
@@ -556,10 +568,6 @@ class LiveAlerts:
 
 
 # --------------------------------------------------------------------------- dashboard feed
-
-
-def _told_key(row: dict) -> tuple:
-    return tuple(row.get(k) for k in ("time_utc", "account", "rule", "code", "trade_no", "message"))
 
 
 def _ms(stamp: Any) -> float | None:
@@ -617,7 +625,7 @@ def _hhmm(start: str, minutes: float) -> str:
 
 def plan_chips(rules: dict) -> list[dict[str, str]]:
     """What the trader set before the session, for the chips at the foot of the large signal
-    (stage 10a; the order of the 10b mock-ups): base risk, the daily limit, the pause after
+    (stage 10a; the order of the 10b mock-ups): usual risk, the daily limit, the pause after
     losses, the stop rule, the session, the break, the risk zone, the trade limit."""
     out: list[dict[str, str]] = []
     nums = (int, float)
@@ -628,7 +636,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
             by_template.setdefault(r.get("template"), []).append(params)
     for p in by_template.get("size_vs_base", []):
         if isinstance(p.get("base_usd"), nums) and p["base_usd"] > 0:
-            out.append({"label": "Base risk", "value": f"${_amount(p['base_usd'])}"})
+            out.append({"label": "Usual risk", "value": f"${_amount(p['base_usd'])}"})
             break
     limits = {
         k: [p["max"] for p in by_template.get("daily_limit", [])
@@ -695,7 +703,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         out.append({"label": "Losing-trade limit", "value": _amount(v)})
     for v in limits["breaks"]:
         unit = "rule break" if v == 1 else "rule breaks"
-        out.append({"label": "Close the day after", "value": f"{_amount(v)} {unit}"})
+        out.append({"label": "End the day after", "value": f"{_amount(v)} {unit}"})
     return out
 
 
@@ -712,7 +720,7 @@ def _with_plan(config: dict, plan: dict) -> dict[str, dict]:
 
 def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     """What the dashboard shows of the settings in the config line: the outcome bands, the trade
-    limit of the day, the stop deadline and the base risk, when the trader set them (D35); the
+    limit of the day, the stop deadline and the usual risk, when the trader set them (D35); the
     plan chips of the session screen (D53)."""
     config: dict = {}
     plan: dict = {}
@@ -780,7 +788,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         # PC time from which each of these three judges, when it was turned on or made stricter
         # during the day (D156)
         "judged_since": {k: at for k, (limit, at) in since.items() if limit and at is not None},
-        "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
+        "day_closed": closing,  # an entry after "End the day" is reported (stage 10c)
         "session_minutes": minutes if isinstance(minutes, nums) else None,
         "sessions": sessions,  # going on since the day before (D93)
         "loosened": looser,

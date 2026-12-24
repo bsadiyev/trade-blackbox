@@ -14,7 +14,7 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |
 | `alerts_<day>.jsonl` | `record` (live), `alerts --replay` | implemented (v0.2, stages 6–7) |
-| `presses_<day>.jsonl` | the session screen: "I'm back", "Urge to enter", "Close the day" | implemented (stage 10a, D53) |
+| `presses_<day>.jsonl` | the session screen: "I'm back", "Urge to enter", "End the day" | implemented (stage 10a, D53) |
 | `plan_<day>.jsonl` | the day plan | implemented (stage 10b, D55) |
 | `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
@@ -303,11 +303,11 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `same_side_chain` | `same_side_chain` | the `reentries`-th re-entry after a loss on the same symbol and side, each at a worse price, each within `window_min` of the previous exit |
 | `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
 | `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
-| `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's typical good day (once a day; off by default) |
+| `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's good-day mark (once a day; off by default) |
 | `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, counted across New York midnight like the deadline, D93; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 | `no_plan` | `no_plan` | the first entry of the trading day, on any account, before a day plan was saved (D133): once a day, also after "No session today". Only with the day plan turned on (`day_plan` in the raw log). A reminder: no rule break, whatever its level |
-| `entry_after_close` | `day_closed` | entry on any account after the trader closed the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
+| `entry_after_close` | `day_closed` | entry on any account after the trader ended the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close, the trader's or the limit's (once per order; not the rest of the entry order, nor the add that reached the limit) |
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
 
@@ -465,7 +465,7 @@ rebuilt from it. One JSON object per line, appended; the day is the New York tra
 
 | Field | Meaning |
 |---|---|
-| `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button. `close`: "Close the day" (stage 10c, D56); the first one of a day counts, there is no undo |
+| `kind` | `back`: "I'm back" on the pause screen. `urge`: the urge-to-enter button. `close`: "End the day" (stage 10c, D56); the first one of a day counts, there is no undo |
 | `by` | only on a `close` line: `limit` when the limit on rule breaks closed the day (D99). Absent on a press |
 | `env` | `sandbox` or `live`: the environment the press belongs to (D114). Absent in older files: then the one recorded at `recv_ms` |
 | `recv_ms` | PC time of the press, epoch ms |

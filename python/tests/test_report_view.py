@@ -78,7 +78,7 @@ def test_the_report_of_an_account_is_the_one_it_would_have_alone(tmp_path):
     _, alone = report(tmp_path / "x", own)
     a, b = both["accounts"][0], alone["accounts"][0]
     assert a["summary"] == b["summary"] and a["days"] == b["days"] and a["breaks"] == b["breaks"]
-    kept = {"kept": None}  # "Trades by your rules" is said of all accounts
+    kept = {"kept": None}  # "Trades within your rules" is said of all accounts
     assert a["chronology"] | kept == b["chronology"] | kept
 
 

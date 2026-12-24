@@ -183,7 +183,7 @@ def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():
     past = {f["label"]: f.get("value") for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert past["Trades, most on one account"] == "2, limit\u00a01"
     # the entry copied on both accounts is one trade
-    assert facts["Trades by your rules"] == "1 of 2" and facts["Rule breaks today"] == "1"
+    assert facts["Trades within your rules"] == "1 of 2" and facts["Rule breaks today"] == "1"
     v["rules"] = {"trade_limit": None}
     facts = {f["label"] for f in signal(v, [], set(), T + 3600 * S)["facts"]}
     assert "Trades, most on one account" not in facts
@@ -258,7 +258,7 @@ def test_a_reached_limit_has_its_time_in_its_line():
         "Daily limit reached at TIME: 10 trades on account 1."
     )
     closed = first("Daily limit reached: 7 rule breaks", count="breaks", by="limit")
-    assert closed == "Daily limit reached at TIME: 7 rule breaks. The day is closed."
+    assert closed == "Daily limit reached at TIME: 7 rule breaks. This ended the day."
     # a rule that the trader set to the level of a limit
     assert first("Entry 9 s after a loss", "fast_reentry") == (
         "Entry 9 s after a loss on account 1 at TIME."
@@ -311,13 +311,13 @@ def test_an_open_trade_that_broke_a_rule_is_not_in_order():
     sig = signal(v, [], set(), T + 3600 * S)
     assert (sig["level"], sig["phrase"]) == ("pause", "This trade broke your rules.")
     assert sig["sub"] == [
-        "2 adds: 1 → 7 (×7.0).", "Size now 7, $100 at stop, base risk $50.",
+        "2 adds: 1 → 7 (×7.0).", "Size now 7, $100 at stop, usual risk $50.",
         "This stays until the trade is closed.",
     ]  # fmt: skip
     [tile] = account_tiles(v, sig, set(), T + 3600 * S)
     assert (tile["level"], tile["state"]) == ("pause", "Rule break")
     sig = signal(v, [], set(), T + 3600 * S, closed_ms=T + 60 * S)  # "End the day" does not hide it
-    assert sig["level"] == "pause" and any("You closed the day" in x for x in sig["sub"])
+    assert sig["level"] == "pause" and any("You ended the day" in x for x in sig["sub"])
     assert signal(view_of((), feed), [], set(), T + 3600 * S)["phrase"] == "In order"  # closed
 
 
@@ -339,13 +339,13 @@ def test_an_entry_after_a_limit_is_the_signal_while_it_is_open():
     """D94: "Day over." hid the entries made after the trader closed the day."""
     feed = [
         alert(T, "session_deadline", "limit", trade_no=None),
-        alert(T + 600 * S, "entry_after_close", message="Entry after you closed the day"),
+        alert(T + 600 * S, "entry_after_close", message="Entry after you ended the day"),
         alert(T + 600 * S, "entry_after_deadline", message="Entry 10 min after the deadline"),
     ]
     opened = trade(1, 1, T + 600 * S, open_=True)
     v = view_of([position(1, entry=T + 600 * S)], feed, accounts=(1, 2), trades=[opened])
     sig = signal(v, [], set(), T + 1800 * S, closed_ms=T + 60 * S)
-    assert sig["level"] == "violation" and sig["phrase"] == "Entry after you closed the day."
+    assert sig["level"] == "violation" and sig["phrase"] == "Entry after you ended the day."
     assert sig["sub"][2].startswith("1 entry after that, at ")
     states = {t["no"]: t["state"] for t in account_tiles(v, sig, set(), T + 1800 * S, True)}
     assert states == {1: "Entry after the limit", 2: "Day over"}
@@ -358,7 +358,7 @@ def test_an_entry_after_a_limit_is_the_signal_while_it_is_open():
 def test_a_closed_day_counts_the_entries_after_it():
     v = view_of(trades=[trade(1, 1, T), trade(1, 2, T + 600 * S)])
     sig = signal(v, [], set(), T + 3600 * S, closed_ms=T + 300 * S)
-    assert sig["phrase"] == "Day closed" and sig["sub"][1].startswith("1 entry after that, at ")
+    assert sig["phrase"] == "Day ended" and sig["sub"][1].startswith("1 entry after that, at ")
 
 
 def test_two_alerts_on_one_account_are_two_rows():
@@ -395,7 +395,7 @@ def test_pause_countdown_then_waiting_for_the_press():
 def risk_pause(t: float, sec: int = 120, no: int = 2) -> dict:
     return {
         "time_ms": t, "account": 1, "code": "risk_pause", "severity": "pause",
-        "message": f"Risk was above the base. Pause {sec} s", "trade_no": no,
+        "message": f"Above your usual risk. Pause {sec} s", "trade_no": no,
         "data": {"countdown_sec": sec, "risk_usd": 495.0, "base_usd": 50.0},
     }  # fmt: skip
 
@@ -406,8 +406,8 @@ def test_the_pause_after_a_trade_above_the_base():
     waiting = pauses(feed, [], 0)
     for at in (60, 600):
         sig = signal(view_of(feed=feed), waiting, set(), T + at * S)
-        assert sig["label"] == "Pause · risk above the base"
-        assert sig["sub"] == ["The trade risked $495 at the stop, your base risk is $50."]
+        assert sig["label"] == "Pause · above your usual risk"
+        assert sig["sub"] == ["The trade risked $495 at the stop, your usual risk is $50."]
         assert sig["pause"]["end_ms"] == T + 120 * S and sig["pause"]["kind"] == "risk"
     trades = [{"entry_ms": T + 150 * S}]
     mark_pause_entries(trades, waiting, presses_known=True)
@@ -539,7 +539,7 @@ def test_plan_chips_show_what_was_set_before_the_session():
     }
     config = parse({"rules": rules}).config_record()
     chips = {c["label"]: c["value"] for c in plan_chips(config["rules"])}
-    assert chips["Base risk"] == "$100" and chips["Stop within"] == "30 s"
+    assert chips["Usual risk"] == "$100" and chips["Stop within"] == "30 s"
     assert chips["Daily limit"] == "3 R" and chips["Pause after 2 losses"] == "2 min"
     assert rules_view([config])["plan"] == plan_chips(config["rules"])
 
@@ -548,7 +548,7 @@ def test_plan_chips_show_what_was_set_before_the_session():
 def test_the_limit_on_rule_breaks_says_what_it_does(most, said):
     rule = {"max_rule_breaks": {"template": "daily_limit", "count": "breaks", "max": most}}
     chips = plan_chips(parse({"rules": rule}).config_record()["rules"])
-    assert {"label": "Close the day after", "value": said} in chips
+    assert {"label": "End the day after", "value": said} in chips
     assert rule_title("max_rule_breaks") == "Max rule breaks per day"
 
 
@@ -820,7 +820,8 @@ def test_texts_of_the_screen():
     tags = [t["text"] for t in out["trades"][0]["tags"]]
     assert tags[1:] == [
         "recording was interrupted · the result may be incomplete",
-        "some prices missed · MAE and MFE may be low",  # a view without the length (D125)
+        # a view without the length (D125)
+        "some prices missed · the trade may have moved further against you or your way",
     ]
 
 
@@ -884,7 +885,7 @@ def test_today_is_there_in_every_state():
     assert (level, calm_level) == ("violation", "ok")
     assert hot["facts"] == calm["facts"]
     values = {f["label"]: f.get("value") for f in hot["facts"]}
-    assert (values["Trades by your rules"], values["Rule breaks today"]) == ("0 of 1", "1")
+    assert (values["Trades within your rules"], values["Rule breaks today"]) == ("0 of 1", "1")
 
 
 def test_one_rule_in_one_trade_is_one_break():

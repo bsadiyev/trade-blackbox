@@ -9,7 +9,7 @@ from typing import Any
 COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
 
 # signals that tell the state of the day, not something the trader did: a loss streak, the pause
-# after a trade above the base risk (the risk itself was the break), a limit or the session's end
+# after a trade above the usual risk (the risk itself was the break), a limit or the session's end
 # reached, profit given back, a break. An entry during one of them is a break. An entry without a
 # day plan is a reminder to plan, not a rule broken (D133).
 STATE_CODES = frozenset(
@@ -47,16 +47,16 @@ BROKEN_TEXT = {  # what an alert is about, in words
     "add_over_limit": "add over a daily limit",
     "entry_after_deadline": "entry after the session deadline",
     "add_after_deadline": "add after the session deadline",
-    "entry_after_state_limit": "entry after the state counter's limit",
-    "add_after_state_limit": "add after the state counter's limit",
-    "entry_after_close": "entry after closing the day",
-    "add_after_close": "add after closing the day",
+    "entry_after_state_limit": "entry after too many alerts",
+    "add_after_state_limit": "add after too many alerts",
+    "entry_after_close": "entry after you ended the day",
+    "add_after_close": "add after the day ended",
     "entry_on_marked_day": "entry on a marked day",
     "no_stop": "no stop",
     "stop_late": "late stop",
     "stop_widened": "stop moved away",
     "size_increase": "size increase",
-    "size_vs_base": "risk above the base",
+    "size_vs_base": "above your usual risk",
     "fast_reentry": "fast re-entry after a loss",
     "tilt_burst": "burst of entries",
     "same_side_chain": "same side again at a worse price",

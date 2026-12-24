@@ -62,7 +62,7 @@ def kept(
         start = judged_since.get(limit, float("-inf"))
         return [known and e >= start for known, e in zip(seen, entries, strict=True)]
 
-    fact("rules", "Trades by your rules", *by_rules(groups, feed))
+    fact("rules", "Trades within your rules", *by_rules(groups, feed))
 
     # the trader's own deadline for a stop: `stop_within`, else when `no_stop` reports (D98)
     limit = "stop_within_sec" if rules.get("stop_within_sec") else "no_stop_alert_sec"

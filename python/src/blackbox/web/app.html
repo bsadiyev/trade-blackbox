@@ -324,7 +324,7 @@
     <h2>Day plan and session screen</h2>
     <p id="planLine"></p>
     <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen.">Show the day plan at the first Start</wa-switch>
-    <wa-switch id="processMode" hint="The state large, the day result small.">Process mode on the session screen</wa-switch>
+    <wa-switch id="processMode" hint="Process over profit: big focus on your state, small day result.">Process mode on the session screen</wa-switch>
     <wa-switch id="hideAccounts" hint="Without the last digits of the account number, for a screenshot. Reports made before keep them.">Hide account numbers</wa-switch>
   </section>
   <p class="tb-s" id="demoLine" hidden>Demo: a recorded sandbox day on the same screens · <a href="/demo/">Open the demo</a></p>
@@ -364,7 +364,7 @@
       <wa-input id="markets" class="narrow mono" label="Markets for price ticks, comma-separated (provider:SYMBOL)" placeholder="composite:XYZ100" autocomplete="off" spellcheck="false">
         <span slot="hint">The markets you trade, as the API names them: NAS100 (Composite) is
           <code>composite:XYZ100</code>, BTC on Binance is <code>binance:BTCUSDT</code>.
-          Prices for MAE / MFE come from these. Several markets are fine.</span>
+          Used to track how far each trade moved against you or your way. Several markets are fine.</span>
       </wa-input>
       <div class="row">
         <wa-button id="loadMarkets" variant="neutral" appearance="filled" pill>Pick from the MyFundedPerps list</wa-button>
@@ -540,7 +540,7 @@
         <a class="b not-pc" href="plan/">Open Plan</a></li>
       <li class="st" data-step="screen"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Keep the session screen open</b>
-          <p>Trade as usual in the firm's terminal, with this screen beside it. It shows what is happening now, your risk in R and how much of each limit is used.<span class="for-own"> It also plays the sounds.</span><span class="for-pc"> It is a page of its own: <em>Open the live dashboard</em> on the <em>Session</em> tab.</span></p></div>
+          <p>Trade as usual in the firm's terminal, with this screen beside it. It shows what is happening now, your risk in R and how much of each limit is used. 1 R is the risk of a trade at its first stop.<span class="for-own"> It also plays the sounds.</span><span class="for-pc"> It is a page of its own: <em>Open the live dashboard</em> on the <em>Session</em> tab.</span></p></div>
         <a class="b for-pc" href="dashboard/" target="_blank" rel="noopener">Session screen</a>
         <a class="b not-pc" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>3</i></span>
@@ -548,7 +548,7 @@
           <p>On a pause step away, and press <em>I'm back</em> after the countdown. At a limit the screen says <em>Day over</em>: stop for the day. If you feel pulled into a trade, press <em>Urge to enter</em>: it only notes the time.</p></div>
         <a class="b" href="#guide/signals">See the signals</a></li>
       <li class="st" data-step="close"><span class="no"><i>4</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
-        <div><b>Close the day</b>
+        <div><b>End the day</b>
           <p class="for-own">Press <em>End the day</em> and fill in the check-out. What you note for the next session shows in the next plan. The report is ready a few minutes after midnight in New York.</p>
           <p class="for-pc">Press <em>End the day</em> on the session screen, then <em>Stop</em> on the <em>Session</em> tab. The check-out and the report are on <em>Reports</em>. What you note for the next session shows in the next plan.</p>
           <p class="for-demo">When the recorded day is over, the check-out and the report of your replay are on <em>Reports</em>. Until then the report there shows the same day, complete.</p></div>
@@ -1147,7 +1147,7 @@ function drawToday(t) {
   else if (t.no_session_ms != null) line("Day plan", "No session today, noted at ", at(t.no_session_ms));
   else line("Day plan", "Not set yet · ", link("set it", "plan/"));
   const ss = t.session, where = (ss.markets || []).map(m => String(m).split(":").pop()).join(", ");
-  if (ss.closed) line("Session", "Closed at ", at(ss.closed_ms));
+  if (ss.closed) line("Session", "Ended at ", at(ss.closed_ms));
   else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : " · no markets · ", where ? "" : link("pick them", "plan/"));
   else line("Session", "Not started · ", link("start the day with it", "plan/"),
     t.no_session_ms != null ? "" : ": the prices of your markets are then on before the first entry");  // D125
@@ -1155,7 +1155,7 @@ function drawToday(t) {
   const others = t.others || [];  // the other environment of the day, when both keys were used (D117)
   for (const o of others) {
     const count = `${o.alerts} alert${o.alerts === 1 ? "" : "s"}`;
-    if (o.closed_ms != null) line(`${o.env} today`, "Closed at ", at(o.closed_ms), ` · ${count}`);
+    if (o.closed_ms != null) line(`${o.env} today`, "Ended at ", at(o.closed_ms), ` · ${count}`);
     else line(`${o.env} today`, count);
   }
   if (t.checkout_ms != null) line("Check-out", "Saved at ", at(t.checkout_ms), " · ", link("open", "checkout/"));

@@ -113,7 +113,7 @@ no real account is shown.*
 | What it uses | What for |
 |---|---|
 | **Account stream** (WebSocket) | Fills, orders and positions as they happen: every trade is rebuilt from them, and the alerts run on them. Resumes after an outage |
-| **Market data stream** (WebSocket) | Prices between the fills: how far a trade went against you and for you (MAE / MFE), open risk now. On the website also what was traded in each market in 24 hours, for the order of the market picker |
+| **Market data stream** (WebSocket) | Prices between the fills: how far a trade went against you and your way (MAE / MFE), open risk now. On the website also what was traded in each market in 24 hours, for the order of the market picker |
 | **REST** `GET /accounts`, `/accounts/{id}` | The list of accounts and risk snapshots, kept in the log |
 | **REST** `GET /fills` | Fills missed during an outage |
 | **REST** `GET /markets` | The market picker |
@@ -193,7 +193,7 @@ and prints the day summary (here for the synthetic sample session):
 ```text
 day 2026-11-16 (New York): 4 trades closed
   net        +35.53 USD  (2 won, 2 lost; +2.87 R over 2 trades with a stop at entry)
-  worst MAE  73.20 USD, trade 2
+  worst move against you: 73.20 USD (trade 2)
   no stop    3 trades, 2 min 48 s in total
 ```
 
@@ -203,7 +203,7 @@ day 2026-11-16 (New York): 4 trades closed
 **What one trade row holds** (full list: [docs/data-schema.md](docs/data-schema.md)):
 
 - result gross, fees, net, and the firm's own realized P&L next to it;
-- MAE / MFE in USD, bps and R, with time and position size at the extreme;
+- how far it went against you and your way (MAE / MFE) in USD, bps and R, with time and position size at the extreme;
 - stop at entry and initial risk, the highest risk after adds and stop moves, size without a stop,
   seconds without a stop;
 - adds and partial exits by order, exit reason (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, ...);
@@ -221,7 +221,7 @@ Telegram; `alerts_<day>.jsonl` keeps every alert. What they watch:
 
 - **After a loss:** a fast re-entry, a losing streak, re-entries on the same side at worse prices, a burst of entries or
   losses.
-- **Risk:** no stop, a stop moved away from the entry, size added after the entry, risk above your base, with a pause
+- **Risk:** no stop, a stop moved away from the entry, size added after the entry, a trade above your usual risk, with a pause
   after such a trade.
 - **The day:** a first entry without a day plan (a reminder), giveback from the day's peak, the number of alerts in one
   day, the session length, an entry on one account during a pause or after a limit on another, a warm-up (off by
@@ -263,7 +263,7 @@ encrypted backups, and a beta with a wide circle of traders.
 
 1. **Rules from a questionnaire.** The first rules from four numbers and three questions are there. Next: rules
    suggested from your answers and from your own recording, each with the reason for it.
-2. **Daily review.** The result of trades that broke a rule against clean ones, history over all days.
+2. **Daily review.** The result of trades that broke a rule vs. trades within your rules, history over all days.
 3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
    from the API, and recommended rules from your own behavior, each accepted by you.
 4. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.

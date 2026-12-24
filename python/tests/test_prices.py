@@ -480,7 +480,7 @@ def test_the_view_says_how_long_the_prices_were_missing():
     assert [t["no_price"] for t in trades] == [{"sec": 3, "first": True, "late": True}, None]
     second, first = trade_rows(trades, [])
     assert [t["text"] for t in first["tags"]] == [
-        "no prices for the first 3 s · MAE and MFE may be low"
+        "no prices for the first 3 s · the trade may have moved further against you or your way"
     ]
     assert (first["late_prices"], second["late_prices"], second["tags"]) == (True, False, [])
     assert no_price_text({"sec": 38, "first": False}).startswith("no prices for 38 s ·")

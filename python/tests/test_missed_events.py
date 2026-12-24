@@ -20,6 +20,7 @@ from test_record import read_log as lines_of
 from blackbox import rawlog
 from blackbox.account_stream import SINCE_MARGIN_MS
 from blackbox.alerts import parse, replay
+from blackbox.alerts.engine import Alert
 from blackbox.days import trading_day, trading_day_start_ms
 from blackbox.rawlog import HEARD_MAX_MS, RawLog, last_heard, now_ms
 from blackbox.rebuild import read_log, rebuild, trade_row
@@ -308,8 +309,9 @@ def on_time(records):
     return out
 
 
-def two_runs(tmp_path, rules, day, start, end, heard):
-    """A recorder stopped at `start` and started again at `end`: the sounds of each run."""
+def two_runs(tmp_path, rules, day, start, end, heard, between=lambda text: text):
+    """A recorder stopped at `start` and started again at `end`: the sounds of each run. `between`:
+    what the second run finds in the alert file of the first."""
     cut = on_time(broken(day, start, end))
     at = next(i for i, r in enumerate(cut) if r["frame"].get("type") == "start")
     for r in cut[at:]:
@@ -325,6 +327,9 @@ def two_runs(tmp_path, rules, day, start, end, heard):
         live.close()
         with open(log, "a", encoding="utf-8") as fh:
             fh.writelines(json.dumps(r) + "\n" for r in records)
+        if known is None:
+            told = tmp_path / f"alerts_{DAY}.jsonl"
+            told.write_text(between(told.read_text(encoding="utf-8")), encoding="utf-8")
     return sounds, [(r["code"], r["trade_no"]) for r in file_alerts(tmp_path)]
 
 
@@ -346,6 +351,41 @@ def test_live_an_alert_after_the_last_frame_is_not_told_again(tmp_path):
     # due at 29 s: the first run told it by its own clock, after the last frame it got
     sounds, rows = two_runs(tmp_path, rules, day, T0 + 30 * S, T0 + 60 * S, T0 + 28 * S)
     assert [len(x) for x in sounds] == [1, 0] and rows == [("stop_late", 1)]
+
+
+def test_live_an_alert_with_other_words_is_not_told_again(tmp_path):
+    """An update in the middle of the day: the version before worded the alert otherwise (D158)."""
+    rules = {"s": {"template": "stop_within", "seconds": 10, "enabled": True,
+                   "channels": ["sound"]}, "no_stop": {"enabled": False}}  # fmt: skip
+    opened = [entry(19 * S)[0], entry(19 * S)[3]]
+    day = [*begin(), *opened, heartbeat(28 * S), heartbeat(60 * S), heartbeat(75 * S)]
+
+    def reworded(text):
+        rows = [json.loads(line) for line in text.splitlines()]
+        (alert,) = (r for r in rows if r["type"] == "alert")
+        alert["message"] = "the words of the version before"
+        return "".join(json.dumps(r) + "\n" for r in rows)
+
+    times = T0 + 30 * S, T0 + 60 * S, T0 + 28 * S
+    sounds, rows = two_runs(tmp_path, rules, day, *times, reworded)
+    assert [len(x) for x in sounds] == [1, 0] and rows == [("stop_late", 1)]
+
+
+def test_live_two_alerts_of_one_moment_are_two(tmp_path):
+    """The run before told the first of them and stopped: the second one is still news."""
+    live, said = make(tmp_path, {}, clock=Clock(T0))
+    first, second = (
+        Alert(T0 + S, 1, *["size_increase"] * 3, "pause", text, "p", trade_no=1)
+        for text in ("Size raised: 1 -> 2", "Size raised: 2 -> 3")
+    )
+    file = tmp_path / f"alerts_{DAY}.jsonl"
+    file.write_text(json.dumps(first.as_dict()) + "\n", encoding="utf-8")
+    live.catch_up(tmp_path / "none.jsonl", DAY, heard=T0)
+    said.clear()
+    for alert in (first, second):
+        live._sink(alert)
+    live.close()
+    assert len(said) == 1 and "2 -> 3" in said[0]
 
 
 def test_live_a_long_outage_loses_no_alert(tmp_path):

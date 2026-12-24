@@ -44,7 +44,7 @@ def test_a_fact_kept_only_in_part_is_marked():
 def test_only_facts_whose_occasion_arose():
     k = got(view([trade(1, 1, T), trade(1, 2, T + MIN, stop=False)]), [], None, 0.0, T + 5 * MIN)
     assert k == {
-        "rules": ("Trades by your rules", "2 of 2", None),
+        "rules": ("Trades within your rules", "2 of 2", None),
         "stop": ("Stop at entry", "1 of 2", None),
     }
 

@@ -13,7 +13,7 @@ The large signal shows the most pressing state across all accounts, in this orde
    limit: a `limit` alert today ("Day over."), for the rest of the trading day;
 3. entry after the close (stage 10c): a new entry, or an add, after the trader closed the day; while
    its position is open, at least `HOLD_MS`;
-4. pause: the countdown after a losing streak or after a trade above the base risk (D104), and
+4. pause: the countdown after a losing streak or after a trade above the usual risk (D104), and
    after it the wait for "I'm back"; of several, the one that ends last. The screen holds the
    pause until the press; on a day without a presses file (recorded before stage 10a) the pause
    ends with its countdown. A day the trader closed has no pause to wait for;
@@ -22,7 +22,7 @@ The large signal shows the most pressing state across all accounts, in this orde
 6. the deadline of a session that began the day before (D93): "Session over." with the time a new
    session can start, then "Ready for a new session." It does not hold the day, as a limit does;
 7. an open trade that broke a rule (D94), until it is closed: "In order" would deny it;
-8. calm: "In order", or "Day closed" from the trader's close on.
+8. calm: "In order", or "Day ended" from the trader's close on.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ PAUSE_KINDS = {"loss_streak": "streak", "risk_pause": "risk", "scheduled_break":
 LIMIT_REASON = {
     "daily_limit": "daily limit",
     "session_deadline": "session deadline",
-    "state_limit": "state counter",
+    "state_limit": "too many alerts",
 }
 FOLLOW_UP = "A new entry today is reported as a rule break."  # after a limit of the day
 FOLLOW_UP_ADDS = "A new entry today is reported as a rule break, and so is adding to a position."
@@ -96,7 +96,7 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "entry_in_break": "Entry in a break",
     "stop_widened": "Stop moved away",
     "size_increase": "Size raised",
-    "size_vs_base": "Risk above base",
+    "size_vs_base": "Above usual risk",
     "tilt_burst": "Burst of entries",
     "same_side_chain": "Same side again",
     "add_to_loser": "Added to a loss",
@@ -110,12 +110,13 @@ _ELSEWHERE = re.compile(
     r"^Entry on .+? (after a limit|after the session deadline|during a pause) on "
 )
 GRAVE = ("limit", "violation", "pause", "info")  # a trade's tags, the gravest first (D121)
+MOVED_FURTHER = "the trade may have moved further against you or your way"
 FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
-    "no_entry": "opened while not recording · no MAE and MFE",
+    "no_entry": "opened while not recording · max move unknown",
     "restart": "recording restarted · the result may be incomplete",
     "gap": "recording was interrupted · the result may be incomplete",
-    "tick_gap": "some prices missed · MAE and MFE may be low",
-    "no_ticks": "no prices · no MAE and MFE",
+    "tick_gap": f"some prices missed · {MOVED_FURTHER}",
+    "no_ticks": "no prices · max move unknown",
 }
 
 
@@ -125,7 +126,7 @@ def no_price_text(gap: dict[str, Any] | None) -> str:
         return FLAG_TEXT["tick_gap"]
     sec = gap["sec"]
     span = f"{sec} s" if sec < 120 else f"{round(sec / 60)} min"
-    return f"no prices for {'the first ' if gap['first'] else ''}{span} · MAE and MFE may be low"
+    return f"no prices for {'the first ' if gap['first'] else ''}{span} · {MOVED_FURTHER}"
 
 
 def _group(text: str) -> str:
@@ -167,7 +168,7 @@ def fmt_size(x: float) -> str:
 
 def say(text: str | None) -> str:
     """An alert's message as the screen shows it: "→", "1.12×", "Loss of". The alert file and
-    Telegram keep the text as written: after a restart the recorder knows a told alert by it."""
+    Telegram keep the text as written."""
     text = re.sub(r"(?<=\d)x(?= )", "×", (text or "").replace(" -> ", " → "))
     return re.sub(r"^a loss of\b", "Loss of", text)
 
@@ -303,7 +304,7 @@ def _over_ms(feed: list[dict] | None, presses: list[dict] | None, offset: float)
 def pauses(
     feed: list[dict] | None, presses: list[dict] | None, offset: float
 ) -> list[dict[str, Any]]:
-    """The pauses of the day, a losing streak's, a trade's above the base risk (D104) or a scheduled
+    """The pauses of the day, a loss streak's, a trade's above the usual risk (D104) or a scheduled
     break's (stage 10b): start, end of the countdown, and the "I'm back" press that released it
     (None while it waits). Without a presses file the countdown's end releases it. So does a day
     that is over, at the countdown's end at the earliest: nothing can be pressed then (D142). One
@@ -769,7 +770,7 @@ def _alert_text(copies: list[dict], nos: list[int]) -> str:
 
 
 def closed_text(by: str | None) -> str:
-    return f"Day closed by {'your limit on rule breaks' if by == 'limit' else 'you'}"
+    return "Ended by your limit on rule breaks" if by == "limit" else "You ended the day"
 
 
 def close_row(
@@ -873,7 +874,7 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
     clean, counted = by_rules(groups, view["alerts"])
     out = []
     if counted:
-        out.append({"label": "Trades by your rules", "value": f"{clean} of {counted}"})
+        out.append({"label": "Trades within your rules", "value": f"{clean} of {counted}"})
     if groups or breaks:
         most = (view.get("rules") or {}).get("break_limit")  # the daily limit on them (D99)
         value = _of_limit(len(breaks), most) if most else str(len(breaks))
@@ -977,7 +978,7 @@ def signal(
         if everywhere:
             sub[1] = sub[1].replace("A new entry today is", "A new entry today on any account is")
             if by_limit:
-                sub[0] += " The day is closed."
+                sub[0] += " This ended the day."
             if by_limit and positions:
                 one = len(_group_copies(positions)) == 1
                 sub.append(
@@ -1005,7 +1006,7 @@ def signal(
         return base | {
             "level": "violation",
             "label": f"Rule break · {'add' if added else 'entry'} after "
-            f"{'the day was closed' if by_limit else 'you closed the day'}",
+            f"{'the day ended' if by_limit else 'you ended the day'}",
             "phrase": f"{a.get('message')}.",
             "sub": [" · ".join(x for x in facts if x), f"{cover}Recording goes on."],
         }
@@ -1030,7 +1031,7 @@ def signal(
                     if len(accounts) > 1:
                         cover = f"It covers all {len(accounts)} accounts."
                 elif p.get("kind") == "risk":
-                    first, label = _over_base(p), "Pause · risk above the base"
+                    first, label = _over_base(p), "Pause · above your usual risk"
                 else:
                     first = f"Loss {streak} in a row." if streak else "A losing streak."
                     label = f"Pause · loss {streak} in a row" if streak else "Pause · losing streak"
@@ -1120,7 +1121,7 @@ def signal(
             where = accounts_text([p["account"] for p in positions], capital=False)
             it = "The position" if groups == 1 else "The positions"
             lines = [
-                f"Closed by {who} at {fmt_time(closed_ms)}. "
+                f"Ended by {who} at {fmt_time(closed_ms)}. "
                 f"{it} on {where} can be managed and closed."
             ]
             if reported:
@@ -1130,7 +1131,7 @@ def signal(
                 " before the daily limit" if any(c["label"] == "Daily limit" for c in plan) else ""
             )
             when = f" at {fmt_time(closed_ms)}" if breaks else ""  # else beside the phrase
-            lines = [f"Closed by {who}{when}{early}. New entries stop here; recording goes on."]
+            lines = [f"Ended by {who}{when}{early}. New entries stop here; recording goes on."]
             entered = _entries_after(view, closed_ms)
             if entered:
                 lines.append(entered)
@@ -1169,7 +1170,7 @@ def signal(
                 )
     facts = _day_facts(view, now, sessions, over=closed_ms is not None)
     if closed_ms is not None:
-        phrase = "Day closed"
+        phrase = "Day ended"
         if positions:
             phrase += f" · {groups} position{'s' * (groups != 1)} open"
         elif breaks:
@@ -1178,7 +1179,7 @@ def signal(
         return base | {
             "level": "pause" if breaks else "ok",
             "day_closed": True,
-            "label": "Process mode · day closed",
+            "label": "Process mode · day ended",
             "phrase": phrase,
             "at_ms": None if positions or breaks else closed_ms,
             "sub": lines,
@@ -1255,15 +1256,15 @@ def _entries_after(view: dict, ms: float) -> str:
 
 
 def _closed_by(who: str) -> str:
-    return "you closed the day" if who == "you" else f"the day was closed by {who}"
+    return f"{who} ended the day"
 
 
 def _over_base(p: dict) -> str:
-    """Why the pause after a trade above the base risk holds."""
+    """Why the pause after a trade above the usual risk holds."""
     if p.get("risk_usd") is None or p.get("base_usd") is None:
-        return "The trade's risk was above your base."
+        return "This trade was above your usual risk."
     risk, base = (fmt_usd(p[k]).removesuffix(".00") for k in ("risk_usd", "base_usd"))
-    return f"The trade risked {risk} at the stop, your base risk is {base}."
+    return f"The trade risked {risk} at the stop, your usual risk is {base}."
 
 
 def _broken_open(
@@ -1295,7 +1296,7 @@ def _broken_open(
         lines.append(" · ".join(said.values()) + ".")
         if p["risk_usd"] is not None and p["risk_usd"] > 0 and p["has_stop"]:
             each = " on each account" if len(g) > 1 else ""
-            own = f", base risk {fmt_usd(base_risk).removesuffix('.00')}" if base_risk else ""
+            own = f", usual risk {fmt_usd(base_risk).removesuffix('.00')}" if base_risk else ""
             lines.append(
                 f"Size now {fmt_size(p['size'])}, {fmt_usd(p['risk_usd'])} at stop{each}{own}."
             )
@@ -1567,7 +1568,7 @@ def account_tiles(
         elif no in after_close:
             level = "violation"
             added = after_close[no] == "add_after_close"
-            state = "Added after close" if added else "Entry after close"
+            state = "Added after day ended" if added else "Entry after day ended"
         elif sig["level"] == "pause" and sig.get("pause"):
             level = "pause"
             state = "Break" if sig["pause"].get("kind") == "break" else "Pause"
@@ -1637,7 +1638,7 @@ def session_view(
     facts = sig["facts"] if "facts" in sig else _day_facts(view, now, over=over)
     today = {"facts": facts, "kept": [k for k in day if k["key"] != "rules"]}
     if not process_mode and calm:
-        sig["label"] = "Calm" if closed_ms is None else "Day closed"
+        sig["label"] = "Calm" if closed_ms is None else "Day ended"
     tiles = account_tiles(view, sig, naked_alerted, now, closed_ms is not None)
     alerts = alert_rows(view["alerts"])
     close = None

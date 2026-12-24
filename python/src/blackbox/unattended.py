@@ -305,9 +305,9 @@ class Unattended:
 
     def prices_stopped(self) -> None:
         self.notices.tell(
-            "The firm refused the market data connection, so prices are no longer recorded: "
-            "MAE and MFE will be missing. Trades and alerts go on. Restart the recorder to try "
-            "again."
+            "The firm refused the market data connection, so prices are no longer recorded. "
+            "Max moves against you and your way won't be recorded. Trades and alerts go on. "
+            "Restart the recorder to try again."
         )
 
     # ---- finished days

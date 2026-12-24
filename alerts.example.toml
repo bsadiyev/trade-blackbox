@@ -50,7 +50,7 @@ minutes = 120
 # ---------------------------------------------------------------- beyond the loss branch (D37)
 
 [rules.size_vs_base]    # risk at the stop above base_usd x k, also after an add or a stop moved away
-base_usd = 0.0          # your base risk per trade in USD; 0 keeps the rule silent
+base_usd = 0.0          # your usual risk per trade in USD; 0 keeps the rule silent
 k = 1.5
 pause_sec = 120         # the pause after such a trade closes; 0 = no pause
 
@@ -79,9 +79,9 @@ timezone = "local"
 
 # Stage 10b (D55): silent until a number is set here or in the day plan.
 
-[rules.risk_zone]       # an account's closed result reached a typical good day: a risk, not a reward
+[rules.risk_zone]       # an account's closed result reached your good-day mark: a risk, not a reward
 enabled = false         # off by default: the threshold is your own number
-threshold = 300.0       # a typical good day, USD per account
+threshold = 300.0       # your good-day mark, USD per account
 
 [rules.scheduled_break] # a break on the pause screen, a set time after the session start
 enabled = false         # off by default: the break is your own schedule
@@ -94,7 +94,7 @@ timezone = "local"
 [rules.no_plan]         # the day's first entry without a day plan: a reminder, not a rule break
                         # silent when the day plan is turned off in the screen settings
 
-[rules.day_closed]      # an entry, or an add to a position, after "Close the day" on the session screen
+[rules.day_closed]      # an entry, or an add to a position, after "End the day" on the session screen
 
 [rules.after_violations] # the day after a day of rule breaks
 enabled = false         # off by default; turning it off or down takes effect after the marked day

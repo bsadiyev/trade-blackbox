@@ -29,7 +29,7 @@ Day summary printed by `rebuild` (and by `record` when it stops):
 ```text
 day 2026-11-16 (New York): 4 trades closed
   net        +35.53 USD  (2 won, 2 lost; +2.87 R over 2 trades with a stop at entry)
-  worst MAE  73.20 USD, trade 2
+  worst move against you: 73.20 USD (trade 2)
   no stop    3 trades, 2 min 48 s in total
 ```
 

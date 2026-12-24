@@ -68,10 +68,10 @@ def _account_lines(rows: list[dict[str, str]]) -> list[str]:
             worst = (mae, r)
     if worst is not None:
         mae, r = worst
-        line = f"worst MAE  {mae:,.2f} USD"
+        line = f"worst move against you: {mae:,.2f} USD ("
         if r["mae_r"] and not _grew(r):
-            line += f" ({_f(r, 'mae_r'):.2f} R)"
-        lines.append(line + f", trade {r['trade_no']}")
+            line += f"{_f(r, 'mae_r'):.2f} R, "
+        lines.append(line + f"trade {r['trade_no']})")
     no_stop = [(_f(r, "no_stop_sec") or 0.0) for r in rows]
     no_stop = [s for s in no_stop if s > 0]
     if no_stop:

@@ -121,7 +121,7 @@ def test_seconds_between_moments_are_the_ones_the_clocks_show():
     c = chronology(view([trade(1, -5, -1, 40), late]), feed, [])
     assert events(c)["last"]["text"] == "2 min 21 s after the limit"
     assert c["limit"]["first_after_sec"] == 141
-    assert events(c)["sign"]["text"] == "risk above the base, 4.3× your base"
+    assert events(c)["sign"]["text"] == "4.3× your usual risk"
 
 
 def test_one_entry_that_is_the_sign_and_the_last_is_one_event():
@@ -130,7 +130,7 @@ def test_one_entry_that_is_the_sign_and_the_last_is_one_event():
     c = chronology(view(trades, closed=T0 + 31 * MIN), feed, [press(31, "close")])
     assert [x["title"] for x in c["events"]] == [
         "First sign, also the first rule break, also the last entry",
-        "Day closed by you",
+        "You ended the day",
     ]
     assert c["events"][0]["level"] == "violation" and c["sign_to_last_sec"] == 0
     assert c["events"][1]["text"] == "no entry after it"
