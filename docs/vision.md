@@ -25,7 +25,7 @@ that gap far more often than from bad entries.
 
 What follows for the tool: a quiet reminder is not enough, so it does more than remind.
 
-- With the settings lock, later the modes Balanced and Strict, a rule cannot be loosened in the middle of a loss.
+- With the settings lock, later the modes Steady and Strict, a rule cannot be loosened in the middle of a loss.
 - After two losses in a row the screen holds a pause until the trader comes back, and a limit that was reached stays
   reached until midnight in New York.
 - A broken rule is loud and is written down, and the day report shows it at its time.
@@ -74,7 +74,7 @@ review are the same in all three.
 | Mode | The promise | For a trader who |
 |---|---|---|
 | **Flexible** | I change any rule when I want | wants to see first how they trade, or wants no lock |
-| **Balanced** | I keep it until tomorrow: a rule can get stricter today, looser only from the next trading day | knows their rules and loosens them under pressure |
+| **Steady** | I keep it until tomorrow: a rule can get stricter today, looser only from the next trading day | knows their rules and loosens them under pressure |
 | **Strict** | I keep it for a week | has tested their rules and does not want to argue with themselves every day |
 
 What the trader promised for today holds in all three (principle 4). Once the account lockout is built, it is a
@@ -99,8 +99,8 @@ failure.
 
 | Word | What it means |
 |---|---|
-| Mode | How firmly the rules hold: Flexible, Balanced, Strict |
-| Settings lock | How Balanced and Strict hold a rule. Until the modes are built, it has a switch of its own |
+| Mode | How firmly the rules hold: Flexible, Steady, Strict |
+| Settings lock | How Steady and Strict hold a rule. Until the modes are built, it has a switch of its own |
 | Rule | What the trader switched on |
 | Rule break | A rule that is on was broken |
 | Habit | What the trader does again and again, with or without a rule |

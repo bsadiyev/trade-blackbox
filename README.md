@@ -251,7 +251,7 @@ website: the demo, open to everyone, and recording with a connected key, a small
 
 **Now:** the author tests every version on sandbox accounts; what the tests find is fixed in short releases.
 
-**Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Balanced*, as
+**Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Steady*, as
 today: a looser rule waits for the next trading day. *Strict*: you keep your word for a week. With them comes "How you
 trade": which habits repeat in your own trades and how those trades ended, in every mode.
 
