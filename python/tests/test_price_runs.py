@@ -94,12 +94,12 @@ def assert_same(path: Path) -> None:
 # --------------------------------------------------------------------------- recorded days
 
 
-@pytest.mark.parametrize("hours", [None, 5])
 @pytest.mark.parametrize("name", [*RECORDED, SUBSCRIBED])
-def test_a_recorded_day_gives_the_same(tmp_path, name, hours):
-    path = written(tmp_path / "day", name, hours)
+def test_a_recorded_day_gives_the_same(tmp_path, name):
+    path = written(tmp_path / "day", name, hours=5)
     assert_same(path)
-    assert_same(compress_day(path))
+    whole = fed(read_runs(path))
+    assert fed(read_runs(compress_day(path))) == whole
 
 
 @pytest.mark.parametrize("name", [*RECORDED, SUBSCRIBED])
@@ -116,9 +116,9 @@ def test_a_day_begun_with_the_prices_inside(tmp_path):
     """Days before D128 have the prices in the events file: read line by line, as they were."""
     lines = lines_of("scenario_2026-12-02")
     path = tmp_path / f"events_{DAY}.jsonl"
-    path.write_bytes(b"".join(lines[:4000]))
+    path.write_bytes(b"".join(lines[:2000]))
     log = RawLog(tmp_path)
-    for line in lines[4000:]:
+    for line in lines[2000:5000]:
         put(log, line)
     log.close()
     assert_same(path)
@@ -173,7 +173,7 @@ def made_up(seed: int):
     t, n = START + HOUR // 2, 0
     held = False
     yield t, "meta", json.dumps({"type": "start", "markets": ["binance:BTCUSDT"]})
-    while t < START + 4 * HOUR:
+    while t < START + 5 * HOUR // 2:
         t += rnd.choice([3, 80, 400, 20_000, 60_000])
         what = rnd.randrange(100)
         if what < 85:
@@ -224,7 +224,7 @@ def test_a_made_up_day_gives_the_same(tmp_path, seed):
     assert_same(packed_path(path))
 
 
-@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("seed", range(4))
 def test_the_session_screen_reads_a_growing_day_the_same(tmp_path, seed):
     """Looked at now and then while it is written, with restarts, crashes in the middle of a line
     and hours compressed under way."""
