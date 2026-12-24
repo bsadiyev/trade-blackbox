@@ -152,7 +152,10 @@ TEN = {"minutes": 10}
 RAN_OUT = day(win(0, "a"), win(9 * MIN, "b"), win(12 * MIN, "c"), win(15 * MIN, "d"))
 
 
-@pytest.mark.parametrize("then", [{"enabled": False}, {"minutes": 600}, {**TEN, "mode": "time"}])
+LATER = {**TEN, "mode": "time", "start": "23:00", "timezone": "UTC"}  # T0 is 22:20 UTC
+
+
+@pytest.mark.parametrize("then", [{"enabled": False}, {"minutes": 600}, LATER])
 def test_a_session_that_ran_out_stays_over(then):
     on, looser = rules(session_deadline=TEN), rules(session_deadline=then)
     whole = [("session_deadline", 600, None), ("entry_after_deadline", 720, 3),
