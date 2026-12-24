@@ -238,12 +238,15 @@ python -m blackbox alerts --replay --day 2026-12-02
   `loss_streak.losses 2 -> 3 (looser): from the next trading day`, and listed in the report under Session.
   A start with `--no-alerts` is logged and listed there as well. A `record` that runs past midnight keeps its
   settings; restart it to take the deferred changes.
+- A rule judges while it is on (D156). A stricter rule counts from the start that took it, on the website from the save,
+  not from the morning. A limit counts the whole day: one already passed is reported at that moment, and the day is over.
+  A pause that has begun runs to its end with its own numbers, whatever happens to its rule.
 - The lock is yours to turn off (D105): the switch at the top of the Rules page, or `[lock] enabled = false`. Off from
   the next trading day, on again at once. Without it a looser rule applies at the next start (on the website within
-  seconds) and from then on: alerts made before stay, a limit already reached and a closed day hold until midnight
-  in New York, and "Limits loosened" on the session screen, in the report and in the check-out names the change. Turning
-  off the second recipient, a looser `after_violations` and the outcome bands wait for the next trading day in any
-  case.
+  seconds) and from then on: alerts made before stay, a limit already reached, a session length that ran out and a
+  closed day hold until midnight in New York, and "Limits loosened" on the session screen, in the report and in the
+  check-out names the change. Turning off the second recipient, a looser `after_violations` and the outcome bands wait
+  for the next trading day in any case.
 - `alerts --replay` without `--config` uses the settings `record` logged that day, each from when it applied, so it gives
   the alerts that ran; with `--config` it uses that file.
 - After a restart on the same day `record` replays the day's log first (`alerts: N earlier today, replayed from the

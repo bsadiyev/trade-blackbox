@@ -7,13 +7,21 @@ finished log and a live run (stage 7) produce the same alerts.
 Per account and trading day there is one `Context` (shared state: streak, closed result, open
 positions) and one instance of every enabled rule. A rule reads the context, never changes it,
 and keeps only its own state. Timed rules say when they next need to look (`next_due`).
+
+A rule judges while it is on, with the settings of the time (D156). Changed during the day, it keeps
+its state, reads the new settings from the moment of the change on (`Rule.change`) and looks at the
+day as it then stands (`Rule.look`). What happened before a change and is learned after it is judged
+by the settings before it (`Rule.as_of`). A pause that has begun runs to its end (`Pause`), and a
+rule that ended the day stays as it was until midnight (`Rule.reached`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Iterable
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -149,6 +157,8 @@ Marks = Callable[[str, int, str], "dict[str, Any] | None"]
 ANY = None  # in place of an environment: every one without its own entry
 PLAN_META = "day_plan"  # raw log: whether the trader plans the day before the session (D133)
 HOLD_MS = 30_000  # PC time the timers wait for a new stream (D120)
+QUIET_MS = 500  # PC time without a frame after which one action has told all of itself
+MARGIN_MS = 1000  # how far the clock stays behind a moment the stream has not told of itself
 
 
 @dataclass
@@ -234,6 +244,10 @@ class Context:
     peak_r: float = 0.0
     open: dict[int, Trade] = field(default_factory=dict)  # by trade no
     has_stop: dict[int, bool] = field(default_factory=dict)  # by trade no, last observed
+    last_entry: int | None = None  # trade no
+    adding: set[str] = field(default_factory=set)  # the orders that added to a position so far
+    new_add: bool = False  # this event is the first fill of an order that adds to a position
+    told: Counter[str] = field(default_factory=Counter)  # the day's alerts by code
 
     @property
     def carried_session(self) -> bool:
@@ -250,7 +264,14 @@ class Context:
         if ev.kind == "entry":
             self.entries += 1
             self.open[trade.no] = trade
+            self.last_entry = trade.no
             self.shared.entries.append((ev.time, self.account, trade.symbol, trade.direction))
+        self.new_add = False
+        if ev.kind == "add" and ev.fill is not None:
+            # the rest of an entry order is no add, nor are more fills of an order that adds (D133)
+            order = ev.fill.order_id
+            self.new_add = order != trade.entry_order_id and order not in self.adding
+            self.adding.add(order)
         if ev.kind in ("entry", "add", "reduce", "stop"):
             self.has_stop[trade.no] = ev.has_stop
         if ev.kind == "exit":
@@ -285,6 +306,20 @@ def register(cls: type[Rule]) -> type[Rule]:
     return cls
 
 
+@dataclass(frozen=True)
+class Pause:
+    """A pause that has begun. It keeps its own numbers to its end, whatever becomes of its rule
+    meanwhile: made shorter or quieter, turned off, turned on again (D156)."""
+
+    until: float
+    severity: str  # of an entry inside it
+    params_id: str
+    start: float = float("-inf")
+
+    def holds(self, t: float) -> bool:
+        return self.start <= t < self.until
+
+
 class Rule:
     """Base of every rule. A new pattern or template = a subclass with `@register`.
 
@@ -306,8 +341,12 @@ class Rule:
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
         self.name = name
-        self.p = settings
+        self.p = settings  # turned off: the last ones
         self.params_id = params_id
+        self.on = True
+        self.since = float("-inf")  # server time from which `p` counts: a change during the day
+        # every version of the day: (from when, settings or None while off, params_id)
+        self.versions: list[tuple[float, dict | None, str]] = [(self.since, settings, params_id)]
         self.out: list[Alert] = []
 
     @classmethod
@@ -329,15 +368,92 @@ class Rule:
     def on_alert(self, alert: Alert, ctx: Context) -> None:
         """Another rule's alert on the same account and day."""
 
+    def held(self, ev: TradeEvent, ctx: Context) -> None:
+        """In place of `on_event` while the rule is off: a pause that had begun goes on."""
+
+    def look(self, t: float, ctx: Context) -> None:
+        """The day as it stands at `t`, when the settings changed. What counts the whole day counts
+        it whole: a limit already passed is reached now, and nothing before `t` is a rule break.
+        Called again for the same `t` when something from before it is learned later."""
+
+    def take(self, old: Rule) -> None:
+        """Turned on again on the same day: what stays of the rule before it was turned off."""
+
     def reached(self, ctx: Context, at: float) -> bool:
         """Whether the rule ended the day by `at`: then it stays as it is until midnight, whatever
-        the settings or the plan become (D105)."""
+        becomes of the settings or the plan (D105)."""
         return False
 
     def stands(self, no: int, alert: Alert) -> float | None:
         """Since when the cause of `alert`, on the open trade `no`, is there; None while it is
         gone (D134). Asked only for alerts whose sound may repeat (`signals.repeats`)."""
         return alert.time
+
+    # ---- settings changed during the day (D105, D156)
+
+    @property
+    def changed(self) -> float:
+        """Server time of the latest change, on or off; -inf: none."""
+        return self.versions[-1][0]
+
+    def change(self, t: float, spec: RuleSpec | None) -> None:
+        """The settings of `spec` count from server time `t` on; None: the rule is off from then."""
+        self.versions.append((t, spec and spec.settings, spec.params_id if spec else ""))
+        self._use(self.versions[-1])
+
+    def _use(self, version: tuple[float, dict | None, str]) -> None:
+        since, settings, params_id = version
+        self.on = settings is not None
+        if settings is not None:
+            self.since, self.p, self.params_id = since, settings, params_id
+
+    @contextmanager
+    def as_of(self, t: float, ctx: Context) -> Iterator[None]:
+        """The settings in force at `t`, for what is learned only after they changed, as after a
+        break in the recording (D120). A rule that ended the day by then stays as it was."""
+        if t >= self.changed:
+            yield
+            return
+        now = self.on, self.since, self.p, self.params_id
+        n = max(i for i, version in enumerate(self.versions) if version[0] <= t)
+        self._use(self.versions[n])
+        yield
+        if self.on and self.reached(ctx, t):
+            del self.versions[n + 1 :]
+        else:
+            self.on, self.since, self.p, self.params_id = now
+
+    def comes(self, when: Callable[[dict, float], float | None]) -> float | None:
+        """The first moment of the day at which the rule in force says it is time.
+        `when(p, since)`: the time by the settings `p`, in force since `since`, or None."""
+        for n, (since, p, _) in enumerate(self.versions):
+            t = when(p, since) if p is not None else None
+            later = self.versions[n + 1 : n + 2]
+            if t is not None and not (later and later[0][0] <= t):
+                return t
+        return None
+
+    def runs_out(self, start: float, key: str) -> float | None:
+        """When the `p[key]` seconds of something going on since `start` are over; None: not while
+        the rule is off. A stricter number counts from its change on, while the older one runs to
+        its end; a looser one counts from `start`."""
+        due = before = None
+        for since, p, _ in self.versions:
+            ms = None if p is None else p[key] * 1000
+            if since <= start:
+                due = None if ms is None else start + ms
+            elif due is not None and due <= since:
+                break  # over before this change
+            elif ms is None:
+                due = None
+            elif due is None:
+                due = since + ms
+            elif ms < before:
+                due = min(due, since + ms)
+            elif ms > before:
+                due = max(due, start + ms)
+            before = ms
+        return due
 
     # ---- helper
 
@@ -349,6 +465,7 @@ class Rule:
         message: str,
         trade: Trade | None = None,
         severity: str | None = None,
+        params_id: str | None = None,
         **data: Any,
     ) -> None:
         self.out.append(
@@ -360,7 +477,7 @@ class Rule:
                 code=code,
                 severity=severity or self.p["severity"],
                 message=message,
-                params_id=self.params_id,
+                params_id=params_id or self.params_id,
                 trade_no=trade.no if trade is not None else None,
                 symbol=trade.symbol if trade is not None else None,
                 data={k: _round(v) for k, v in data.items()},
@@ -393,6 +510,7 @@ class _Day:
     def __init__(self, ctx: Context, rules: list[Rule]) -> None:
         self.ctx = ctx
         self.rules = rules
+        self.looks: list[float] = []  # the changes of the rules not looked at yet, in order
 
 
 class Engine:
@@ -424,8 +542,9 @@ class Engine:
         self.closes: dict[tuple[str, str | None], float] = {}  # days closed by the trader
         self.day_plan = False  # the trader plans the day before the session (D133)
         self.planned: dict[str, float] = {}  # trading day -> when its first plan was saved
-        # by trading day and environment: with the day plan
-        self.day_specs: dict[tuple[str, str | None], list[RuleSpec]] = {}
+        # by trading day and environment: the rules with the day plan, each version with the server
+        # time it counts from
+        self.day_specs: dict[tuple[str, str | None], list[tuple[float, list[RuleSpec]]]] = {}
 
     def envs(self, day: str) -> list[str]:
         """The environments traded or connected on trading day `day`."""
@@ -446,25 +565,62 @@ class Engine:
         order = sorted(self.numbers, key=self.numbers.__getitem__)
         return {int(n): n for n in self.accounts.names(order, hide).values()}
 
-    def apply_plan(self, day: str, specs: list[RuleSpec], env: str | None = ANY) -> None:
-        """The day plan (stage 10b, D55): `specs` replace the settings for trading day `day`.
-        Rules already running that day keep their state and read the new settings from now on;
-        one no longer in `specs` stops, a new one begins (settings changed during the day, D105)."""
-        self.day_specs[day, env] = specs
+    def apply_plan(
+        self, day: str, specs: list[RuleSpec], env: str | None = ANY, at: float | None = None
+    ) -> None:
+        """`specs` are the rules of trading day `day` from server time `at` on (now, if not given):
+        the settings changed or the day plan (D55, D105). The rules look at the day with the next
+        event or clock from `at` on, or with `look`."""
+        at = self.now if at is None else at
+        apart = {own for d, own in self.day_specs if d == day}  # have their own rules
+        self.day_specs[day, env] = [*self._timeline(day, env), (at, specs)]
         for current in self.days.values():
             own = current.ctx.shared.env
-            if current.ctx.day != day or (own != env if (day, own) in self.day_specs else env):
+            if current.ctx.day == day and (own == env or (env is ANY and own not in apart)):
+                self._change(current, specs, at)
+                current.looks.append(at)
+
+    @staticmethod
+    def _change(current: _Day, specs: list[RuleSpec], at: float) -> None:
+        """A rule keeps its state and reads the new settings from `at` on; one no longer in `specs`
+        is off, one that ended the day stays as it was."""
+        before = {(rule.name, rule.template): rule for rule in current.rules}
+        rules = []
+        for spec in (s for s in specs if s.settings["enabled"]):
+            old = before.pop((spec.name, spec.template), None)
+            if old is not None and old.on:
+                if old.p != spec.settings and not old.reached(current.ctx, at):
+                    old.change(at, spec)
+                rules.append(old)
                 continue
-            running = {rule.name: rule for rule in current.rules}
-            rules = []
-            for spec in (s for s in specs if s.settings["enabled"]):
-                rule = running.get(spec.name)
-                if rule is None or rule.template != spec.template:
-                    rule = TEMPLATES[spec.template](spec.name, spec.settings, spec.params_id)
-                rule.p = spec.settings
-                rule.params_id = spec.params_id
-                rules.append(rule)
-            current.rules = rules
+            rule = TEMPLATES[spec.template](spec.name, spec.settings, spec.params_id)
+            if old is None:
+                rule.versions = [(float("-inf"), None, "")]
+            else:
+                rule.versions = old.versions
+                rule.take(old)
+            rule.change(at, spec)
+            rules.append(rule)
+        for rule in before.values():
+            if rule.on and not rule.reached(current.ctx, at):
+                rule.change(at, None)
+            rules.append(rule)
+        current.rules = rules
+
+    def look(self, at: float) -> None:
+        """The rules changed up to `at` look at the day as it stands."""
+        for day in self.days.values():
+            while day.looks and day.looks[0] <= at:
+                self._look(day)
+
+    def _look(self, day: _Day) -> None:
+        at = day.looks.pop(0)
+        for rule in day.rules:
+            if any(since == at for since, _, _ in rule.versions):
+                with rule.as_of(at, day.ctx):
+                    if rule.on:
+                        rule.look(at, day.ctx)
+                self._drain(day, rule)
 
     def reached(self, day: str, at: float, env: str | None) -> set[str]:
         """The rules that ended trading day `day` by `at`, on any account of `env`
@@ -476,11 +632,15 @@ class Engine:
             out = {s.name for s in self.in_force(day, env) if s.template == "day_closed"}
         for current in self.days.values():
             if current.ctx.day == day and current.ctx.shared.env == env:
-                out |= {r.name for r in current.rules if r.reached(current.ctx, at)}
+                out |= {r.name for r in current.rules if r.on and r.reached(current.ctx, at)}
         return out
 
+    def _timeline(self, day: str, env: str | None) -> list[tuple[float, list[RuleSpec]]]:
+        found = self.day_specs.get((day, env)) or self.day_specs.get((day, ANY))
+        return found or [(float("-inf"), self.specs)]
+
     def in_force(self, day: str, env: str | None) -> list[RuleSpec]:
-        return self.day_specs.get((day, env), self.day_specs.get((day, ANY), self.specs))
+        return self._timeline(day, env)[-1][1]
 
     def close_day(self, day: str, at: float, env: str | None = ANY) -> None:
         """The trader closed trading day `day` at server time `at` (stage 10c): all accounts of
@@ -496,12 +656,18 @@ class Engine:
         if current is None or current.ctx.day != day:
             no = self.numbers.setdefault(account_id, len(self.numbers) + 1)
             env = self.accounts.env_of(account_id)
-            specs = self.in_force(day, env)
+            timeline = self._timeline(day, env)
+            # what was changed before the account's first event was no change for it
+            first = max(i for i, (at, _) in enumerate(timeline) if i == 0 or at <= t)
+            specs = [s for s in timeline[first][1] if s.settings["enabled"]]
             rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
             shared = self._shared(day, env)
             session = self.sessions.get(account_id)
             current = _Day(Context(no, day, shared, now=t, began=t, session=session), rules)
             self.days[account_id] = current
+            for at, specs in timeline[first + 1 :]:  # that event is learned after a change
+                self._change(current, specs, at)
+                current.looks.append(at)
             if current.ctx.carried_session and self.on_session is not None:
                 self.on_session(day, no, session)
         return current
@@ -544,8 +710,12 @@ class Engine:
         day.ctx.shared.plan_missing = self.day_plan and not planned
         day.ctx.update(ev, outcome)
         for rule in day.rules:
-            rule.on_event(ev, day.ctx)
+            with rule.as_of(ev.time, day.ctx):
+                (rule.on_event if rule.on else rule.held)(ev, day.ctx)
             self._drain(day, rule, ev.seen)
+        later = {since for rule in day.rules for since, _, _ in rule.versions if since > ev.time}
+        if later:  # the event is older than they are: they look again
+            day.looks = sorted(later.union(day.looks))
 
     def advance(self, now: float) -> None:
         """Move the clock to `now`, running every due timer in time order. An account keeps its
@@ -558,22 +728,34 @@ class Engine:
         for day in self.days.values():
             day.ctx.now = max(day.ctx.now, now)
 
-    def _run_due(self, now: float) -> None:
+    def _run_due(self, now: float, day_timers: bool = False) -> None:
+        """`day_timers`: only the timers that no position can stop."""
         while True:
             best = None
             for day in self.days.values():
+                if day.looks and day.looks[0] <= now and not day_timers:
+                    if best is None or day.looks[0] < best[0]:
+                        best = (day.looks[0], day, None)
                 for rule in day.rules:
+                    if day_timers and not rule.day_timer:
+                        continue
                     due = rule.next_due(day.ctx)
                     if due is None or due > now or (best is not None and due >= best[0]):
                         continue
+                    if not rule.on and due >= rule.changed:
+                        continue  # off by then
                     if rule.day_timer and trading_day(int(due)).isoformat() > day.ctx.day:
                         continue
                     best = (due, day, rule)
             if best is None:
                 break
             due, day, rule = best
+            if rule is None:
+                self._look(day)
+                continue
             day.ctx.now = max(day.ctx.now, due)
-            rule.on_due(due, day.ctx)
+            with rule.as_of(due, day.ctx):
+                rule.on_due(due, day.ctx)
             after = rule.next_due(day.ctx)
             if after is not None and after <= due:
                 raise AssertionError(f"rule {rule.name} did not move its timer past {due}")
@@ -586,6 +768,7 @@ class Engine:
             alert, origin = pending.pop(0)
             alert.env, alert.seen = day.ctx.shared.env, seen
             self.alerts.append(alert)
+            day.ctx.told[alert.code] += 1
             day.ctx.shared.note(alert, day.ctx.session)
             if "dashboard" in origin.p["channels"]:  # what the session screen shows and counts
                 day.ctx.shared.add_break(alert)
@@ -594,7 +777,9 @@ class Engine:
             self._raise(day, origin, alert)
             for rule in day.rules:
                 if rule is not origin:
-                    rule.on_alert(alert, day.ctx)
+                    with rule.as_of(alert.time, day.ctx):
+                        if rule.on:
+                            rule.on_alert(alert, day.ctx)
                     pending.extend((a, rule) for a in rule.out)
                     rule.out.clear()
 
@@ -622,7 +807,8 @@ class Engine:
         out = []
         for key, (day, rule, alert) in list(self.raised.items()):
             known = any(day is d for d in self.days.values())
-            if not known or key[2] not in day.ctx.open or rule not in day.rules:
+            off = not rule.on or rule not in day.rules
+            if not known or key[2] not in day.ctx.open or off:
                 del self.raised[key]  # closed, or its rule was turned off
                 continue
             since = self._since(key)
@@ -664,6 +850,9 @@ class AlertSession:
         self.applied: dict[tuple[str, str | None], dict] = {}  # the plan's values in force
         self.hold_until: float | None = None  # PC time until which the clock stands still
         self.connected = False  # the account stream tells what happens now, nothing is missed
+        self.offset: float | None = None  # PC time - server time of the latest account frame
+        self.recv: float | None = None  # PC time of the latest account frame
+        self.changing = False  # a change of the rules is being applied: its alerts are news
         self.add_plans(plans)
 
     def know(self, accounts: Accounts) -> None:
@@ -673,29 +862,54 @@ class AlertSession:
     def add_plans(self, versions: Iterable[dict]) -> None:
         self.plans = sorted([*self.plans, *versions], key=lambda v: v["recv_ms"])
 
+    def _saved(self) -> tuple[float, bool]:
+        """PC time at which the next change was saved, and whether it is one of the settings."""
+        plan_at = self.plans[0]["recv_ms"] if self.plans else float("inf")
+        settings_at = self.versions[0][0] if self.versions else float("inf")
+        return min(plan_at, settings_at), settings_at <= plan_at
+
     def apply_plans(self, upto_recv_ms: float) -> None:
         """Apply every plan version and every change of the settings saved at or before
-        `upto_recv_ms` (PC time, as `recv_ms`), in the order they were saved."""
+        `upto_recv_ms` (PC time, as `recv_ms`), in the order they were saved. Everything that came
+        before one is judged by the rules before it: the action still open is closed first, once
+        no more of its frames are expected (D156)."""
         while self.plans or self.versions:
-            plan_at = self.plans[0]["recv_ms"] if self.plans else float("inf")
-            settings_at = self.versions[0][0] if self.versions else float("inf")
-            if min(plan_at, settings_at) > upto_recv_ms:
+            saved, settings = self._saved()
+            if saved > upto_recv_ms:
                 return
-            if settings_at <= plan_at:
-                self._apply_settings(*self.versions.pop(0))
+            if self.builder.batch and self.recv is not None:
+                if upto_recv_ms - self.recv < QUIET_MS:
+                    return
+                self.flush_batch()
+            engine = self.engine
+            heard = [engine.now, *(day.ctx.now for day in engine.days.values())]
+            at = max(saved - (self.offset or 0.0), *heard)
+            over = upto_recv_ms == float("inf")  # the log has ended: no timer runs out any more
+            # while nobody hears the stream, only the timers no position can stop
+            silent = self.recv is None or saved - self.recv > HOLD_MS or self._held(saved)
+            if not over and not silent:
+                engine.advance(at - MARGIN_MS)
+            if not over:
+                engine._run_due(at, day_timers=True)
+            if settings:
+                self._apply_settings(*self.versions.pop(0), at)
             else:
-                self._apply_plan(self.plans.pop(0))
+                self._apply_plan(self.plans.pop(0), at)
+            if over or not silent:  # else once the stream has told what was missed
+                self.changing = True
+                engine.look(at)  # after the lines that tell the new rules
+                self.changing = False
 
-    def _apply_plan(self, version: dict) -> None:
+    def _apply_plan(self, version: dict, at: float) -> None:
         from .plan import plan_marks
 
-        day, at = version["day"], version["recv_ms"]
+        day = version["day"]
         now = self.engine.accounts.env
         before = self._in_force(day)
         self.plan[day] = version
-        self.engine.planned.setdefault(day, at)
+        self.engine.planned.setdefault(day, version["recv_ms"])
         for env, specs in before.items():
-            self._put(day, env, specs, self.engine.reached(day, at, env))
+            self._put(day, env, specs, at)
         if self.on_plan is not None:
             entered = any(s.entries for (d, _), s in self.engine.shared.items() if d == day)
             marks = plan_marks(
@@ -703,9 +917,8 @@ class AlertSession:
             )
             self.on_plan(version, self.applied[day, now], marks)
 
-    def _apply_settings(self, recv_ms: int, settings: Settings) -> None:
-        """Settings changed during the day (D105): they count from here on. A rule that already
-        ended the day stays as it was, the plan included."""
+    def _apply_settings(self, recv_ms: int, settings: Settings, at: float) -> None:
+        """Settings changed during the day (D105, D156): they count from server time `at` on."""
         from .lock import loosened, settings_row
 
         day = trading_day(int(recv_ms)).isoformat()
@@ -714,12 +927,9 @@ class AlertSession:
         new = [s for s in settings.rules if s.settings["enabled"]]
         self.locked = settings.locked
         for env, specs in before.items():
-            reached = self.engine.reached(day, recv_ms, env)
-            kept = {s.name: s for s in specs if s.name in reached}
-            base = [kept.pop(s.name, s) for s in new]
-            self.base[day, env] = base + list(kept.values())
+            self.base[day, env] = new
             self.applied[day, env] = {}
-            self._put(day, env, specs, reached)
+            self.base[day, env] = _keep(new, self._put(day, env, specs, at))
         self.engine.specs = new
         if self.on_settings is not None:
             marks = loosened(before[now], self.engine.in_force(day, now))
@@ -735,29 +945,35 @@ class AlertSession:
     def _base(self, day: str, env: str | None) -> list[RuleSpec]:
         return self.base.get((day, env), self.base.get((day, ANY), self.engine.specs))
 
-    def _put(self, day: str, env: str | None, before: list[RuleSpec], reached: set[str]) -> None:
-        """The day's rules in `env` from its settings and its plan; those in `reached` stay as they
-        are."""
+    def _put(
+        self, day: str, env: str | None, before: list[RuleSpec], at: float
+    ) -> dict[str, RuleSpec]:
+        """The day's rules in `env` from its settings and its plan. One that ended the day by `at`
+        stays as it was when it would become looser; those are returned. Stricter, it goes on for
+        the accounts that have not reached it."""
+        from .lock import loosened
         from .plan import merge
 
         version = self.plan.get(day) or {"rules": {}}
-        wanted = {name: v for name, v in version["rules"].items() if name not in reached}
         base = self._base(day, env)
-        specs, applied = merge(base, wanted, version.get("start"), self.locked)
-        kept = {s.name: s for s in before if s.name in reached}
+        specs, applied = merge(base, version["rules"], version.get("start"), self.locked)
+        reached = self.engine.reached(day, at, env)
+        looser = {c["rule"] for c in loosened(before, specs)} & reached
+        kept = {s.name: s for s in before if s.name in looser}
         for name in kept:
+            applied.pop(name, None)
             if name in self.applied.get((day, env), {}):
                 applied[name] = self.applied[day, env][name]
         self.applied[day, env] = applied
-        self.engine.apply_plan(day, [kept.get(s.name, s) for s in specs], env)
+        self.engine.apply_plan(day, _keep(specs, kept), env, at)
+        return kept
 
     def feed(self, rec: dict) -> None:
-        recv = rec.get("recv_ms")
-        if (
-            (self.plans or self.versions)
-            and isinstance(recv, (int, float))
-            and not isinstance(recv, bool)
-        ):
+        recv, t = rec.get("recv_ms"), _server_time(rec)
+        known = isinstance(recv, (int, float)) and not isinstance(recv, bool)
+        if (self.plans or self.versions) and known and self._saved()[0] <= recv:
+            if t is not None and t != self.builder.batch_time:
+                self.flush_batch()  # this frame is of another action
             self.apply_plans(recv)
         frame = rec.get("frame")
         if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == PLAN_META:
@@ -767,7 +983,10 @@ class AlertSession:
         if self.builder.days != days:  # past midnight: accounts are numbered per day, as trades are
             self.engine.numbers.clear()
         self._hold(rec)
-        t = _server_time(rec)
+        if known and rec.get("src") == "account":
+            self.recv = recv
+            if t is not None:
+                self.offset = recv - t
         if t is None or self._held(recv):
             return
         if self.builder.batch and isinstance(self.builder.batch_time, (int, float)):
@@ -818,8 +1037,15 @@ class AlertSession:
         self.builder.flush()
         if self.builder.last_stream_time is not None:
             self.engine.advance(float(self.builder.last_stream_time))
-        self.apply_plans(float("inf"))  # saved after the log's last frame: shown, judges nothing
+        self.apply_plans(float("inf"))  # saved after the log's last frame
+        self.engine.look(float("inf"))
         return self.engine.alerts
+
+
+def _keep(specs: list[RuleSpec], kept: dict[str, RuleSpec]) -> list[RuleSpec]:
+    """`specs` with the rules in `kept` as they were, also those no longer in `specs`."""
+    names = {s.name for s in specs}
+    return [kept.get(s.name, s) for s in specs] + [s for n, s in kept.items() if n not in names]
 
 
 def _server_time(rec: dict) -> float | None:

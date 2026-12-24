@@ -39,7 +39,7 @@ from ..presses import close_times, day_close, press_path, read_presses, record_p
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
-from .engine import Alert, AlertSession
+from .engine import HOLD_MS, MARGIN_MS, QUIET_MS, Alert, AlertSession
 from .layout import duration
 from .lock import LOCK_META, day_versions, lock_records
 from .params import SettingsError
@@ -52,8 +52,6 @@ from .words import loosened_text
 if TYPE_CHECKING:
     from ..telegram import Telegram
 
-QUIET_MS = 500
-MARGIN_MS = 1000
 TICK_SEC = 0.25
 NOTIFY_GRACE_MS = 5000  # alerts due before the run started (restart) go to the file only
 PLAN_CHECK_MS = 1000  # how often the day plan file is read for a new version (stage 10b)
@@ -103,11 +101,12 @@ class LiveAlerts:
         self.plan_checked = 0  # PC time of the last look at the plan and presses files
         self.closes_seen: set[tuple[str, str]] = set()  # days whose close the session knows
         self.notify_from: float | None = None  # None while catching up
-        self.offset: int | None = None  # recv_ms - server time of the latest account frame
-        self.batch_recv: int | None = None
         self.failed = False
         self.count = 0
-        self.told: set[tuple] = set()  # alerts of the run before, in its alert file
+        self.told: set[tuple] = set()  # alerts told, and those in the alert file of the run before
+        # found while catching up at a change of the rules, as a limit already passed: news, told
+        # once that is done (D156)
+        self.found: list[Alert] = []
         # unattended (D63): the settings for a trading day that begins while recording, as
         # (settings, `alert_settings` record), or None to keep the ones in force
         self.day_settings: Callable[[str], tuple[Settings, dict[str, Any]] | None] | None = None
@@ -200,8 +199,14 @@ class LiveAlerts:
         self.notify_from = self.clock() - NOTIFY_GRACE_MS
         if heard is not None:
             self.notify_from = min(self.notify_from, heard)
+            self.session.hold_until = self.clock() + HOLD_MS  # what was missed comes first
         self._guard(lambda: self.session.apply_plans(self.clock()))
+        self._guard(self._tell_found)
         return self.count - before
+
+    def _tell_found(self) -> None:
+        while self.found:
+            self._tell(self.found.pop(0))
 
     # ---- day plan (stage 10b, D55)
 
@@ -271,7 +276,7 @@ class LiveAlerts:
             presses = read_presses(press_path(self.data_dir, day))
             if day_close(known.presses(presses, alert.env)) is not None:
                 return  # closed already, or the day is read again after a restart
-            recv = int(alert.time) + (self.offset or 0)
+            recv = int(alert.time + (self.session.offset or 0))
             if trading_day(recv).isoformat() != day:  # at midnight the clocks may name two days
                 recv = int(alert.time)
             record_press(self.data_dir, "close", recv, alert.time, by="limit", env=alert.env)
@@ -392,8 +397,6 @@ class LiveAlerts:
         self.plan_checked = 0
         self.closes_seen = set()
         self.notify_from = None
-        self.offset = None
-        self.batch_recv = None
         self.failed = False
         self.day = trading_day(self.clock()).isoformat()
         return self.catch_up(log_path, self.day)
@@ -407,13 +410,6 @@ class LiveAlerts:
             if self.day_settings is not None:
                 self._day_begins(rec)
             self.session.feed(rec)
-            frame = rec.get("frame")
-            if rec.get("src") == "account" and isinstance(frame, dict):
-                t = frame.get("time")
-                if isinstance(t, (int, float)) and not isinstance(t, bool):
-                    self.offset = int(rec["recv_ms"] - t)
-                if self.session.builder.batch:
-                    self.batch_recv = rec["recv_ms"]
         except Exception as exc:
             self._fail(exc)
 
@@ -423,11 +419,7 @@ class LiveAlerts:
             return
         try:
             now = self.clock()
-            if (
-                self.session.builder.batch
-                and self.batch_recv is not None
-                and now - self.batch_recv >= QUIET_MS
-            ):
+            if self.session.recv is not None and now - self.session.recv >= QUIET_MS:
                 self.session.flush_batch()
             if now - self.plan_checked >= PLAN_CHECK_MS:
                 self.plan_checked = now
@@ -437,8 +429,8 @@ class LiveAlerts:
                 self.session.apply_plans(now)
                 self.look_at_day_plan()
                 self._look_at_sounds()
-            if self.offset is not None:
-                self.session.advance(float(now - self.offset - MARGIN_MS), now)
+            if self.session.offset is not None:
+                self.session.advance(float(now - self.session.offset - MARGIN_MS), now)
             clock = self.session.engine.now
             if clock:  # past midnight on the server's clock, with every earlier alert written
                 day = trading_day(int(clock)).isoformat()
@@ -515,11 +507,20 @@ class LiveAlerts:
         first_marked = alert.code == MARKED_CODE and marked_day not in self.marks_told
         if first_marked:
             self.marks_told.add(marked_day)  # also when found in the log after a restart
+        if self.notify_from is None:
+            if self.session.changing:
+                self.found.append(alert)
+        elif self._tell(alert) and first_marked and self.mark_action == "message":
+            if self.telegram is not None:
+                self.telegram.marked_day(alert.time)
+
+    def _tell(self, alert: Alert) -> bool:
+        """Notify of an alert, once and only while it is news."""
+        key = _told_key(alert.as_dict())
         # an entry nobody watched is told when it is found, though it is older (D119)
-        if self.notify_from is None or (alert.seen or alert.time) < self.notify_from:
-            return
-        if self.told and _told_key(row) in self.told:
-            return
+        if (alert.seen or alert.time) < self.notify_from or key in self.told:
+            return False
+        self.told.add(key)
         channels = self.channels.get(alert.rule, set())
         names = self.session.engine.names(hide=accounts_hidden(self.data_dir))
         if "console" in channels:
@@ -528,8 +529,7 @@ class LiveAlerts:
             self.sound.play(kind_of(alert.code, alert.severity, alert.data))
         if self.telegram is not None:
             self.telegram.alert(alert, to_trader="telegram" in channels, names=names)
-            if first_marked and self.mark_action == "message":
-                self.telegram.marked_day(alert.time)
+        return True
 
     def _file(self, day: str) -> TextIO:
         """First use in this run rewrites the file: the catch-up replays the day from its start."""
@@ -559,7 +559,7 @@ class LiveAlerts:
 
 
 def _told_key(row: dict) -> tuple:
-    return tuple(row.get(k) for k in ("time_utc", "rule", "code", "trade_no", "message"))
+    return tuple(row.get(k) for k in ("time_utc", "account", "rule", "code", "trade_no", "message"))
 
 
 def _ms(stamp: Any) -> float | None:
@@ -699,6 +699,17 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
     return out
 
 
+def _with_plan(config: dict, plan: dict) -> dict[str, dict]:
+    """The rules of a config or settings line with the values of the day plan over them."""
+    rules = {}
+    for name, r in (config.get("rules") or {}).items():
+        over = plan.get(name)
+        if isinstance(r, dict) and isinstance(over, dict):
+            r = {**r, "params": {**(r.get("params") or {}), **over}}
+        rules[name] = r
+    return rules
+
+
 def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     """What the dashboard shows of the settings in the config line: the outcome bands, the trade
     limit of the day, the stop deadline and the base risk, when the trader set them (D35); the
@@ -708,6 +719,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     marks: list[dict] = []
     sessions: list[dict] = []
     looser: list[dict] = []  # limits loosened during the day (D105)
+    since: dict[str, tuple[float | None, Any]] = {}  # a trade's limit -> (its value, from when)
     for row in rows:
         if row.get("type") in ("plan", "settings"):
             looser += [
@@ -715,7 +727,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
                 for c in row.get("loosened") or []
             ]
         if row.get("type") == "config":
-            config, plan, marks, sessions, looser = row, {}, [], [], []
+            config, plan, marks, sessions, looser, since = row, {}, [], [], [], {}
         elif row.get("type") == "settings":
             config, plan = row, {}  # the plan's line follows
         elif row.get("type") == "marked":
@@ -724,18 +736,19 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             sessions.append({k: v for k, v in row.items() if k != "type"})
         elif row.get("type") == "plan" and isinstance(row.get("rules"), dict):
             plan = row["rules"]  # the day plan in force: its values over the config's (stage 10b)
-    if plan and isinstance(config.get("rules"), dict):
-        rules = {}
-        for name, r in config["rules"].items():
-            over = plan.get(name)
-            if isinstance(r, dict) and isinstance(over, dict):
-                r = {**r, "params": {**(r.get("params") or {}), **over}}
-            rules[name] = r
-        config = {**config, "rules": rules}
-    limits, stops = [], []
-    base, risk_limit, closing, minutes = None, None, False, None
-    naked, breaks = [], []
-    for r in (config.get("rules") or {}).values():
+        if row.get("type") in ("config", "settings", "plan"):
+            for key, limit in _trade_limits(_with_plan(config, plan)).items():
+                before, at = since.get(key, (None, None))
+                if limit is not None and (before is None or limit < before):
+                    # turned on or stricter from here on (D156)
+                    at = None if row["type"] == "config" else row.get("recv_ms")
+                since[key] = (limit, at)
+    rules = _with_plan(config, plan)
+    trade = _trade_limits(rules)
+    limits = []
+    base, closing, minutes = None, False, None
+    breaks = []
+    for r in rules.values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
             continue
@@ -747,39 +760,56 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             closing = True
         elif r.get("template") == "session_deadline" and params.get("mode") == "first_fill":
             minutes = params.get("minutes")
-        elif r.get("template") == "stop_within":
-            stops.append(params.get("seconds"))
         elif r.get("template") == "size_vs_base" and isinstance(
             params.get("base_usd"), int | float
         ):
             base = params["base_usd"] if params["base_usd"] > 0 else None
-            if base is not None and isinstance(params.get("k"), int | float):
-                risk_limit = base * params["k"]
-        elif r.get("template") == "no_stop":
-            naked.append(params.get("alert_sec"))
     nums = (int, float)
     limits = [x for x in limits if isinstance(x, nums)]
-    stops = [x for x in stops if isinstance(x, nums)]
-    naked = [x for x in naked if isinstance(x, nums)]
     breaks = [x for x in breaks if isinstance(x, nums)]
     lock = config.get("lock") if isinstance(config.get("lock"), dict) else {}
     return {
         "locked": bool(lock.get("enabled", True)),  # the settings lock (D105)
         "outcome": config.get("outcome") if isinstance(config.get("outcome"), dict) else None,
         "trade_limit": min(limits) if limits else None,
-        "stop_within_sec": min(stops) if stops else None,
+        "stop_within_sec": trade["stop_within_sec"],
         "break_limit": min(breaks) if breaks else None,  # rule breaks per day (D99)
-        "no_stop_alert_sec": min(naked) if naked else None,
+        "no_stop_alert_sec": trade["no_stop_alert_sec"],
         "base_risk_usd": base,
-        "risk_limit_usd": risk_limit,  # base_usd x k: above it the trade is reported
+        "risk_limit_usd": trade["risk_limit_usd"],  # above it the trade is reported
+        # PC time from which each of these three judges, when it was turned on or made stricter
+        # during the day (D156)
+        "judged_since": {k: at for k, (limit, at) in since.items() if limit and at is not None},
         "day_closed": closing,  # an entry after "Close the day" is reported (stage 10c)
         "session_minutes": minutes if isinstance(minutes, nums) else None,
         "sessions": sessions,  # going on since the day before (D93)
         "loosened": looser,
         "marked": marks[-1] if marks else None,
         "marks": marks,  # why today is marked after yesterday (stage 10c part B), by environment
-        "plan": plan_chips(config.get("rules") or {}),
+        "plan": plan_chips(rules),
     }
+
+
+def _trade_limits(rules: dict[str, dict]) -> dict[str, float | None]:
+    """What the rules ask of every single trade: a stop in time, a stop all along, a risk within
+    the base times `k`."""
+    nums = (int, float)
+    found: dict[str, list[float]] = {
+        "stop_within_sec": [], "no_stop_alert_sec": [], "risk_limit_usd": []
+    }  # fmt: skip
+    for r in rules.values():
+        p = r.get("params") or {}
+        if not p.get("enabled", True):
+            continue
+        if r.get("template") == "stop_within" and isinstance(p.get("seconds"), nums):
+            found["stop_within_sec"].append(p["seconds"])
+        elif r.get("template") == "no_stop" and isinstance(p.get("alert_sec"), nums):
+            found["no_stop_alert_sec"].append(p["alert_sec"])
+        elif r.get("template") == "size_vs_base":
+            base, k = p.get("base_usd"), p.get("k")
+            if isinstance(base, nums) and isinstance(k, nums) and base > 0:
+                found["risk_limit_usd"].append(base * k)
+    return {key: min(values) if values else None for key, values in found.items()}
 
 
 def read_alert_rows(path: Path) -> list[dict] | None:

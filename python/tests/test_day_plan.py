@@ -450,7 +450,8 @@ def test_plan_applies_from_the_time_it_was_saved():
     ceiling_id = next(s.params_id for s in settings.rules if s.name == "max_trades")
     assert reached.params_id != ceiling_id  # the alert names the settings it was made with
     late = [version(T0 + 130 * S, {"max_trades": {"max": 2}})]  # after the third entry
-    assert only(replay(three_trades(), settings, late), "max_trades") == []
+    (passed,) = only(replay(three_trades(), settings, late), "max_trades")  # the day is over (D156)
+    assert (passed.code, passed.time, passed.trade_no) == ("daily_limit", T0 + 130 * S, None)
 
 
 def test_plan_of_another_day_and_a_looser_plan_change_nothing():

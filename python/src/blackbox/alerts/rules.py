@@ -15,27 +15,10 @@ from ..breaks import COPY_MS
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent
 from ..sessions import Session, next_session, ny_time
-from .engine import Alert, Context, Rule, register
+from .engine import Alert, Context, Pause, Rule, register
 from .params import Param
 
 # =========================================================================== behavior patterns
-
-
-class _LateAdds:
-    """The orders that add to a position, to report each one once after a limit (D133). The rest of
-    an order that began before the limit is no new add, nor are more fills of a reported one."""
-
-    def __init__(self) -> None:
-        self.orders: set[str] = set()
-
-    def new(self, ev: TradeEvent, late: bool) -> bool:
-        """Whether this event is a new add after the limit. Called for every event of the day."""
-        if ev.kind != "add" or ev.fill is None:
-            return False
-        order = ev.fill.order_id
-        known = order == ev.trade.entry_order_id or order in self.orders
-        self.orders.add(order)
-        return late and not known
 
 
 def _reached(value: float, limit: float) -> bool:
@@ -115,34 +98,36 @@ class LossStreak(Rule):
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.until: float | None = None
+        self.pauses: list[Pause] = []
+
+    def take(self, old: LossStreak) -> None:
+        self.pauses = old.pauses
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
-        if ev.kind == "exit":
-            last = ctx.last_closed
-            if last and last.outcome.kind == "loss" and ctx.loss_streak >= self.p["losses"]:
-                self.until = ev.time + self.p["countdown_sec"] * 1000
-                self.alert(
-                    ctx,
-                    ev.time,
-                    "loss_streak",
-                    f"Loss {ctx.loss_streak} in a row. Pause {self.p['countdown_sec']} s",
-                    ev.trade,
-                    streak=ctx.loss_streak,
-                    countdown_sec=self.p["countdown_sec"],
-                )
-        elif ev.kind == "entry" and _in_pause(self, ev, ctx):  # reversals too, as in C#
-            left = (self.until - ev.time) / 1000
+        self.held(ev, ctx)
+        last = ctx.last_closed
+        if ev.kind != "exit" or last is None or last.outcome.kind != "loss":
+            return
+        if ctx.loss_streak >= self.p["losses"]:
+            sec, quiet = self.p["countdown_sec"], self.p["severity"] == "info"
+            severity = "info" if quiet else "violation"
+            self.pauses.append(Pause(ev.time + sec * 1000, severity, self.params_id))
             self.alert(
-                ctx,
-                ev.time,
-                "entry_in_countdown",
-                f"Entry during the pause, {left:.0f} s before it ended",
-                ev.trade,
-                severity="info" if self.p["severity"] == "info" else "violation",
-                left_sec=left,
-                streak=ctx.loss_streak,
-            )
+                ctx, ev.time, "loss_streak",
+                f"Loss {ctx.loss_streak} in a row. Pause {sec} s", ev.trade,
+                streak=ctx.loss_streak, countdown_sec=sec,
+            )  # fmt: skip
+
+    def held(self, ev: TradeEvent, ctx: Context) -> None:
+        pause = _entry_in_pause(self, ev, ctx)  # reversals too, as in C#
+        if pause is not None:
+            left = (pause.until - ev.time) / 1000
+            self.alert(
+                ctx, ev.time, "entry_in_countdown",
+                f"Entry during the pause, {left:.0f} s before it ended", ev.trade,
+                severity=pause.severity, params_id=pause.params_id,
+                left_sec=left, streak=ctx.loss_streak,
+            )  # fmt: skip
 
 
 @register
@@ -164,47 +149,57 @@ class NoStop(Rule):
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.since: dict[int, float] = {}  # trade no -> start of the stretch without a stop
+        self.bare: dict[int, float] = {}  # trade no -> start of the stretch without a stop
         self.fired: set[int] = set()
+
+    def look(self, t: float, ctx: Context) -> None:
+        for no, has_stop in ctx.has_stop.items():  # without a stop before the rule was on
+            if not has_stop:
+                self.bare.setdefault(no, t)
+        for no in [n for n, start in self.bare.items() if start == t]:
+            if ctx.has_stop.get(no, True):
+                del self.bare[no]  # it got one before that, learned only now
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         no = ev.trade.no
-        if ev.kind == "exit":
+        if ev.kind == "exit" or ev.has_stop:
             self._end(no, ev, ctx)
-        elif ev.has_stop:
-            self._end(no, ev, ctx)
-        elif no not in self.since:
-            self.since[no] = ev.seen or ev.time  # before it was seen it may have had a stop (D119)
+        elif no not in self.bare:
+            self.bare[no] = ev.seen or ev.time  # before it was seen it may have had a stop (D119)
 
     def _end(self, no: int, ev: TradeEvent, ctx: Context) -> None:
-        since = self.since.pop(no, None)
+        since = self.bare.pop(no, None)
         fired = no in self.fired
         self.fired.discard(no)
         if since is None or fired:
             return
         sec = (ev.time - since) / 1000
-        if self.p["quiet_sec"] <= sec < self.p["alert_sec"]:
+        if sec >= self.p["quiet_sec"]:
             self.alert(
                 ctx, ev.time, "no_stop_short", f"{sec:.0f} s without a stop", ev.trade,
                 severity="info", no_stop_sec=sec,
             )  # fmt: skip
 
+    def _times(self) -> dict[int, float]:
+        """When the alert is due, by trade."""
+        due = {n: self.runs_out(t, "alert_sec") for n, t in self.bare.items()}
+        return {n: t for n, t in due.items() if t is not None and n not in self.fired}
+
     def next_due(self, ctx: Context) -> float | None:
-        times = [t for no, t in self.since.items() if no not in self.fired]
-        return min(times) + self.p["alert_sec"] * 1000 if times else None
+        return min(self._times().values(), default=None)
 
     def on_due(self, t: float, ctx: Context) -> None:
-        for no, since in self.since.items():
-            if no not in self.fired and since + self.p["alert_sec"] * 1000 <= t:
+        for no, due in self._times().items():
+            if due <= t:
                 self.fired.add(no)
-                trade = ctx.open.get(no)
+                sec = (due - self.bare[no]) / 1000
                 self.alert(
-                    ctx, t, "no_stop", f"Position without a stop for {self.p['alert_sec']} s",
-                    trade, no_stop_sec=float(self.p["alert_sec"]),
+                    ctx, t, "no_stop", f"Position without a stop for {sec:.0f} s",
+                    ctx.open.get(no), no_stop_sec=sec,
                 )  # fmt: skip
 
     def stands(self, no: int, alert: Alert) -> float | None:
-        return self.since.get(no) if no in self.fired else None
+        return self.bare.get(no) if no in self.fired else None
 
 
 @register
@@ -236,6 +231,12 @@ class StopWidened(Rule):
         self.first: dict[int, tuple[float, float]] = {}  # trade no -> first stop, distance
         self.fired: set[int] = set()
         self.away: dict[int, float] = {}  # reported trade no -> since when its stop is away
+        self.stood: dict[int, float] = {}  # trade no -> its stop when the settings changed
+
+    def look(self, t: float, ctx: Context) -> None:
+        for no, trade in ctx.open.items():
+            if trade.stop_far is not None:
+                self.stood[no] = trade.stop_far
 
     def stands(self, no: int, alert: Alert) -> float | None:
         return self.away.get(no)
@@ -248,8 +249,8 @@ class StopWidened(Rule):
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         trade, stop = ev.trade, ev.trade.stop_far
         if ev.kind == "exit":
-            self.first.pop(trade.no, None)
-            self.away.pop(trade.no, None)
+            for known in (self.first, self.away, self.stood):
+                known.pop(trade.no, None)
             return
         if not ev.has_stop or stop is None or not trade.avg_entry:
             return
@@ -272,8 +273,13 @@ class StopWidened(Rule):
             return  # at the entry or past it: no distance to compare with
         self.first[trade.no] = first
         moved = self._moved(trade, stop, first)
+        if moved is None:
+            self.stood.pop(trade.no, None)
         if settling or moved is None:
             return
+        stood = self.stood.get(trade.no)
+        if stood is not None and (stood - stop) * trade.direction <= EPS:
+            return  # no further than under the settings before
         self.fired.add(trade.no)
         self.away[trade.no] = ev.time
         times = (first[1] + moved) / first[1]
@@ -313,6 +319,10 @@ class SizeIncrease(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.orders: set[tuple[int, str]] = set()  # (trade, order) already told
+        self.begun: set[str] = set()  # orders that added before the settings changed
+
+    def look(self, t: float, ctx: Context) -> None:
+        self.begun = set(ctx.adding)
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if ev.kind != "add" or ev.fill is None:
@@ -323,7 +333,7 @@ class SizeIncrease(Rule):
         # one alert per order: the partial fills of one order are one add (adds count by order)
         order = ev.fill.order_id
         if order:
-            if (ev.trade.no, order) in self.orders:
+            if (ev.trade.no, order) in self.orders or order in self.begun:
                 return
             self.orders.add((ev.trade.no, order))
         size_after = ev.trade.path[-1][4]
@@ -389,36 +399,44 @@ class StateCounter(Rule):
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.count = 0
+        self.told = 0  # the threshold last reported as met
         self.ended: tuple[float, int] | None = None  # when, and at which count, the day ended
-        self.adds = _LateAdds()
+
+    def take(self, old: StateCounter) -> None:
+        self.told = old.told
 
     def reached(self, ctx: Context, at: float) -> bool:
-        return self.ended is not None
+        return self.ended is not None and self.ended[0] <= at
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
-        over = self.ended is not None and ev.time > self.ended[0]  # not the one that reached it
-        added = self.adds.new(ev, over)
-        if not added and not (over and ev.kind == "entry"):
+        if self.ended is None or ev.time <= self.ended[0]:  # not the one that reached it
             return
-        what = "Added to a position" if added else "Entry"
+        if not ctx.new_add and ev.kind != "entry":
+            return
+        what = "Added to a position" if ctx.new_add else "Entry"
         self.alert(
-            ctx, ev.time, "add_after_state_limit" if added else "entry_after_state_limit",
+            ctx, ev.time, "add_after_state_limit" if ctx.new_add else "entry_after_state_limit",
             f"{what} after the state counter reached {self.ended[1]}", ev.trade,
             severity="violation",
         )  # fmt: skip
 
     def on_alert(self, alert: Alert, ctx: Context) -> None:
-        if alert.code not in self.p["counts"]:
+        if alert.code in self.p["counts"]:
+            self._count(alert.time, ctx, last_code=alert.code)
+
+    def look(self, t: float, ctx: Context) -> None:
+        if self.p["severity"] == "limit" and self.ended is None:
+            self.told = 0  # met as a note before, it ends the day now
+        self._count(t, ctx)
+
+    def _count(self, t: float, ctx: Context, **data: Any) -> None:
+        count = sum(ctx.told[code] for code in self.p["counts"])
+        if count < self.p["threshold"] or self.told >= self.p["threshold"]:
             return
-        self.count += 1
-        if self.count == self.p["threshold"]:
-            self.alert(
-                ctx, alert.time, "state_limit", f"State counter reached {self.count}",
-                count=self.count, last_code=alert.code,
-            )  # fmt: skip
-            if self.p["severity"] == "limit":  # made quieter, it is a note and ends nothing
-                self.ended = (alert.time, self.count)
+        self.told = self.p["threshold"]
+        self.alert(ctx, t, "state_limit", f"State counter reached {count}", count=count, **data)
+        if self.p["severity"] == "limit":  # made quieter, it is a note and ends nothing
+            self.ended = (t, count)
 
 
 @register
@@ -453,22 +471,42 @@ class SessionDeadline(Rule):
         super().__init__(*args)
         self.fired = False
         self.seen: Session | None = None  # the session `fired` is about
-        self.adds = _LateAdds()
 
-    def _deadline(self, ctx: Context) -> float | None:
+    def take(self, old: SessionDeadline) -> None:
+        self.fired, self.seen = old.fired, old.seen
+
+    def _ended(self, ctx: Context) -> float | None:
+        """When the session ran out or will: at its deadline, or, when that had passed before the
+        settings were saved, with them."""
         if ctx.first_fill is None:
             return None  # an account that has not traded today has no session to end
-        start = session_start(self.p, ctx.first_fill, ctx)
-        return None if start is None else start + self.p["minutes"] * 60_000
+
+        def when(p: dict, since: float) -> float | None:
+            start = session_start(p, ctx.first_fill, ctx)
+            if start is None:
+                return None
+            deadline = start + p["minutes"] * 60_000
+            if deadline < since and self._carried(ctx, p) and ctx.session.rested(since):
+                return None  # yesterday's session was over by its rest: the next one is free
+            return max(deadline, since)
+
+        return self.comes(when)
+
+    def reached(self, ctx: Context, at: float) -> bool:
+        ended = self._ended(ctx)
+        if ended is None or ended > at or self.extension_earned(ctx):
+            return False
+        return not (self._carried(ctx, self.p) and ctx.session.rested(at))
 
     def extension_earned(self, ctx: Context) -> bool:
         return False  # extension settings come later (D33)
 
-    def _carried(self, ctx: Context) -> bool:
-        return self.p["mode"] == "first_fill" and ctx.carried_session
+    @staticmethod
+    def _carried(ctx: Context, p: dict) -> bool:
+        return p["mode"] == "first_fill" and ctx.carried_session
 
     def next_due(self, ctx: Context) -> float | None:
-        due = self._deadline(ctx)
+        due = self._ended(ctx)
         if due is not None and self.p["mode"] == "first_fill" and ctx.session is not self.seen:
             self.seen = ctx.session
             # a deadline passed before the account traded today is not told late (D93)
@@ -480,7 +518,7 @@ class SessionDeadline(Rule):
         if self.extension_earned(ctx) or trading_day(int(t)).isoformat() < ctx.day:
             return
         since, data = "session start", {}
-        if self._carried(ctx):
+        if self._carried(ctx, self.p):
             since = f"session start at {ny_time(ctx.session.start)}"
             data = {"carried": True, "start_ms": ctx.session.start}
             if ctx.session.free_at is not None:
@@ -495,20 +533,20 @@ class SessionDeadline(Rule):
         )  # fmt: skip
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
-        deadline = self._deadline(ctx)
-        over = deadline is not None and ev.time >= deadline and not self.extension_earned(ctx)
-        added = self.adds.new(ev, over)
-        if not added and not (over and ev.kind == "entry"):
+        ended = self._ended(ctx)
+        if ended is None or ev.time < ended or self.extension_earned(ctx):
             return
-        late = (ev.time - deadline) / 60_000
+        if not ctx.new_add and ev.kind != "entry":
+            return
+        late = (ev.time - ended) / 60_000
         data: dict[str, Any] = {}
-        if self._carried(ctx):  # why this is not a new session
+        if self._carried(ctx, self.p):  # why this is not a new session
             data["carried"] = True
             if not ctx.session.open and ctx.session.last_exit is not None:
                 data["since_exit_sec"] = (ev.time - ctx.session.last_exit) / 1000
-        what = "Added to a position" if added else "Entry"
+        what = "Added to a position" if ctx.new_add else "Entry"
         self.alert(
-            ctx, ev.time, "add_after_deadline" if added else "entry_after_deadline",
+            ctx, ev.time, "add_after_deadline" if ctx.new_add else "entry_after_deadline",
             f"{what} {late:.0f} min after the session deadline", ev.trade,
             severity="violation", after_min=late, **data,
         )  # fmt: skip
@@ -518,13 +556,15 @@ class SessionDeadline(Rule):
 # Stage 7b (D37): habits the ported patterns miss, on any side of the day.
 
 
-def _in_pause(rule: LossStreak | SizeVsBase, ev: TradeEvent, ctx: Context) -> bool:
-    """An entry inside the rule's countdown that is this rule's to report: of two pauses that
-    overlap on an account, the one that ends later reports it, so it is told once (D104)."""
-    if rule.until is None or ev.time >= rule.until:
-        return False
+def _entry_in_pause(rule: LossStreak | SizeVsBase, ev: TradeEvent, ctx: Context) -> Pause | None:
+    """The pause of `rule` that this entry is in and that is this rule's to report: of two pauses
+    that overlap on an account, the one that ends later reports it, so it is told once (D104)."""
+    inside = [p for p in rule.pauses if p.holds(ev.time)] if ev.kind == "entry" else []
+    if not inside:
+        return None
+    pause = max(inside, key=lambda p: (p.severity != "info", p.until))
     until, name = ctx.shared.pauses.get(ctx.account, (0.0, rule.name))
-    return name == rule.name or until < rule.until
+    return pause if name == rule.name or until < pause.until else None
 
 
 @register
@@ -577,20 +617,27 @@ class SizeVsBase(Rule):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.fired: dict[int, tuple[float, float]] = {}  # trade -> (largest risk, base then)
-        self.until: float | None = None
+        self.pauses: list[Pause] = []
+
+    def take(self, old: SizeVsBase) -> None:
+        self.fired, self.pauses = old.fired, old.pauses
+
+    def held(self, ev: TradeEvent, ctx: Context) -> None:
+        pause = _entry_in_pause(self, ev, ctx)
+        if pause is not None:
+            left = (pause.until - ev.time) / 1000
+            self.alert(
+                ctx, ev.time, "entry_in_countdown",
+                f"Entry during the pause, {left:.0f} s before it ended", ev.trade,
+                severity=pause.severity, params_id=pause.params_id, left_sec=left,
+            )  # fmt: skip
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         trade = ev.trade
         if ev.kind == "exit":
             self._closed(ev, ctx)
             return
-        if ev.kind == "entry" and _in_pause(self, ev, ctx):
-            left = (self.until - ev.time) / 1000
-            self.alert(
-                ctx, ev.time, "entry_in_countdown",
-                f"Entry during the pause, {left:.0f} s before it ended", trade,
-                severity="pause", left_sec=left,
-            )  # fmt: skip
+        self.held(ev, ctx)
         if ev.seen is not None:
             return  # the risk is known from the moment the position was seen, not at its entry
         risk, before = trade.risk_now, trade.risk_before
@@ -617,9 +664,9 @@ class SizeVsBase(Rule):
     def _closed(self, ev: TradeEvent, ctx: Context) -> None:
         """The pause runs from the close: from the alert on it would pass in the trade (D104)."""
         over, sec = self.fired.get(ev.trade.no), self.p["pause_sec"]
-        if over is None or not sec or self.p["severity"] == "info":
+        if over is None or not sec or not self.p["base_usd"] or self.p["severity"] == "info":
             return
-        self.until = ev.time + sec * 1000
+        self.pauses.append(Pause(ev.time + sec * 1000, "pause", self.params_id))
         self.alert(
             ctx, ev.time, "risk_pause", f"Risk was above the base. Pause {sec} s", ev.trade,
             severity="pause", countdown_sec=sec, risk_usd=over[0], base_usd=over[1],
@@ -658,8 +705,18 @@ class PeakGiveback(Rule):
         super().__init__(*args)
         self.fired = False
 
+    def take(self, old: PeakGiveback) -> None:
+        self.fired = old.fired
+
+    def look(self, t: float, ctx: Context) -> None:
+        self._check(t, ctx, None)
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
-        if ev.kind != "exit" or self.fired:
+        if ev.kind == "exit":
+            self._check(ev.time, ctx, ev.trade)
+
+    def _check(self, t: float, ctx: Context, trade: Trade | None) -> None:
+        if self.fired:
             return
         usd = self.p["unit"] == "usd"
         peak, now = (ctx.peak_net_usd, ctx.closed_net_usd) if usd else (ctx.peak_r, ctx.closed_r)
@@ -670,9 +727,9 @@ class PeakGiveback(Rule):
             self.fired = True
             unit = "USD" if usd else "R"
             self.alert(
-                ctx, ev.time, "peak_giveback",
+                ctx, t, "peak_giveback",
                 f"Gave back {given:.0f}% of the day's peak: {now:.1f} of {peak:.1f} {unit}",
-                ev.trade, unit=self.p["unit"], peak=peak, result=now, giveback_pct=given,
+                trade, unit=self.p["unit"], peak=peak, result=now, giveback_pct=given,
             )  # fmt: skip
 
 
@@ -734,7 +791,10 @@ class TiltBurst(Rule):
         if not (by_entries or by_loss):
             self.armed = True
             return
-        if not self.armed:
+        # the entry or the loss that made it too much, not whatever comes after stricter settings
+        by_loss = by_loss and ev.kind == "exit" and ctx.last_closed.outcome.kind == "loss"
+        by_entries = by_entries and ev.kind == "entry"
+        if not self.armed or not (by_entries or by_loss):
             return
         self.armed = False
         what = f"{len(self.entry_times)} entries" if by_entries else f"a loss of {loss:.1f} R"
@@ -949,16 +1009,24 @@ class RiskZone(Rule):
         super().__init__(*args)
         self.fired = False
 
+    def take(self, old: RiskZone) -> None:
+        self.fired = old.fired
+
+    def look(self, t: float, ctx: Context) -> None:
+        self._check(t, ctx, None)
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
-        if ev.kind != "exit" or self.fired:
-            return
+        if ev.kind == "exit":
+            self._check(ev.time, ctx, ev.trade)
+
+    def _check(self, t: float, ctx: Context, trade: Trade | None) -> None:
         result = ctx.closed_net_usd
-        if _reached(result, self.p["threshold"]):
+        if not self.fired and _reached(result, self.p["threshold"]):
             self.fired = True
             self.alert(
-                ctx, ev.time, "risk_zone",
+                ctx, t, "risk_zone",
                 f"Past your typical good day ({_usd(self.p['threshold'])}). Risk zone",
-                ev.trade, result=result, threshold=self.p["threshold"],
+                trade, result=result, threshold=self.p["threshold"],
             )  # fmt: skip
 
 
@@ -994,39 +1062,57 @@ class ScheduledBreak(Rule):
         super().__init__(*args)
         self.fired = False
         self.seen: Session | None = None
-        self.window: tuple[float, float] | None = None  # (start, end) of the break, once due
+        self.breaks: list[Pause] = []  # begun, by the timetable of the time
 
-    def _due(self, ctx: Context) -> float | None:
-        start = session_start(self.p, ctx.now, ctx)
-        return None if start is None else start + self.p["after_min"] * 60_000
+    def take(self, old: ScheduledBreak) -> None:
+        self.fired, self.seen, self.breaks = old.fired, old.seen, old.breaks
+
+    def _begins(self, p: dict, since: float, ctx: Context) -> float | None:
+        """Turned on or moved into the middle of its time, the break begins with that, and what is
+        left of it is held; none begins whose time is over."""
+        start = session_start(p, ctx.now, ctx)
+        if start is None:
+            return None
+        begin = start + p["after_min"] * 60_000
+        if begin >= since:
+            return begin
+        return since if since < begin + p["minutes"] * 60_000 else None
 
     def next_due(self, ctx: Context) -> float | None:
-        if self.p["mode"] == "first_fill" and ctx.session is not self.seen:
-            self.seen, self.fired, self.window = ctx.session, False, None
-        return None if self.fired else self._due(ctx)
+        if ctx.session is not self.seen:
+            self.seen = ctx.session
+            if self.p["mode"] == "first_fill":
+                self.fired = False
+        return None if self.fired else self.comes(lambda p, since: self._begins(p, since, ctx))
 
     def on_due(self, t: float, ctx: Context) -> None:
         self.fired = True
-        end = t + self.p["minutes"] * 60_000
-        self.window = (t, end)
+        sec: float = self.p["minutes"] * 60
+        if t == self.since:  # with the settings, in the middle of its time
+            begin = session_start(self.p, ctx.now, ctx) + self.p["after_min"] * 60_000
+            sec -= (t - begin) / 1000
+        end = t + sec * 1000
+        self.breaks.append(Pause(end, "pause", self.params_id, start=t))
         if ctx.now >= end or trading_day(int(t)).isoformat() < ctx.day:
             return  # the account's day began after this break ended: nothing to hold
         self.alert(
             ctx, t, "scheduled_break",
-            f"Break on schedule · countdown {self.p['minutes']}:00",
-            countdown_sec=self.p["minutes"] * 60, after_min=self.p["after_min"],
+            f"Break on schedule · countdown {int(sec // 60)}:{int(sec % 60):02d}",
+            countdown_sec=sec, after_min=self.p["after_min"],
         )  # fmt: skip
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
-        if ev.kind != "entry" or self.window is None:
-            return
-        start, end = self.window
-        if start <= ev.time < end:
-            left = (end - ev.time) / 1000
+        self.held(ev, ctx)
+
+    def held(self, ev: TradeEvent, ctx: Context) -> None:
+        inside = [b for b in self.breaks if b.holds(ev.time)] if ev.kind == "entry" else []
+        if inside:
+            pause = max(inside, key=lambda b: b.until)
+            left = (pause.until - ev.time) / 1000
             self.alert(
                 ctx, ev.time, "entry_in_break",
                 f"Entry during the scheduled break, {left:.0f} s before it ended", ev.trade,
-                severity="pause", left_sec=left,
+                severity=pause.severity, params_id=pause.params_id, left_sec=left,
             )  # fmt: skip
 
 
@@ -1158,12 +1244,26 @@ class DailyLimit(Rule):
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
-        self.hit = False  # the limit was reached: it holds for the rest of the day
+        self.hit: float | None = (
+            None  # when the limit was reached: it holds for the rest of the day
+        )
         self.last_allowed: int | None = None  # the trade that reached a limit on trades
-        self.adds = _LateAdds()
 
     def reached(self, ctx: Context, at: float) -> bool:
-        return self.hit or self.name in ctx.shared.breaks_over
+        over = ctx.shared.breaks_over.get(self.name)
+        hit = self.hit if over is None else over[0]
+        return hit is not None and hit <= at
+
+    def look(self, t: float, ctx: Context) -> None:
+        """What the day already has counts: passed, the limit is reached now."""
+        if self.p["count"] == "breaks":
+            self._breaks(t, ctx, None)
+        elif self.p["count"] == "trades":
+            if ctx.entries and ctx.entries >= self.p["max"]:
+                last = ctx.last_entry if ctx.entries <= self.p["max"] else None
+                self._hit(t, ctx, None, last)
+        elif ctx.closed and _reached(self._value(ctx), self.p["max"]):
+            self._hit(t, ctx, None, None)
 
     def _value(self, ctx: Context) -> float:
         kind = self.p["count"]
@@ -1203,52 +1303,49 @@ class DailyLimit(Rule):
 
     def _entry_after_breaks(self, ev: TradeEvent, ctx: Context) -> bool:
         over = ctx.shared.breaks_over.get(self.name)
-        if over is None:  # the day plan lowered the limit to what was already there
-            self._breaks(ev.time, ctx, None)
-            return self.name in ctx.shared.breaks_over
+        if over is None:
+            return False
         at, account, trade_no = over
         if (account, trade_no) == (ctx.account, ev.trade.no):
             return False  # this entry was the break that reached the limit
         return not ctx.shared.copies_entry_before(at, ev.time, ctx.account, ev.trade)
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
+        count = self.p["count"]
         over = False
         if ev.kind == "entry":
-            if self.p["count"] == "breaks":
+            if count == "breaks":
                 over = self._entry_after_breaks(ev, ctx)
             else:
-                over = ctx.entries > self.p["max"] if self.p["count"] == "trades" else self.hit
+                over = ctx.entries > self.p["max"] if count == "trades" else self.hit is not None
             if over:
                 self.alert(
                     ctx, ev.time, "entry_over_limit",
                     f"Entry over the daily limit of {self._text()}", ev.trade,
                     severity="violation", value=float(self._value(ctx)),
                 )  # fmt: skip
-        if self.p["count"] == "breaks":
+        if count == "breaks":
             return  # it closes the day: `day_closed` reports the adds
-        if self.adds.new(ev, self.hit and ev.trade.no != self.last_allowed):
+        if ctx.new_add and self.hit is not None and ev.trade.no != self.last_allowed:
             self.alert(
                 ctx, ev.time, "add_over_limit",
                 f"Added to a position over the daily limit of {self._text()}", ev.trade,
                 severity="violation", value=float(self._value(ctx)),
             )  # fmt: skip
-        if self.hit:
+        if count == "trades":
+            if ev.kind == "entry" and ctx.entries >= self.p["max"]:
+                self._hit(ev.time, ctx, ev.trade, None if over else ev.trade.no)
+        elif ev.kind == "exit" and _reached(self._value(ctx), self.p["max"]):
+            self._hit(ev.time, ctx, ev.trade, None)
+
+    def _hit(self, t: float, ctx: Context, trade: Trade | None, last_allowed: int | None) -> None:
+        if self.hit is not None:
             return
-        hit = (
-            self.p["count"] == "trades" and ev.kind == "entry" and ctx.entries >= self.p["max"]
-        ) or (
-            self.p["count"] != "trades"
-            and ev.kind == "exit"
-            and _reached(self._value(ctx), self.p["max"])
-        )
-        if hit:
-            self.hit = True
-            if ev.kind == "entry" and not over:
-                self.last_allowed = ev.trade.no
-            self.alert(
-                ctx, ev.time, "daily_limit", f"Daily limit reached: {self._text()}", ev.trade,
-                value=float(self._value(ctx)), max=float(self.p["max"]), count=self.p["count"],
-            )  # fmt: skip
+        self.hit, self.last_allowed = t, last_allowed
+        self.alert(
+            ctx, t, "daily_limit", f"Daily limit reached: {self._text()}", trade,
+            value=float(self._value(ctx)), max=float(self.p["max"]), count=self.p["count"],
+        )  # fmt: skip
 
 
 @register
@@ -1280,17 +1377,22 @@ class StopWithin(Rule):
         elif ev.kind == "exit" or ev.has_stop:
             self.waiting.pop(no, None)
 
+    def _times(self) -> dict[int, float]:
+        """When the alert is due, by trade."""
+        due = {n: self.runs_out(t, "seconds") for n, t in self.waiting.items()}
+        return {n: t for n, t in due.items() if t is not None}
+
     def next_due(self, ctx: Context) -> float | None:
-        return min(self.waiting.values()) + self.p["seconds"] * 1000 if self.waiting else None
+        return min(self._times().values(), default=None)
 
     def on_due(self, t: float, ctx: Context) -> None:
-        for no, entry in list(self.waiting.items()):
-            if entry + self.p["seconds"] * 1000 <= t:
-                del self.waiting[no]
+        for no, due in self._times().items():
+            if due <= t:
+                sec = round((due - self.waiting.pop(no)) / 1000)
                 self.late.add(no)
                 self.alert(
-                    ctx, t, "stop_late", f"No stop {self.p['seconds']} s after the entry",
-                    ctx.open.get(no), seconds=self.p["seconds"],
+                    ctx, t, "stop_late", f"No stop {sec} s after the entry",
+                    ctx.open.get(no), seconds=sec,
                 )  # fmt: skip
 
 
@@ -1301,9 +1403,18 @@ class NoAddToLoser(Rule):
     description = "An add (not a fill of the entry order) at a price worse than the average entry."
     codes = ("add_to_loser",)
 
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.begun: set[str] = set()  # orders that added before the settings changed
+
+    def look(self, t: float, ctx: Context) -> None:
+        self.begun = set(ctx.adding)
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         trade, fill = ev.trade, ev.fill
         if ev.kind != "add" or fill is None or fill.order_id == trade.entry_order_id:
+            return
+        if fill.order_id in self.begun:
             return
         avg_before = trade.path[-1][3]
         if (fill.price - avg_before) * trade.direction < 0:
