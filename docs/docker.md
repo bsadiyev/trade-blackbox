@@ -176,7 +176,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.15      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.16      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -189,7 +189,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.15 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.16 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -215,14 +215,21 @@ cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 super
 It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
 the alerts and the day being recorded alone. It prints a summary of each day.
 
+**From 0.4.15 (or any version from 0.4.2) to 0.4.16.** The usual update above, no `--force` needed: no new folder or
+setting, and `setup.sh` is not needed. The website restarts; each worker moves to the new code once its trader has no open
+position. From then on the blocks of the accounts can be pressed and the answers under "State" are kept with "No session
+today"; within two minutes the most traded markets are at the top of the market list, after the trader's own. Going back to
+0.4.15 needs no step: it reads the days, the plans and the market list written by 0.4.16. Coming from a version before
+0.4.15, read the next paragraphs too.
+
 **From 0.4.14 (or any version from 0.4.2) to 0.4.15.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. The website restarts and adds a table to its database; each worker moves to the
 new code once its trader has no open position. Until then it skips what a trader chooses in "Sounds": choose it again
 after that. Coming from a version before 0.4.14, read the next paragraph too.
 
-**Going back from 0.4.15.** An earlier version does not know the choices of the card "Sounds" (D134) and does not start a
-recording while they are in a trader's rules file. Take them out first, as a member of the group `docker`, once for each
-trader with a key. Here for trader 1 (`docker/users.sh list` shows the numbers), whose user is 300000 + 1:
+**Going back to a version before 0.4.15.** Such a version does not know the choices of the card "Sounds" (D134) and does
+not start a recording while they are in a trader's rules file. Take them out first, as a member of the group `docker`,
+once for each trader with a key. Here for trader 1 (`docker/users.sh list` shows the numbers), whose user is 300000 + 1:
 
 ```bash
 cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 supervisor sed -i '/^\[sound\]/,/^\[/{/^\[sound\]/d;/^\[/!d}' /traders/1/alerts.toml

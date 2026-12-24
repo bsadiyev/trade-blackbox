@@ -3,9 +3,9 @@
 Status values: `done`, `in progress`, `next`, `planned`. The details of each stage are in the decisions it names
 ([decisions.md](decisions.md)) and in [CHANGELOG.md](../CHANGELOG.md).
 
-## Now (2026-12-23)
+## Now (2026-12-24)
 
-- **Testing.** The author tests the released version (0.4.15) on the sandbox, on the website and in the Windows program
+- **Testing.** The author tests the released version (0.4.16) on the sandbox, on the website and in the Windows program
   (stage 10). What the tests find is fixed in short releases.
 - **Next: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on
   the website. In the program are the privacy and beta terms page, feedback and a deletion request from the website, a
@@ -15,7 +15,8 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
   website in sections (D135), a link to the feedback form on three pages (D136), trading hours by the trader's own
   clock on the website (D137), one set of words and shapes for alerts on every screen (D138), the Rules page in
   sections (D139), first rules from four numbers and three questions (D140), and the Guide in sections with the first
-  steps apart from the trading day (D141).
+  steps apart from the trading day (D141). 0.4.16 adds Today's plan in sections (D145), a market list that starts with
+  the trader's own and the most traded markets (D144), and one account alone on the session screen (D143).
   Backups, the shared bot and the rest of H4 parts D and E come after it.
 - **Then: ready for many users (H5b).** A beta with a wide circle of traders, with a channel for feedback and a short
   survey after two weeks (D51). What it waited for on the firm's side is there: the project is in the
@@ -130,6 +131,7 @@ has passed after parts D and E.
 | 0.4.13 | 2026-12-22 | What was missed during a restart is judged and asked for (D119, D120); the day report for two environments and many adds, with the real state of the recorder (D121, D122); limits reached exactly; the Builders Program in the notice (D123) |
 | 0.4.14 | 2026-12-23 | Prices until midnight after a trade (D125); plus, minus and equals signs, tags that fit (D126); prices in files of an hour (D128); room on the disk watched (D130); days closed in turn (D131); Reports says that a report is being prepared |
 | 0.4.15 | 2026-12-23 | For the small beta: an email when recording stopped (D132), a reminder without a day plan and adds after a limit (D133), alert sounds (D134), Settings, Rules and the Guide in sections (D135, D139, D141), feedback links (D136), trading hours by the trader's clock (D137), one set of words and shapes (D138), first rules and a lock from the first trade (D140) |
+| 0.4.16 | 2026-12-24 | Today's plan in sections, by the trader's clock (D145); the market list starts with the trader's and the most traded markets (D144); one account alone on the session screen (D143); pauses, risk and stop counted right after the day is over (D142); the risk of all positions in an account's block |
 
 ## Rules from a questionnaire — first part done (0.4.15)
 
