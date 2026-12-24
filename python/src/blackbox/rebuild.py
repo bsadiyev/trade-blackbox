@@ -54,6 +54,7 @@ from .accounts import META as ACCOUNTS_META
 from .accounts import Accounts, accounts_before
 from .days import trading_day
 from .logfiles import LOST_META, day_lines, log_file
+from .price_runs import PriceRun, day_runs
 
 EPS = 1e-9
 SAME_OPEN_MS = 1000  # `opened_at` of a position is the time of its first fill (api-notes)
@@ -102,6 +103,15 @@ def read_log(path: Path, market: bool = True) -> Iterator[dict]:
     """
     for line in day_lines(path, market):
         rec = parse_line(line)
+        if rec is not None:
+            yield rec
+
+
+def read_runs(path: Path) -> Iterator[dict | PriceRun]:
+    """`read_log` for the rebuild and the recorder status: the prices come as runs of many lines,
+    several times faster (D146)."""
+    for item in day_runs(path):
+        rec = item if isinstance(item, PriceRun) else parse_line(item)
         if rec is not None:
             yield rec
 
@@ -335,6 +345,10 @@ class Ticks:
         self.times.append(t)
         self.prices.append(price)
 
+    def extend(self, times: array, prices: array) -> None:
+        self.times.extend(times)
+        self.prices.extend(prices)
+
     def __len__(self) -> int:
         return len(self.times)
 
@@ -493,15 +507,20 @@ class _Builder:
 
     # ---- input
 
-    def feed(self, rec: dict) -> None:
-        src, frame = rec.get("src"), rec.get("frame")
+    def feed(self, rec: dict | PriceRun) -> None:
+        run = rec if isinstance(rec, PriceRun) else None
         if self.rotated:  # only now: the same line also ends the old day's log
-            if _rotate_to(rec, back=True):  # the PC clock was set back over midnight
+            if run is None and _rotate_to(rec, back=True):  # the PC clock set back over midnight
                 self.rotated = None
             elif self.rotated > self.day:
                 self.start_day(self.rotated)
             else:
                 self.rotated = None
+        if run is not None:
+            if self.keep_ticks:
+                self._price_run(run)
+            return
+        src, frame = rec.get("src"), rec.get("frame")
         if not isinstance(frame, dict):
             return
         if src != "meta":  # a `start` closes the batch before it first
@@ -800,6 +819,25 @@ class _Builder:
                     self.tick_gaps.append((self.last_tick, t))
                 self.market_down = False
             self.last_tick = t if self.last_tick is None else max(self.last_tick, t)
+
+    def _price_run(self, run: PriceRun) -> None:
+        """What `_ticks` does with each line of the run, at once: no other line is between them, so
+        only its first price can end a gap or open the window of a market."""
+        for key, (times, prices) in run.ticks.items():
+            series = self.ticks.get(key)
+            if series is None:
+                series = self.ticks[key] = Ticks()
+            series.extend(times, prices)
+            if key in self.window_wait:
+                self.window_wait.discard(key)
+                self.windows.setdefault(key, []).append(_Window(times[0]))
+            newest = max(times)
+            self.market_tick[key] = max(newest, self.market_tick.get(key, newest))
+        if self.market_down:
+            if self.last_tick is not None:
+                self.tick_gaps.append((self.last_tick, run.first))
+            self.market_down = False
+        self.last_tick = run.newest if self.last_tick is None else max(self.last_tick, run.newest)
 
     # ---- batches: frames with the same server `time` belong to one action
 
@@ -1380,7 +1418,7 @@ def builder_for(log_path: Path) -> _Builder:
     before = logs_before(log_path)
     builder.accounts = accounts_before(before[0] if before else log_path)
     for path in before:
-        for rec in read_log(path):
+        for rec in read_runs(path):
             builder.feed(rec)
     return builder
 
@@ -1388,7 +1426,7 @@ def builder_for(log_path: Path) -> _Builder:
 def rebuild_log(log_path: Path) -> Result:
     """Fills and trades of one day's log, with trades open across midnight in one piece."""
     builder = builder_for(log_path)
-    for rec in read_log(log_path):
+    for rec in read_runs(log_path):
         builder.feed(rec)
     return builder.finish()
 

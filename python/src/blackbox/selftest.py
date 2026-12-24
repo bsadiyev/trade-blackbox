@@ -48,6 +48,7 @@ MODULES = (
     "blackbox.market_volume",
     "blackbox.one_account",
     "blackbox.presses",
+    "blackbox.price_runs",
     "blackbox.prices",
     "blackbox.rawlog",
     "blackbox.rebuild",

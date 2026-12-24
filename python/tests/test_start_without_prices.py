@@ -68,7 +68,7 @@ def no_prices(monkeypatch):
     def refuse(self):
         raise AssertionError("a start read the prices")
 
-    monkeypatch.setattr(PriceReader, "read", refuse)
+    monkeypatch.setattr(PriceReader, "blocks", refuse)
 
 
 def test_no_price_is_read_before_the_recording_starts(tmp_path, no_prices):
