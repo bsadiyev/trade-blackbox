@@ -1312,7 +1312,7 @@ def rebuild(records: Iterable[dict]) -> Result:
 def _day_before(log_path: Path) -> Path | None:
     """The log `record` was writing until midnight, when this one is its continuation. None when
     the recorder was started later: what happened in between is unknown, so nothing is joined."""
-    for rec in read_log(log_path):
+    for rec in read_log(log_path, market=False):
         frame = rec["frame"]
         if rec.get("src") != "meta" or not isinstance(frame, dict):
             return None

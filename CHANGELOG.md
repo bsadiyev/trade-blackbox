@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — A start no longer reads the prices of the day
+- Before it records anything, a start reads the day so far for the alerts and the settings lock. It read every price
+  twice, although no rule uses them: late on a day with many prices the recording began half a minute after the
+  start. Now the prices are left out and this takes well under a second. The alerts and the settings are the same.
+- Rules saved on the website during a session read the day in the same way, and the recording waited for it. That wait
+  is gone too.
+
 ## [0.4.16] — 2026-12-24
 
 ### 2026-12-24 — New pictures, and the guides for 0.4.16
