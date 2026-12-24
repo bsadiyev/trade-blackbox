@@ -134,7 +134,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `session.py` adds `view["session"]` to the day view: the large signal (no stop > an entry after a limit, still
   open > limit > pause > an alert held 60 s > a session past midnight that is over (D93, `sessions.py`) > an open
   trade that broke a rule (D94) > calm), the account tiles sorted attention first, open positions and trades with entries
-  copied across accounts (same market and side within 5 s) as one row, the alerts grouped the same way, the plan
+  copied across accounts (same market and side within 5 s) as one row with the result of each account on its own line
+  (D147), the alerts grouped the same way, the plan
   chips from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
   `loss_streak`, `risk_pause` (D104) and `scheduled_break` alerts and the presses; the one that ends last is shown. `today` holds the day's figures and what was kept, the
   same in every state of the signal (D102). `say` turns an alert's message into the screen's text ("→", "×"); the

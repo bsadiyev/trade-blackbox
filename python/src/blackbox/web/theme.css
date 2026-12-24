@@ -431,6 +431,18 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-today-h .tb-sec { margin: 0; }
 .tb-today .tb-day { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
 .tb-today .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); margin-top: 10px; }
+/* the day of every account on its own line (D147), also in the check-out; on a phone the words go under it */
+.tb-res { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px 16px; align-items: baseline;
+          margin-top: 10px; font-size: 14px; color: var(--text); }
+.tb-res b { font-weight: 600; }
+.tb-res .v { font: 600 16px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.tb-res .s { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
+.tb-today.is-large .tb-res .v { font-size: 26px; }
+.tb-cf-end .tb-res { margin-top: 6px; }
+@media (max-width: 480px) {
+  .tb-res { grid-template-columns: 1fr max-content; }
+  .tb-res .s { grid-column: 1 / -1; margin-top: -4px; }
+}
 .tb-today .tb-facts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 36px; margin-top: 10px; }
 .tb-today .tb-facts > div > span:first-child { font-size: 13px; color: var(--text-2); }
 .tb-today .fact { display: block; margin-top: 4px; color: var(--text); }
@@ -469,6 +481,11 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-t { font-size: 15px; font-weight: 600; color: var(--text); }
 .tb-s { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .tb-end { margin-left: auto; text-align: right; white-space: nowrap; }
+/* a copied entry: the result on each account (D147) */
+.tb-each { display: grid; grid-template-columns: repeat(3, max-content); gap: 2px 12px; justify-content: end; align-items: baseline;
+           font: 13px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-soft); }
+.tb-each b { font-size: 14px; font-weight: 600; text-align: right; color: var(--text); }
+.tb-each small { grid-column: 1 / -1; width: 0; min-width: 100%; margin: -2px 0 2px; font: 12px/1.4 var(--font-sans); white-space: normal; }
 .tb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: 6px; }
 /* a sign taken from another font ("×", "→") must not make one tag taller than the next */
 .tb-tags wa-badge { min-height: 24px; padding-block: 3px; line-height: 1.25; white-space: normal; }  /* a long one wraps on a phone */
@@ -478,6 +495,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-row.is-trade .tb-tags { margin-top: 8px; }
 .tb-doubt { margin-top: 6px; font-size: 13px; color: var(--text-2); }
 @media (max-width: 640px) { .tb-row.is-trade :is(.tb-tags, .tb-doubt) { padding-left: 0; } }
+@media (max-width: 480px) { .tb-row.is-many .tb-end { flex-basis: 100%; } }  /* three columns do not fit beside the title */
 .tb-limit { display: inline-flex; }
 /* the level of an alert at its left edge; the word at the right says the same */
 .tb-alert { position: relative; padding-left: 12px; }

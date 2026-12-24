@@ -164,7 +164,8 @@ firm's terminal.
   a trade above your base risk, a position without a stop, a daily limit.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. **?** explains the scale.
-- **Today:** the day's result, what was kept, the rule breaks and the plan.
+- **Today:** the day's result, what was kept, the rule breaks and the plan. With two or more accounts each has its own
+  result, on a line of its own: they are never added up, here and in the lists of positions and trades.
 - **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
