@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — A short lockout is on the roadmap
+- `docs/roadmap.md`, "Account lockout": a lockout of 15 minutes after losses in a row, a part of Strict and an option in
+  Steady. Planned together with the lockout after a limit, after the beta and a study on the sandbox.
+
 ### 2026-12-24 — A page always gets the scripts of its own version
 - On the website the address of every script, style, sound and picture now has a mark of their content (D154). After an
   update a page can no longer run with a script that the browser kept from the version before. Nobody has to press
