@@ -253,6 +253,7 @@ def test_no_trades_and_an_open_trade():
     assert chronology(view([]), [], []) is None
     c = chronology(view([trade(1, 0, None, None)]), [], [])
     assert c["result"] is None and c["path"] == [] and c["open"] == 1
+    assert c["entries"] == [c["start_ms"]]  # never empty: the chart needs a moment
     assert [x["kind"] for x in c["events"]] == ["last"]
 
 

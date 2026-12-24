@@ -6,6 +6,23 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — The accounts of a day on one chart
+- With two or more accounts the trader chooses whose lines "The day, minute by minute" shows by name (D155). Up to three
+  accounts are all there, and a press on a name takes its line off or puts it back. With more the chart opens with the
+  account the day began on and the one of the last entry; "Add an account" has the others, up to four lines at once. The
+  accounts without a name stay as faint lines. Before, the names were those of the lowest and the highest day.
+- Every line begins at its account's own first entry, and under the chart each has a row with its entries. Accounts with
+  the same results no longer hide each other: their lines run side by side.
+- A daily limit on rule breaks, which is of all accounts, is a band over the chart, as on the page of one account.
+- The colors of a pause are explained under the chart. The strip of a pause after the limit was too pale on the light
+  theme.
+- The words of the chart have their size on every screen. On a phone and on a window of about 1000 px they were smaller
+  than the text around them.
+- Fixed: on the page of an account that was first traded after a daily limit of all accounts, the band of the limit
+  covered the numbers of the scale, and the first moment was missing.
+- Fixed: the numbers of moments close in time could hide each other on the page of one account.
+- Reports written before keep their look until their day is rebuilt.
+
 ### 2026-12-25 — A short lockout is on the roadmap
 - `docs/roadmap.md`, "Account lockout": a lockout of 15 minutes after losses in a row, a part of Strict and an option in
   Steady. Planned together with the lockout after a limit, after the beta and a study on the sandbox.
