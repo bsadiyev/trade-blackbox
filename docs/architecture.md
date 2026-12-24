@@ -254,7 +254,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the `AlertSession`. All of it runs in the recorder's asyncio thread; a task calls `tick()` every 0.25 s.
 - `tick()` closes a batch that has been quiet for 0.5 s and moves the engine clock to
   PC time − (offset of the latest account frame) − 1 s, never past a pending batch.
-- Start: `catch_up()` replays the day's log silently and rewrites `alerts_<day>.jsonl` (config line first).
+- Start: `catch_up()` replays the day's log silently and rewrites `alerts_<day>.jsonl` (config line first). Recording
+  begins after it, so nothing on the way to `record` reads the prices (D128): no rule needs them, and the engine's clock
+  follows the account stream. `tests/test_start_without_prices.py` holds this.
   Each alert is appended and flushed, then sent to the rule's channels: console (`status`), sound,
   dashboard (the page reads the file through `read_feed`).
 - Any exception in the engine sets `failed`, prints one line and stops the alerts; the log goes on.

@@ -272,8 +272,8 @@ def in_force(
 
 def lock_for_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any]]:
     """Lock `new` against the day's log. Returns the settings in force and the `alert_settings`
-    record to write (without its `type`)."""
-    previous = last_lock(read_log(log_path)) if log_path.is_file() else None
+    record to write (without its `type`). Read before the recording starts, so without prices."""
+    previous = last_lock(read_log(log_path, market=False)) if log_path.is_file() else None
     effective, changes, first = in_force(new, previous, log_path)
     record = effective.config_record()
     del record["type"]

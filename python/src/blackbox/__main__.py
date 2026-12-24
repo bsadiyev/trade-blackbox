@@ -348,7 +348,7 @@ def _telegram_settings(config_arg: str | None, data_dir: Path, default: Path | N
     new = _alert_settings(config_arg, default)
     if new is not None:
         return lock_for_day(new, log_path)[0].telegram
-    logged = last_lock(read_log(log_path)) if log_path.is_file() else None
+    logged = last_lock(read_log(log_path, market=False)) if log_path.is_file() else None
     locked = settings_from_record(logged["effective"]) if logged else None
     if locked is not None:
         return locked.telegram

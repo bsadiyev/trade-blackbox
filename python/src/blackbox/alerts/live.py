@@ -172,6 +172,7 @@ class LiveAlerts:
 
     def catch_up(self, log_path: Path, day: str, heard: float | None = None) -> int:
         """Replay the day's log so far without notifying; return the number of alerts found.
+        The prices are left out: no rule reads them, and nothing is recorded until this is done.
         `heard`: the last server time of the run before, when the events missed since are asked for
         (D120). What they show is told although it is older than this start."""
         if heard is not None:
@@ -192,7 +193,7 @@ class LiveAlerts:
             self.status(f"alerts: the day before not read ({type(exc).__name__})")
         self._note_sessions(day)
         if log_path.is_file():
-            for rec in read_log(log_path):
+            for rec in read_log(log_path, market=False):
                 self.on_record(rec)
             if not self.failed:
                 self.session.flush_batch()  # the log's last action is earlier too
