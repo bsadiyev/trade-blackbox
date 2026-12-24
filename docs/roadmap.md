@@ -256,6 +256,12 @@ recorded frames.
   order. So the account has to be flat first: working orders are canceled and open positions closed at the market
   price, and only then is it locked. The firm does all of it in the one lockout request (`close_trades_first`).
   Whether that is enough is part of the study. The tool opens no trades, also with such a key.
+- **A short lockout after losses in a row**: for 15 minutes, the shortest of the durations the firm lists, instead of
+  the rest of the day. A part of Strict, an option in Steady. The countdown after losses in a row reminds, and the
+  trader can still enter; a lockout holds until its time is up. After how many losses it starts, the trader sets
+  beforehand. It needs the same key and the same study as the lockout after a limit, so it comes with it, not before.
+  The study then also covers a resting entry order, which can still fill on a locked account, and a position that is
+  open when the lockout starts.
 - **Agreed in advance**: neither the trader nor the firm's support can lift a lockout early. The trader says outside a
   session which rules start it, that open trades are closed for it and how long it lasts, and the choice follows the
   mode. Only complete data starts it: a gap in the recording never does.
