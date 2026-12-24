@@ -372,6 +372,15 @@ one account and before the first closed trade; `day` and `result` then say the d
 position, the R of a closed trade) and `more` (the part already taken, or what explains the R). The row's own `result` is
 empty then.
 
+With more than three accounts (D149) `each` goes from the lowest result up, and the row has `folded`, the few lines the
+screen shows first: `who` ("9 accounts" or up to two names), `usd` (a number or a range), `each` (true when that number
+is of each of several accounts), `note` and `more`. `folded` is empty with fewer accounts. Beside `results` stands
+`summary`, null with fewer accounts and before the first closed trade: `counts` (`n` and `text`: up, down, at zero, with
+no closed trades) and `ends` (`text` and `usd`: the lowest and the highest). An item of `accounts` has `short`, its name
+without the environment, and with more than three accounts `row`: `usd` and `r` of its day, `risk` (USD at the stops,
+"no stop" or "flat") and `more`. `sizes` of a position says how many accounts have which size, when more than three
+differ. `key` of a row in `positions` and `trades` names its entry and stays the same while the day goes on.
+
 ## One account in the view
 
 `by_account` of the session screen's view (D143) is null with fewer than two accounts. `accounts` has one part per

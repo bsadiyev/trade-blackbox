@@ -81,6 +81,18 @@ function facts() {
   $("days").innerHTML = all.map(f => (all.length > 1 ? `<h3 class="tb-cf-env">${esc(f.env)}</h3>` : "") + dayFacts(f)).join("")
     + (all.some(f => f.limit_ms != null) ? '<div style="margin-top:10px">Review tomorrow.</div>' : "");
 }
+const opened = new Set();  // the environments whose accounts are all shown
+const unfold = (f, open, n, end = "") => `<button type="button" class="tb-unfold" data-env="${esc(f.env || "")}" aria-expanded="${open}"${end}>${open ? "Hide the list" : `Each of ${n} accounts`}</button>`;
+$("days").addEventListener("click", e => {
+  const b = e.target.closest("[data-env]");
+  if (!b) return;
+  const env = b.dataset.env, end = "end" in b.dataset;
+  if (!opened.delete(env)) opened.add(env);
+  facts();
+  const now = [...$("days").querySelectorAll("[data-env]")].find(x => x.dataset.env === env);
+  now.focus({preventScroll: true});
+  if (end) now.closest(".tb-cf-end").scrollIntoView({block: "nearest"});  // the list above the finger is gone
+});
 function dayFacts(f) {
   const b = f.broken, unknown = "not checked";
   // what was kept (D91), before what was broken; a fact only once its occasion arose
@@ -110,9 +122,12 @@ function dayFacts(f) {
     return text + (!late.length ? "" : late.length === 1 ? ` 1 entry after it, at ${at(late[0])}.` : ` ${late.length} entries after it, the last at ${at(Math.max(...late))}.`);
   });
   // a result is always of one account (D147): with several, a line for each
-  const several = f.results || [];
+  const several = f.results || [], sum = f.summary, open = opened.has(f.env || "");
   const result = `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${several.length ? "Day result" : esc(f.result)}</div>`
-    + (!several.length ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>`);
+    // more than a few accounts in one line, each of them on a press (D149)
+    + (!sum ? "" : `<div class="tb-sum"><div class="c">${sum.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div><div class="s">${
+      sum.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>${unfold(f, open, several.length)}`)
+    + (!several.length || (sum && !open) ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>${sum && several.length > 20 ? unfold(f, open, several.length, " data-end") : ""}`);
   return `${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + result + "</div>";
 }
 

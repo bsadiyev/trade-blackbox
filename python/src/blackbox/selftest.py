@@ -30,6 +30,7 @@ MODULES = (
     "blackbox.alerts.sound",
     "blackbox.alerts.words",
     "blackbox.anonymize",
+    "blackbox.many",
     "blackbox.marked",
     "blackbox.app",
     "blackbox.appstore",
