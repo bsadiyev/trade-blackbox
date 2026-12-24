@@ -59,6 +59,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - The prices are beside it, `prices_<trading-day>/<NN>.jsonl`, a file for each hour (D128): they are about 98% of a day,
   and only MAE, MFE and the open position need them. Each price line names its place in the events file, so `day_lines`
   (`logfiles.py`) gives both back as one log in the order of writing; `LogTail` does the same while the day grows.
+- The rebuild and the recorder status take the prices as runs (`price_runs.py`, D146): one regular expression reads a
+  block of lines, and all prices between two lines of the events file come as one `PriceRun` (`read_runs`). A line it does
+  not know goes through `read_log`'s way. `tests/test_price_runs.py` compares both ways, line by line and by the tables.
 - Never edited, never committed. Format: `docs/data-schema.md`.
 - A finished day can be compressed (`logfiles.py`, D62): written to a temporary file, read back, compared byte for byte,
   and only then the plain file is deleted. `log_file` gives every reader the form that exists.

@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — A day of prices is read about three times faster
+- After a restart the session screen reads the day from its beginning before it shows anything. The prices are now read
+  many lines at a time instead of one by one (D146): on a test day of 10 hours with three markets the first view takes
+  1.8 s instead of 5.8 s, on one of 23 hours 3.9 s instead of 13.1 s. The day report, `rebuild` and the closing of a day
+  at midnight are faster in the same way.
+- The numbers are the same, and so are the files: nothing is recorded in another form. A price line in a form the program
+  does not know is read as before.
+
 ### 2026-12-24 — A start no longer reads the prices of the day
 - Before it records anything, a start reads the day so far for the alerts and the settings lock. It read every price
   twice, although no rule uses them: late on a day with many prices the recording began half a minute after the

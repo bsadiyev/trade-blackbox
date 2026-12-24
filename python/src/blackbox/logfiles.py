@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import io
 import os
 import re
 import shutil
@@ -28,6 +29,7 @@ from pathlib import Path
 from typing import IO
 
 CHUNK = 1 << 20
+BLOCK = 1 << 17  # prices read at a time; a damaged file loses at most this before the damage
 MARKET = b'"src":"market"'
 PRICE = re.compile(rb'(\{"recv_ms":(\d+),"src":"market"),"at":(\d+)')
 PART = re.compile(r"(\d\d)\.jsonl(\.gz)?")
@@ -119,15 +121,23 @@ def _lost(recv_ms: int, part: int) -> bytes:
     )
 
 
-def _price(line: bytes) -> tuple[int, bytes, int] | None:
-    """(place in the events file, the line without it, its time), None for a line cut short."""
+def price_line(line: bytes) -> tuple[int, bytes] | None:
+    """(place in the events file, the line without it), None for a line cut short."""
     m = PRICE.match(line)
-    return (int(m[3]), m[1] + line[m.end() :], int(m[2])) if m else None
+    return (int(m[3]), m[1] + line[m.end() :]) if m else None
+
+
+def price_lines(block: bytes) -> Iterator[tuple[int, bytes]]:
+    """`price_line` of each line of a block."""
+    for line in io.BytesIO(block):
+        found = price_line(line)
+        if found is not None:
+            yield found
 
 
 class PriceReader:
-    """The price lines of a day in the order they were written, each with its place in the events
-    file. `growing`: read again while the day is recorded, it goes on where it stopped."""
+    """The price lines of a day in the order they were written. `growing`: read again while the day
+    is recorded, it goes on where it stopped."""
 
     def __init__(self, log: Path, growing: bool = False) -> None:
         self.log = log
@@ -138,6 +148,16 @@ class PriceReader:
         self.broken: set[int] = set()  # files without one readable line
 
     def read(self) -> Iterator[tuple[int, bytes]]:
+        """Each line with its place in the events file."""
+        for place, data in self.blocks():
+            if place is None:
+                yield from price_lines(data)
+            else:
+                yield place, data
+
+    def blocks(self) -> Iterator[tuple[int | None, bytes]]:
+        """Whole lines as they are in the files, many at a time, with None for a place. A file that
+        cannot be read to its end adds a mark, which has a place."""
         for part, path in price_parts(self.log):
             if part < self.part:
                 continue
@@ -148,14 +168,15 @@ class PriceReader:
                 with _open_part(path) as fh:
                     packed = isinstance(fh, gzip.GzipFile)
                     fh.seek(self.offset)
-                    for line in fh:
-                        if not line.endswith(b"\n"):
-                            break  # being written, or cut by a crash
-                        self.offset += len(line)
-                        found = _price(line)
-                        if found is not None:
-                            self.last = found[0], found[2]
-                            yield found[0], found[1]
+                    rest = b""  # a line without its end: more to read, being written, or cut
+                    while data := fh.read1(BLOCK):
+                        data = rest + data
+                        end = data.rfind(b"\n") + 1
+                        block, rest = data[:end], data[end:]
+                        if block:
+                            self.offset += end
+                            self._note_last(block)
+                            yield None, block
             except UNREADABLE:
                 if self.growing and not packed:
                     return  # the file being written: the next look goes on here
@@ -166,6 +187,16 @@ class PriceReader:
                 packed = True  # the other files are read all the same
             if packed:  # it grows no more
                 self._go_to(part + 1)
+
+    def _note_last(self, block: bytes) -> None:
+        end = len(block)
+        while end:
+            start = block.rfind(b"\n", 0, end - 1) + 1
+            m = PRICE.match(block, start)
+            if m:
+                self.last = int(m[3]), int(m[2])
+                return
+            end = start
 
     def _go_to(self, part: int) -> None:
         self.part, self.offset, self.last = part, 0, None
@@ -184,29 +215,42 @@ class PriceReader:
         return _lost(int(m[1]), part)
 
 
+class EventLines:
+    """The lines of the events file, handed out as the prices reach their places. `events`: each
+    line with the place where it ends."""
+
+    def __init__(self, events: Iterator[tuple[int, bytes]], reader: PriceReader) -> None:
+        self._events = events
+        self._reader = reader
+        self._next()
+
+    def _next(self) -> None:
+        self.due, self._line = next(self._events, (float("inf"), b""))
+
+    def until(self, place: float) -> Iterator[bytes]:
+        """The lines written before a price of this place."""
+        while self.due <= place and self._line:
+            line = self._line
+            yield line
+            lost = self._reader.lost_at(line)
+            if lost is not None:
+                yield lost
+            self._next()
+
+
 def in_order(
     events: Iterator[tuple[int, bytes]], prices: Iterable[tuple[int, bytes]], reader: PriceReader
 ) -> Iterator[bytes]:
-    """Both as one log. `events`: each line with the place where it ends."""
-
-    def told(line: bytes) -> Iterator[bytes]:
-        yield line
-        lost = reader.lost_at(line)
-        if lost is not None:
-            yield lost
-
-    waiting = next(events, None)
+    """Both as one log."""
+    lines = EventLines(events, reader)
     for place, price in prices:
-        while waiting is not None and waiting[0] <= place:
-            yield from told(waiting[1])
-            waiting = next(events, None)
+        if lines.due <= place:
+            yield from lines.until(place)
         yield price
-    while waiting is not None:
-        yield from told(waiting[1])
-        waiting = next(events, None)
+    yield from lines.until(float("inf"))
 
 
-def _with_ends(fh: IO[bytes]) -> Iterator[tuple[int, bytes]]:
+def with_ends(fh: IO[bytes]) -> Iterator[tuple[int, bytes]]:
     end = 0
     for line in fh:
         end += len(line)
@@ -218,7 +262,7 @@ def day_lines(log: Path, market: bool = True) -> Iterator[bytes]:
     with open_log(log) as fh:
         if market:
             reader = PriceReader(log)
-            yield from in_order(_with_ends(fh), reader.read(), reader)
+            yield from in_order(with_ends(fh), reader.read(), reader)
         else:
             for line in fh:
                 if MARKET not in line[:48]:

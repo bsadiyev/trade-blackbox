@@ -150,7 +150,8 @@ class Worker(threading.Thread):
         now = time.time() * 1000
         while self.next < len(self.records) and self.records[self.next]["recv_ms"] <= now:
             rec = self.records[self.next]
-            self.writer.write_obj(rec["src"], rec["frame"], recv_ms=rec["recv_ms"])
+            text = json.dumps(rec["frame"], separators=(",", ":"))  # as the server sends it (D146)
+            self.writer.write_text(rec["src"], text, recv_ms=rec["recv_ms"])
             self.alerts.on_record(rec)
             self.next += 1
         self.alerts.tick()

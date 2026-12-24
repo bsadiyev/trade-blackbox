@@ -33,7 +33,7 @@ from .assets import PREFIX, asset
 from .breaks import alert_word
 from .chronology import chronology, day_ends
 from .days import trading_day
-from .logfiles import PriceReader, day_lines, in_order, log_file
+from .logfiles import PriceReader, day_lines, in_order, log_file, price_lines
 from .presses import (
     KINDS,
     day_close,
@@ -42,7 +42,8 @@ from .presses import (
     record_press,
     start_presses,
 )
-from .rebuild import _Builder, builder_for, parse_line, read_log
+from .price_runs import PriceRun, day_runs, in_runs
+from .rebuild import _Builder, builder_for, parse_line, read_runs
 from .session import PAUSE_CODES, fold_alerts
 from .view import _Status, day_views, feed_of, view_of
 
@@ -78,7 +79,7 @@ def write_report(log_path: Path, out_dir: Path, day: str) -> Path:
         rows = read_alert_rows(log_path.parent / f"alerts_{day}.jsonl")
     presses = read_presses(press_path(log_path.parent, day))
     html = report_html(
-        read_log(log_path), log_path.parent, day, rows, presses, builder_for(log_path)
+        read_runs(log_path), log_path.parent, day, rows, presses, builder_for(log_path)
     )
     path = out_dir / f"report_{day}.html"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -87,7 +88,7 @@ def write_report(log_path: Path, out_dir: Path, day: str) -> Path:
 
 
 def report_html(
-    records: Iterable[dict],
+    records: Iterable[dict | PriceRun],
     folder: Path,
     day: str,
     rows: list[dict] | None,
@@ -120,12 +121,19 @@ class LogTail:
     from their own files (D128) in the same order as `read_log` gives them.
 
     Without a `sink` the records are kept in `records`; with one each new record is handed to it
-    and not kept, so a long day of prices is not held twice (the day view keeps what it needs)."""
+    and not kept, so a long day of prices is not held twice (the day view keeps what it needs).
+    `runs`: the prices come as `read_runs` gives them (D146)."""
 
-    def __init__(self, path: Path, sink: Callable[[dict], None] | None = None) -> None:
+    def __init__(
+        self,
+        path: Path,
+        sink: Callable[[dict | PriceRun], None] | None = None,
+        runs: bool = False,
+    ) -> None:
         self.path = path
-        self.records: list[dict] = []
+        self.records: list[dict | PriceRun] = []
         self._sink = sink if sink is not None else self.records.append
+        self._runs = runs
         self._offset = 0
         self._prices = PriceReader(path, growing=True)
         self._early: list[tuple[int, bytes]] = []  # prices from after the events read so far
@@ -136,7 +144,7 @@ class LogTail:
             if self._offset:
                 return 0
             self._offset = 1
-            return self._hand(day_lines(self.path))
+            return self._hand(day_runs(self.path) if self._runs else day_lines(self.path))
         try:
             fh = open(self.path, "rb")
         except FileNotFoundError:
@@ -145,12 +153,13 @@ class LogTail:
             # The events file is measured first: every price written before its last line is on the
             # disk by now, so no line is handed over before a price that came earlier.
             size = os.fstat(fh.fileno()).st_size
-            return self._hand(in_order(self._events(fh, size), self._due(size), self._prices))
+            events, prices = self._events(fh, size), self._due(size)
+            return self._hand((in_runs if self._runs else in_order)(events, prices, self._prices))
 
-    def _hand(self, lines: Iterable[bytes]) -> int:
+    def _hand(self, lines: Iterable[bytes | PriceRun]) -> int:
         added = 0
         for line in lines:
-            rec = parse_line(line)
+            rec = line if isinstance(line, PriceRun) else parse_line(line)
             if rec is not None:
                 self._sink(rec)
                 added += 1
@@ -164,13 +173,23 @@ class LogTail:
             self._offset += len(line)
             yield self._offset, line
 
-    def _due(self, size: int) -> Iterator[tuple[int, bytes]]:
+    def _due(self, size: int) -> Iterator[tuple[int | None, bytes]]:
         early, self._early = self._early, []
-        for place, line in chain(early, self._prices.read()):
-            if place > size:
-                self._early.append((place, line))
+        read = self._prices.blocks() if self._runs else self._prices.read()
+        for place, data in chain(early, read):
+            if place is None:
+                last = self._prices.last  # places only grow: the last one speaks for the block
+                if last is None or last[0] <= size:
+                    yield None, data
+                    continue
+                lines = price_lines(data)
             else:
-                yield place, line
+                lines = [(place, data)]
+            for at, line in lines:
+                if at > size:
+                    self._early.append((at, line))
+                else:
+                    yield at, line
 
 
 class _Reader:
@@ -182,9 +201,9 @@ class _Reader:
         self.path = path
         self.builder = builder_for(path)  # with the trades open across midnight (D62)
         self.status = _Status()
-        self.tail = LogTail(path, sink=self.feed)
+        self.tail = LogTail(path, sink=self.feed, runs=True)
 
-    def feed(self, rec: dict) -> None:
+    def feed(self, rec: dict | PriceRun) -> None:
         self.builder.feed(rec)
         self.status.feed(rec)
 

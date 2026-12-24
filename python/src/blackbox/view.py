@@ -25,6 +25,7 @@ from .accounts import ENV_NAMES, with_names
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META
 from .alerts.words import change_text
+from .price_runs import PriceRun
 from .rebuild import EPS, _Builder, _risk, loss_parts, risk_grew, trade_row
 from .session import mark_pause_entries, pauses, session_view
 
@@ -57,7 +58,13 @@ class _Status:
         self.alerts_off: list[int] = []  # starts with --no-alerts, PC time
         self.second_unreachable: list[int] = []  # stage 8: second recipient on, not reachable
 
-    def feed(self, rec: dict) -> None:
+    def feed(self, rec: dict | PriceRun) -> None:
+        if isinstance(rec, PriceRun):
+            self.last_recv = self.last_tick_recv = rec.recv
+            self.market_down = False
+            if self.server_time is None or rec.newest >= self.server_time:
+                self.server_time, self.server_time_recv = rec.newest, rec.newest_recv
+            return
         recv, src, frame = rec.get("recv_ms"), rec.get("src"), rec.get("frame")
         if not isinstance(recv, int) or not isinstance(frame, dict):
             return
@@ -345,7 +352,7 @@ def feed_of(feed: list[dict], accounts: Iterable[int], others: Iterable[int] = (
 
 
 def day_view(
-    records: Iterable[dict],
+    records: Iterable[dict | PriceRun],
     day: str,
     pc_now_ms: int | None = None,
     alerts: dict[str, Any] | None = None,
@@ -362,7 +369,7 @@ def day_view(
     return view_of(builder, status, day, pc_now_ms, alerts, presses, process_mode, hide_accounts)
 
 
-def _read(records: Iterable[dict], builder: _Builder | None) -> tuple[_Builder, _Status]:
+def _read(records: Iterable[dict | PriceRun], builder: _Builder | None) -> tuple[_Builder, _Status]:
     builder, status = builder or _Builder(), _Status()
     for rec in records:
         builder.feed(rec)
@@ -371,7 +378,7 @@ def _read(records: Iterable[dict], builder: _Builder | None) -> tuple[_Builder, 
 
 
 def day_views(
-    records: Iterable[dict],
+    records: Iterable[dict | PriceRun],
     day: str,
     alerts: dict[str, Any] | None = None,
     presses: list[dict] | None = None,

@@ -264,6 +264,7 @@ Measured on the sandbox, 2026-12-15, a worker with a session on three markets (`
 | Session screen's view, 2 hours of the three markets (101 000 lines), first build (2026-12-15) | about 220 MiB more, 1 s for the first view, 0.2 s for each next one |
 | The same view computed step by step (D77): 2 hours | about 12 MiB more, under 0.1 s for each next view |
 | The same view computed step by step (D77): 12 hours (612 000 lines, 200 MiB of log) | about 21 MiB more, 5 s for the first view, under 0.1 s for each next one |
+| The first view with the prices read in runs (D146), on a PC, 2026-12-24: 10 hours, 23 hours | 1.8 s and 3.9 s, before it 5.8 s and 13.1 s; the same memory |
 
 The view is computed step by step (D77): the worker reads each new line of the day's log once and keeps the rebuild, not
 the lines; prices are kept as two flat arrays per market, about 16 bytes a tick. Once a page of the trader has asked for
