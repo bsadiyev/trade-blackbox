@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.18] — 2026-12-24
+
+### 2026-12-24 — The guides for 0.4.18
+- `docs/docker.md`: what the update to 0.4.18 needs. A browser keeps the website's scripts for up to an hour, so Settings
+  is reloaded once with Ctrl+F5, also after going back to 0.4.17. `docs/runbook.md` says what going back needs for the
+  Windows program: no step.
+- `docs/testing.md`: what to check in 0.4.18, and the older row about the sounds of the website says when the notice comes
+  now. The pictures of 0.4.17 stay: the screens look the same.
+
 ### 2026-12-24 — The middle mode is called Steady
 - The three planned modes are Flexible, Steady and Strict (D153): `docs/vision.md`, `docs/roadmap.md` and the README have
   the new name. What the mode does is the same: a looser rule waits for the next trading day.

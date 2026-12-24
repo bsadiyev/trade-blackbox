@@ -8,12 +8,12 @@ repository. Nothing is installed; the folder is the program.
 1. Download `TradeBlackbox-<version>-windows-x64.zip` and its `.sha256` from the repository's **Releases** page.
 2. Optional, recommended: check that the zip is the one the build made. In PowerShell, in the download folder:
    ```powershell
-   Get-FileHash .\TradeBlackbox-0.4.17-windows-x64.zip
+   Get-FileHash .\TradeBlackbox-0.4.18-windows-x64.zip
    ```
    The hash must equal the line in the `.sha256` file and in the release notes. With the GitHub CLI you can also
    check that GitHub Actions built it from this repository:
    ```powershell
-   gh attestation verify .\TradeBlackbox-0.4.17-windows-x64.zip --repo bsadiyev/trade-blackbox
+   gh attestation verify .\TradeBlackbox-0.4.18-windows-x64.zip --repo bsadiyev/trade-blackbox
    ```
    The release notes link a VirusTotal scan of the same zip.
 3. Unzip it anywhere you like, for example into `Documents`. It holds one folder, `TradeBlackbox-<version>`.
@@ -31,7 +31,7 @@ repository. Nothing is installed; the folder is the program.
   Settings, the encrypted key and the alert rules (`%APPDATA%\TradeBlackbox`) and the recorded days stay.
 - Going back to a version before 0.4.15: first delete the part `[sound]` of `%APPDATA%\TradeBlackbox\alerts.toml`.
   Such a version does not know its settings and does not start recording with them. The rules stay. Going back from
-  0.4.17 to 0.4.16 or 0.4.15 needs no step.
+  0.4.18 to 0.4.15 or any version between them needs no step.
 - Remove: close the app and delete the program folder. To remove the settings and the key as well, delete
   `%APPDATA%\TradeBlackbox`; recorded days stay in the data folder until you delete them.
 
