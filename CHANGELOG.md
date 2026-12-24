@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — "Limit elsewhere" and "Pause elsewhere"
+- An entry on an account while another one has reached a limit or is in a pause: the state of that account on the session
+  screen says which of the two it was, "Limit elsewhere" or "Pause elsewhere". It was "Other account" for both.
+
 ### 2026-12-24 — The day report of each account
 - With two or more accounts the report no longer adds their results up (D150). It opens on "All accounts": a row for each
   with its day, R, trades, rule breaks, time without a stop and what came after its daily limit; the chart has a line per

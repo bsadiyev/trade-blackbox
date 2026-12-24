@@ -101,10 +101,11 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "same_side_chain": "Same side again",
     "add_to_loser": "Added to a loss",
     "outside_hours": "Outside hours",
-    "cross_account": "Other account",
     "warmup": "Warm-up entry",
     "no_plan": "No day plan",
 }
+# an entry while another account had one of these (`cross_account`), by the state in its data
+ELSEWHERE_TEXT = {"limit": "Limit elsewhere", "pause": "Pause elsewhere"}
 _ELSEWHERE = re.compile(
     r"^Entry on .+? (after a limit|after the session deadline|during a pause) on "
 )
@@ -594,6 +595,15 @@ def position_rows(
             }
         )
     return rows
+
+
+def _tile_text(a: dict) -> str:
+    """An alert on an account's tile, in two or three words where the rule has them."""
+    if a.get("code") == "cross_account":
+        short = ELSEWHERE_TEXT.get((a.get("data") or {}).get("state"))
+    else:
+        short = TILE_TEXT.get(a.get("code"))
+    return short or say(a.get("message"))
 
 
 def _in_common(code: str | None, texts: list[str]) -> str | None:
@@ -1563,7 +1573,7 @@ def account_tiles(
             state = "Break" if sig["pause"].get("kind") == "break" else "Pause"
         elif recent:
             a = recent[-1]
-            level, state = a["severity"], TILE_TEXT.get(a.get("code")) or say(a.get("message"))
+            level, state = a["severity"], _tile_text(a)
         elif no in sig.get("broken", ()):
             level, state = "pause", "Rule break"
         elif no in on_marked:
