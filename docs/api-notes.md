@@ -198,6 +198,31 @@ Sources: the firm's Terms (`https://myfundedperpetuals.com/terms`, last updated 
 - Connections, as documented on 2026-12-13: market data 5 per key and 512 per address; account stream 8 per key and
   about a thousand per address.
 
+## Trader Lockout — doc, 2026-12-24
+
+From `/openapi.yaml`, `settings/trading.md` and `account-streaming.md`. Nothing of it is in recorded frames yet.
+
+- `GET /v1/trader-lockout` → `data[]`: `account_id`, `name`, `trader_lockout` (`id`, `started_at`, `expires_at` in
+  epoch ms, or null). Read scope is enough.
+- `POST /v1/trader-lockout` needs trade scope. Exactly one of `account_ids` and `all_accounts: true`; exactly one of
+  `duration` (`15m`, `30m`, `1h`, `2h`, `4h`, `8h`, `12h`, `24h`, `next_midnight_et`) and `expires_at` (at most 90 days
+  away); `acknowledged: true` is required. The website offers the same choices.
+- It cannot be ended or shortened, by the user or by support; a later request can only extend it. Asking for less than
+  what is running → `409`, `trader_lockout_ends_later`.
+- While it runs, new orders, edits, cancels, manual closes and exit-order changes are refused: `422`,
+  `account_trader_lockout_active`, with `error.details.expires_at`. Orders accepted before stay and can fill, stops,
+  targets and resting entries alike.
+- `close_trades_first` (default `false`; the website closes by default): cancels the working orders, closes the
+  positions at market and locks only once every account is flat, within about 70 s. If not all could be closed: `409`,
+  `trader_lockout_not_locked`; nothing is locked, and what was closed stays closed. After `409`,
+  `trader_lockout_outcome_unknown`, read the lockout, the positions and the orders before another try.
+- Rate limit per user: 5 at once, refilling at 10 an hour, refused requests included; with `close_trades_first` one at
+  once, refilling at 4 an hour.
+- Account stream: `account` / `updated` when it starts and when it ends, with `locked_out` and
+  `trader_lockout.expires_at` (null when unlocked). `trader_lockout_until` may stay after the end: `locked_out` is the
+  current state.
+- It is no breach and changes neither the status of an evaluation nor payouts; the inactivity clocks keep running.
+
 ## Seen in sandbox — account risk read, 2026-12-06
 
 Short `record` run (no positions, two sandbox accounts) with the stage 3 build. Field names and types only.
@@ -479,6 +504,9 @@ a stop and a target made in the breaks. `python/tests/test_missed_events.py` fol
 15. Answered 2026-12-19 (sandbox): on a market whose `symbol` differs from its `coin`, the fill carries both, `symbol`
     `BTC` and `coin` `BTCUSDT`, with `market_id` `binance|BTCUSDT`; orders and positions too. Ticks carry `BTCUSDT` as
     `symbol`. Prices are matched by `market_id` (D95). Fixture: `btc_2026-12-19.jsonl.gz`.
+16. Trader Lockout (doc, 2026-12-24): what the account stream sends at its start and its end, and what becomes of an
+    open position and a working order meanwhile. Record it on the sandbox with a lockout turned on by hand (roadmap,
+    "Account lockout").
 14. Size units (2026-12-11): fills and positions carry `size` in the asset and `notional` in USD; markets list
     `size_step`, `size_decimals`, `min_size`, `min_notional` and `contract_size`. Not yet seen: the values of
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint
