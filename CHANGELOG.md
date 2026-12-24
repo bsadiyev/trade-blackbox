@@ -14,6 +14,8 @@ Every entry carries the date the change was made.
 - The scroll bar is always there, so the header no longer moves when a page is longer than the window. On the website's
   Settings the menu is in the page from the start. On a phone the header has the same height on every page, and the clock
   of Settings is on the right, as elsewhere.
+- On a phone the menu of the website opens with the current section in sight; Settings stood past the right edge. Rules,
+  Reports and Guide are marked at once, without Overview lighting up first.
 - The clock of the session screen also runs while nothing is recorded; it showed dashes.
 - On a day without a plan the website goes on to the plan without showing an empty screen first.
 

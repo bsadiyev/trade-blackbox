@@ -726,6 +726,9 @@ def test_a_page_opens_in_one_step(own):
         between = re.sub(r"<style>.*?</style>", "", between, flags=re.S)
         assert between.count("<div") == between.count("</div>"), path
         assert between.count("<nav") == between.count("</nav>") == 1, path
+        # at once and not deferred: the open section is marked and in sight in the first frame
+        assert '</nav><script src="/assets/nav.js"></script>' in between, path
+    assert "aria-current" in a.get("/assets/nav.js").text
     css = a.get("/assets/theme.css").text
     assert ".tb-stripes.is-loading ~ main { animation: tb-hold 0.5s; }" in css
     # a report that is being written keeps the stripes running and hides nothing
