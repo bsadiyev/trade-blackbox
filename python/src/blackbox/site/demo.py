@@ -9,13 +9,18 @@ It is read once and shared. Each open demo has its own clock and its own folder,
   `LiveAlerts` that `record` runs, in steps of `TICK_SEC`, and the timers fire on time;
 - the session screen gets the same day view as on the PC, with `demo` added for its banner;
 - the presses ("Urge to enter", "I'm back", "End the day"), the day plan and the check-out go to
-  the demo's day folder and the rules see them, as on the PC; a replay starts that folder empty.
+  the demo's day folder and the rules see them, as on the PC; a replay starts that folder anew,
+  with a day plan saved: the numbers of the rules it runs with (D157).
 
 The screens of the PC app work on the demo (part C): the rules, the day plan, the check-out, the
 report of the day and the process mode. The rules and the screen settings are kept apart from the
 day: a guest's in the demo's folder, gone with it; a signed-in trader's in the account's own folder
 (`users/<id>/`), kept for the next demo. Saved rules apply when the day is replayed: a demo has no
 money at stake, so the settings lock of the PC does not hold anything back here.
+
+The report is open from the first second (D157): until the replay is over it is the one of the
+whole recorded day, by the saved rules, then the one of this replay. The first is made once for
+each set of rules and shared (`DayReports`), so it holds nothing of anybody's replay.
 
 A demo lives while its page asks: one not asked for `LEASE_SEC` is stopped and its folder deleted.
 At most `max_demos` run at once, at most `MAX_PER_ADDRESS` of them from one address, and one address
@@ -31,7 +36,7 @@ import shutil
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from importlib import resources
 from pathlib import Path
@@ -43,6 +48,7 @@ from ..alerts.editor import current, form_data, page_state, read_page, write
 from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
 from ..alerts.params import SettingsError
+from ..alerts.settings import Settings
 from ..dashboard import report_html
 from ..days import trading_day_start_ms
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
@@ -65,6 +71,15 @@ MAX_PER_ADDRESS = 3  # demos open at once from one address: one office may share
 STARTS_PER_MINUTE = 10  # one office may share an address
 RULES_FILE = "alerts.toml"
 DISPLAY_FILE = "display.json"
+REPORTS_KEPT = 32  # sets of rules whose report of the whole day is kept, about 140 KB each
+# over the report of the whole day; `app.html` says the same under the list of reports
+MARK_AT = '<main class="wrap">'
+MARK = (
+    '<p id="whole-day" style="margin:0;padding:10px var(--space-page);font-size:14px;'
+    "line-height:1.5;color:var(--dim);background:var(--panel);border-bottom:1px solid var(--line)"
+    '"><b style="color:var(--text)">The same recorded day, complete.</b> It goes by the rules as '
+    "they are set now. When the replay is over, the report of your own replay is here.</p>"
+)
 
 
 class DemoError(Exception):
@@ -116,6 +131,35 @@ def demo_rules():
     return parse(DEMO_RULES, "demo")
 
 
+class DayReports:
+    """The report of the whole recorded day for a set of rules: what a replay with them gives when
+    nobody touches it. Made at the first request for these rules and shared by every demo."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder  # of the replay that makes one; gone when it is made
+        self._made: dict[tuple[str, str], str] = {}  # the last asked for at the end
+        self._lock = threading.Lock()  # one is made at a time
+
+    def get(self, day: Day, rules: Settings) -> str:
+        rules = replace(rules, source=RULES_FILE)  # not the path of the demo it was read from
+        key = (day.day, json.dumps(rules.config_record(), sort_keys=True))
+        with self._lock:
+            html = self._made.pop(key, None) or self._make(day, rules)
+            self._made[key] = html
+            if len(self._made) > REPORTS_KEPT:
+                del self._made[next(iter(self._made))]
+        return html
+
+    def _make(self, day: Day, rules: Settings) -> str:
+        shutil.rmtree(self.folder, ignore_errors=True)
+        write(rules, self.folder / RULES_FILE, day.day)
+        demo = Demo(day, self.folder, 0.0)
+        try:
+            return demo.whole_day().replace(MARK_AT, MARK + MARK_AT, 1)
+        finally:
+            demo.close()
+
+
 class Demo:
     """One open demo: its clock, its alert loop, its day folder and where its settings are."""
 
@@ -126,12 +170,14 @@ class Demo:
         started: float,
         user_id: int | None = None,
         settings_dir: Path | None = None,
+        reports: DayReports | None = None,
     ) -> None:
         self.day = day
         self.folder = folder  # the demo's own; deleted when it ends
-        self.data = folder / "day"  # the replay's files, started empty at each replay
+        self.data = folder / "day"  # the replay's files, started anew at each replay
         self.user_id = user_id
         self.settings_dir = settings_dir or folder  # rules and screen settings
+        self.reports = reports or DayReports(folder / "whole")  # shared by the demos of the site
         self.started = started  # monotonic seconds at the start of the replay
         self.seen = started  # the last request, monotonic
         self.lock = threading.Lock()
@@ -166,11 +212,20 @@ class Demo:
         self.alerts = LiveAlerts(
             self._rules()[0], self.data, status=lambda _line: None, clock=self._clock
         )
+        self._first_plan()
         self.alerts.catch_up(self.data / "none.jsonl", self.day.day)  # the alert file, empty
         meta = {"type": PLAN_META, "on": True}  # the demo always offers the day plan (D133)
         self.alerts.on_record({"recv_ms": self.vnow, "src": "meta", "frame": meta})
         self._receive(self.day.start_ms)  # what came before the start, at once
         self.alerts.tick()
+
+    def _first_plan(self) -> None:
+        """The day plan a replay begins with (D157): what the plan page saves when nothing on it is
+        changed, so every number is the one of the rules this replay runs with."""
+        from ..alerts.plan import check, save
+
+        plan, _errors = check(self._ceiling(), {}, None, False, self.alerts.settings.locked)
+        save(self.data, plan, self.vnow)
 
     def _clock(self) -> int:
         return self.vnow
@@ -208,15 +263,9 @@ class Demo:
     def _view(self) -> dict[str, Any]:
         day = self.day.day
         alerts = read_alert_file(self.data / f"alerts_{day}.jsonl")
-        press_file = press_path(self.data, day)
-        presses = read_presses(press_file)
-        if presses is None and any(
-            a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])
-        ):
-            presses = start_presses(press_file)  # as on the PC: "I'm back" needs the file
         view = day_view(
             self.day.records[: self.next], day, pc_now_ms=self.vnow, alerts=alerts,
-            presses=presses, process_mode=self.display()["process_mode"],
+            presses=self._presses(alerts), process_mode=self.display()["process_mode"],
         )  # fmt: skip
         return {
             **view,
@@ -229,6 +278,15 @@ class Demo:
                 "end_ms": self.day.end_ms,
             },
         }
+
+    def _presses(self, alerts: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+        path = press_path(self.data, self.day.day)
+        presses = read_presses(path)
+        if presses is None and any(
+            a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])
+        ):
+            return start_presses(path)  # as on the PC: "I'm back" needs the file
+        return presses
 
     def press(self, kind: str, mono: float) -> None:
         if kind not in KINDS:
@@ -277,14 +335,15 @@ class Demo:
             tmp.replace(path)
         return 200, {"ok": True, "message": f"process mode {'on' if mode else 'off'}"}
 
-    def _report_names(self) -> list[str]:
-        return [f"report_{self.day.day}.html"] if self.ended else []
+    @property
+    def report_name(self) -> str:
+        return f"report_{self.day.day}.html"
 
     def state(self, mono: float) -> dict[str, Any]:
         """The app page's state, in the shape the PC sends, with `site` for what differs."""
         with self.lock:
             self._now(mono)
-            ended, reports = self.ended, self._report_names()
+            ended = self.ended
         mode = self.display()["process_mode"]
         return {
             "version": __version__,
@@ -313,7 +372,7 @@ class Demo:
                 "markets": [],
                 "last_exit": None,
             },
-            "reports": reports,
+            "reports": [self.report_name],
             "console": [],
             "site": {
                 "demo": True,
@@ -455,17 +514,29 @@ class Demo:
         return 200, {"ok": True, "message": "Check-out saved.", "at_ms": row["recv_ms"]}
 
     def report(self, name: str, mono: float) -> str | None:
-        """The report page of the day once it is over, as `record` writes it at its stop."""
+        """The report page of the day: of this replay once it is over, as `record` writes it at its
+        stop, and until then of the whole recorded day, by the saved rules (D157)."""
         with self.lock:
             self._now(mono)
-            if name not in self._report_names():
+            if name != self.report_name:
                 return None
-            day = self.day.day
-            rows = read_alert_rows(self.data / f"alerts_{day}.jsonl")
-            presses = read_presses(press_path(self.data, day))
-            records = self.day.records[: self.next]
-            html = report_html(records, self.data, day, rows, presses)
-        return with_days(html, name, [name], all_reports=False)
+            if self.ended:
+                return self._report()
+            day, rules = self.day, self._rules()[0]
+        return self.reports.get(day, rules)
+
+    def _report(self) -> str:
+        day, path = self.day.day, self.data / f"alerts_{self.day.day}.jsonl"
+        presses = self._presses(read_alert_file(path))
+        records = self.day.records[: self.next]
+        html = report_html(records, self.data, day, read_alert_rows(path), presses)
+        return with_days(html, self.report_name, [self.report_name], all_reports=False)
+
+    def whole_day(self) -> str:
+        """The report of the replay played to its end at once."""
+        with self.lock:
+            self.advance(self.started + (self.day.end_ms - self.day.start_ms) / 1000 + 1)
+            return self._report()
 
 
 class Demos:
@@ -480,6 +551,7 @@ class Demos:
     ) -> None:
         self.root = home / "demo"
         self.users = home / "users"  # each signed-in trader's rules and screen settings
+        self.reports = DayReports(self.root / "whole-day")
         self._day = day
         self.max_demos = max_demos
         self.clock = clock
@@ -534,7 +606,9 @@ class Demos:
                                 429, LEASE_SEC)  # fmt: skip
             if len(self._open) >= self.max_demos:
                 raise DemoError("The demo is full right now. Try again in a minute.", 503, 60)
-            demo = Demo(day, self.root / key[:32], self.clock(), user_id, settings)
+            demo = Demo(
+                day, self.root / key[:32], self.clock(), user_id, settings, self.reports
+            )  # fmt: skip
             self._open[key] = demo
             self._address[key] = ip
         return token, demo

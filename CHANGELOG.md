@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — The demo begins with a day plan, and its report is open at once
+- The replay of the website's demo begins with a day plan already saved (D157). Its numbers are those of the rules the
+  replay runs with, so "Entry without a day plan" no longer comes to a visitor who has done nothing. The plan can be
+  opened and changed as before, and "Replay the day" makes it anew.
+- The day report is on Reports from the first second: "The same recorded day, complete", by the rules as they are set at
+  that moment. When the replay is over, the report of the visitor's own replay takes its place, and the link to the
+  check-out comes with it.
+- The report of the whole day is made once for each set of rules and shared by all demos. It has no press, plan or
+  check-out of anybody.
+- The guide has a step for it: "Try the demo", "Read the report".
+
 ### 2026-12-25 — A rule judges while it is on
 - A rule turned on or made stricter during the day counts from the moment it was saved, not from the morning (D156): a
   trade from before is no rule break under it. A limit still counts the whole day. One that the day has already passed is

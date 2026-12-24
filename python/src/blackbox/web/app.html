@@ -492,17 +492,21 @@
     <ol class="steps for-demo">
       <li class="st next-step"><span class="no"><i>1</i></span>
         <div><b>Watch the day</b>
-          <p>Trades, alerts and pauses come as they happened, on the same screen you would have beside your terminal.</p></div>
+          <p>Trades, alerts and pauses come as they happened, on the same screen you would have beside your terminal. The day begins with its plan saved.</p></div>
         <a class="b" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>2</i></span>
+        <div><b>Read the report</b>
+          <p>The report of the same day is open from the start, complete. When the replay is over, it is the report of your own replay.</p></div>
+        <a class="b" href="#reports">Open Reports</a></li>
+      <li class="st"><span class="no"><i>3</i></span>
         <div><b>Change a rule</b>
           <p>For example a lower limit on trades. In the demo every change is allowed.</p></div>
         <a class="b" href="#rules">Open Rules</a></li>
-      <li class="st"><span class="no"><i>3</i></span>
+      <li class="st"><span class="no"><i>4</i></span>
         <div><b>Replay the day</b>
           <p>On <em>Overview</em> press <em>Replay the day</em>. It starts again, now with your rule.</p></div>
         <a class="b" href="#session">Open Overview</a></li>
-      <li class="st"><span class="no"><i>4</i></span>
+      <li class="st"><span class="no"><i>5</i></span>
         <div><b>Record your own trades</b>
           <p data-if="!signed">Create an account and connect a read-only key. Your own rules come first, then the plan of your day. Places in the beta are limited.</p>
           <p data-if="signed">Connect a read-only key. Your own rules come first, then the plan of your day. If the server is full, you join a waiting list.</p></div>
@@ -531,7 +535,7 @@
         <div><b>Plan the day</b>
           <p class="for-own">Before the first entry: check the limits, choose the markets and press <em>Start session</em>, so that their prices are recorded from the first second. Not trading? Press <em>No session today</em>.</p>
           <p class="for-pc">Before the first entry press <em>Start recording</em> on the <em>Session</em> tab. The first start of a day opens the plan: check the limits and press <em>Start recording</em> there.</p>
-          <p class="for-demo">Today's limits, and three questions about your state. A limit in the plan can be stricter than your rule, not looser.</p></div>
+          <p class="for-demo">Today's limits, and three questions about your state. The demo begins with a plan that has the numbers of your rules. A limit in the plan can be stricter than your rule, not looser.</p></div>
         <a class="b for-pc" href="#session">Open Session</a>
         <a class="b not-pc" href="plan/">Open Plan</a></li>
       <li class="st" data-step="screen"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
@@ -547,7 +551,7 @@
         <div><b>Close the day</b>
           <p class="for-own">Press <em>End the day</em> and fill in the check-out. What you note for the next session shows in the next plan. The report is ready a few minutes after midnight in New York.</p>
           <p class="for-pc">Press <em>End the day</em> on the session screen, then <em>Stop</em> on the <em>Session</em> tab. The check-out and the report are on <em>Reports</em>. What you note for the next session shows in the next plan.</p>
-          <p class="for-demo">When the recorded day is over, its check-out and its report are on <em>Reports</em>.</p></div>
+          <p class="for-demo">When the recorded day is over, the check-out and the report of your replay are on <em>Reports</em>. Until then the report there shows the same day, complete.</p></div>
         <a class="b" href="#reports">Open Reports</a></li>
     </ol>
   </section>
@@ -788,7 +792,7 @@ function reportNote(text) {
   if ($("reportDue").textContent !== text) $("reportDue").textContent = text;
 }
 
-function drawReports(list, due) {
+function drawReports(list, due, checkout = true) {
   reportsShown = true;
   $("reportsNote").hidden = false;
   reportComing = !!due && !due.late;
@@ -817,7 +821,7 @@ function drawReports(list, due) {
     out.setAttribute("aria-label", "Check-out of " + day);
     const box = document.createElement("span");
     box.className = "day";
-    box.append(a, out);
+    box.append(a, ...(checkout ? [out] : []));
     reports.append(box);
   }
 }
@@ -1048,9 +1052,7 @@ function renderSite(s) {
     $("openScreen").removeAttribute("target");
     $("openScreen").setAttribute("variant", "neutral");
     $("openScreen").setAttribute("appearance", "accent");
-    $("reportsNote").textContent = d.own
-      ? "A report is written for each day a few minutes after midnight in New York."
-      : "The report of the demo day is ready when the recorded day is over.";
+    if (d.own) $("reportsNote").textContent = "A report is written for each day a few minutes after midnight in New York.";
     $("siteText").textContent = d.own
       ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are in Settings."
       : d.signed_in
@@ -1083,7 +1085,11 @@ function renderSite(s) {
     ? "The recorded sandbox day " + d.day + " is over. Replay it to see it again with your rules."
     : "A recorded sandbox day, " + d.day + ", replayed from " + hm(d.start_ms) + " to " + hm(d.end_ms) +
       " New York; now " + hm(d.now_ms) + ". Rules saved on the Rules tab apply when the day is replayed.";
-  drawReports(s.reports);
+  // the report is open from the start (D157); the check-out is of the replay, so it comes when that is over
+  drawReports(s.reports, null, d.ended);
+  $("reportsNote").textContent = d.ended
+    ? "The report of your own replay, by the rules it ran with."
+    : "The same recorded day, complete. It goes by the rules as they are set now. When the replay is over, the report of your own replay is here.";
 }
 
 // the trader's own recording: what the worker on the server is doing
