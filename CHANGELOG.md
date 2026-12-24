@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — A page always gets the scripts of its own version
+- On the website the address of every script, style, sound and picture now has a mark of their content (D154). After an
+  update a page can no longer run with a script that the browser kept from the version before. Nobody has to press
+  Ctrl+F5.
+- Seen after the update to 0.4.18: for up to an hour the session screen said "An alert came without its sound" after each
+  reload, on a day without alerts. The text was new, the script that showed it was the old one.
+- `docs/docker.md` said that one Ctrl+F5 on Settings brings the new scripts for every page. For the sound it does not: its
+  script is loaded after the page has opened. The paragraph on 0.4.18 is corrected.
+
 ## [0.4.18] — 2026-12-24
 
 ### 2026-12-24 — The guides for 0.4.18

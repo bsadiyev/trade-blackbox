@@ -70,6 +70,42 @@ def csp(script: str = "") -> str:
     )
 
 
+SITE_ASSETS = {
+    "site.css": "text/css; charset=utf-8",
+    "site.js": "text/javascript; charset=utf-8",
+    "casing.js": "text/javascript; charset=utf-8",
+    "nav.js": "text/javascript; charset=utf-8",
+    "screen.png": "image/png",  # the start page (D110), copies of docs/images
+    "screen-phone.png": "image/png",
+}
+MARK = re.compile(r"[0-9a-f]{12}")
+
+
+def site_asset(route: str) -> tuple[str, bytes] | None:
+    """The site's own styles, scripts, pictures; the request path is only a key into SITE_ASSETS."""
+    name = route[len(assets.PREFIX) :] if route.startswith(assets.PREFIX) else ""
+    if name not in SITE_ASSETS:
+        return None
+    return SITE_ASSETS[name], resources.files("blackbox").joinpath(f"web/site/{name}").read_bytes()
+
+
+@cache
+def asset_mark() -> str:
+    """A mark of the content of every file the pages load. It is a folder in their addresses, so a
+    page never meets a script of another version that the browser still keeps (D154)."""
+    digest = hashlib.sha256()
+    for name in sorted([*SITE_ASSETS, *assets.table()]):
+        route = assets.PREFIX + name
+        digest.update(name.encode() + b"\0" + (site_asset(route) or assets.asset(route))[1])
+    return digest.hexdigest()[:12]
+
+
+def asset_base() -> str:
+    """Where the pages of the website load their files from. A folder and not a `?v=`: the scripts
+    find each other by the end of their own address."""
+    return f"{assets.PREFIX}{asset_mark()}/"
+
+
 def page_text(name: str) -> str:
     return resources.files("blackbox").joinpath(f"web/site/{name}.html").read_text("utf-8")
 
@@ -135,7 +171,7 @@ def site_nav(base: str, current: str, *, hidden: bool = False) -> str:
         links.append(f'<a href="{url}"{mark}>{text}</a>')
     attrs = ' id="siteNav" hidden' if hidden else ""
     bar = f'<nav class="tb-sitenav" aria-label="Pages"{attrs}>{"".join(links)}</nav>'
-    return f'{NAV_STYLE}{bar}<script src="{assets.PREFIX}nav.js"></script>'
+    return f'{NAV_STYLE}{bar}<script src="{asset_base()}nav.js"></script>'
 
 
 # a page opened from a tab marks that tab (the check-out is opened from the reports)
@@ -196,10 +232,10 @@ def with_feedback(html: str, page: str, day: str = "") -> str:
 def screen(name: str, base: str = DEMO) -> tuple[str, str]:
     """A page of the app under `base` and the CSP source that lets its inline script run."""
     if name == "dashboard":
-        html = session_page(None, assets.PREFIX)
+        html = session_page(None, asset_base())
     else:
         page = resources.files("blackbox").joinpath(f"web/{SCREENS[name]}").read_text("utf-8")
-        html = page.replace(ASSETS, assets.PREFIX)
+        html = page.replace(ASSETS, asset_base())
         # "the app page" is what the PC calls it; here the bar names it
         html = html.replace("Back to the app page", "Back to Overview")
         html = html.replace("from the app page", "from Overview")
@@ -207,16 +243,11 @@ def screen(name: str, base: str = DEMO) -> tuple[str, str]:
     return html, one_script(html)
 
 
-SITE_ASSETS = {
-    "site.css": "text/css; charset=utf-8",
-    "site.js": "text/javascript; charset=utf-8",
-    "casing.js": "text/javascript; charset=utf-8",
-    "nav.js": "text/javascript; charset=utf-8",
-    "screen.png": "image/png",  # the start page (D110), copies of docs/images
-    "screen-phone.png": "image/png",
-}
 THEME_BUTTON = '<button type="button" class="tb-theme-btn"></button></header>'
-CASING_SCRIPT = f'<script src="{assets.PREFIX}casing.js" defer></script>'
+
+
+def casing_script() -> str:
+    return f'<script src="{asset_base()}casing.js" defer></script>'
 
 
 def account_menu(email: str, env: str | None) -> str:
@@ -240,17 +271,9 @@ def account_menu(email: str, env: str | None) -> str:
     )
 
 
-def site_asset(route: str) -> tuple[str, bytes] | None:
-    """The site's own styles, scripts, pictures; the request path is only a key into SITE_ASSETS."""
-    name = route[len(assets.PREFIX) :] if route.startswith(assets.PREFIX) else ""
-    if name not in SITE_ASSETS:
-        return None
-    return SITE_ASSETS[name], resources.files("blackbox").joinpath(f"web/site/{name}").read_bytes()
-
-
 def own_casing(html: str, env: str | None, email: str) -> str:
     """A page under /my/ with the account menu in place of the theme button (D88)."""
-    return html.replace(THEME_BUTTON, account_menu(email, env) + "</header>" + CASING_SCRIPT, 1)
+    return html.replace(THEME_BUTTON, account_menu(email, env) + "</header>" + casing_script(), 1)
 
 
 class Site:
@@ -355,14 +378,14 @@ class Site:
             return self._secure(RedirectResponse("/signin", 303))
         if name in ("start", "create", "signin") and session is not None:
             return self._secure(RedirectResponse(self._home(session), 303))
-        html = page_text(name).replace("__BLACKBOX_ASSETS__", assets.PREFIX)
+        html = page_text(name).replace(ASSETS, asset_base())
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         html = html.replace("__BLACKBOX_VERSION__", __version__)
         env = None
         if session is not None:
             own = self.keys.own(session)
             env = own.key_env() if own is not None else None
-            menu = account_menu(session.email, env) + CASING_SCRIPT
+            menu = account_menu(session.email, env) + casing_script()
             html = html.replace("<!--ACCOUNT_MENU-->", menu)
         # on the account page: the bar to the trader's own pages and REC, shown with a key, when the
         # account page is the trader's Settings tab; here and not by the script, so that the bar
@@ -375,13 +398,19 @@ class Site:
         return self._secure(response)
 
     async def asset(self, request: Request) -> Response:
-        route = request.url.path
+        # under the current mark the content never changes. A page of another version, still open,
+        # gets the files of this one and must not keep them under its own mark. Without a mark:
+        # the icons, whose address Web Awesome holds itself
+        mark, _, name = request.url.path[len(assets.PREFIX) :].partition("/")
+        marked = MARK.fullmatch(mark) is not None
+        route = assets.PREFIX + name if marked else request.url.path
+        keep = "public, max-age=31536000, immutable" if mark == asset_mark() else "no-store"
         found = site_asset(route) or assets.asset(route)
         if found is None:
             return self._secure(Response("Not found", 404, media_type="text/plain"))
         ctype, data = found
         response = Response(data, media_type=ctype)
-        response.headers["Cache-Control"] = "public, max-age=3600"
+        response.headers["Cache-Control"] = keep if marked else "public, max-age=3600"
         for name, value in SECURITY.items():
             response.headers[name] = value
         return response

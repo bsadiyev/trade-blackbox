@@ -287,6 +287,7 @@ from blackbox.site.connect import KeyService  # noqa: E402
 from blackbox.site.web import (  # noqa: E402
     DEMO,
     THEME_BUTTON,
+    asset_base,
     create_app,
     one_script,
     own_casing,
@@ -602,7 +603,7 @@ def test_every_own_page_carries_the_navigation(own):
         casing = html.split("</header>")[0]
         assert 'id="acctBtn"' in casing and '<span id="who">a@example.com</span>' in casing
         assert f"Sandbox key · v{__version__}</span>" in casing and 'id="signout"' in casing
-        assert "/assets/casing.js" in html and 'id="envText"' not in casing
+        assert f"{asset_base()}casing.js" in html and 'id="envText"' not in casing
         nav = html.split('class="tb-sitenav"')[1].split("</nav>")[0]
         for href in (
             "/my/dashboard/",
@@ -727,7 +728,9 @@ def test_a_page_opens_in_one_step(own):
         assert between.count("<div") == between.count("</div>"), path
         assert between.count("<nav") == between.count("</nav>") == 1, path
         # at once and not deferred: the open section is marked and in sight in the first frame
-        assert '</nav><script src="/assets/nav.js"></script>' in between, path
+        assert f'</nav><script src="{asset_base()}nav.js"></script>' in between, path
+        # no file by an address that a browser may still hold from another version (D154)
+        assert html.count("/assets/") == html.count(asset_base()) > 3, path
     assert "aria-current" in a.get("/assets/nav.js").text
     css = a.get("/assets/theme.css").text
     assert ".tb-stripes.is-loading ~ main { animation: tb-hold 0.5s; }" in css
@@ -905,8 +908,8 @@ def test_the_start_page_shows_the_session_screen(own):
     assert "Telegram" not in html  # the website has none
     images = Path(__file__).parents[2] / "docs" / "images"
     for name, source in (("screen", "session-violation"), ("screen-phone", "session-phone")):
-        assert f"/assets/{name}.png" in html
-        r = c.get(f"/assets/{name}.png")
+        assert f"{asset_base()}{name}.png" in html
+        r = c.get(f"{asset_base()}{name}.png")
         assert r.status_code == 200 and r.headers["content-type"] == "image/png"
         # new pictures at a release: copy them to web/site as well
         assert r.content == (images / f"{source}.png").read_bytes()

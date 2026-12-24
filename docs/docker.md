@@ -217,11 +217,12 @@ the alerts and the day being recorded alone. It prints a summary of each day.
 
 **From 0.4.17 (or any version from 0.4.2) to 0.4.18.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. Only the pages changed. The website restarts; each worker moves to the new code once
-its trader has no open position. A browser keeps the website's scripts for up to an hour. Open **Settings** after the update
-and press Ctrl+F5 once: it fetches the new ones for every page. Until then the stripes under the header of Settings may keep
-running, and the session screen may still show the notice about the sound after a reload. On a phone this passes by itself
-within the hour. Going back to 0.4.17 needs no step on the server. In the browser press Ctrl+F5 on Settings once more: until
-then parts of that page can be missing. Coming from a version before 0.4.17, read the next paragraphs too.
+its trader has no open position. A browser keeps the website's scripts of the version before for up to an hour. Until then the
+session screen can say "An alert came without its sound" after a reload although no alert came: a click anywhere on the
+page takes the notice away and turns the sound on. The stripes under the header of Settings may keep running. Both pass by
+themselves within the hour. Going back to 0.4.17 needs no step on the server; for up to an hour parts of Settings can be
+missing, until that page is reloaded with Ctrl+F5. Versions after 0.4.18 do not have this: their pages name the scripts of
+their own version (D154). Coming from a version before 0.4.17, read the next paragraphs too.
 
 **From 0.4.16 (or any version from 0.4.2) to 0.4.17.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. The website restarts; each worker moves to the new code once its trader has no open

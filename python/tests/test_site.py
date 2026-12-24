@@ -15,7 +15,10 @@ pytest.importorskip("nacl")
 
 from starlette.testclient import TestClient  # noqa: E402
 
-from blackbox.site import totp  # noqa: E402
+from blackbox.site import (
+    totp,  # noqa: E402
+    web,  # noqa: E402
+)
 from blackbox.site.accounts import AccountError, Accounts, MailQueue  # noqa: E402
 from blackbox.site.box import Box, load_key  # noqa: E402
 from blackbox.site.config import load_site_config  # noqa: E402
@@ -23,7 +26,7 @@ from blackbox.site.limits import Limited, Limits, visitor  # noqa: E402
 from blackbox.site.mail import SmtpMailer  # noqa: E402
 from blackbox.site.passwords import Hasher, PasswordError, check_new  # noqa: E402
 from blackbox.site.store import Store  # noqa: E402
-from blackbox.site.web import COOKIE, create_app  # noqa: E402
+from blackbox.site.web import COOKIE, asset_base, create_app  # noqa: E402
 
 SITE = "https://blackbox.example"
 UA_PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
@@ -585,7 +588,7 @@ def test_pages_headers_and_redirects(env):
         page.headers["x-frame-options"] == "DENY"
         and page.headers["referrer-policy"] == "no-referrer"
     )
-    assert "__BLACKBOX_ASSETS__" not in page.text and "/assets/site.js" in page.text
+    assert "__BLACKBOX_ASSETS__" not in page.text and f"{asset_base()}site.js" in page.text
     assert "<script>" not in page.text  # no inline script: the CSP allows none
     assert c.get("/app", follow_redirects=False).headers["location"] == "/signin"
     register_and_confirm(c, box, "t@example.com")
@@ -594,6 +597,31 @@ def test_pages_headers_and_redirects(env):
     assert c.get("/nowhere").status_code == 404
     assert c.get("/assets/site.js").status_code == 200
     assert c.get("/assets/../store.py").status_code == 404
+
+
+def test_the_address_of_a_file_changes_with_its_content(env, monkeypatch):
+    """After an update a page must not run with a script the browser kept from the version before
+    (D154): seen with 0.4.18, where a notice came from the old script with the new text."""
+    c = client(env[3])
+    mark = web.asset_mark()
+    pages = {path: c.get(path).text for path in ("/", "/signin", "/create", "/privacy")}
+    pages |= {f"demo {name}": web.screen(name)[0] for name in ("", "dashboard", "plan", "checkout")}
+    for path, html in pages.items():
+        assert html.count("/assets/") == html.count(asset_base()) > 3, path
+    for name in ("sounds.js", "site.js", "webawesome/webawesome.js", "sounds/pause.wav"):
+        now = c.get(f"/assets/{mark}/{name}")
+        assert now.status_code == 200 and "immutable" in now.headers["cache-control"], name
+        # a page of another version, still open: it gets a file, and the browser does not keep it
+        other = c.get(f"/assets/{'0' * 12}/{name}")
+        assert other.content == now.content and other.headers["cache-control"] == "no-store", name
+        # a page of 0.4.18 or before
+        assert c.get(f"/assets/{name}").headers["cache-control"] == "public, max-age=3600"
+    for path in (f"{mark}/", f"{mark}/../store.py", f"{mark}/{mark}/site.js", f"{mark}x/site.js"):
+        assert c.get(f"/assets/{path}").status_code == 404, path
+    real = web.assets.asset
+    changed = lambda r: (real(r)[0], b"new") if r == "/assets/sounds.js" else real(r)  # noqa: E731
+    monkeypatch.setattr(web.assets, "asset", changed)
+    assert web.asset_mark.__wrapped__() != mark
 
 
 def test_tokens_never_reach_a_url_the_server_sees(env):

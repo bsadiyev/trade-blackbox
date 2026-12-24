@@ -216,6 +216,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `assets.asset(route)` maps `/assets/theme.css` and `/assets/webawesome/<file>` to package resources through a
   fixed table built from the manifest; any other path is not served. The app page server (behind its cookie) and
   `blackbox dashboard` both use it. `assets.verify()` checks the files against the manifest for the self-test.
+- On the website the pages load these files and the site's own from `/assets/<mark>/`, a mark of the content of all of
+  them (`web.asset_base()`, D154). Under the current mark a browser may keep a file for good; under another one, asked for
+  by a page that was open during an update, it gets the file of the running version and does not keep it. The scripts build
+  the addresses of other files from their own, so a new page needs only `__BLACKBOX_ASSETS__`.
 - Web Awesome's icon libraries resolve to `/assets/webawesome/icons/`, so components never fetch a data: URL (blocked
   by the CSP) or the Font Awesome CDN. The day report stays self-contained and does not use the kit.
 
