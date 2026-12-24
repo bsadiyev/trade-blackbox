@@ -337,23 +337,33 @@ the line before it.
 ## Day report: `report_<day>.html`
 
 Written by `rebuild` and when `record` stops: one self-contained page with the day view as JSON inside. Nothing reads
-it back. Stage 10d (D58) added the chronology and the past days; how their values are defined:
+it back. Stage 10d (D58) added the chronology and the past days, D150 gave them to every account.
+
+Each item of `accounts` has `short` (its name inside a row), `chronology`, `breaks` (its rule breaks, null when the alerts
+did not run), `days` (how its recorded days ended, up to this one) and `days_elsewhere` (how many more recorded days had
+closed trades on other accounts only). With several accounts the view has a `chronology` too: the moments of the trader,
+each with `on`, the accounts it was on ("" for all of them). It has no result, no peak, no path and no limit;
+`elsewhere` has the entries after the first limit on accounts that had not reached theirs. `flags` says for each flag of
+a trade how many trades it is on and where, and `partly` of a row in `session.trades` which copies are closed while others
+are still open. `limit_set` is whether a daily limit was on, null when the alerts did not run. No account id is in the page.
+
+How the values are defined:
 
 | Value | Definition |
 |---|---|
-| Closed result over time | sum of `result_usd_net` of the trades closed so far, all accounts. The peak is its first maximum, shown when above zero |
+| Closed result over time | sum of `result_usd_net` of the trades of one account closed so far. The peak is its first maximum, shown when above zero |
 | Minutes | from the first entry of the day |
 | First sign | the earliest `fast_reentry`, `size_increase` or `size_vs_base` alert |
 | First rule break | the earliest violation, as counted by the check-out |
-| Daily limit reached | the earliest `daily_limit` alert on any account |
-| Result at the limit | trades closed by then, or within 5 s after it (copies on other accounts) |
-| Entries after the limit | entries on any account after that moment; a copy of an earlier entry is not a new one |
+| Daily limit reached | the earliest `daily_limit` alert on the account. The limit on rule breaks is one for all accounts (D99): its alert counts on each of them |
+| Result at the limit | trades of the account closed by then, or within 5 s after it |
+| Entries after the limit | entries on the account after that moment; after a limit of all accounts, a copy of an earlier entry is not a new one |
 | Urge followed by an entry | an entry within 10 minutes after the press |
 
 Categories of a past day: `plus` (zero or more, limit not reached), `loss` (a loss, limit not reached), `kept` (limit
 reached, no entry after it), `after` (limit reached, entries after it), `unknown` (no `alerts_<day>.jsonl`, or no
 daily limit was on that day). A limit that was reached decides the category whatever the result. Days without a
-closed trade are left out; days with a raw log but no trades table are named. A day is marked `*` when a trade is
+closed trade of the account are left out; days with a raw log but no trades table are named. A day is marked `*` when a trade is
 flagged `gap` or `restart`.
 
 ## Sounds in the view

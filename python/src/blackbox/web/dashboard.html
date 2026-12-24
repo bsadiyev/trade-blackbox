@@ -75,14 +75,51 @@
   .envs button:hover { color: var(--text); }
   .envs button[aria-pressed="true"] { background: var(--plain); border-color: var(--axis); color: var(--text); }
   .envs b { font-size: 15px; } .envs i { font-style: normal; color: var(--dim); } .envs .v { font: 600 15px/1.3 var(--mono); }
+  .envs .no-v { font: 13px/1.5 var(--sans); }
   .days a:focus-visible, .envs button:focus-visible, .tag.more:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
   @media print { .daybar { position: static; } }
 
-  /* account switch */
-  .accounts { display: flex; gap: 8px; flex-wrap: wrap; }
-  .accounts button { font: 600 13px var(--sans); color: var(--dim); background: var(--panel); border: 1px solid var(--line);
-                     border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-  .accounts button.on { color: var(--text); border-color: var(--dim); }
+  /* which account the page is about (D150): a switch for up to three, a way back and to the next one for more */
+  .accs { margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .accs button { font: 600 14px/1.4 var(--sans); color: var(--dim); background: none; border: 1px solid transparent; border-radius: 9px;
+                 padding: 5px 14px; cursor: pointer; white-space: nowrap; }
+  .accs button:hover { color: var(--text); }
+  .accs button[aria-pressed="true"] { background: var(--plain); border-color: var(--axis); color: var(--text); }
+  .accs button:focus-visible, .acc:focus-visible, .link:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
+  .accs button:disabled { opacity: .35; cursor: default; }
+  .accs b { font: 600 15px/1.3 var(--mono); padding: 0 4px 0 12px; }
+  .accs i { font-style: normal; font-size: 13px; color: var(--dim); padding: 0 8px; white-space: nowrap; }
+  .accs .step { padding: 5px 12px; font-size: 16px; line-height: 1.2; }
+  .envs:not([hidden]) ~ .accs { margin-left: 0; }
+
+  /* every account of the day: one row, one button */
+  .card.acct { padding: 20px 10px 10px; }
+  .acct .card-h, .acct .sum { padding: 0 12px; } .acct .card-h { margin-bottom: 8px; }
+  .sum { margin: 0 0 10px; font-size: 14px; color: var(--dim); } .sum span { white-space: nowrap; }
+  .sum b { font: 600 14px var(--mono); color: var(--text); } .sum .c { font-size: 16px; color: var(--text); } .sum .c b { font-size: 19px; }
+  .acc-h, .acc { display: grid; gap: 0 14px; align-items: baseline; width: 100%; padding: 0 12px; text-align: right;
+                 grid-template-columns: 14px minmax(84px, 1.1fr) minmax(80px, 1fr) minmax(92px, 1fr) minmax(48px, .8fr) minmax(76px, .9fr) minmax(94px, 1fr) minmax(150px, 1.9fr); }
+  .acc-h { font-size: 12px; color: var(--dim); padding-block: 6px; border-bottom: 1px solid var(--line); }
+  .acc { font: 14px/1.4 var(--sans); color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--row); padding-block: 11px; cursor: pointer; }
+  .acc:nth-of-type(even) { background: var(--alt); }
+  .acc:hover { background: var(--plain); }
+  .acc.gap { border-top: 2px solid var(--axis); }  /* the account just seen: others are between it and the first eight */
+  .acc > * { white-space: nowrap; } .acc .m { font-size: 14px; }
+  .acc .a, .acc-h :nth-child(2), .acc .l, .acc-h :last-child { text-align: left; }
+  .acc .a, .acc .d { font-weight: 600; } .acc .d.up { color: var(--win); }
+  .acc svg { width: 12px; height: 12px; align-self: center; color: var(--limit); }
+  .acc .l { white-space: normal; color: var(--dim); } .acc .l b { color: var(--limit); font-weight: 600; }
+  .acc .l, .acc-h :last-child { padding-left: 22px; } .acc .none { color: var(--dim); }
+  .acc small { display: none; } .acc .r { display: block; } .acc i { display: block; font: 12px/1.3 var(--sans); color: var(--dim); }
+  .link { font: 14px/1.4 var(--sans); color: var(--set); background: none; border: 0; padding: 10px 12px; cursor: pointer;
+          text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+  .link:hover { text-decoration-thickness: 2px; }
+  .link.in { padding: 0; font-size: inherit; }  /* inside a sentence */
+  /* a long list is open: the button that closes it stays in sight, as on the session screen (D149) */
+  .link.stay { position: sticky; bottom: 12px; z-index: 2; display: block; margin: 10px auto 0; padding: 8px 18px; border: 1px solid var(--axis);
+               border-radius: 999px; background: var(--plain); text-decoration: none; box-shadow: 0 8px 28px #0004; }
+  /* what a press scrolls to stops under the bars that stay */
+  .card, .ent > li, .acc { scroll-margin-top: calc(var(--bars, 0px) + 12px); }
 
   /* panels */
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; min-width: 0; }
@@ -196,6 +233,16 @@
   .chart text { font: 12px var(--sans); } .chart .mono { font-family: var(--mono); }
   .chart .n { font-weight: 700; fill: var(--text); }
   .path { fill: none; stroke: var(--text); stroke-width: 2; }
+  /* a line for each account: named at its end, by its dashes up to three; of more only the lowest and the highest */
+  .path.acc-line { stroke-width: 1.8; } .path.l1 { stroke-dasharray: 7 4; } .path.l2 { stroke-dasharray: 2 3; }
+  .many .path { stroke-width: 1.4; opacity: .38; } .many .path.end { opacity: 1; stroke-width: 2; }
+  .path.past { stroke: var(--limit); }
+  .hit { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; }
+  .stem { fill: none; stroke: var(--axis); stroke-dasharray: 2 4; } .stem.limit { stroke: var(--limit); }
+  .stem.violation { stroke: var(--violation); } .stem.pause { stroke: var(--pause); }
+  .chart .nm { font: 600 12px var(--mono); fill: var(--text); }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; font-size: 13px; color: var(--dim); }
+  .key span { display: inline-flex; align-items: center; gap: 8px; }
   .tick { stroke: var(--dim); stroke-width: 2; }
   .ball { fill: var(--panel); stroke-width: 2; stroke: var(--dim); }
   .ball.pause { stroke: var(--pause); } .ball.violation { stroke: var(--violation); } .ball.limit { stroke: var(--limit); }
@@ -207,6 +254,7 @@
   .events li:first-child { border-top: 0; }
   .events .t { font: 14px/1.5 var(--mono); } .events .t span { display: block; font-size: 12px; color: var(--dim); }
   .events b { font-weight: 600; } .events small { display: block; font-size: 13px; color: var(--dim); }
+  .events small .m { color: var(--text); }
   .no { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
         border: 2px solid var(--dim); font-size: 12px; font-weight: 700; }
   .no.flat { color: var(--text); } .no.pause { border-color: var(--pause); } .no.violation { border-color: var(--violation); } .no.limit { border-color: var(--limit); }
@@ -238,6 +286,49 @@
   .cats .nm { display: block; } .cats small { display: block; font-size: 13px; font-weight: 400; color: var(--dim); }
   @media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
 
+  /* after the daily limit, account by account */
+  .lim th, .lim td { text-align: right; white-space: nowrap; padding: 10px 8px; }
+  .lim th:first-child, .lim td:first-child { text-align: left; padding-left: 0; font-weight: 600; }
+  .lim th:last-child, .lim td.day { text-align: right; padding-right: 0; }
+  .lim td { font-family: var(--mono); font-size: 14px; } .lim td.t { font-family: var(--sans); }
+  .lim td.x { text-align: left; color: var(--dim); font-weight: 400; } .lim i { font: 400 12px var(--sans); color: var(--dim); }
+  .lim small { font-family: var(--sans); } .lim .ph { display: none; } .lim .ph span { white-space: nowrap; }
+  [data-more="days"]:not(.stay), [data-more="hits"]:not(.stay) { padding-left: 0; }
+
+  /* where the days of every account end: a row for each, a mark for a day */
+  .ends { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .grid { border-collapse: separate; border-spacing: 0; width: auto; }
+  .grid th, .grid td { padding: 3px 2px; border: 0; text-align: center; font: 12px var(--mono); color: var(--dim); }
+  .grid tbody th { text-align: left; font: 600 13px var(--mono); color: var(--text); padding-right: 16px; white-space: nowrap; }
+  .grid svg { display: block; width: 24px; height: 20px; margin: 0 auto; } .grid .this-day { color: var(--text); font-weight: 700; }
+  .grid thead tr:first-child th { text-align: left; font-family: var(--sans); } .grid .none { color: var(--axis); }
+
+  /* the entries of all accounts */
+  .ent { list-style: none; margin: 6px 0 0; padding: 0; }
+  .ent > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding: 13px 0; border-top: 1px solid var(--row); }
+  .ent > li:first-child { border-top: 0; }
+  .ent .w { flex: 1 1 260px; min-width: 0; } .ent .w b { font-weight: 600; } .ent .w small { display: block; font-size: 13px; color: var(--dim); }
+  .ent .r { margin-left: auto; display: grid; grid-template-columns: repeat(3, max-content); gap: 2px 12px; justify-content: end; align-items: baseline;
+            font: 13px/1.5 var(--mono); color: var(--dim); }
+  .ent .r b { font-size: 14px; font-weight: 600; text-align: right; color: var(--text); } .ent .r b i { font: 400 12px var(--sans); color: var(--dim); }
+  .ent .r small { grid-column: 1 / -1; width: 0; min-width: 100%; font: 12px/1.4 var(--sans); text-align: right; }
+  .ent .r .only { grid-column: 1 / -1; width: auto; min-width: 0; text-align: right; }  /* alone it takes the width it needs */
+  .ent .tags { flex-basis: 100%; }
+  .ent .link { flex-basis: 100%; padding: 4px 0; font-size: 13px; }
+  .every { flex-basis: 100%; display: grid; gap: 2px 28px; font: 13px/1.6 var(--mono); color: var(--dim);
+           grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--a) + var(--u) + 11ch), 100%), 1fr)); }
+  .every > div { display: grid; grid-template-columns: var(--a) var(--u) minmax(0, 1fr); gap: 0 10px; }
+  .every b { font-weight: 600; text-align: right; color: var(--text); } .every small { grid-column: 1 / -1; font: 12px/1.3 var(--sans); }
+  .every .link { grid-column: 1 / -1; justify-self: start; }
+  @media (max-width: 1100px) { .ends { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1023px) { .acc, .link:not(.in), .accs button { min-height: 44px; } .accs .step { min-width: 44px; } }
+  @media (max-width: 900px) {
+    .acc-h, .acc { grid-template-columns: 14px minmax(70px, 1fr) minmax(80px, 1fr) minmax(70px, 1fr); }
+    .acc-h > :nth-child(n+5), .acc > .x { display: none; }
+    .acc small { display: block; grid-column: 2 / -1; text-align: left; font-size: 13px; color: var(--dim); white-space: normal; }
+    .acc small b { color: var(--limit); }
+  }
+
   footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font-size: 13px; color: var(--dim);
            border-top: 1px solid var(--line); padding-top: 16px; }
 
@@ -252,6 +343,17 @@
     .envs { position: sticky; top: 0; z-index: 5; margin: 0; gap: 8px; padding: 6px var(--space-page); border-width: 0 0 1px; border-color: var(--axis);
             border-radius: 0; background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(12px); }
     .envs button { flex: 1; flex-wrap: wrap; gap: 0 8px; padding: 6px 12px; border-color: var(--line); } .envs .v { width: 100%; text-align: left; }
+    .accs, .envs:not([hidden]) ~ .accs { position: sticky; top: 0; z-index: 5; margin: 0; padding: 6px var(--space-page); border-width: 0 0 1px; border-color: var(--axis);
+            border-radius: 0; background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(12px); }
+    .envs:not([hidden]) ~ .accs { top: var(--envs-h, 70px); }
+    .accs.few button { flex: 1; border-color: var(--line); padding: 5px 4px; } .accs i { margin-left: auto; }
+    .feed li { display: grid; grid-template-columns: 12px max-content minmax(0, 1fr); align-items: baseline; gap: 2px 12px; }
+    .feed svg { align-self: center; } .feed .x { grid-column: 3; margin: 0; white-space: normal; } .feed li:not(:has(.t)) { display: block; }
+    /* an account past its limit: its name and day, and what happened in a line that wraps */
+    .lim thead, .lim td { display: none; } .lim, .lim tbody { display: block; }
+    .lim tr { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--row); } .lim tr:first-child { border-top: 0; }
+    .lim td:first-child, .lim td.day, .lim td.ph { display: block; padding: 0; border: 0; }
+    .lim td.ph { flex-basis: 100%; text-align: left; white-space: normal; font: 13px/1.5 var(--sans); color: var(--dim); }
     /* a trade is a block: a header, then the same place for every figure in every trade */
     .table thead, .table .wide { display: none; } .table .phone { display: inline; }
     .table table, .table tbody { display: block; }
@@ -271,18 +373,29 @@
     .kpi .v { font-size: 24px; }
     .lvl { flex-wrap: wrap; }
   }
+  @media (max-width: 480px) {
+    .ent .r { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) max-content; margin: 0; }
+    .ent .r .t:not(:empty) { grid-column: 1 / -1; text-align: right; margin-top: -2px; } .ent .r .t:empty { display: none; }
+    .grid th, .grid td { padding: 3px 1px; } .grid svg { width: 20px; } .grid tbody th { padding-right: 8px; font-size: 12px; }
+  }
+  @media (max-width: 360px) {
+    .card.acct { padding-inline: 4px; } .acct .card-h, .acct .sum { padding: 0 14px; } .acc-h { display: none; }
+    .acc { grid-template-columns: 12px max-content minmax(0, 1fr) max-content; gap: 0 8px; padding-inline: 10px; }
+    .accs button { padding: 5px 3px; } .accs { gap: 0; } .accs b { padding-left: 4px; } .accs i { padding: 0 2px; }
+  }
 </style>
 </head>
 <body>
 <header class="casing"><span class="brand">Trade Blackbox</span><span class="rec" id="rec"><i id="lamp" hidden></i><span id="rec-text">DAY REPORT</span></span><button class="chip" type="button" id="tz" title="Switch between New York and local time">--:--:-- NY</button><button class="chip" type="button" id="theme"></button></header>
 <div class="stripes"></div>
-<div class="daybar"><nav class="days" aria-label="Days"><b id="date"></b></nav><span class="one" id="one"></span><div class="envs" id="envs" role="group" aria-label="Environment" hidden></div></div>
+<div class="daybar"><nav class="days" aria-label="Days"><b id="date"></b></nav><span class="one" id="one"></span><div class="envs" id="envs" role="group" aria-label="Environment" hidden></div><div class="accs" id="accs" role="group" aria-label="Account" hidden></div></div>
 <main class="wrap">
-  <div class="accounts" id="accounts"></div>
+  <section class="card acct" id="accounts" aria-label="Accounts" hidden></section>
   <section class="grid5" id="kpis" aria-label="Day summary"></section>
   <section id="day" aria-label="Chronology of the day"></section>
   <section class="grid3" id="live"></section>
-  <section class="card table">
+  <section class="card" id="entries" aria-label="Trades of all accounts" hidden></section>
+  <section class="card table" id="table">
     <div class="cap">Trades</div>
     <div class="scroll"><table>
       <thead><tr>
@@ -310,7 +423,12 @@ const store = {
 const embedded = JSON.parse($("data").textContent);
 // an embedded live view (the demo snapshot of a session) looks like the live page: dark by default
 const mode = embedded && embedded.status?.mode !== "live" ? "report" : "live";
-let day = null, view = null, env = store.get("bb-env"), account = Number(store.get("bb-account")) || 1;
+let day = null, view = null, env = store.get("bb-env");
+let one = null;  // the account the page is about, null = all of them (D150)
+// what is open in the view of all accounts; `chosen`: the account just seen keeps its row
+const FIRST = 8;
+let chosen = null, back = 0;
+const more = {rows: false, hits: false, days: false}, opened = new Set();
 let tz = store.get("bb-tz") || "NY";
 // one choice with the other screens (theme.js) when the app serves the report; a file on disk keeps its own
 const isTheme = t => t === "light" || t === "dark";
@@ -335,26 +453,20 @@ function price(x) {
   return num(x, d);
 }
 const size = x => x == null ? "—" : String(+x.toFixed(8));
-function dur(sec) {
-  if (sec == null) return DASH;
-  sec = Math.max(0, Math.round(sec));
-  const two = v => String(v).padStart(2, "0");
-  if (sec < 3600) return `${Math.floor(sec / 60)}:${two(sec % 60)}`;
-  return `${Math.floor(sec / 3600)}:${two(Math.floor(sec % 3600 / 60))}:${two(sec % 60)}`;
-}
 function words(sec) {
   sec = Math.round(sec || 0);
   if (sec < 60) return `${sec} s`;
   const m = Math.floor(sec / 60), s = sec % 60;
-  return m < 60 ? `${m} min ${s} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return m < 60 ? `${m} min${s ? ` ${s} s` : ""}` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
+const figure = sec => words(sec).replace(/[a-z]+/g, "<small>$&</small>");  // a large one: the units are smaller
 function clock(ms) {
   if (ms == null) return "—";
   const opts = {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"};
   if (tz === "NY") opts.timeZone = "America/New_York";
   return new Intl.DateTimeFormat("en-GB", opts).format(new Date(ms));
 }
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const plural = (n, w) => `${n} ${n === 1 ? w : w === "entry" ? "entries" : `${w}s`}`;
 const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
@@ -405,45 +517,155 @@ function setTheme() {
 }
 
 // ---- render
+const many = () => view.accounts.length > 3;  // more than a few accounts: a table instead of names (D149)
+const short = a => a.short || a.name;
+const limitOf = a => a.chronology?.limit || null;
+const card = (cls, html) => `<section class="card${cls}">${html}</section>`;
+
 function render() {
   if (!day) return;
   // sandbox and live traded on one day (D114): two days, each with its own totals; one is open below
-  const days = [day, ...(day.others || [])];
-  view = days.find(d => d.env === env) || day;
-  $("envs").hidden = days.length < 2;
-  $("envs").innerHTML = days.length < 2 ? "" : days.map(d => {
-    const net = d.accounts.reduce((n, a) => n + a.summary.net_usd, 0), own = d.accounts.length === 1 ? d.accounts[0].name.replace(d.env, "") : "";
-    return `<button type="button" data-env="${esc(d.env)}" aria-pressed="${d === view}"><b>${esc(d.env)}</b><i>${esc(own.trim())}</i><span class="v">${usd(net, true)}</span></button>`;
-  }).join("");
-  const st = view.status, rules = view.rules || {};
-  const accounts = view.accounts;
-  if (!accounts.some(a => a.no === account)) account = accounts.length ? accounts[0].no : 1;
-  const trades = view.trades.filter(t => t.account === account);
-  const positions = view.positions.filter(p => p.account === account);
-  const acc = accounts.find(a => a.no === account);
-  const feed = view.alerts == null ? null : view.alerts.filter(a => a.account === account);
-  const byTrade = new Map();
-  for (const a of feed || []) if (a.trade_no != null) {
-    if (!byTrade.has(a.trade_no)) byTrade.set(a.trade_no, []);
-    byTrade.get(a.trade_no).push(a);
-  }
+  const days = [day, ...(day.others || [])], accounts = (view = days.find(d => d.env === env) || day).accounts;
+  if (accounts.length < 2) one = accounts[0]?.no ?? null;
+  else if (!accounts.some(a => a.no === one)) one = null;
+  const all = accounts.length > 1 && one == null, acc = accounts.find(a => a.no === one);
+  const st = view.status, own = list => all ? list : list.filter(x => x.account === one);
+  const trades = own(view.trades), positions = all ? [] : own(view.positions);
+  const feed = view.alerts == null ? null : own(view.alerts);
 
-  header(accounts, days);
-  $("accounts").innerHTML = accounts.length > 1 ? accounts.map(a =>
-    `<button type="button" data-acc="${a.no}" class="${a.no === account ? "on" : ""}">${esc(a.name)}</button>`).join("") : "";
-  $("accounts").style.display = accounts.length > 1 ? "" : "none";
-
-  kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, rules);
-  const ends = endsCard(view.day_ends);
-  $("day").innerHTML = view.chronology ? dayCards(view.chronology, ends) : ends;
-  // a position still open at the end of the log (or now, in a live view); nothing when flat
+  header(days);
+  $("accounts").hidden = $("entries").hidden = !all;
+  $("kpis").hidden = $("table").hidden = all;
+  // a position still open at the end of the log: a word in the lists of all accounts, its scale on its account
   $("live").hidden = !positions.length;
   $("live").innerHTML = positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no))).join("");
-  table(trades);
-  alertList(feed);
-  $("more").innerHTML = sessionCard(st, trades) + legendCard();
+  $("accounts").innerHTML = all ? accountsCard() : "";
+  $("entries").innerHTML = all ? entriesCard() : "";
+  if (all) {
+    $("day").innerHTML = view.chronology ? dayAll(view.chronology) : "";
+    alertsAll();
+  } else {
+    const byTrade = new Map();
+    for (const a of feed || []) if (a.trade_no != null) byTrade.set(a.trade_no, [...(byTrade.get(a.trade_no) || []), a]);
+    kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, view.rules || {});
+    $("day").innerHTML = acc ? dayOne(acc) : "";
+    table(trades);
+    alertList(feed);
+  }
+  $("more").innerHTML = sessionCard(st, trades, all ? sessionAlerts().filter(a => a.word).length : feed?.length, all && view.flags ? flagsAll() : flags(trades)) + legendCard();
   $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Updating from events_${view.day}.jsonl`;
+  bars();
+  drawn = shape();
 }
+
+// ---- which account: a switch for up to three, a way back and to the next one for more
+const RANK = a => { const l = limitOf(a); return !l ? 2 : l.entries_after || l.adds_after ? 0 : 1; };
+// up to three keep their order; of more those past a limit first, then the lowest day, without a closed trade last
+function order() {
+  const net = a => a.summary.closed ? a.summary.net_usd : Infinity;
+  return many() ? [...view.accounts].sort((a, b) => RANK(a) - RANK(b) || net(a) - net(b) || a.no - b.no) : view.accounts;
+}
+function accountBar() {
+  const list = order(), n = list.length, i = list.findIndex(a => a.no === one), table = many() && one == null;
+  const to = (no, text, attrs = "") => `<button type="button" data-one="${no ?? ""}" ${attrs}>${text}</button>`;
+  $("accs").hidden = n < 2 || table;
+  $("accs").classList.toggle("few", !many());
+  $("accs").innerHTML = $("accs").hidden ? "" : !many()
+    ? to(null, "All accounts", `aria-pressed="${one == null}"`) + list.map(a => to(a.no, esc(short(a)), `aria-pressed="${a.no === one}"`)).join("")
+    : `${to(null, "‹ All accounts")}<b>${esc(short(list[i]))}</b><i>${i + 1} of ${n}</i>` +
+      to(list[i - 1]?.no, "‹", `class="step" aria-label="Account before"${i ? "" : " disabled"}`) +
+      to(list[i + 1]?.no, "›", `class="step" aria-label="Next account"${i < n - 1 ? "" : " disabled"}`);
+  // without a switch the bar names the account, or how many there are
+  const only = n === 1 ? list[0].name : "";
+  $("one").textContent = !$("envs").hidden || !$("accs").hidden ? "" : table ? `${view.env} · ${n} accounts`
+    : only.startsWith(view.env) && only ? only : [view.env, only].filter(Boolean).join(" · ");
+}
+// The account is in the address, so the browser's "back" returns from it. It is not remembered: another day numbers its
+// accounts anew. A step to the next account takes the place of the one before.
+const address = () => Number((/^#account-(\d+)$/.exec(location.hash) || [])[1]) || null;
+function show(no, focus = true) {
+  if (one == null) back = scrollY;
+  const from = one;
+  one = no;
+  if (no != null) chosen = no;
+  render();
+  scrollTo(0, no == null ? back : 0);
+  if (!focus) return;
+  const row = no == null && many() ? document.querySelector(`.acc[data-one="${from}"]`) : null;
+  (row || $("accs").querySelector(many() ? "button" : "[aria-pressed=true]"))?.focus({preventScroll: true});
+  row?.scrollIntoView({block: "nearest"});
+}
+function choose(no) {
+  const step = one != null && no != null;
+  show(no);
+  const to = no == null ? "#all" : `#account-${no}`;
+  if (step) location.replace(to); else location.hash = to;
+}
+function follow() {  // an address that was opened, or "back"
+  const no = address(), at = [day, ...(day.others || [])].find(d => d.accounts.some(a => a.no === no));
+  if (at) env = at.env;
+  return at ? no : null;
+}
+addEventListener("hashchange", () => {
+  if (!view) return;
+  const no = follow();
+  if (no == null ? view.accounts.length > 1 && one != null : no !== one) show(no, false);
+});
+
+// ---- all accounts: a row for each, nothing summed (D147)
+// a list that opens: its button says what it does, stays in sight while a long list is open, and closes from both ends
+const moreButton = (what, text, long = true) =>
+  `<button type="button" class="link${more[what] && long ? " stay" : ""}" data-more="${what}" aria-expanded="${more[what]}">${text}</button>`;
+const later = l => [l.entries_after && plural(l.entries_after, "entry"), l.adds_after && plural(l.adds_after, "add")].filter(Boolean).join(", ");
+function accountsCard() {
+  const list = order(), off = view.alerts == null, m = view.day_summary;
+  const shown = many() && !more.rows ? list.filter((a, i) => i < FIRST || a.no === chosen) : list;
+  const rows = shown.map((a, i) => {
+    const s = a.summary, l = limitOf(a), n = s.closed + s.open, bare = words(s.no_stop_sec), after = l && later(l);
+    const why = s.net_r == null ? [] : [s.trades_with_r < s.closed && `${s.trades_with_r} of ${s.closed} trades`, s.risk_grew && grew(s.risk_grew)].filter(Boolean);
+    const lim = l ? `<b>${hm(l.time_ms)}</b>${after ? ` · ${after} after` : ""}` : off ? "unknown" : view.limit_set ? "not reached" : "not set";
+    const said = [plural(n, "trade") + (s.open ? `, ${s.open} open` : ""), off || a.breaks == null ? "" : plural(a.breaks, "rule break"), s.no_stop_sec ? `no stop ${bare}` : "",
+      l ? `<b>limit ${hm(l.time_ms)}</b>${after ? `, ${after} after` : ""}` : ""].filter(Boolean).join(" · ");  // the same on a narrow screen
+    return `<button type="button" class="acc${i === FIRST && !more.rows && a !== list[FIRST] ? " gap" : ""}" data-one="${a.no}"><span>${l ? icon("limit") : ""}</span>` +
+      `<span class="a m">${esc(short(a))}</span><span class="d m${s.net_usd > 0 ? " up" : ""}">${s.closed ? usd0(s.net_usd) : DASH}</span>` +
+      `<span class="r m">${s.net_r == null ? DASH : rr(s.net_r)}${why.length ? `<i>${why.join("<br>")}</i>` : ""}</span>` +
+      `<span class="x m">${n}${s.open ? `<i>${s.open} open</i>` : ""}</span><span class="x m">${a.breaks ?? DASH}</span>` +
+      `<span class="x m${s.no_stop_sec ? "" : " none"}">${bare}</span><span class="x l">${lim}</span><small>${said}</small></button>`;
+  }).join("");
+  const sum = m ? `<div class="sum"><div class="c">${m.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div>
+    <div>${m.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>` : "";
+  return `<div class="card-h"><div><h2>Accounts</h2><p>Each by itself, after fees${off ? ". The alerts did not run: rule breaks and limits are unknown" : ""}. Press one to see its day alone.</p></div></div>${sum}
+    <div class="acc-h" aria-hidden="true">${["", "Account", "Day", "R", "Trades", "Rule breaks", "No stop", "Daily limit"].map(h => `<span>${h}</span>`).join("")}</div>${rows}` +
+    (many() && list.length > FIRST ? moreButton("rows", more.rows ? `Show the first ${FIRST}` : `Show all ${list.length} accounts`) : "");
+}
+
+// the trades of all accounts: a copied entry is one line with the result of each
+function entriesCard() {
+  const line = x => `<span class="w1">${esc(x.who ?? x.name)}</span><b>${esc(x.usd)}${x.each ? " <i>each</i>" : ""}</b><span class="t">${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}`;
+  const ch = (list, k) => Math.max(...list.map(x => x[k].length));
+  const rows = [...view.session.trades].reverse().map(t => {
+    const open = opened.has(t.key), toggle = text => `<button type="button" class="link" data-row="${esc(t.key)}" aria-expanded="${open}">${text}</button>`;
+    const ended = t.exit_ms != null ? `<span class="m">${clock(t.exit_ms)}</span>${t.exit_reason ? ` · ${esc(t.exit_reason)}` : ""}` : t.unseen ? "exit not seen" : "open";
+    const lines = t.partly ? t.partly.lines : t.folded.length ? t.folded : t.each;
+    const result = lines.map(line).join("") + (t.partly ? `<small${lines.length ? "" : ' class="only"'}>${esc(t.partly.text)}</small>` : "") ||
+      `<b class="only">${esc(t.result)}</b>${t.result_r ? `<span class="only">${esc(t.result_r)}</span>` : ""}`;
+    const every = open ? `<div class="every" style="--a:${ch(t.each, "name")}ch;--u:${ch(t.each, "usd")}ch">${t.each.map(x =>
+      `<div><span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}</div>`).join("")}${t.each.length > 20 ? toggle("Hide the list") : ""}</div>` : "";
+    return `<li><div class="w"><b>${esc(t.title.replace(`${view.env} `, ""))}</b><small><span class="m">${clock(t.entry_ms)}</span> – ${ended}</small></div><div class="r">${result}</div>` +
+      (t.tags.length ? `<div class="tags">${t.tags.map(g => tag(g.level, (g.level === "data" ? "" : icon(level(g.level))) + esc(g.text))).join("")}</div>` : "") +
+      (t.folded.length ? toggle(open ? "Hide the list" : `Each of ${t.each.length} accounts`) : "") + every + "</li>";
+  });
+  return `<h2>Trades</h2><p class="note">A copied entry is one line with the result of each account. MAE, MFE and the stop times are on the page of an account.</p>
+    ${rows.length ? `<ul class="ent">${rows.join("")}</ul>` : '<p class="empty">No trades.</p>'}`;
+}
+
+const sessionAlerts = () => view.alerts == null ? [] : view.session.alerts;  // one line for the copies of an alert
+function alertsAll() {
+  const list = [...sessionAlerts()].reverse(), n = view.accounts.length;
+  const where = x => x === `${n} accounts` ? "all accounts" : x.startsWith(`${view.env} `) ? x.slice(view.env.length + 1) : x;
+  alertCard(view.alerts == null ? null : list.map(a => [level(a.level), a.word, a.time_ms, a.text, where(a.accounts)]));
+}
+const flagsAll = () => view.flags.map(f => `${esc(flagName(f.flag))}: ${esc(f.on)}`).join("<br>") || "none";
 
 // ---- the day (stage 10d): one chronology over all accounts, facts only; unknown is never a zero
 const UNKNOWN = "unknown";
@@ -461,26 +683,34 @@ function niceStep(span, most) {  // 1, 2 or 5 times a power of ten, at most `mos
   return [1, 2, 5, 10].map(k => k * p).find(s => span / s <= most);
 }
 
-function pathChart(c) {
-  const W = 800, H = 320, L = 72, R = 784, T = 28, B = 262;
-  const ends = [...c.path.map(p => p.time_ms), ...c.entries, ...c.events.map(e => e.time_ms)];
+// the footer is always there and as wide as the day, which is hidden while it is empty: at the first drawing it has no width
+const room = () => document.querySelector("footer").clientWidth, narrow = () => room() < 560;
+const lineOf = a => ({name: short(a), path: a.chronology.path, end: a.summary.net_usd, limit: limitOf(a)});
+// One chart for both: the line of an account with the numbered moments on it, or a line for each account with the moments
+// of the trader over them. A narrow screen has a drawing of its own size, so its words can be read.
+function pathChart(c, lines, solo) {
+  const small = narrow(), lots = lines.length > 3;
+  const sorted = [...lines].sort((p, q) => p.end - q.end), marked = lots ? [sorted[0], sorted.at(-1)] : lines;
+  // the names at the ends take the room they need
+  const tail = Math.max(small ? 62 : 118, ...marked.map(l => 7.3 * (small ? Math.max(l.name.length, usd0(l.end).length) : l.name.length + 1 + usd0(l.end).length) + 14));
+  const W = small ? 400 : 800, H = small ? 300 : 340, R = W - (solo ? 16 : tail), T = solo ? 28 : 56, B = H - 58;
+  const all = lines.flatMap(l => l.path), ends = [...all.map(p => p.time_ms), ...c.entries, ...c.events.map(e => e.time_ms)];
   const t1 = Math.max(...ends), pad = Math.max(60000, (t1 - c.start_ms) * .05), a = c.start_ms - pad, b = t1 + pad;
-  const X = t => L + (Math.min(b, t) - a) / (b - a) * (R - L);
-  const vals = [0, ...c.path.map(p => p.result)], min = Math.min(...vals), max = Math.max(...vals);
-  const step = niceStep(max - min || 1, 7);
-  const lo = Math.floor(min / step + 1e-9) * step;
-  const hi = Math.max(lo + step, Math.ceil(max / step - 1e-9) * step);
+  const vals = [0, ...all.map(p => p.result)], min = Math.min(...vals), max = Math.max(...vals), step = niceStep(max - min || 1, 7);
+  const lo = Math.floor(min / step + 1e-9) * step, hi = Math.max(lo + step, Math.ceil(max / step - 1e-9) * step);
   const Y = v => T + (hi - v) / (hi - lo) * (B - T);
+  const L = Math.max(small ? 50 : 72, 14 + 7.3 * Math.max(tickUsd(lo).length, tickUsd(hi).length));
+  const X = t => L + (Math.min(b, t) - a) / (b - a) * (R - L);
   let o = "";
   const band = (from, to, cls, text) => {
     const x = X(from), w = Math.max(2, X(to) - x);
     o += `<rect x="${x}" y="${T}" width="${w}" height="${B - T}" class="w-${cls}"><title>${text}</title></rect>`;
     if (w > text.length * 6.1) o += `<text x="${x + w / 2}" y="${T + 16}" text-anchor="middle" class="wt-${cls}">${text}</text>`;
   };
-  // from the limit on the band is the limit's; a pause that still goes on there is a strip at its foot
-  const until = c.limit ? c.limit.time_ms : b, named = p => p.kind === "break" ? "break" : "pause";
+  // from the limit of an account on the band is the limit's; a pause that still goes on there is a strip at its foot
+  const until = solo && c.limit ? c.limit.time_ms : b, named = p => p.kind === "break" ? "break" : "pause";
   for (const p of c.pauses) if (p.start_ms < until) band(p.start_ms, Math.min(p.end_ms ?? b, until), "pause", named(p));
-  if (c.limit) {
+  if (solo && c.limit) {
     band(until, b, "limit", "after the daily limit");
     for (const p of c.pauses) if ((p.end_ms ?? b) > until) {
       const x = X(Math.max(p.start_ms, until));
@@ -492,70 +722,158 @@ function pathChart(c) {
     o += `<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? "ax" : "gl"}"/>` +
       `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="mono">${tickUsd(+v.toFixed(6))}</text>`;
   }
-  const M = 60000, every = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240].find(m => (b - a) / (m * M) <= 10) || 360;
+  const M = 60000, every = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240].find(m => (b - a) / (m * M) <= (small ? 5 : 10)) || 360;
   for (let t = Math.ceil(a / (every * M)) * every * M; t <= b; t += every * M)
-    if (X(t) > L + 14) o += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle" class="mono">${hm(t)}</text>`;
-  let d = `M${X(c.start_ms)} ${Y(0)}`, level = 0;
-  for (const p of c.path) d += `H${X(p.time_ms)}V${Y(p.result)}`;
-  o += `<path d="${d}H${X(b)}" class="path"/>`;
+    if (X(t) > L + 14 && X(t) < R + 6) o += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle" class="mono">${hm(t)}</text>`;
+  // over several lines the numbers stand in a row, close ones side by side, each with a stem to its moment
+  const at = c.events.map(e => X(e.time_ms));
+  if (!solo) {
+    for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i], at[i - 1] + 24);
+    for (let i = at.length - 1, top = W - 13; i >= 0; i--, top = at[i + 1] - 24) at[i] = Math.min(at[i], top);
+    c.events.forEach((e, i) => { o += `<path d="M${at[i]} 37L${X(e.time_ms)} 50V${B}" class="stem ${e.level}"/>`; });
+  }
+  const draw = (l, i) => {
+    const tip = `<title>${esc(l.name)}: ${usd(l.end, true)}</title>`, cut = !solo && l.limit ? X(l.limit.time_ms) : null;
+    let d = `M${X(c.start_ms)} ${Y(0)}`, whole = d, past = "", y = Y(0);
+    for (const p of l.path) {
+      const x = X(p.time_ms), to = `H${x}V${Y(p.result)}`;
+      whole += to;
+      if (cut != null && x > cut + .01) past += (past ? "" : `M${cut} ${y}`) + to; else d += to;
+      y = Y(p.result);
+    }
+    whole += `H${X(b)}`;
+    if (solo) { o += `<path d="${whole}" class="path">${tip}</path>`; return; }
+    const cls = `path acc-line l${lots ? 0 : i}${lots && marked.includes(l) ? " end" : ""}`;
+    o += cut == null ? `<path d="${whole}" class="${cls}">${tip}</path>`
+      : `<path d="${d}H${cut}" class="${cls}">${tip}</path><path d="${past || `M${cut} ${y}`}H${X(b)}" class="${cls} past">${tip}</path>`;
+    o += `<path d="${whole}" class="hit">${tip}</path>`;
+  };
+  o += `<g class="${lots ? "many" : ""}">`;
+  lines.filter(l => !marked.includes(l)).forEach(draw);
+  marked.forEach(draw);
+  o += "</g>";
+  if (!solo) {  // the names at the ends, pushed apart
+    const names = marked.map(l => ({l, y: Y(l.end)})).sort((p, q) => p.y - q.y), gap = small ? 30 : 16;
+    for (let i = 1; i < names.length; i++) names[i].y = Math.max(names[i].y, names[i - 1].y + gap);
+    const over = Math.max(0, (names.at(-1)?.y ?? 0) - (small ? B - 12 : B));
+    for (const {l, y: low} of names) {
+      const y = low - over;
+      o += small ? `<text x="${R + 5}" y="${y}" class="nm">${esc(l.name)}</text><text x="${R + 5}" y="${y + 13}" class="mono">${usd0(l.end)}</text>`
+        : `<text x="${R + 8}" y="${y + 4}" class="nm">${esc(l.name)} <tspan font-weight="400">${usd0(l.end)}</tspan></text>`;
+    }
+  }
   for (const t of c.entries) o += `<path d="M${X(t)} ${B + 15}v10" class="tick"><title>Entry ${clock(t)}</title></path>`;
   o += `<text x="${L - 8}" y="${B + 25}" text-anchor="end">entries</text>`;
-  let last = null;
+  let last = null, result = 0;
   c.events.forEach((e, i) => {
-    for (const p of c.path) if (p.time_ms <= e.time_ms) level = p.result;
-    const x = X(e.time_ms);
-    let y = Y(level);
+    if (solo) for (const p of lines[0].path) if (p.time_ms <= e.time_ms) result = p.result;
+    const x = at[i];
+    let y = solo ? Y(result) : 26;
     // close in time: the next number goes above the one before it, or below at the top
-    if (last && Math.abs(x - last.x) < 23 && Math.abs(y - last.y) < 23) y = last.y - 24 > T ? last.y - 24 : last.y + 24;
+    if (solo && last && Math.abs(x - last.x) < 23 && Math.abs(y - last.y) < 23) y = last.y - 24 > T ? last.y - 24 : last.y + 24;
     last = {x, y};
     o += `<circle cx="${x}" cy="${y}" r="11" class="ball ${e.level}"><title>${clock(e.time_ms)} ${esc(e.title)}</title></circle>` +
       `<text x="${x}" y="${y + 4}" text-anchor="middle" class="n">${i + 1}</text>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Closed result of the day over time, with the numbered moments of the list">${o}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Closed result over time, ${solo ? "" : "a line for each account, "}with the numbered moments of the list">${o}</svg>`;
 }
 
-function dayCards(c, ends) {
-  const many = c.accounts.length > 1;
+function dayCard(c, intro, chart) {
   const sign = c.sign_to_last_sec;
   const [fig, under] = !c.alerts_known ? [UNKNOWN, "alerts did not run on this day"]
     : sign == null ? ["no sign", "no fast re-entry, size increase or risk above the base"]
     : sign === 0 ? ["0 min", "no entry or add after the sign"]
-    : [words(sign), [c.after_sign.entries ? `${c.after_sign.entries} ${c.after_sign.entries === 1 ? "entry" : "entries"}` : "",
-      c.after_sign.adds ? plural(c.after_sign.adds, "add") : ""].filter(Boolean).join(", ") + " after the sign"];
-  const list = c.events.map((e, i) => `<li><span class="no ${e.level}">${i + 1}</span>
+    : [words(sign), [c.after_sign.entries && plural(c.after_sign.entries, "entry"), c.after_sign.adds && plural(c.after_sign.adds, "add")].filter(Boolean).join(", ") + " after the sign"];
+  const list = c.events.map((e, i) => {
+    const text = e.kind === "peak" ? `<span class="m">${usd0(c.peak)}</span> closed` : esc(e.text);
+    const on = esc(e.on || "").replace(/^(the first of )?(.+)$/, '$1<span class="m">$2</span>');
+    return `<li><span class="no ${e.level}">${i + 1}</span>
     <span class="t">${clock(e.time_ms)}<span>min ${Math.max(0, Math.floor((e.time_ms - c.start_ms) / 60000))}</span></span>
-    <span><b>${esc(e.title)}</b><small>${e.kind === "peak" ? `<span class="m">${usd0(c.peak)}</span> closed` : esc(e.text)}</small></span></li>`).join("");
-  const flagged = c.flagged.length ? `<p class="note">${plural(c.flagged.length, "trade")} with a gap in the recording (` +
-    c.flagged.map(f => `trade ${f.trade_no}${many ? `, ${esc(f.name)}` : ""}`).join("; ") + "): the results here can be off.</p>" : "";
-  const day = `<section class="card"><div class="card-h"><div><h2>The day, minute by minute</h2>
-    <p>Closed result after fees${many ? ", all accounts, copies of one entry counted once" : ""}. Minutes count from the first entry.</p></div>
+    <span><b>${esc(e.title)}</b><small>${[on, text].filter(Boolean).join(" · ")}</small></span></li>`;
+  }).join("");
+  return card("", `<div class="card-h"><div><h2>The day, minute by minute</h2><p>${intro} Minutes count from the first entry.</p></div>
     <div class="fig">First sign to the last entry or add<b>${fig}</b>${under}</div></div>
-    <div class="split"><div>${pathChart(c)}${flagged}</div><ol class="events">${list}</ol></div></section>`;
-
-  const l = c.limit, open = n => n ? `${n} still open` : "";
-  const after = l ? `<section class="card"><h2>After the daily limit</h2>${factRows([
-    ["Reached at", clock(l.time_ms), esc(l.text ? `your limit: ${l.text}` : "")],
-    ["Closed result at that moment", usd0(l.result_then)],
-    ["Entries after it", l.entries_after, l.first_after_sec != null ? `the first one ${words(l.first_after_sec)} later` : ""],
-    l.adds_after ? ["Adds after it", l.adds_after, ""] : null,
-    l.entries_after ? ["Result of those entries", usd0(l.result_after), open(l.open_after)] : null,
-    ["Day result", c.result == null ? DASH : usd0(c.result), open(c.open)],
-  ])}</section>` : "";
-
+    <div class="split"><div>${chart}</div><ol class="events">${list}</ol></div>`);
+}
+function pausesCard(c) {
   const u = c.urges, followed = u ? u.followed.filter(Boolean).length : 0;
-  const pauses = `<section class="card"><h2>Pauses and urges</h2>${factRows([
+  return card("", `<h2>Pauses and urges</h2>${factRows([
     !c.alerts_known ? ["First sign, rule breaks, daily limit", UNKNOWN, "alerts did not run"] : null,
     c.pause_entries ? ["Entries during a pause", c.pause_entries.length, times(c.pause_entries)] : ["Entries during a pause or a break", UNKNOWN, "alerts did not run"],
     c.break_entries ? ["Entries during a break", c.break_entries.length, times(c.break_entries)] : null,
     c.alerts_known && !c.rule_break ? ["First rule break", "none"] : null,
     u ? ["Urge presses", u.times.length, times(u.times)] : ["Urge presses", UNKNOWN, "no presses were recorded"],
     u && u.times.length ? [`Followed by an entry within ${u.window_min} min`, `${followed} of ${u.times.length}`, times(u.entries)] : null,
-  ])}</section>`;
-  // what was kept (D91): the rules followed, only once their occasion arose; never the result
-  const kept = c.kept && c.kept.length ? `<section class="card"><h2>Kept</h2><p>Rules followed that day, from the same recording and alerts as the breaks.</p>${factRows(
-    c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]), " two")}</section>` : "";
-  if (l) return day + kept + `<div class="half">${after}${pauses}</div>` + ends;
-  return day + kept + (ends ? `<div class="split pair">${ends}${pauses}</div>` : `<div class="half">${pauses}</div>`);
+  ])}`);
+}
+// what was kept (D91): the rules followed, only once their occasion arose; never the result
+const keptCard = (c, intro, cls = " two") => !c.kept || !c.kept.length ? "" : card("", `<h2>Kept</h2><p>${intro}</p>${factRows(
+  c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]), cls)}`);
+const KEPT = "Rules followed that day, from the same recording and alerts as the breaks.";
+
+// one account: every card is about it alone
+function dayOne(a) {
+  const c = a.chronology, ends = endsCard(a);
+  if (!c) return ends;
+  const l = c.limit, open = n => n ? `${n} still open` : "", alone = view.accounts.length === 1;
+  const flagged = c.flagged.length ? `<p class="note">${plural(c.flagged.length, "trade")} with a gap in the recording (trade ${c.flagged.join(", ")}): the results here can be off.</p>` : "";
+  const day = dayCard(c, "Closed result after fees.", pathChart(c, [lineOf(a)], true) + flagged);
+  const after = l ? card("", `<h2>After the daily limit</h2>${factRows([
+    ["Reached at", clock(l.time_ms), l.text ? `your limit: ${esc(l.text)}${!alone && l.shared ? " over all accounts" : ""}` : ""],
+    ["Closed result at that moment", usd0(l.result_then)],
+    ["Entries after it", l.entries_after, l.first_after_sec != null ? `the first one ${words(l.first_after_sec)} later` : ""],
+    l.adds_after ? ["Adds after it", l.adds_after, ""] : null,
+    l.entries_after ? ["Result of those entries", usd0(l.result_after), open(l.open_after)] : null,
+    ["Day result", c.result == null ? DASH : usd0(c.result), open(c.open)],
+  ])}`) : "";
+  if (alone) {
+    const pauses = pausesCard(c), kept = keptCard(c, KEPT);
+    return day + kept + (l ? `<div class="half">${after}${pauses}</div>${ends}` : ends ? `<div class="split pair">${ends}${pauses}</div>` : pauses);
+  }
+  const side = l && c.kept && c.kept.length;  // the limit and what was kept side by side
+  const kept = keptCard(c, 'Rules followed on this account. Pauses, urges and the day\'s rule breaks are counted over all your accounts: <button type="button" class="link in" data-one="">All accounts</button>', side ? "" : " two");
+  return day + (side ? `<div class="half">${after}${kept}</div>` : after + kept) + ends;
+}
+
+// all accounts: the moments of the trader, a line and a row for each account
+function dayAll(c) {
+  const n = view.accounts.length, lines = view.accounts.filter(a => a.chronology?.path.length).map(lineOf);
+  const what = lines.length < n ? `a line for each account with a closed trade: ${lines.length} of ${n}` : many() ? `one line for each of ${n} accounts` : "a line for each account";
+  const key = [lines.length > 3 ? "<span>Named: the lowest and the highest day</span>" : "",
+    lines.some(l => l.limit) ? '<span><svg width="26" height="6" aria-hidden="true"><path d="M0 3H26" class="path past"/></svg>after its daily limit</span>' : ""].join("");
+  const flagged = c.flagged ? `<p class="note">The recording was interrupted in ${esc(c.flagged)}: the results here can be off.</p>` : "";
+  const day = dayCard(c, `Closed result after fees, ${what}.`, pathChart(c, lines, false) + flagged + (key && `<div class="key">${key}</div>`));
+  const grid = daysGrid();
+  return day + limitsCard(c) + keptCard(c, KEPT) + (grid ? `<div class="ends">${grid}${pausesCard(c)}</div>` : pausesCard(c));
+}
+// the results of several accounts in one place: one number is said once, and never read as their sum
+function span(v) {
+  const [a, b] = [Math.min(...v), Math.max(...v)].map(x => usd0(x));
+  return a === b ? `${a}${v.length > 1 ? " <i>each</i>" : ""}` : `${a} to ${b}`;
+}
+function limitsCard(c) {
+  const hit = order().filter(limitOf), n = view.accounts.length;
+  if (!hit.length) return "";
+  const on = hit.filter(a => later(limitOf(a))), held = hit.filter(a => !later(limitOf(a)));
+  const texts = [...new Set(hit.map(a => limitOf(a).text))], shared = hit.every(a => limitOf(a).shared);
+  const which = l => texts.length > 1 ? esc(l.text) : "";  // each reached a limit of its own kind
+  const row = a => {
+    const l = limitOf(a), then = `<span>${usd0(l.result_then)}</span>`, after = later(l), result = l.entries_after ? usd0(l.result_after) : "";
+    return `<tr><td>${esc(short(a))}</td><td>${clock(l.time_ms)}${which(l) && `<small>${which(l)}</small>`}</td><td>${then}</td><td class="t">${after || "no entry"}</td><td>${result || DASH}</td>` +
+      `<td class="day">${a.summary.closed ? usd0(a.summary.net_usd) : DASH}</td><td class="ph">reached ${clock(l.time_ms)}${which(l) && ` (${which(l)})`} at ${then} · ` +
+      `${after ? `then ${after}${result && `: <span>${result}</span>`}` : "no entry after it"}</td></tr>`;
+  };
+  const range = () => {  // many that stopped are one line
+    const [from, to] = [Math.min, Math.max].map(f => clock(f(...held.map(a => limitOf(a).time_ms)))), at = from === to ? from : `${from}–${to}`;
+    return `<tr><td>${held.length} accounts</td><td>${at}</td><td class="x" colspan="3">no entry after it</td><td class="day">${span(held.map(a => a.summary.net_usd))}</td><td class="ph">reached ${at} · no entry after it</td></tr>`;
+  };
+  const limit = texts.length === 1 && texts[0] ? ` · your limit: ${esc(texts[0])} ${shared ? "over all accounts" : "on each account"}` : "";
+  const who = shared ? "One limit for all accounts together" : `${hit.length === n ? "Every account" : `${hit.length} of ${n} accounts`} reached ${hit.length === 1 ? "it" : "theirs"}`;
+  const e = c.elsewhere, others = e ? `<p class="note">On the other accounts: ${plural(e.entries, "entry")} after ${hit.length > 1 ? "the first limit" : "it"} · <span class="m">${esc(e.on)}</span></p>` : "";
+  return card("", `<h2>After the daily limit</h2><p class="note">${who}${limit}.</p>
+    <div class="scroll"><table class="lim"><thead><tr><th>Account</th><th>Reached at</th><th>Result then</th><th>After it</th><th>Their result</th><th>Day</th></tr></thead>
+    <tbody>${(more.hits ? on : on.slice(0, FIRST)).map(row).join("")}${held.length > 3 ? range() : held.map(row).join("")}</tbody></table></div>` +
+    (on.length > FIRST ? moreButton("hits", more.hits ? `Show the first ${FIRST}` : `Show all ${on.length} that traded on after it`) : "") + others);
 }
 
 const ENDS = [
@@ -585,7 +903,7 @@ function endsChart(days) {
     const [a, b] = [i, i + 1].map(k => +(k * step).toFixed(6));
     o += `<text x="${X(i) + bw / 2}" y="${B + 22}" text-anchor="middle" class="mono">${a < 0 ? `−$${part(b)}–${part(a)}` : `$${part(a)}–${part(b)}`}${unit > 1 ? "k" : ""}</text>`;
   }
-  o += `<text x="${(L + R) / 2}" y="${H - 6}" text-anchor="middle">day result after fees${view.accounts.length > 1 ? ", all accounts" : ""}</text>`;
+  o += `<text x="${(L + R) / 2}" y="${H - 6}" text-anchor="middle">day result after fees</text>`;
   for (const [i, list] of bins) list.forEach((d, n) => {
     const cx = X(i) + bw / 2, y = B - 8 - n * pitch - h, name = ENDS.find(e => e[0] === d.category)[1];
     o += `<g><title>${d.day}: ${usd(d.result, true)}. ${name}${d.flagged ? ". A trade has a gap in the recording" : ""}</title>` +
@@ -595,34 +913,81 @@ function endsChart(days) {
   });
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Recorded days by their result">${o}</svg>`;
 }
-function endsCard(e) {
-  if (!e || !e.days.length) return "";
-  const count = k => e.days.filter(d => d.category === k).length;
+const daySwatch = (k, h, edge = h > 16 ? 2 : 1) => `<svg width="26" height="${h}" viewBox="0 0 26 ${h}" aria-hidden="true"><rect x="${edge}" y="${edge}" width="${26 - 2 * edge}" height="${h - 2 * edge}" rx="5" class="c-${k}"/></svg>`;
+const missing = () => (view.days_missing || []).length ? `<p class="note">Not counted, no trades table yet: ${view.days_missing.map(esc).join(", ")}. Run <span class="m">rebuild --day</span> for ${view.days_missing.length === 1 ? "it" : "each"}.</p>` : "";
+function endsCard(a) {
+  const days = a.days || [];
+  if (!days.length) return "";
+  const count = k => days.filter(d => d.category === k).length;
   const rows = ENDS.filter(([k]) => k !== "unknown" || count(k)).map(([k, name]) =>
-    `<tr><th scope="row"><span${k === "loss" ? ' class="main"' : ""}><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" rx="5" class="c-${k}"/></svg><span class="nm">${name}${k === "loss" ? "<small>the end to aim for on a losing day</small>" : ""}</span></span></th><td class="m">${count(k)}</td></tr>`).join("");
-  const here = e.days.some(d => d.day === view.day) ? " This day is outlined." : "";
-  const notes = [
-    e.days.some(d => d.flagged) ? "* a trade of the day has a gap in the recording: its result can be off." : "",
-    e.missing.length ? `Not counted, no trades table yet: ${e.missing.map(esc).join(", ")}. Run <span class="m">rebuild --day</span> for ${e.missing.length === 1 ? "it" : "each"}.` : "",
-  ].filter(Boolean).map(n => `<p class="note">${n}</p>`).join("");
+    `<tr><th scope="row"><span${k === "loss" ? ' class="main"' : ""}>${daySwatch(k, 16)}<span class="nm">${name}${k === "loss" ? "<small>the end to aim for on a losing day</small>" : ""}</span></span></th><td class="m">${count(k)}</td></tr>`).join("");
+  const here = days.some(d => d.day === view.day) ? " This day is outlined." : "";
+  const others = a.days_elsewhere ? ` ${plural(a.days_elsewhere, "more recorded day")} had trades on other accounts only.` : "";
+  const notes = (days.some(d => d.flagged) ? '<p class="note">* a trade of the day has a gap in the recording: its result can be off.</p>' : "") + missing();
   // no limit on any day: every day would be grey, so the card says what is missing (D103)
-  if (e.days.every(d => d.category === "unknown")) return `<section class="card"><h2>Where your days end</h2>
-    <p class="note">None of your ${plural(e.days.length, "recorded day")} had a daily limit to compare with. Turn one on in Rules:
-      this card then shows whether you stopped before it.</p>${notes}</section>`;
-  return `<section class="card"><div class="card-h"><div><h2>Where your days end</h2>
-    <p>${plural(e.days.length, "recorded day")} with closed trades, up to this one.${here}</p></div></div>
-    <div class="split" style="align-items:center"><div>${endsChart(e.days)}</div>
-    <table class="cats"><thead><tr><th scope="col">Category</th><th scope="col">Days</th></tr></thead><tbody>${rows}</tbody></table></div>${notes}</section>`;
+  if (days.every(d => d.category === "unknown")) return card("", `<h2>Where your days end</h2>
+    <p class="note">None of your ${plural(days.length, "recorded day")} had a daily limit to compare with. Turn one on in Rules:
+      this card then shows whether you stopped before it.</p>${notes}`);
+  return card("", `<div class="card-h"><div><h2>Where your days end</h2>
+    <p>${plural(days.length, "recorded day")} of this account with closed trades, up to this one.${here}${others}</p></div></div>
+    <div class="split" style="align-items:center"><div>${endsChart(days)}</div>
+    <table class="cats"><thead><tr><th scope="col">Category</th><th scope="col">Days</th></tr></thead><tbody>${rows}</tbody></table></div>${notes}`);
 }
 
-function header(accounts, days) {
+// all accounts: as many of the last days as the card has room for; it is beside the pauses on a wide screen
+const nameLen = () => Math.max(...view.accounts.map(a => short(a).length)), duo = () => !narrow() && nameLen() <= 8;  // two short names fit into one label
+function fitDays() {
+  const w = room(), wide = innerWidth > 1100 ? (w - 20) * 1.75 / 2.75 : w, small = innerWidth <= 480;
+  const label = Math.max(11, nameLen() * (duo() ? 2 : 1) + (duo() ? 2 : 0));
+  return Math.max(5, Math.min(20, Math.floor((wide - 46 - label * (small ? 7.2 : 7.8) - (small ? 10 : 18)) / (small ? 22 : 28))));
+}
+function daysGrid() {
+  const list = order(), days = a => a.days || [], dates = [...new Set(list.flatMap(a => days(a).map(d => d.day)))].sort();
+  if (!dates.length) return "";
+  if (list.every(a => days(a).every(d => d.category === "unknown"))) return card("", `<h2>Where your days end</h2>
+    <p class="note">None of your ${plural(dates.length, "recorded day")} had a daily limit to compare with. Turn one on in Rules:
+      this card then shows for each account whether you stopped before it.</p>${missing()}`);
+  const cols = dates.slice(-fitDays()), rows = new Map();
+  for (const a of list) {  // accounts whose days ended alike share a row
+    const by = new Map(days(a).map(d => [d.day, d])), key = cols.map(c => by.get(c)?.category || "-").join();
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push({a, by});
+  }
+  const groups = [...rows.values()], total = groups.length, seen = new Set(groups.flatMap(r => cols.map(c => r[0].by.get(c)?.category)));
+  const label = r => r.length <= (duo() ? 2 : 1) ? r.map(x => short(x.a)).join(", ") : `${r.length} accounts`;
+  const cell = (r, c) => {
+    const d = r.map(x => x.by.get(c)).filter(Boolean);
+    if (!d.length) return '<td class="none" title="no closed trade">·</td>';
+    const [low, high] = [Math.min, Math.max].map(f => usd(f(...d.map(x => x.result)), true)), name = ENDS.find(e => e[0] === d[0].category)[1];
+    return `<td title="${c}: ${low}${low !== high ? ` to ${high}` : ""}. ${name}${d.some(x => x.flagged) ? ". A trade has a gap in the recording" : ""}">${daySwatch(d[0].category, 20)}</td>`;
+  };
+  const months = [];
+  for (const c of cols) {
+    const name = new Date(`${c}T12:00Z`).toLocaleDateString("en-GB", {month: "short", timeZone: "UTC"});
+    if (months.at(-1)?.[0] === name) months.at(-1)[1]++; else months.push([name, 1]);
+  }
+  return card("", `<div class="card-h"><div><h2>Where your days end</h2><p>${cols.length < dates.length ? `The last ${cols.length} of ${dates.length} recorded days` : plural(dates.length, "recorded day")}, a row for each account${total < list.length ? "; accounts with the same row share it" : ""}. An account alone shows its results.</p></div></div>
+    <div class="scroll"><table class="grid"><thead><tr><th></th>${months.map(([k, n]) => `<th colspan="${n}">${n > 1 || cols.length < 5 ? k : `<span title="${k}">${k[0]}</span>`}</th>`).join("")}</tr>
+    <tr><th></th>${cols.map(c => `<th${c === view.day ? ' class="this-day"' : ""}>${+c.slice(8)}</th>`).join("")}</tr></thead>
+    <tbody>${(more.days ? groups : groups.slice(0, FIRST)).map(r => `<tr><th scope="row">${esc(label(r))}</th>${cols.map(c => cell(r, c)).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="key">${ENDS.filter(([k]) => seen.has(k)).map(([k, t]) => `<span>${daySwatch(k, 20)}${t}</span>`).join("")}</div>` +
+    (total > FIRST ? moreButton("days", more.days ? `Show the first ${FIRST} rows` : `Show all ${total} rows`, total > 20) : "") + missing());
+}
+
+function header(days) {
   casing();
   // "Wed 2 Dec 2026"
   $("date").textContent = new Date(`${view.day}T12:00:00Z`).toLocaleDateString("en-GB",
     {weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}).replace(",", "");
-  // one environment: its account; the switch names those of two, the buttons under the bar more than one account
-  const only = accounts.length === 1 ? accounts[0].name : "";
-  $("one").textContent = days.length > 1 ? "" : only.startsWith(view.env) && only ? only : [view.env, only].filter(Boolean).join(" · ");
+  // the days of two environments; the results of several accounts are counted, not summed
+  $("envs").hidden = days.length < 2;
+  $("envs").innerHTML = days.length < 2 ? "" : days.map(d => {
+    const n = d.accounts.length, nets = d.accounts.filter(a => a.summary.closed).map(a => a.summary.net_usd);
+    const up = nets.filter(x => x >= .005).length, down = nets.filter(x => x <= -.005).length, flat = nets.length - up - down;
+    const said = !nets.length ? "no closed trades" : n === 1 ? usd(nets[0], true) : [up && `${up} up`, down && `${down} down`, flat && `${flat} at zero`].filter(Boolean).join(" · ");
+    return `<button type="button" data-env="${esc(d.env)}" aria-pressed="${d === view}"><b>${esc(d.env)}</b><i>${n === 1 ? esc(short(d.accounts[0]).replace(d.env, "").trim()) : `${n} accounts`}</i><span class="v${nets.length ? "" : " no-v"}">${said}</span></button>`;
+  }).join("");
+  accountBar();
 }
 
 // ---- the casing: a page the app or the website serves shows their recorder, as every other page (D86); a file
@@ -676,13 +1041,13 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
   }
   // time without stop
   const naked = positions.filter(p => p.no_stop_now_sec != null).sort((a, b) => b.no_stop_now_sec - a.no_stop_now_sec);
-  const ruleText = rules.stop_within_sec != null ? `your rule: stop within <span class="m set">${dur(rules.stop_within_sec)}</span>` : "";
+  const ruleText = rules.stop_within_sec != null ? `your rule: stop within <span class="set">${words(rules.stop_within_sec)}</span>` : "";
   if (naked.length) {
-    out.push(kpi("Time without stop", `<span class="bad">${dur(naked[0].no_stop_now_sec)}</span>`,
+    out.push(kpi("Time without stop", `<span class="bad">${figure(naked[0].no_stop_now_sec)}</span>`,
       [esc(naked[0].symbol), ruleText].filter(Boolean).join(" · "), true));
   } else {
     const total = s ? s.no_stop_sec : 0;
-    out.push(kpi("Time without stop", total ? dur(total) : "0:00",
+    out.push(kpi("Time without stop", figure(total),
       [s && s.no_stop_trades ? `in ${plural(s.no_stop_trades, "trade")}` : "", ruleText].filter(Boolean).join(" · ")));
   }
   // day result
@@ -766,26 +1131,24 @@ function position(p, t) {
   if (t && t.mae_r != null && !t.risk_grew) rows.push(["MAE", `<span class="m">${rr(t.mae_r, false)}</span>`], ["MFE", `<span class="m">${rr(t.mfe_r, false)}</span>`]);
   else if (t && t.mae_usd != null) rows.push(["MAE", `<span class="m">${usd(t.mae_usd)}</span>`]);
   if (p.uncovered_size > 1e-9) rows.push(["Uncovered size", `<span class="m bad">${size(p.uncovered_size)}</span>`]);
-  const solid = p.no_stop_now_sec != null ? `<div class="solid" role="status">${icon("violation")} No stop <span class="m">${dur(p.no_stop_now_sec)}</span></div>` : "";
+  const solid = p.no_stop_now_sec != null ? `<div class="solid" role="status">${icon("violation")} No stop <span class="m">${words(p.no_stop_now_sec)}</span></div>` : "";
   return `<article class="card${p.has_stop ? "" : " alert"}" aria-label="Open position ${esc(p.symbol)}">
     <div class="pos-h"><b>${esc(p.symbol)}</b><span class="dim">${p.side === "long" ? "Long" : "Short"} · ${size(p.size)}</span>
-      <span class="cap" style="margin-left:auto">trade ${p.trade_no} · open <span class="m">${dur(span)}</span></span></div>
+      <span class="cap" style="margin-left:auto">trade ${p.trade_no} · open <span class="m">${words(span)}</span></span></div>
     <div class="pos-b">${tape(p, t)}
       <div class="kv">${rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}${solid}</div>
     </div></article>`;
 }
 
-// every alert of the account, oldest first: the day-level ones are not in the trades table
-function alertList(feed) {
-  $("alerts").hidden = feed == null;
-  if (feed == null) return;
-  $("alerts-n").textContent = `All alerts · ${feed.length}`;
-  $("alerts-list").innerHTML = feed.length ? feed.map(a => {
-    const lv = level(a.severity);
-    return `<li class="${lv}">${icon(lv, a.word)}<span class="t">${clock(a.time_ms)}</span><span>${esc(a.word)} · ${esc(say(a.message))}</span>` +
-      `<span class="x">${a.trade_no != null ? `trade ${a.trade_no}` : "the day"}</span></li>`;
-  }).join("") : '<li class="info">No alerts.</li>';
+// every alert, oldest first: the day-level ones are not in the trades table
+function alertCard(list) {
+  $("alerts").hidden = list == null;
+  if (list == null) return;
+  $("alerts-n").textContent = `All alerts · ${list.length}`;
+  $("alerts-list").innerHTML = list.map(([lv, word, ms, text, where]) =>
+    `<li class="${lv}">${icon(lv, word)}<span class="t">${clock(ms)}</span><span>${word ? `${esc(word)} · ` : ""}${esc(text)}</span><span class="x">${esc(where)}</span></li>`).join("") || '<li class="info">No alerts.</li>';
 }
+const alertList = feed => alertCard(feed && feed.map(a => [level(a.severity), a.word, a.time_ms, say(a.message), a.trade_no != null ? `trade ${a.trade_no}` : "the day"]));
 
 const GRAVE = ["limit", "violation", "pause", "info"], TAGS = 4;
 const tag = (lv, text) => `<span class="tag ${lv}">${text}</span>`;
@@ -841,7 +1204,7 @@ function table(trades) {
       + cell("Result", "m", `<span>${res}</span>`)
       + (t.open ? `<td class="m usd dim"><span class="wide">${DASH}</span><span class="phone">open</span></td>`
         : `<td class="m usd${t.result_usd_net > 0 ? " win" : ""}"><span class="wide">${num(t.result_usd_net, 2, true)}</span><span class="phone">${usd(t.result_usd_net, true)}</span></td>`)
-      + cell("No stop", t.no_stop_sec ? "m" : "m dim", t.no_stop_sec ? dur(t.no_stop_sec) : "0:00")
+      + cell("No stop", t.no_stop_sec ? "m" : "m dim", words(t.no_stop_sec))
       + cell("Exit reason", "dim c-line", t.exit_reason ? esc(t.exit_reason.toLowerCase().replace("_no_", ", no ").replace(/_/g, " ")) : "") + "</tr>"
       + (tags.length ? `<tr class="${alt} under"><td></td><td colspan="11" class="tags">${tags.join("")}</td></tr>` : "");
   }).join("") : `<tr><td colspan="12" class="dim" style="text-align:left">No trades.</td></tr>`;
@@ -853,16 +1216,16 @@ function flags(trades) {
   for (const t of trades) for (const f of t.incomplete) by.set(f, [...(by.get(f) || []), t.trade_no]);
   return [...by].map(([f, nos]) => `${esc(flagName(f))}: ${nos.length > 1 ? "trades" : "trade"} ${nos.join(", ")}`).join("<br>") || "none";
 }
-function sessionCard(st, trades) {
+function sessionCard(st, trades, alerts, flagged) {
   const today = trades.filter(t => !t.carried);
   const first = today.length ? Math.min(...today.map(t => t.entry_ms)) : null;
   const rows = [
     ["First entry", `<span class="m">${clock(first)}</span>`],
     st.mode === "report" ? reportSpan(today, first) : ["Since first entry", first != null && view.now_ms != null ? words((view.now_ms - first) / 1000) : DASH],
     ["Markets recorded", st.markets.length ? `<span class="m">${esc(st.markets.join(", "))}</span>` : DASH],
-    ["Fills in the log", `<span class="m">${view.fills}</span>`],
-    ["Flagged trades", flags(trades)],
-    ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${view.alerts.length}</span>`],
+    [one != null && view.accounts.length > 1 ? "Fills in the log, all accounts" : "Fills in the log", `<span class="m">${view.fills}</span>`],
+    ["Flagged trades", flagged],
+    ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${alerts}</span>`],
   ];
   // settings lock (D38): changes during the trading day and starts without alerts (PC clock)
   const set = view.settings || {changes: [], alerts_off: []};
@@ -905,16 +1268,62 @@ $("theme").addEventListener("click", () => { theme = theme === "light" ? "dark" 
 addEventListener("storage", e => { if (e.key === "bb-theme" && isTheme(e.newValue)) { theme = e.newValue; setTheme(); } });
 $("envs").addEventListener("click", e => {
   const b = e.target.closest("button[data-env]");
-  if (b) { env = b.dataset.env; store.set("bb-env", env); render(); $("envs").querySelector('[aria-pressed="true"]').focus(); }
+  if (!b) return;
+  if (b.dataset.env !== view.env) {  // another day: it opens on all of its accounts, nothing unfolded
+    one = chosen = null;
+    back = 0;
+    more.rows = more.hits = more.days = false;
+    opened.clear();
+    if (location.hash) location.replace("#all");
+  }
+  env = b.dataset.env; store.set("bb-env", env); render(); $("envs").querySelector('[aria-pressed="true"]').focus();
 });
-$("accounts").addEventListener("click", e => {
-  const b = e.target.closest("button[data-acc]");
-  if (b) { account = Number(b.dataset.acc); store.set("bb-account", String(account)); render(); }
+// a list closed from its far end: its heading comes back into sight
+const inSight = el => { if (el.getBoundingClientRect().top < bars()) el.scrollIntoView(); };
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-one], [data-row], [data-more]");
+  if (!b || b.disabled) return;
+  const {one: no, row, more: what} = b.dataset;
+  if (no != null) return choose(no === "" ? null : Number(no));
+  if (row != null) {
+    const open = !opened.delete(row);
+    if (open) opened.add(row);
+    render();
+    const again = document.querySelector(`[data-row="${CSS.escape(row)}"]`);
+    again.focus({preventScroll: true});
+    if (!open) inSight(again.closest("li"));
+    return;
+  }
+  if (what === "rows") chosen = null;
+  more[what] = !more[what];
+  render();
+  const again = document.querySelector(`[data-more="${what}"]`);
+  again.focus({preventScroll: true});
+  if (!more[what]) inSight(again.closest(".card"));
 });
+// a new width: drawn again only when it changes what is drawn; what had the focus keeps it
+let drawn = "";
+function shape() { return view.accounts.length ? `${narrow()} ${fitDays()}` : ""; }
+addEventListener("resize", () => {
+  if (!view) return;
+  bars();
+  if (shape() === drawn) return;
+  const had = document.activeElement?.dataset || {}, k = ["one", "row", "more"].find(x => x in had);
+  render();
+  if (k) document.querySelector(`[data-${k}="${CSS.escape(had[k])}"]`)?.focus({preventScroll: true});
+});
+// how high the bars are that stay in sight: on a phone the account's is under the environments'
+function bars() {
+  const envs = $("envs").offsetHeight, high = innerWidth > 760 ? document.querySelector(".daybar").offsetHeight : envs + $("accs").offsetHeight;
+  document.body.style.setProperty("--envs-h", `${envs}px`);
+  document.body.style.setProperty("--bars", `${high}px`);
+  return high;
+}
 
 setTheme();
 if (embedded) {
   day = embedded;
+  one = follow();
   render();
   if (served) {
     $("rec").hidden = true;  // until the recorder's state is known

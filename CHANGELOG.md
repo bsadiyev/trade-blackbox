@@ -6,6 +6,28 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-24 — The day report of each account
+- With two or more accounts the report no longer adds their results up (D150). It opens on "All accounts": a row for each
+  with its day, R, trades, rule breaks, time without a stop and what came after its daily limit; the chart has a line per
+  account. A press on a row opens that account alone, with the full report as one account has always had it. The
+  browser's "Back" returns.
+- "After the daily limit" says for each account when it was reached, what followed on it, and the entries made on other
+  accounts after the first limit.
+- "Where your days end" has a row for each account. The days before are those of the same account, also when it had
+  another place in the list on that day; the page says how many more days were on other accounts only.
+- A copied entry is one line under "Trades" with the result of each account. If it is still open on some of them, the
+  line says who is out and on how many accounts it is open.
+- With many accounts the page stays short: eight rows and the rest on a press, few lines for many results, "1 trade on 30
+  accounts" for a gap in the recording.
+- A duration is in words everywhere in the report: "11 min 53 s", not "11:53", which reads as a time of the day.
+- With one account the report has the same cards in the same order.
+
+### 2026-12-24 — A pause of copied trades is one pause
+- Two losses in a row on a trade copied to several accounts start a pause on each of them within seconds. "Pause kept"
+  counts them as one, on the session screen, in the report and in the check-out (D150).
+- An entry on many accounts after a limit or a pause of others is called "Entry on another account after a limit" in the
+  lists. It was "Other account".
+
 ### 2026-12-24 — The session screen with many accounts
 - From the fourth account on, the session screen stays short (D149): on a day with 60 accounts two screens of a computer
   instead of eight. Up to three accounts look as before.

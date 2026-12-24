@@ -53,6 +53,7 @@ MODULES = (
     "blackbox.prices",
     "blackbox.rawlog",
     "blackbox.rebuild",
+    "blackbox.report_view",
     "blackbox.reports",
     "blackbox.reconnect",
     "blackbox.record",

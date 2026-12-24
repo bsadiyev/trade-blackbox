@@ -14,6 +14,7 @@ from test_rebuild import T0, heartbeat
 from test_rule_break_limit import DAY, MIN, TWO
 from test_rule_break_limit import trade as frames
 
+from blackbox.alerts.live import feed
 from blackbox.checkout import facts
 from blackbox.chronology import chronology, day_end
 from blackbox.dashboard import LiveView
@@ -113,4 +114,5 @@ def test_a_past_day_with_an_add_after_the_closing_limit_did_not_keep_it(minute, 
 
     late = limit_row(iso(minute)) | {"code": "add_after_close", "severity": "violation"}
     rows = [config(), limit_row(iso(5)), late]
-    assert day_end(DAY, [trade(1, 0, 10, 40)], rows)["category"] == category
+    alerts = feed(rows, everything=True)
+    assert day_end(DAY, [trade(1, 0, 10, 40)], alerts, True)["category"] == category

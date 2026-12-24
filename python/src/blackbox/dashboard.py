@@ -31,7 +31,6 @@ from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .alerts.sound import Sound
 from .assets import PREFIX, asset
 from .breaks import alert_word
-from .chronology import chronology, day_ends
 from .days import trading_day
 from .logfiles import PriceReader, day_lines, in_order, log_file, price_lines
 from .presses import (
@@ -44,6 +43,7 @@ from .presses import (
 )
 from .price_runs import PriceRun, day_runs, in_runs
 from .rebuild import _Builder, builder_for, parse_line, read_runs
+from .report_view import add_report
 from .session import PAUSE_CODES, fold_alerts
 from .view import _Status, day_views, feed_of, view_of
 
@@ -103,9 +103,7 @@ def report_html(
     for view in views:
         nos, others = ([a["no"] for v in vs for a in v["accounts"]]
                        for vs in ([view], [v for v in views if v is not view]))  # fmt: skip
-        mine = None if every is None else feed_of(every, nos, others)
-        view["chronology"] = chronology(view, mine, view["presses"])
-        view["day_ends"] = day_ends(folder, day, view["trades"], rows, view["env"].lower())
+        add_report(view, None if every is None else feed_of(every, nos, others), folder, rows)
         by_trade: dict[tuple, list[dict]] = {}
         for a in view["alerts"] or []:
             a["word"] = alert_word(a)

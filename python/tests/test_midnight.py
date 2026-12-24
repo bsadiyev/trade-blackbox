@@ -207,13 +207,13 @@ def test_report_and_past_days(tmp_path):
     assert [t["carried"] for t in view["trades"]] == [True, False]
     html = write_report(log, tmp_path, DAY2.isoformat()).read_text(encoding="utf-8")
     start = html.index('type="application/json">') + len('type="application/json">')
-    chron = json.loads(html[start : html.index("</script>", start)])["chronology"]
+    data = json.loads(html[start : html.index("</script>", start)])
+    chron = data["accounts"][0]["chronology"]
     assert chron["trades"] == 1 and chron["start_ms"] == T0 + NIGHT + 90 * S
     assert chron["result"] == pytest.approx(8.0 - 0.2 + 1.0 - 0.2)  # both closed that day
     compress_log(log_file(tmp_path, DAY1))
-    assert day_ends(tmp_path, DAY2.isoformat(), view["trades"], None)["missing"] == [
-        DAY1.isoformat()
-    ]
+    ends = day_ends(tmp_path, DAY2.isoformat(), [1], view["trades"], None)
+    assert ends["missing"] == [DAY1.isoformat()]
 
 
 def test_live_view_carries_the_trade_open_at_midnight(tmp_path):

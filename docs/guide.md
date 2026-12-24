@@ -217,6 +217,9 @@ position. Only the last trade that your limit on trades allows may still be adde
 Open a day on **Reports**. It shows the result over time with its moments numbered: the peak, the first rule break,
 the last entry, the limit. Below are every trade and every alert, and links to the day before and after.
 
+If you traded on several accounts, the report opens on all of them, each with its own result: the results are never added
+up. Press an account to see its day alone, and "All accounts" or the browser's "Back" to return.
+
 A day with both a sandbox and a live key has two results at the top; press one to see its trades. Limits, pauses and
 rule breaks are counted for each on its own, so a practice trade never uses up a live limit.
 
