@@ -122,7 +122,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `../api/state` whether the recorder runs, for REC in its casing (D122). The file on the disk has neither.
 - `report_view.py` completes the day view for the report (D150): every account gets its own chronology, rule breaks and past
   days, and a day of several accounts one more chronology with the moments of the trader and nothing summed. The page
-  shows all accounts or one of them, chosen in its address (`#account-2`), and counts nothing itself.
+  shows all accounts or one of them, chosen in its address (`#account-2`), and counts nothing itself. Over the common chart
+  the trader chooses whose lines have a name (D155); the choice is of the open page only.
+- `test_report_page.py` runs the script of the report in Node on real days, without a browser.
 - `chronology.py` (stage 10d, D58) makes these parts, each time anew and never stored: `chronology` (closed result over
   time, entries, pauses, events, the facts after a daily limit, urges against entries), from the day view, every alert
   of the day and the presses; `day_ends`, how each recorded day up to this one ended on an account, from

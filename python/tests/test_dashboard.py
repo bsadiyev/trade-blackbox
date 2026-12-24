@@ -231,11 +231,6 @@ def test_page_embeds_the_view_safely():
     assert _embedded(html) == view
 
 
-def test_live_page_has_no_data():
-    html = page(None)
-    assert _embedded(html) is None and PLACEHOLDER not in html
-
-
 def test_report_file(tmp_path):
     path = write_report(SAMPLE, tmp_path, DAY)
     assert path.name == f"report_{DAY}.html"

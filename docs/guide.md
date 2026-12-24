@@ -222,6 +222,10 @@ the last entry, the limit. Below are every trade and every alert, and links to t
 If you traded on several accounts, the report opens on all of them, each with its own result: the results are never added
 up. Press an account to see its day alone, and "All accounts" or the browser's "Back" to return.
 
+The chart of all accounts has a line for each. With more than three it opens with the account your day began on and the
+one of your last entry. Press a name over the chart to take its line off, and **Add an account** to put another one
+beside it, up to four at once. The rest stay as faint lines.
+
 A day with both a sandbox and a live key has two results at the top; press one to see its trades. Limits, pauses and
 rule breaks are counted for each on its own, so a practice trade never uses up a live limit.
 

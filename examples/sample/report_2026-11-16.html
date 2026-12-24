@@ -233,20 +233,42 @@
   .chart text { font: 12px var(--sans); } .chart .mono { font-family: var(--mono); }
   .chart .n { font-weight: 700; fill: var(--text); }
   .path { fill: none; stroke: var(--text); stroke-width: 2; }
-  /* a line for each account: named at its end, by its dashes up to three; of more only the lowest and the highest */
-  .path.acc-line { stroke-width: 1.8; } .path.l1 { stroke-dasharray: 7 4; } .path.l2 { stroke-dasharray: 2 3; }
-  .many .path { stroke-width: 1.4; opacity: .38; } .many .path.end { opacity: 1; stroke-width: 2; }
+  /* the lines with a name differ by their dashes, the others are one faint layer: many over each other are no brighter than one */
+  .path.acc-line { stroke-width: 1.8; } .path.l1 { stroke-dasharray: 12 5; } .path.l2 { stroke-dasharray: 2 3; } .path.l3 { stroke-dasharray: 9 3 2 3 2 3; }
+  .pale { opacity: .32; } .pale .path { stroke-width: 1.4; }
   .path.past { stroke: var(--limit); }
+  .from { fill: var(--text); } .to { fill: none; stroke: var(--axis); }
   .hit { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; }
   .stem { fill: none; stroke: var(--axis); stroke-dasharray: 2 4; } .stem.limit { stroke: var(--limit); }
   .stem.violation { stroke: var(--violation); } .stem.pause { stroke: var(--pause); }
+  .chart .wt-pause, .chart .wt-limit { paint-order: stroke; stroke: var(--pause-wash); stroke-width: 4px; } .chart .wt-limit { stroke: var(--limit-wash); }
   .chart .nm { font: 600 12px var(--mono); fill: var(--text); }
+  /* the accounts over the chart: a press takes a line off or puts it back */
+  .pick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+  .acc-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; box-sizing: border-box; padding: 4px 14px; font: 13px var(--sans);
+          color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 999px; }
+  .acc-chip.is-on { color: var(--text); border-color: var(--axis); } span.acc-chip.is-on { border-color: var(--line); background: var(--alt); }
+  .acc-chip:not(.is-on, .is-add) svg { opacity: .4; } .acc-chip.is-add { color: var(--text); border-color: var(--axis); } .acc-chip.is-add::after { content: "▾"; color: var(--dim); }
+  .acc-chip b, .choices b { font: 600 13px var(--mono); } .acc-chip small, .acc-chip i { font-size: 13px; font-style: normal; color: var(--dim); }
+  button.acc-chip { cursor: pointer; } button.acc-chip:hover { background: var(--plain); color: var(--text); }
+  .adds { position: relative; } .most { font-size: 13px; color: var(--dim); }
+  .choices { position: absolute; left: 0; top: calc(100% + 6px); z-index: 4; display: grid; grid-template-columns: auto 1fr auto; row-gap: 2px; width: max-content; min-width: 220px; max-width: 360px; max-height: min(340px, 60vh);
+             box-sizing: border-box; overflow: hidden auto; scrollbar-gutter: stable; scrollbar-width: thin; overscroll-behavior: contain; padding: 6px; background: var(--panel); border: 1px solid var(--axis); border-radius: 12px; box-shadow: 0 8px 28px #0004; }
+  .choices p { grid-column: 1 / -1; margin: 0; padding: 8px 10px 4px; font-size: 12px; color: var(--dim); }
+  .choices button { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; column-gap: 16px; align-items: center; min-height: 34px; padding: 4px 10px;
+                    font: 13px var(--sans); color: var(--text); text-align: left; background: none; border: 0; border-radius: 9px; cursor: pointer; }
+  .choices .m { text-align: right; } .choices small { font-size: 13px; color: var(--dim); }
+  .choices .is-marked { background: var(--plain); } .choices .is-marked small { color: var(--text); font-weight: 600; } .choices button:hover { background: var(--plain); } .choices .is-marked:hover { box-shadow: inset 0 0 0 1px var(--axis); }
+  .pick button:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; } .choices button:focus-visible { outline-offset: -2px; }
+  @media (max-width: 1023px) { .acc-chip, .choices button { min-height: 44px; } }
+  @media (max-width: 560px) { .adds { position: static; } .choices { right: 0; width: auto; max-width: none; } }
+  @media print { button.acc-chip:not(.is-on), .acc-chip i, .adds, .most { display: none; } }
   .key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; font-size: 13px; color: var(--dim); }
   .key span { display: inline-flex; align-items: center; gap: 8px; }
   .tick { stroke: var(--dim); stroke-width: 2; }
   .ball { fill: var(--panel); stroke-width: 2; stroke: var(--dim); }
   .ball.pause { stroke: var(--pause); } .ball.violation { stroke: var(--violation); } .ball.limit { stroke: var(--limit); }
-  .s-pause { fill: var(--pause); opacity: .55; }
+  .s-pause { fill: var(--pause); opacity: .8; } .edge { stroke: var(--pause); }
   .w-pause { fill: var(--pause-wash); } .w-limit { fill: var(--limit-wash); }
   .chart .wt-pause { fill: var(--pause); } .chart .wt-limit { fill: var(--limit); }
   .events { list-style: none; margin: 0; padding: 0; }
@@ -556,6 +578,7 @@ function render() {
   $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Updating from events_${view.day}.jsonl`;
   bars();
   drawn = shape();
+  placeList();
 }
 
 // ---- which account: a switch for up to three, a way back and to the next one for more
@@ -685,46 +708,54 @@ function niceStep(span, most) {  // 1, 2 or 5 times a power of ten, at most `mos
 
 // the footer is always there and as wide as the day, which is hidden while it is empty: at the first drawing it has no width
 const room = () => document.querySelector("footer").clientWidth, narrow = () => room() < 560;
-const lineOf = a => ({name: short(a), path: a.chronology.path, end: a.summary.net_usd, limit: limitOf(a)});
+const lineOf = a => ({no: a.no, name: short(a), path: a.chronology.path, end: a.summary.net_usd, limit: limitOf(a), first: a.chronology.start_ms, entries: a.chronology.entries});
+// how wide the column of the chart is: the drawing has that size up to 800, so that its words are never smaller than they say
+const chartRoom = () => { const w = room() - 46; return Math.min(800, Math.max(280, Math.floor(innerWidth > 900 ? (w - 28) * 1.75 / 2.75 : w))); };
 // One chart for both: the line of an account with the numbered moments on it, or a line for each account with the moments
-// of the trader over them. A narrow screen has a drawing of its own size, so its words can be read.
-function pathChart(c, lines, solo) {
-  const small = narrow(), lots = lines.length > 3;
-  const sorted = [...lines].sort((p, q) => p.end - q.end), marked = lots ? [sorted[0], sorted.at(-1)] : lines;
+// of the trader over them. `on`: the lines with a name.
+function pathChart(c, listed, solo, on = listed) {
+  const lines = solo ? listed : [...listed.filter(l => !on.includes(l)), ...on];
+  const W = chartRoom(), small = W < 480, lots = lines.length > 3;
+  const marked = solo ? lines : on, called = l => small ? l.name.replace(/^Account /, "Acc ") : l.name;  // the end of a name tells it from the others: never cut
   // the names at the ends take the room they need
-  const tail = Math.max(small ? 62 : 118, ...marked.map(l => 7.3 * (small ? Math.max(l.name.length, usd0(l.end).length) : l.name.length + 1 + usd0(l.end).length) + 14));
-  const W = small ? 400 : 800, H = small ? 300 : 340, R = W - (solo ? 16 : tail), T = solo ? 28 : 56, B = H - 58;
-  const all = lines.flatMap(l => l.path), ends = [...all.map(p => p.time_ms), ...c.entries, ...c.events.map(e => e.time_ms)];
-  const t1 = Math.max(...ends), pad = Math.max(60000, (t1 - c.start_ms) * .05), a = c.start_ms - pad, b = t1 + pad;
+  const tail = Math.max(small ? 62 : 118, ...marked.map(l => 7.3 * (small ? Math.max(called(l).length, usd0(l.end).length) : called(l).length + 1 + usd0(l.end).length) + 18));
+  const rowsOf = solo ? [] : [...(on.length < listed.length || listed.length < view.accounts.length ? [["all", c.entries]] : []), ...on.map(l => [called(l), l.entries])];
+  const H = (small ? 300 : 340) + Math.max(0, rowsOf.length - 1) * 17, R = W - (solo ? 16 : tail), T = solo ? 28 : 56, B = H - 58 - Math.max(0, rowsOf.length - 1) * 17;
+  const all = (lots ? lines : marked).flatMap(l => l.path), ends = [...all.map(p => p.time_ms), ...c.entries, ...c.events.map(e => e.time_ms)];
+  const t1 = Math.max(...ends), pad = Math.max(60000, (t1 - c.start_ms) * .05), a = c.start_ms - pad * (solo && c.events.some(e => e.time_ms < c.start_ms) ? 2.2 : 1), b = t1 + pad;
   const vals = [0, ...all.map(p => p.result)], min = Math.min(...vals), max = Math.max(...vals), step = niceStep(max - min || 1, 7);
   const lo = Math.floor(min / step + 1e-9) * step, hi = Math.max(lo + step, Math.ceil(max / step - 1e-9) * step);
   const Y = v => T + (hi - v) / (hi - lo) * (B - T);
-  const L = Math.max(small ? 50 : 72, 14 + 7.3 * Math.max(tickUsd(lo).length, tickUsd(hi).length));
-  const X = t => L + (Math.min(b, t) - a) / (b - a) * (R - L);
-  let o = "";
-  const band = (from, to, cls, text) => {
+  const L = Math.max(small ? 50 : 72, 14 + 7.3 * Math.max(tickUsd(lo).length, tickUsd(hi).length, ...rowsOf.map(([name]) => name.length)));
+  const X = t => L + (Math.max(a, Math.min(b, t)) - a) / (b - a) * (R - L);
+  let o = "", words = "";  // the words of a band stand over the lines
+  const band = (from, to, cls, text, left) => {
     const x = X(from), w = Math.max(2, X(to) - x);
     o += `<rect x="${x}" y="${T}" width="${w}" height="${B - T}" class="w-${cls}"><title>${text}</title></rect>`;
-    if (w > text.length * 6.1) o += `<text x="${x + w / 2}" y="${T + 16}" text-anchor="middle" class="wt-${cls}">${text}</text>`;
+    if (w > text.length * 6.1) words += `<text x="${left ? x + 8 : x + w / 2}" y="${T + 16}" text-anchor="${left ? "start" : "middle"}" class="wt-${cls}">${text}</text>`;
   };
-  // from the limit of an account on the band is the limit's; a pause that still goes on there is a strip at its foot
-  const until = solo && c.limit ? c.limit.time_ms : b, named = p => p.kind === "break" ? "break" : "pause";
-  for (const p of c.pauses) if (p.start_ms < until) band(p.start_ms, Math.min(p.end_ms ?? b, until), "pause", named(p));
-  if (solo && c.limit) {
-    band(until, b, "limit", "after the daily limit");
-    for (const p of c.pauses) if ((p.end_ms ?? b) > until) {
+  // `limit`: the account's own, or the one on rule breaks, which is of all accounts (D99). From it on the band is the limit's; a
+  // pause that still goes on there is a strip at its foot
+  const shared = !solo && listed.length && listed.every(l => l.limit?.shared) ? listed[0].limit : null, limit = solo ? c.limit : shared;
+  const until = limit ? limit.time_ms : b, named = p => p.kind === "break" ? "break" : "pause";
+  const pauses = c.pauses.filter(p => (p.end_ms ?? b) > a), before = pauses.filter(p => p.start_ms < until), after = limit ? pauses.filter(p => (p.end_ms ?? b) > until) : [];
+  for (const p of before) band(p.start_ms, Math.min(p.end_ms ?? b, until), "pause", named(p));
+  if (limit) {
+    band(until, b, "limit", "after the daily limit", !solo);
+    for (const p of after) {
       const x = X(Math.max(p.start_ms, until));
       o += `<rect x="${x}" y="${B - 5}" width="${Math.max(2, X(p.end_ms ?? b) - x)}" height="5" class="s-pause"><title>${named(p)}</title></rect>`;
     }
   }
   for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
     const v = Math.round((lo + i * step) / step) * step;
+    if (v && !all.length) continue;  // nobody is out yet: there is only zero
     o += `<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? "ax" : "gl"}"/>` +
       `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="mono">${tickUsd(+v.toFixed(6))}</text>`;
   }
-  const M = 60000, every = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240].find(m => (b - a) / (m * M) <= (small ? 5 : 10)) || 360;
+  const M = 60000, every = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240].find(m => (b - a) / (m * M) <= Math.min(10, Math.max(1.5, (R - L) / 48))) || 360;
   for (let t = Math.ceil(a / (every * M)) * every * M; t <= b; t += every * M)
-    if (X(t) > L + 14 && X(t) < R + 6) o += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle" class="mono">${hm(t)}</text>`;
+    if (X(t) > L + 14 && X(t) < Math.min(R + 6, W - 19)) o += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle" class="mono">${hm(t)}</text>`;
   // over several lines the numbers stand in a row, close ones side by side, each with a stem to its moment
   const at = c.events.map(e => X(e.time_ms));
   if (!solo) {
@@ -732,51 +763,80 @@ function pathChart(c, lines, solo) {
     for (let i = at.length - 1, top = W - 13; i >= 0; i--, top = at[i + 1] - 24) at[i] = Math.min(at[i], top);
     c.events.forEach((e, i) => { o += `<path d="M${at[i]} 37L${X(e.time_ms)} 50V${B}" class="stem ${e.level}"/>`; });
   }
-  const draw = (l, i) => {
-    const tip = `<title>${esc(l.name)}: ${usd(l.end, true)}</title>`, cut = !solo && l.limit ? X(l.limit.time_ms) : null;
-    let d = `M${X(c.start_ms)} ${Y(0)}`, whole = d, past = "", y = Y(0);
+  // equal lines would hide each other: those that share a level after their first exit run side by side, 3 px apart
+  const shift = new Map();
+  if (!solo) {
+    const value = (l, t) => { let v = 0; for (const p of l.path) if (p.time_ms <= t) v = p.result; return v; };
+    const stops = [...new Set(on.flatMap(l => l.path.map(p => p.time_ms)))].sort((p, q) => p - q);
+    const near = (p, q) => stops.reduce((w, t, i) => t < Math.max(p.path[0].time_ms, q.path[0].time_ms) || Math.abs(Y(value(p, t)) - Y(value(q, t))) > 2.5 ? w : w + X(stops[i + 1] ?? b) - X(t), 0) > 12;
+    const left = [...on].sort((p, q) => q.end - p.end || byName(p, q));
+    while (left.length) {
+      const group = [left.shift()];
+      for (let k = 0; k < group.length; k++) for (const q of [...left]) if (near(group[k], q)) group.push(...left.splice(left.indexOf(q), 1));
+      group.sort((p, q) => q.end - p.end || byName(p, q)).forEach((l, k) => shift.set(l, (k - (group.length - 1) / 2) * 3));
+    }
+  }
+  const equal = l => lines.filter(q => q === l || q.path.length === l.path.length && q.path.every((p, i) => Math.abs(p.result - l.path[i].result) < .005 && Math.abs(p.time_ms - l.path[i].time_ms) <= 5000));
+  const draw = l => {
+    const same = equal(l), Y1 = v => Y(v) + (shift.get(l) || 0);
+    const mine = marked.includes(l), list = mine ? same.filter(q => q !== l) : same, who = list.length > 6 ? `${list.length} accounts` : list.map(q => q.name).join(", ");
+    const tip = `<title>${esc(mine ? `${l.name}: ${usd(l.end, true)}${who && `, the same as ${who}`}` : `${who}: ${usd(l.end, true)}${same.length > 1 ? " each" : ""}`)}</title>`, cut = !solo && !shared && l.limit ? X(l.limit.time_ms) : null;
+    let d = `M${X(solo ? c.start_ms : l.first)} ${Y1(0)}`, whole = d, past = "", y = Y1(0);
     for (const p of l.path) {
-      const x = X(p.time_ms), to = `H${x}V${Y(p.result)}`;
+      const x = X(p.time_ms), to = `H${x}V${Y1(p.result)}`;
       whole += to;
       if (cut != null && x > cut + .01) past += (past ? "" : `M${cut} ${y}`) + to; else d += to;
-      y = Y(p.result);
+      y = Y1(p.result);
     }
     whole += `H${X(b)}`;
     if (solo) { o += `<path d="${whole}" class="path">${tip}</path>`; return; }
-    const cls = `path acc-line l${lots ? 0 : i}${lots && marked.includes(l) ? " end" : ""}`;
+    const cls = `path acc-line ${marked.includes(l) ? `l${styleOf[l.no]} end` : "l0"}`;
+    if (marked.includes(l)) o += `<circle cx="${X(l.first)}" cy="${Y1(0)}" r="3.5" class="from"><title>First entry on ${esc(l.name)} ${clock(l.first)}</title></circle>`;
     o += cut == null ? `<path d="${whole}" class="${cls}">${tip}</path>`
       : `<path d="${d}H${cut}" class="${cls}">${tip}</path><path d="${past || `M${cut} ${y}`}H${X(b)}" class="${cls} past">${tip}</path>`;
     o += `<path d="${whole}" class="hit">${tip}</path>`;
   };
-  o += `<g class="${lots ? "many" : ""}">`;
-  lines.filter(l => !marked.includes(l)).forEach(draw);
+  if (lots) { o += '<g class="pale">'; lines.filter(l => !marked.includes(l)).forEach(draw); o += "</g>"; }
   marked.forEach(draw);
-  o += "</g>";
-  if (!solo) {  // the names at the ends, pushed apart
-    const names = marked.map(l => ({l, y: Y(l.end)})).sort((p, q) => p.y - q.y), gap = small ? 30 : 16;
+  o += words;
+  if (!solo) {  // the names at the ends, pushed apart, each with a thin line to its own end
+    const names = marked.map(l => ({l, end: Y(l.end) + shift.get(l), y: Y(l.end) + shift.get(l)})).sort((p, q) => p.y - q.y || byName(p.l, q.l)), gap = small ? 30 : 16;
+    if (small && names.length) names[0].y = Math.max(names[0].y, T + 6);  // clear of the numbers over the chart
     for (let i = 1; i < names.length; i++) names[i].y = Math.max(names[i].y, names[i - 1].y + gap);
     const over = Math.max(0, (names.at(-1)?.y ?? 0) - (small ? B - 12 : B));
-    for (const {l, y: low} of names) {
+    for (const {l, end, y: low} of names) {
       const y = low - over;
-      o += small ? `<text x="${R + 5}" y="${y}" class="nm">${esc(l.name)}</text><text x="${R + 5}" y="${y + 13}" class="mono">${usd0(l.end)}</text>`
-        : `<text x="${R + 8}" y="${y + 4}" class="nm">${esc(l.name)} <tspan font-weight="400">${usd0(l.end)}</tspan></text>`;
+      if (Math.abs(end - y) > 3) o += `<path d="M${R + 1} ${end}L${R + 9} ${y}" class="to"/>`;
+      o += small ? `<text x="${R + 11}" y="${y}" class="nm">${esc(called(l))}</text><text x="${R + 11}" y="${y + 13}" class="mono">${usd0(l.end)}</text>`
+        : `<text x="${R + 12}" y="${y + 4}" class="nm">${esc(l.name)} <tspan font-weight="400">${usd0(l.end)}</tspan></text>`;
     }
   }
-  for (const t of c.entries) o += `<path d="M${X(t)} ${B + 15}v10" class="tick"><title>Entry ${clock(t)}</title></path>`;
-  o += `<text x="${L - 8}" y="${B + 25}" text-anchor="end">entries</text>`;
-  let last = null, result = 0;
+  (solo ? [["entries", c.entries]] : rowsOf).forEach(([name, list], k) => {
+    const y = B + 15 + k * 17;
+    for (const t of list) o += `<path d="M${X(t)} ${y}v10" class="tick"><title>Entry ${clock(t)}</title></path>`;
+    o += `<text x="${L - 8}" y="${y + 10}" text-anchor="end" class="${solo || name === "all" ? "" : "nm"}">${esc(name)}</text>`;
+  });
+  const balls = [];
+  let result = 0;
   c.events.forEach((e, i) => {
     if (solo) for (const p of lines[0].path) if (p.time_ms <= e.time_ms) result = p.result;
-    const x = at[i];
+    const x = solo ? Math.max(at[i], L + 13) : at[i];
     let y = solo ? Y(result) : 26;
-    // close in time: the next number goes above the one before it, or below at the top
-    if (solo && last && Math.abs(x - last.x) < 23 && Math.abs(y - last.y) < 23) y = last.y - 24 > T ? last.y - 24 : last.y + 24;
-    last = {x, y};
+    // close in time: a number goes up or down to the nearest place that is free of all before it
+    const free = y => y >= T && y <= B && !balls.some(p => Math.abs(x - p.x) < 23 && Math.abs(y - p.y) < 23);
+    for (let d = 0, own = y; solo && !free(y) && d < B - T; d += 4) y = free(own - d) ? own - d : own + d;
+    balls.push({x, y});
     o += `<circle cx="${x}" cy="${y}" r="11" class="ball ${e.level}"><title>${clock(e.time_ms)} ${esc(e.title)}</title></circle>` +
       `<text x="${x}" y="${y + 4}" text-anchor="middle" class="n">${i + 1}</text>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Closed result over time, ${solo ? "" : "a line for each account, "}with the numbered moments of the list">${o}</svg>`;
+  // what the colours of a pause are: a band before the limit, a strip after it
+  const say = list => [...new Set(list.map(named))].join(" or "), key = [
+    before.length ? `<span><svg width="16" height="12" aria-hidden="true"><rect x=".5" y=".5" width="15" height="11" class="w-pause edge"/></svg>${say(before)}</span>` : "",
+    after.length ? `<span><svg width="16" height="5" aria-hidden="true"><rect width="16" height="5" class="s-pause"/></svg>${say(after)} after the limit</span>` : ""].join("");
+  const who = solo || !marked.length ? "" : ` of ${esc(marked.map(l => l.name).join(", "))}`;
+  return {key, svg: `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" data-lines="${marked.length}" aria-label="Closed result over time${who}, with the numbered moments of the list">${o}</svg>`};
 }
+const keyOf = html => html && `<div class="key">${html}</div>`;
 
 function dayCard(c, intro, chart) {
   const sign = c.sign_to_last_sec;
@@ -788,7 +848,7 @@ function dayCard(c, intro, chart) {
     const text = e.kind === "peak" ? `<span class="m">${usd0(c.peak)}</span> closed` : esc(e.text);
     const on = esc(e.on || "").replace(/^(the first of )?(.+)$/, '$1<span class="m">$2</span>');
     return `<li><span class="no ${e.level}">${i + 1}</span>
-    <span class="t">${clock(e.time_ms)}<span>min ${Math.max(0, Math.floor((e.time_ms - c.start_ms) / 60000))}</span></span>
+    <span class="t">${clock(e.time_ms)}<span>min ${e.time_ms < c.start_ms ? "−" : ""}${Math.floor(Math.abs(e.time_ms - c.start_ms) / 60000)}</span></span>
     <span><b>${esc(e.title)}</b><small>${[on, text].filter(Boolean).join(" · ")}</small></span></li>`;
   }).join("");
   return card("", `<div class="card-h"><div><h2>The day, minute by minute</h2><p>${intro} Minutes count from the first entry.</p></div>
@@ -817,7 +877,7 @@ function dayOne(a) {
   if (!c) return ends;
   const l = c.limit, open = n => n ? `${n} still open` : "", alone = view.accounts.length === 1;
   const flagged = c.flagged.length ? `<p class="note">${plural(c.flagged.length, "trade")} with a gap in the recording (trade ${c.flagged.join(", ")}): the results here can be off.</p>` : "";
-  const day = dayCard(c, "Closed result after fees.", pathChart(c, [lineOf(a)], true) + flagged);
+  const chart = pathChart(c, [lineOf(a)], true), day = dayCard(c, "Closed result after fees.", chart.svg + flagged + keyOf(chart.key));
   const after = l ? card("", `<h2>After the daily limit</h2>${factRows([
     ["Reached at", clock(l.time_ms), l.text ? `your limit: ${esc(l.text)}${!alone && l.shared ? " over all accounts" : ""}` : ""],
     ["Closed result at that moment", usd0(l.result_then)],
@@ -835,14 +895,89 @@ function dayOne(a) {
   return day + (side ? `<div class="half">${after}${kept}</div>` : after + kept) + ends;
 }
 
+// the accounts onChart by name: up to three all of them; with more the one the day began on and the one of the last entry
+const MOST = 4;
+let onChart = [], styleOf = {}, chartOf = null, adding = false;  // of the day in sight and not remembered: tomorrow the number is another account
+// by the first entry; copies of one entry (5 s) are one time, there the name decides
+const byName = (p, q) => p.name.localeCompare(q.name, "en", {numeric: true});
+function entryOrder(lines) {
+  let from = null, group = 0; const at = new Map();
+  for (const l of [...lines].sort((p, q) => p.first - q.first)) { if (from == null || l.first - from > 5000) { from = l.first; group++; } at.set(l, group); }
+  return [...lines].sort((p, q) => at.get(p) - at.get(q) || byName(p, q));
+}
+function firstLast(lines) {
+  const all = view.accounts.flatMap(a => a.chronology?.entries || []), a = Math.min(...all), z = Math.max(...all);
+  const by = near => lines.filter(l => l.entries.some(near)).sort(byName)[0];
+  return [by(t => t <= a + 5000), by(t => t >= z - 5000)];
+}
+const put = no => { const used = onChart.map(x => styleOf[x]); styleOf[no] = [0, 1, 2, 3].find(k => !used.includes(k)); onChart.push(no); };  // a line keeps its style
+function picker(lines, on, [began, ended]) {
+  const few = lines.length <= 3, order = entryOrder(lines), off = order.filter(l => !on.includes(l));
+  const mark = (l, brief) => { const m = [l === began && "first", l === ended && "last"].filter(Boolean); return m.length ? brief ? m.join(", ") : `${m.join(" and ")} entry` : ""; };
+  const chip = l => {
+    const here = on.includes(l), say = mark(l, chartRoom() < 480), attrs = `data-line="${l.no}"`;
+    const inside = `<svg width="32" height="6" aria-hidden="true"><path d="M0 3H32" class="path acc-line l${here ? styleOf[l.no] : 0}"/></svg><b>${esc(l.name)}</b>${say ? `<small>${say}</small>` : ""}`;
+    if (here && on.length === 1) return `<span class="acc-chip is-on">${inside}</span>`;  // the last line stays: nothing to press
+    return few ? `<button type="button" class="acc-chip${here ? " is-on" : ""}" ${attrs} aria-pressed="${here}">${inside}</button>`
+      : `<button type="button" class="acc-chip is-on" ${attrs} aria-label="${esc(l.name)}${mark(l) ? `, ${mark(l)}` : ""}: remove from the chart">${inside}<i aria-hidden="true">×</i></button>`;
+  };
+  const row = l => `<button type="button" data-line="${l.no}"${mark(l) ? ' class="is-marked"' : ""}><b>${esc(l.name)}</b><small>${mark(l, chartRoom() < 480)}</small><span class="m">${usd0(l.end)}</span></button>`;
+  const marked = off.filter(l => mark(l)), rest = off.filter(l => !mark(l)).sort((p, q) => p.end - q.end || byName(p, q));
+  const list = !adding ? "" : `<div class="choices" id="choices">${marked.length ? `<p>Where the day began and ended</p>${marked.map(row).join("")}${rest.length ? "<p>Other accounts</p>" : ""}` : ""}${rest.map(row).join("")}</div>`;
+  const add = few || !off.length ? "" : on.length >= MOST ? `<span class="most">Up to ${MOST} on the chart</span>`
+    : `<div class="adds"><button type="button" class="acc-chip is-add" data-add aria-expanded="${adding}"${adding ? ' aria-controls="choices"' : ""}>Add an account</button>${list}</div>`;
+  return `<div class="pick" role="group" aria-label="Accounts in the chart">${(few ? order : order.filter(l => on.includes(l))).map(chip).join("")}${add}</div>`;
+}
+function redraw(...focus) {  // the first of these that is there; else any button left over the chart
+  $("day").innerHTML = dayAll(view.chronology);
+  for (const f of [...focus, ".pick button"]) { const el = $("day").querySelector(f); if (el) { el.focus({preventScroll: true}); break; } }
+  placeList();
+}
+// the list stands under its button; at the right edge of the card it moves left as far as it has to
+function placeList() {
+  const list = $("choices");
+  if (!list) return;
+  list.style.left = "";
+  if (getComputedStyle(list.parentElement).position === "static") return;  // a phone: as wide as the card
+  const over = list.getBoundingClientRect().right - list.closest(".card").getBoundingClientRect().right + 12;
+  if (over > 0) list.style.left = `${-over}px`;
+}
+function closeList() { adding = false; $("choices")?.remove(); const add = document.querySelector("[data-add]"); add?.setAttribute("aria-expanded", "false"); add?.removeAttribute("aria-controls"); }
+document.addEventListener("click", e => {
+  const line = e.target.closest("[data-line]"), add = e.target.closest("[data-add]");
+  if (add) { adding = !adding; return redraw("[data-add]"); }
+  if (!line) { if (adding && !e.target.closest(".choices")) closeList(); return; }
+  const no = Number(line.dataset.line), here = onChart.includes(no);
+  if (here) onChart = onChart.filter(x => x !== no); else put(no);
+  adding = false;
+  redraw(...(here ? [`[data-line="${no}"]`, "[data-add]"] : line.closest(".choices") ? ["[data-add]", `[data-line="${no}"]`] : [`[data-line="${no}"]`]));
+});
+document.addEventListener("focusin", e => { if (adding && !e.target.closest(".adds")) closeList(); });  // Tab leads out of it
+document.addEventListener("keydown", e => {
+  if (!e.target.closest?.(".pick")) return;
+  if (e.key === "Escape" && adding) { closeList(); document.querySelector("[data-add]").focus(); }
+  const step = {ArrowDown: 1, ArrowUp: -1}[e.key];
+  if (!step || !e.target.closest("[data-add], .choices")) return;
+  e.preventDefault();
+  if (!adding) { adding = true; redraw("[data-add]"); }
+  const rows = [...document.querySelectorAll(".choices button")], at = rows.indexOf(document.activeElement);
+  rows[at < 0 ? step > 0 ? 0 : rows.length - 1 : Math.min(rows.length - 1, Math.max(0, at + step))].focus();
+});
 // all accounts: the moments of the trader, a line and a row for each account
 function dayAll(c) {
-  const n = view.accounts.length, lines = view.accounts.filter(a => a.chronology?.path.length).map(lineOf);
-  const what = lines.length < n ? `a line for each account with a closed trade: ${lines.length} of ${n}` : many() ? `one line for each of ${n} accounts` : "a line for each account";
-  const key = [lines.length > 3 ? "<span>Named: the lowest and the highest day</span>" : "",
-    lines.some(l => l.limit) ? '<span><svg width="26" height="6" aria-hidden="true"><path d="M0 3H26" class="path past"/></svg>after its daily limit</span>' : ""].join("");
+  const n = view.accounts.length, lines = view.accounts.filter(a => a.chronology?.path.length).map(lineOf), ends = firstLast(lines);
+  if (chartOf !== view) {  // another day or environment: its own accounts
+    chartOf = view; onChart = []; styleOf = {}; adding = false;
+    const pair = [...new Set(ends.filter(Boolean))], order = entryOrder(lines);
+    (lines.length <= 3 ? order : pair.length ? pair : order.slice(0, 1)).forEach(l => put(l.no));
+  }
+  const on = entryOrder(lines).filter(l => onChart.includes(l.no)), pale = lines.length > 3 ? lines.length - on.length : 0;
+  const what = !lines.length ? "no account has a closed trade" : lines.length < n ? `a line for each account with a closed trade: ${lines.length} of ${n}` : "each account by itself";
+  const chart = pathChart(c, lines, false, on);
+  const key = (pale ? `<span><svg width="26" height="6" aria-hidden="true"><path d="M0 3H26" class="path" opacity=".4"/></svg>the other ${pale}</span>` : "") +
+    (lines.some(l => l.limit) && !lines.every(l => l.limit?.shared) ? '<span><svg width="26" height="6" aria-hidden="true"><path d="M0 3H26" class="path past"/></svg>after its daily limit</span>' : "") + chart.key;
   const flagged = c.flagged ? `<p class="note">The recording was interrupted in ${esc(c.flagged)}: the results here can be off.</p>` : "";
-  const day = dayCard(c, `Closed result after fees, ${what}.`, pathChart(c, lines, false) + flagged + (key && `<div class="key">${key}</div>`));
+  const day = dayCard(c, `Closed result after fees, ${what}.`, (lines.length ? picker(lines, on, ends) : "") + chart.svg + flagged + keyOf(key));
   const grid = daysGrid();
   return day + limitsCard(c) + keptCard(c, KEPT) + (grid ? `<div class="ends">${grid}${pausesCard(c)}</div>` : pausesCard(c));
 }
@@ -1303,12 +1438,13 @@ document.addEventListener("click", e => {
 });
 // a new width: drawn again only when it changes what is drawn; what had the focus keeps it
 let drawn = "";
-function shape() { return view.accounts.length ? `${narrow()} ${fitDays()}` : ""; }
+function shape() { return view.accounts.length ? `${narrow()} ${Math.round(chartRoom() / 8)} ${fitDays()}` : ""; }
 addEventListener("resize", () => {
   if (!view) return;
   bars();
+  placeList();
   if (shape() === drawn) return;
-  const had = document.activeElement?.dataset || {}, k = ["one", "row", "more"].find(x => x in had);
+  const had = document.activeElement?.dataset || {}, k = ["one", "row", "more", "line", "add"].find(x => x in had);
   render();
   if (k) document.querySelector(`[data-${k}="${CSS.escape(had[k])}"]`)?.focus({preventScroll: true});
 });
@@ -1321,26 +1457,15 @@ function bars() {
 }
 
 setTheme();
-if (embedded) {
-  day = embedded;
-  one = follow();
-  render();
-  if (served) {
-    $("rec").hidden = true;  // until the recorder's state is known
-    $("lamp").hidden = false;
-    recorder();
-    setInterval(casing, 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) recorder(); });
-  }
-} else {
-  async function poll() {
-    try {
-      const r = await fetch("api/view", {cache: "no-store"});
-      if (r.ok) { day = await r.json(); render(); }
-    } catch (e) { $("rec-text").textContent = "OFFLINE"; $("rec").classList.remove("on"); }
-    setTimeout(poll, 2000);
-  }
-  poll();
+day = embedded;
+one = follow();
+render();
+if (served) {
+  $("rec").hidden = true;  // until the recorder's state is known
+  $("lamp").hidden = false;
+  recorder();
+  setInterval(casing, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) recorder(); });
 }
 </script>
 </body>

@@ -53,10 +53,10 @@ DEFAULT_PORT = 8750
 MAX_BODY = 4096
 
 
-def page(view: dict[str, Any] | None) -> str:
-    """The dashboard page; with a view it is a self-contained report, without one it polls."""
+def page(view: dict[str, Any]) -> str:
+    """The day report: one self-contained page with the day in it."""
     template = resources.files("blackbox").joinpath("web/dashboard.html").read_text("utf-8")
-    data = json.dumps(view, separators=(",", ":"), allow_nan=False) if view is not None else "null"
+    data = json.dumps(view, separators=(",", ":"), allow_nan=False)
     # inside <script>: no "</" may close the tag early, and the JSON stays valid
     data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return template.replace(PLACEHOLDER, data, 1)
