@@ -5,7 +5,7 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-24)
 
-- **Testing.** The author tests the released version (0.4.16) on the sandbox, on the website and in the Windows
+- **Testing.** The author tests the released version (0.4.17) on the sandbox, on the website and in the Windows
   program (stage 10). What the tests find is fixed in short releases.
 - **Next: the three modes**, up to the first question of a new trader (steps 1 to 4 of "Three modes" below).
 - **Then: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the
@@ -127,6 +127,7 @@ has passed after parts D and E.
 | 0.4.14 | 2026-12-23 | Prices until midnight after a trade (D125); plus, minus and equals signs, tags that fit (D126); prices in files of an hour (D128); room on the disk watched (D130); days closed in turn (D131); Reports says that a report is being prepared |
 | 0.4.15 | 2026-12-23 | For the small beta: an email when recording stopped (D132), a reminder without a day plan and adds after a limit (D133), alert sounds (D134), Settings, Rules and the Guide in sections (D135, D139, D141), feedback links (D136), trading hours by the trader's clock (D137), one set of words and shapes (D138), first rules and a lock from the first trade (D140) |
 | 0.4.16 | 2026-12-24 | Today's plan in sections, by the trader's clock (D145); the market list starts with the trader's and the most traded markets (D144); one account alone on the session screen (D143); pauses, risk and stop counted right after the day is over (D142); the risk of all positions in an account's block |
+| 0.4.17 | 2026-12-24 | Every result is of one account, on the session screen, in the check-out and in the day report (D147, D150); a short session screen with many accounts (D149); a start that does not read the prices, and a day of prices read about three times faster (D146); what the tool is for, in one page (D148) |
 
 ## Three modes: Flexible, Balanced, Strict — next
 

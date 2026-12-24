@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.17] — 2026-12-24
+
+### 2026-12-24 — New pictures, and the guides for 0.4.17
+- The day report, the signal and the pause in the README, and the picture of the website's start page, are taken again. In
+  the report a duration is in words, "6 min 10 s after the entry". The other pictures show the same as before.
+- `docs/docker.md`: what the update to 0.4.17 needs. A session screen that stayed open over the update is reloaded once.
+  Going back to 0.4.16 needs no step; `docs/runbook.md` says the same for the Windows program.
+
 ### 2026-12-24 — "Limit elsewhere" and "Pause elsewhere"
 - An entry on an account while another one has reached a limit or is in a pause: the state of that account on the session
   screen says which of the two it was, "Limit elsewhere" or "Pause elsewhere". It was "Other account" for both.
@@ -1887,7 +1895,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.16...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.17...HEAD
+[0.4.17]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.17
 [0.4.16]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.16
 [0.4.15]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.15
 [0.4.14]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.14
