@@ -134,18 +134,21 @@ in the program and, once a key is connected, on the website.
 
 ### 1. Before: the day plan
 
-![Day plan: base risk, daily loss limit, trade limit, rule breaks, pause and session length, each with its ceiling from the settings](images/screen-day-plan.png)
+![Today's plan: risk per trade, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](images/screen-day-plan.png)
 
 1. In the program, press **Start recording** on **Session**: the first start of a trading day opens **Today's plan**.
    On the website recording runs by itself; open **Plan**.
-2. Check today's limits. With the settings lock on, each one can equal your rule or be stricter, not looser.
-3. If you like, answer the three state scales, before you open the chart.
-4. Press **Start with this plan** in the program. On the website choose the markets and press **Start session**: prices
-   are recorded from then on. Do it before the first entry, or that trade misses its first seconds. If you will not
-   trade, press **No session today**.
+2. Check today's **Numbers**. With the settings lock on, each one can equal your rule or be stricter, not looser. The
+   line under a number says which it is. **Session start** is by your own clock, with the time in New York beside it.
+3. If you like, answer the three questions under **State**, before you open the chart.
+4. On the website choose up to three **Markets**: yours come first, then the most traded ones.
+5. Press **Start session**, in the program **Start recording**; the button is at the foot of every section. On the
+   website prices are recorded from then on. Do it before the first entry, or that trade misses its first seconds. If
+   you will not trade, press **No session today**; your answers under **State** are kept.
 
 Until the first entry the plan can be changed, from the card **Today** on the session screen. After it the plan can only
-be made stricter, unless the settings lock is off.
+be made stricter, unless the settings lock is off. Once the day is ended, by you or by a limit, the plan is read only and
+shows what held.
 
 A first entry without a plan gets a reminder, **Entry without a day plan**. It is not a rule break and counts towards no
 limit. It does not come when the switch **Show the day plan …** in the screen settings is off.

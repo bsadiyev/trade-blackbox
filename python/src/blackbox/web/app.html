@@ -71,29 +71,12 @@
   .stack { display: flex; flex-direction: column; gap: var(--space-l); }
   .app form { display: flex; flex-direction: column; gap: var(--space-m); }
   #rulesDirty { width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
-  /* a page in sections, Rules (D139) and Guide (D141): the menu on the left, one section beside it */
-  :is(#rulesPage, #guidePage) { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 28px; align-items: start; }
-  :is(#rulesPage, #guidePage) h1 { grid-column: 1 / -1; margin: 0 0 -10px; font-size: 28px; font-weight: 700; line-height: 1.2; }
-  :is(#rulesPage, #guidePage) .stack { gap: 18px; min-width: 0; }
+  /* Rules (D139) and Guide (D141): what they share with the day plan is in theme.css, "A page in sections" */
   #rulesPage button { font: inherit; }
-  :is(#rulesPage, #guidePage) .nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 4px; }
-  :is(#rulesPage, #guidePage) .nav :is(button, a) { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
-    box-sizing: border-box; border-radius: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-  :is(#rulesPage, #guidePage) .nav :is(button, a):is(:hover, [aria-current]) { color: var(--text); background: var(--surface-2); }
-  .wa-light :is(#rulesPage, #guidePage) .nav :is(button, a):hover { background: var(--surface-3); }
-  .wa-light :is(#rulesPage, #guidePage) .nav :is(button, a)[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
-  #rulesPage .nav i { font: 400 12px var(--font-mono); color: var(--text-2); margin-left: auto; }
-  :is(#rulesPage, #guidePage) .nav .apart { margin-top: 13px; position: relative; }
-  :is(#rulesPage, #guidePage) .nav .apart::before { content: ""; position: absolute; left: 14px; right: 14px; top: -9px; border-top: 1px solid var(--line); }
-  :is(#rulesPage, #guidePage) .nav.more { mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }  /* it goes on past the edge */
-  :is(#rulesPage, #guidePage) .card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-card); }
-  .wa-light :is(#rulesPage, #guidePage) .card { box-shadow: 0 0 0 1px var(--line); }
   :is(#rulesPage, #guidePage) .lock { display: grid; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
   :is(#rulesPage, #guidePage) .lock svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
   :is(#rulesPage, #guidePage) .lock.is-open svg { stroke: var(--text-2); }
   :is(#rulesPage, #guidePage) .lock b { font-size: 15px; }
-  :is(#rulesPage, #guidePage) .ch { width: 12px; height: 12px; fill: none; stroke: var(--text-2); stroke-width: 1.6; transition: transform .12s; }
-  :is(#rulesPage, #guidePage) :is(.ro, .nav button, .nav a, .b, .ln, .chip button, .next, .lock a, summary):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   /* the Rules page (D139): the rules of one section, the bar that saves at the foot */
   #rulesPage .note { padding: 12px 18px; border-radius: 14px; background: var(--violation-wash); font-size: 14px; overflow-wrap: anywhere; }
   #rulesPage wa-switch { --width: 44px; --height: 26px; --thumb-size: 20px; flex: none; display: inline-grid; place-items: center; width: 56px; height: 44px;
@@ -103,8 +86,6 @@
   #rulesPage .lock .t { text-align: right; }
   #rulesPage .lock .t:empty { display: none; }
   #rulesPage .lock .t b { display: block; font: 600 14px var(--font-mono); color: var(--text); }
-  #rulesPage .list { padding-block: 18px 6px; }
-  #rulesPage .list h2 { font-size: 19px; line-height: 1.45; }
   #rulesPage .list > p { color: var(--text-2); font-size: 13px; margin-top: 2px; }
   #rulesPage .list h3 { margin: 6px 0 0; padding: 18px 0 2px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text-2); }
   #rulesPage .r { border-top: 1px solid var(--divider); }
@@ -135,29 +116,13 @@
   #rulesPage .fl small { font-size: 12px; color: var(--text-2); }
   #rulesPage .fl small:empty { display: none; }
   #rulesPage .fl small.err, #rulesPage .err { color: var(--violation-ink); font-size: 13px; }
-  #rulesPage .in { display: flex; align-self: flex-start; align-items: center; gap: 6px; height: 44px; padding: 0 12px; box-sizing: border-box; border-radius: var(--radius-field);
-    border: 1px solid var(--wa-form-control-border-color); background: var(--wa-form-control-background-color); }
-  #rulesPage .in input { all: unset; width: 6ch; min-width: 0; font: 15px var(--font-mono); color: var(--value-ink); }
-  #rulesPage .in input::placeholder { color: var(--text-2); }
-  #rulesPage .in:focus-within { outline: 2px solid var(--value); outline-offset: 1px; }
-  #rulesPage .in em { font-style: normal; color: var(--text-2); font-size: 13px; white-space: nowrap; }
-  #rulesPage .in.bad { border-color: var(--violation); }
-  #rulesPage .in.has-unit { padding-right: 0; }
   #rulesPage wa-select { width: calc(var(--chars) * 1ch + 62px); font-size: 15px; }
   #rulesPage wa-select:has(> .tb-shape) { width: calc(var(--chars) * 1ch + 74px); }
   #rulesPage wa-select::part(combobox) { padding: 0 12px; }
   #rulesPage wa-select > .tb-shape { margin-right: 8px; }
   #rulesPage wa-option .tb-shape { margin-right: 10px; }
-  #rulesPage wa-select.unit { width: calc(var(--chars) * 1ch + 48px); font-size: 13px; }
-  #rulesPage wa-select.unit::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #rulesPage wa-select.unit::part(form-control-input) { margin: 0; }
-  #rulesPage wa-select.unit::part(combobox) { border: 0; background: none; outline: none; min-height: 42px; padding: 0 10px 0 6px; }
-  #rulesPage wa-select.unit::part(display-input) { color: var(--text-2); }
   #rulesPage .chips, #rulesPage .places { display: flex; flex-wrap: wrap; gap: 8px; }
   #rulesPage .places { gap: 8px 18px; }
-  #rulesPage .chip { display: inline-flex; align-items: center; height: 36px; padding-left: 14px; border-radius: 99px; background: var(--value-chip);
-    color: var(--value-ink); font-size: 14px; }
-  #rulesPage .chip button { all: unset; cursor: pointer; width: 36px; height: 36px; text-align: center; font-size: 17px; border-radius: 50%; }
   #rulesPage .add { --wa-form-control-height: 36px; width: 92px; font-size: 14px; }
   #rulesPage .add::part(form-control-label) { display: none; }
   #rulesPage .add::part(form-control-input) { margin: 0; }
@@ -178,9 +143,6 @@
   #rulesPage .b.plain { background: none; color: var(--text-2); padding: 0 10px; }
   #rulesPage .b:disabled { opacity: .45; cursor: default; }
   #rulesPage .ln { all: unset; cursor: pointer; text-decoration: underline; }
-  #rulesPage .bar { position: sticky; bottom: 16px; z-index: 3; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-card);
-    padding: 14px var(--space-card); box-shadow: 0 8px 30px #0006; }
-  .wa-light #rulesPage .bar { background: var(--surface); box-shadow: 0 8px 28px #0002; }
   #rulesPage .bar .top { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
   #rulesPage .bar .top > span { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
   /* a long list of changes scrolls inside the bar, so Save stays on the screen */
@@ -205,10 +167,6 @@
   #rulesPage .q + .q { border-top: 1px solid var(--divider); }
   #rulesPage :is(.q, .pre) small { display: block; font-size: 12px; color: var(--text-2); }
   #rulesPage .pre small:empty { display: none; }
-  #rulesPage .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 12px; }
-  #rulesPage .seg button { all: unset; cursor: pointer; text-align: center; height: 44px; line-height: 44px; border-radius: 12px; color: var(--text-2); }
-  #rulesPage .seg button[aria-pressed="true"] { background: var(--value-chip); color: var(--value-ink); font-weight: 600; }
-  #rulesPage .seg button:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   #rulesPage .gr { margin: 22px 0 0; padding-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
   #rulesPage .lead + .gr { margin-top: 16px; }
   #rulesPage .none { color: var(--text-2); font-size: 14px; padding: 4px 0; }
@@ -224,17 +182,7 @@
   @media (prefers-reduced-motion: reduce) { #rulesPage .hot { animation: none; } }
   #rulesPage .acts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 22px; }
   #rulesPage .under { color: var(--text-2); font-size: 13px; margin-top: 10px; }
-  @media (max-width: 1023px) {
-    :is(#rulesPage, #guidePage) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-    :is(#rulesPage, #guidePage) h1 { margin-bottom: 0; }
-    :is(#rulesPage, #guidePage) .nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: -4px; padding: 4px; }  /* room for the focus ring */
-    :is(#rulesPage, #guidePage) .nav :is(button, a) { flex: none; padding: 0 11px; font-size: 14px; }
-    :is(#rulesPage, #guidePage) .nav .apart { margin: 0 0 0 13px; }
-    :is(#rulesPage, #guidePage) .nav .apart::before { left: -7px; right: auto; top: 10px; bottom: 10px; border-top: 0; border-left: 1px solid var(--line); }
-  }
   @media (max-width: 700px) {
-    :is(#rulesPage, #guidePage) .card { padding: 16px; }
-    #rulesPage .list { padding-block: 18px 6px; }
     :is(#rulesPage, #guidePage) .lock { padding: 14px 16px; }
     #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto; }
     #rulesPage .lock > svg { grid-area: 1 / 1; }
@@ -248,10 +196,7 @@
     #rulesPage .f { padding-left: 0; }
     #rulesPage .fs { gap: 12px; }
     #rulesPage .q { grid-template-columns: minmax(0, 1fr); }
-    #rulesPage .bar { bottom: 8px; padding: 14px 16px; }
     #rulesPage .bar .top > span { min-width: 0; }
-    #rulesPage .chip { height: 44px; }
-    #rulesPage .chip button { width: 44px; height: 44px; }
     #rulesPage .add { --wa-form-control-height: 44px; }
   }
   /* the Guide (D141): one text per place, the PC program, the trader's own recording on the website, the demo */
@@ -586,7 +531,7 @@
       <li class="st" data-step="plan"><span class="no"><i>1</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Plan the day</b>
           <p class="for-own">Before the first entry: check the limits, choose the markets and press <em>Start session</em>, so that their prices are recorded from the first second. Not trading? Press <em>No session today</em>.</p>
-          <p class="for-pc">Before the first entry press <em>Start recording</em> on the <em>Session</em> tab. The first start of a day opens the plan: check the limits and press <em>Start with this plan</em>.</p>
+          <p class="for-pc">Before the first entry press <em>Start recording</em> on the <em>Session</em> tab. The first start of a day opens the plan: check the limits and press <em>Start recording</em> there.</p>
           <p class="for-demo">Today's limits, and three questions about your state. A limit in the plan can be stricter than your rule, not looser.</p></div>
         <a class="b for-pc" href="#session">Open Session</a>
         <a class="b not-pc" href="plan/">Open Plan</a></li>

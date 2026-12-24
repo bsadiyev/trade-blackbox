@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from importlib import resources
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -21,10 +22,13 @@ from blackbox.alerts.plan import (
     form,
     last_plan,
     merge,
+    no_session,
     no_session_ms,
+    page_state,
     parse_start,
     plan_path,
     read_plans,
+    rule_start,
     save,
     save_no_session,
 )
@@ -128,48 +132,74 @@ RULES = {
 }
 
 
-def test_plan_form_rows_in_the_order_of_the_mock_ups():
+def test_plan_form_rows_in_the_order_of_the_page():
     ceiling = parse({"rules": RULES}).rules
-    rows = form(ceiling, None, None, False)
-    keys = [r["key"] for r in rows]
-    assert keys == ["base", "limit.loss_r", "limit.max_trades", "risk_zone", "pause",
-                    "session", "break"]  # fmt: skip
+    rows = form(ceiling, None, None, False, day=date(2026, 12, 24))
+    assert [r["key"] for r in rows] == [
+        "base", "limit.loss_r", "limit.max_trades", "session", "start", "break", "pause",
+        "risk_zone",
+    ]  # fmt: skip
     got = {r["key"]: r for r in rows}
-    assert got["base"]["ceiling_text"] == "up to $100"
-    assert got["limit.loss_r"]["name"] == "Daily limit" and got["limit.loss_r"]["parts"] == [0, "R"]
-    assert got["limit.max_trades"]["name"] == "Daily trade limit"
-    assert got["pause"]["ceiling_text"] == "at most 2 losses, at least 2 min"
-    assert got["session"]["ceiling_text"] == "up to 120 min"
-    assert got["session"]["inputs"][0] == {
-        "id": "start", "format": "time", "value": "", "disabled": False, "width": 96,
+    assert got["limit.max_trades"]["name"] == "Max trades per day"
+    assert got["base"]["inputs"] == [
+        {
+            "id": "size_vs_base.base_usd", "rule": "size_vs_base", "param": "base_usd",
+            "kind": "float", "min": 0, "max": None, "above": False, "whole": False,
+            "seconds": False, "prefix": "$", "unit": "", "tighter": "lower", "off": 0,
+            "value": 100.0, "ceiling": 100.0, "setting": 100.0,
+        }
+    ]  # fmt: skip
+    # two numbers of one rule stand in one row, each with its word
+    assert got["break"]["words"] == ["after", "for"] and got["pause"]["words"] == ["after", "pause"]
+    assert [(i["param"], i["value"], i["seconds"]) for i in got["pause"]["inputs"]] == [
+        ("losses", 2, False), ("countdown_sec", 120, True),
+    ]  # fmt: skip
+    # the start is a time of day, no number: it has nothing stricter
+    assert got["start"] == {
+        "key": "start", "name": "Session start", "inputs": [], "value": None, "fixed": None,
+        "counts": ["session", "break"],
     }  # fmt: skip
-    assert got["break"]["ceiling_text"] == "after 60 min or sooner, 10 min or longer"
-    assert all(i.get("rule") != "stop_within" for r in rows for i in r["inputs"])  # settings only
+    assert all(i["rule"] != "stop_within" for r in rows for i in r["inputs"])  # settings only
+
+
+def test_the_start_of_the_rules_is_given_in_new_york_time():
+    """The rules may have the start by the clock, in a time zone of their own; the page and the
+    plan file speak of New York (D145)."""
+    timed = {"enabled": True, "mode": "time", "start": "14:30", "timezone": "Europe/London"}
+    (spec,) = [
+        s for s in parse({"rules": {"session_deadline": timed}}).rules
+        if s.template == "session_deadline"
+    ]  # fmt: skip
+    assert rule_start(spec, date(2026, 12, 24)) == "09:30"
+    # two weeks of March New York has summer time and London has not
+    assert rule_start(spec, date(2026, 3, 16)) == "10:30"
+    row = next(r for r in form([spec], None, None, False) if r["key"] == "start")
+    assert row["fixed"] is not None and row["value"] is None and row["counts"] == ["session"]
 
 
 def test_plan_form_prefills_from_the_last_plan_and_tightens_after_the_entry():
     ceiling = parse({"rules": RULES}).rules
+    three = lambda i: (i["value"], i["ceiling"], i["setting"])  # noqa: E731
     last = version(T0 - 86_400_000, {"loss_r": {"max": 2}, "max_trades": {"max": 9}}, start="09:30")
     rows = {r["key"]: r for r in form(ceiling, None, last, False)}
-    limit = rows["limit.loss_r"]["inputs"][0]
-    assert (limit["value"], limit["ceiling"], limit["prev"]) == (2.0, 3.0, 2.0)
+    assert three(rows["limit.loss_r"]["inputs"][0]) == (2.0, 3.0, 3.0)
     assert rows["limit.max_trades"]["inputs"][0]["value"] == 5  # 9 is looser: the rule
-    assert rows["session"]["inputs"][0]["value"] == "09:30"
+    assert rows["start"]["value"] == "09:30"
     today = version(T0, {"loss_r": {"max": 1}}, start="10:00")
     rows = {r["key"]: r for r in form(ceiling, today, last, True)}
-    limit = rows["limit.loss_r"]["inputs"][0]
-    assert (limit["value"], limit["ceiling"], limit["prev"]) == (1.0, 1.0, None)
-    assert rows["limit.loss_r"]["ceiling_text"] == "up to 1 R"  # today's plan is the ceiling
-    assert rows["session"]["inputs"][0] == {
-        "id": "start", "format": "time", "value": "10:00", "disabled": True, "width": 96,
-    }  # fmt: skip
+    # today's plan is the ceiling now; the rule is still there to compare with
+    assert three(rows["limit.loss_r"]["inputs"][0]) == (1.0, 1.0, 3.0)
+    assert rows["start"]["value"] == "10:00"
+    # an entry without a plan: the rules hold, so nothing of the last plan is offered
+    rows = {r["key"]: r for r in form(ceiling, None, last, True)}
+    assert three(rows["limit.loss_r"]["inputs"][0]) == (3.0, 3.0, 3.0)
+    assert rows["start"]["value"] is None
 
 
 def test_plan_form_a_rule_off_in_the_settings_may_be_turned_on_for_the_day():
     # base_usd = 0 turns size_vs_base off: any base in the plan is stricter, not "above the rule"
     ceiling = parse({"rules": {"size_vs_base": {"base_usd": 0}}}).rules
     (row,) = [r for r in form(ceiling, None, None, False) if r["key"] == "base"]
-    assert row["ceiling_text"] == "off in your settings"
     assert row["inputs"][0]["off"] == 0 and row["inputs"][0]["ceiling"] == 0
     plan, errors = check(ceiling, {"rules": {"size_vs_base": {"base_usd": 25}}}, None, False)
     assert errors == [] and plan["rules"] == {"size_vs_base": {"base_usd": 25.0}}
@@ -287,6 +317,24 @@ def test_plan_file_round_trip_no_session_and_first_fill(tmp_path):
     assert first_fill_ms(log) == recs[0]["recv_ms"]
 
 
+def test_no_session_today_keeps_the_answers_only_when_there_are_any(tmp_path):
+    at = T0 + 30 * S
+    path = plan_path(tmp_path, trading_day(at).isoformat())
+    empty = {"sleep": None, "pressure": None, "composure": None}
+    save_no_session(tmp_path, at, empty)
+    assert json.loads(path.read_text("utf-8")) == {"type": "no_session", "recv_ms": at}
+    assert no_session(path) == {"recv_ms": at, "state": empty}
+    save_no_session(tmp_path, at + S, empty | {"sleep": 2})
+    assert no_session(path) == {"recv_ms": at + S, "state": empty | {"sleep": 2}}
+
+    def shown():
+        return page_state([], True, trading_day(at), path, None, None, None)["state"]["sleep"]
+
+    assert shown() == 2
+    save(tmp_path, {"rules": {}, "start": None, "state": {"sleep": 5}}, at + 2 * S)
+    assert shown() == 5  # what was said last
+
+
 # --------------------------------------------------------------------------- the app
 
 
@@ -315,7 +363,7 @@ def test_app_plan_screen_save_and_switch(served):  # noqa: F811 (pytest fixture)
     assert state["source"] == "today" and state["state"]["sleep"] == 3
     row = next(r for r in state["rows"] if r["key"] == "limit.max_trades")
     assert row["inputs"][0]["value"] == 3.0
-    assert next(r for r in state["rows"] if r["key"] == "session")["inputs"][0]["value"] == "09:30"
+    assert next(r for r in state["rows"] if r["key"] == "start")["value"] == "09:30"
     assert not run_.calls  # saving alone starts nothing
 
     data = app.store.settings().data_path()
@@ -328,16 +376,52 @@ def test_app_plan_screen_save_and_switch(served):  # noqa: F811 (pytest fixture)
 def test_app_no_session_today_and_start_opens_the_plan_again(served):  # noqa: F811
     app, client, run_, tmp_path = served
     _setup(app, client, tmp_path)
-    r = _post(app, client, "/api/plan/no-session", {})
+    r = _post(app, client, "/api/plan/no-session", {"state": {"sleep": 9}})
+    assert r.status_code == 400 and "sleep" in r.json()["message"]
+    r = _post(app, client, "/api/plan/no-session", {"state": {"sleep": 2}})
     assert r.json()["ok"] is True and isinstance(r.json()["at_ms"], int)
-    assert (
-        client.get("/api/plan", headers=_cookie(app)).json()["no_session_ms"] == r.json()["at_ms"]
-    )
+    state = client.get("/api/plan", headers=_cookie(app)).json()
+    assert state["no_session_ms"] == r.json()["at_ms"] and state["saved_ms"] is None
+    assert state["state"]["sleep"] == 2  # the answers are kept with it (D145)
     r = _post(app, client, "/api/record/start")
     assert r.status_code == 409 and r.json()["need_plan"] is True  # the day can still start
     assert _post(app, client, "/api/plan/save", {"record": True}).json()["ok"] is True
     assert run_.started.wait(5)
     assert day_plan_on(app.store.settings().data_path()) is True  # `record` knows the switch
+
+
+def test_app_after_the_end_of_the_day_the_plan_is_read_only(served):  # noqa: F811
+    from blackbox.presses import record_press
+
+    app, client, run_, tmp_path = served
+    _setup(app, client, tmp_path)
+    h = _cookie(app)
+    assert _post(app, client, "/api/plan/save", {"state": {"sleep": 4}}).json()["ok"] is True
+    s = app.store.settings()
+    day = client.get("/api/plan", headers=h).json()["day"]
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    record_press(s.data_path(), "close", now, None, env=s.env)
+    state = client.get("/api/plan", headers=h).json()
+    assert state["closed_ms"] == now and state["closed_by_limit"] is False
+    assert state["state"]["sleep"] == 4  # what held is still shown
+    path = plan_path(s.data_path(), day)
+    before = path.read_bytes()
+    r = _post(app, client, "/api/plan/save", {"state": {"sleep": 1}})
+    assert r.status_code == 409 and r.json()["message"] == "The day is ended."
+    assert path.read_bytes() == before
+
+
+def test_app_the_first_start_asks_for_no_plan_on_a_day_that_is_ended(served):  # noqa: F811
+    from blackbox.presses import record_press
+
+    app, client, run_, tmp_path = served
+    _setup(app, client, tmp_path)
+    assert _post(app, client, "/api/record/start").json()["need_plan"] is True
+    s = app.store.settings()
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    record_press(s.data_path(), "close", now, None, env=s.env)
+    assert _post(app, client, "/api/record/start").json()["ok"] is True  # it has none to make
+    assert run_.started.wait(5)
 
 
 def test_app_start_without_a_plan_when_the_switch_is_off(served):  # noqa: F811
@@ -431,22 +515,32 @@ def test_live_alerts_pick_up_a_plan_saved_during_the_session(tmp_path):
     assert not live.failed
 
 
-def test_a_value_above_its_ceiling_is_offered_the_ceiling():
+def test_a_looser_value_is_offered_what_holds():
     """The plan page says what today allows and offers "Use $50"; it sends no one to the settings
     to get round the lock, which only loosens from the next trading day (D38)."""
-    from importlib import resources
-
     page = resources.files("blackbox").joinpath("web/plan.html").read_text("utf-8")
     assert "Change it in settings" not in page
-    assert "data-use=" in page and "A looser setting applies from the next trading day." in page
-    assert "Use the ceiling" in page
+    assert "data-use=" in page and "A looser one waits for the next trading day" in page
+
+
+def test_the_plan_page_counts_from_the_same_answer_as_its_rows():
+    """The menu, the bar and the rows of the plan page once could say different things about one
+    number: all three ask `status` (D145)."""
+    page = resources.files("blackbox").joinpath("web/plan.html").read_text("utf-8")
+    parts = {name: page.split(f"function {name}(")[1].split("\n}")[0] for name in
+             ("status", "barText", "update")}  # fmt: skip
+    assert "const wrongRow = () => plan.rows.find((r) => status(r).bad);" in page
+    assert "const count = (kind) => plan.rows.filter((r) => status(r).kind === kind)" in page
+    for name in ("barText", "update"):
+        assert "wrongRow()" in parts[name] and "count(" in parts[name]
+    assert "direction(" in parts["status"] and "badNumber(" in parts["status"]
+    assert "direction(" not in parts["barText"] and "badNumber(" not in parts["barText"]
 
 
 def test_the_limit_on_rule_breaks_is_a_row_that_can_only_be_lowered():
     rule = {"max_rule_breaks": {"template": "daily_limit", "count": "breaks", "max": 3}}
     specs = parse({"rules": rule}).rules
     row = next(r for r in form(specs, None, None, False) if r["key"] == "limit.max_rule_breaks")
-    assert row["name"] == "Close the day after" and row["parts"] == [0, "rule breaks"]
-    assert row["ceiling_text"] == "up to 3"
+    assert row["name"] == "Max rule breaks per day" and row["inputs"][0]["ceiling"] == 3
     assert check(specs, {"rules": {"max_rule_breaks": {"max": 2}}}, None, False)[1] == []
     assert check(specs, {"rules": {"max_rule_breaks": {"max": 4}}}, None, False)[1] != []

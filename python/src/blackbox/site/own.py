@@ -146,13 +146,18 @@ class Own:
         found = self.recording()
         return found is not None and found.get("state") == "running"
 
+    def _close(self) -> dict[str, Any] | None:
+        """What ended today for the key in use: the trader's press or a limit."""
+        from ..presses import day_close, presses_in
+
+        path = press_path(self.folder, self._today().isoformat())
+        return day_close(presses_in(read_presses(path), self.key_env()))
+
     def _session(self) -> dict[str, Any]:
         """Today's session (stage H4 part C3, D76): on from "Start session" until "End the day"."""
-        from ..presses import day_close, presses_in
         from ..session_markets import session_now
 
-        day = self._today().isoformat()
-        close = day_close(presses_in(read_presses(press_path(self.folder, day)), self.key_env()))
+        day, close = self._today().isoformat(), self._close()
         on, markets, started = session_now(self.folder, day, close["recv_ms"] if close else None)
         return {
             "on": on,
@@ -163,14 +168,16 @@ class Own:
         }
 
     def _market_choices(self) -> list[dict[str, Any]]:
-        from ..session_markets import offered_markets
+        """The markets the page offers, in its order (D144); `recent`: chosen for a last session."""
+        from ..session_markets import offered_markets, recent_markets
 
+        recent = recent_markets(self.folder)
         return [
             {
                 "market": m["market"],
                 "symbol": m.get("symbol"),
                 "provider": m.get("provider"),
-                "default_venue": m.get("default_venue") is True,
+                "recent": m["market"] in recent,
             }
             for m in offered_markets(self.folder)
         ]
@@ -503,58 +510,29 @@ class Own:
         return [s for s in settings.rules if s.settings["enabled"]], settings.locked, error
 
     def plan_state(self) -> dict[str, Any]:
-        from ..alerts.plan import (
-            STATE,
-            first_fill_ms,
-            form,
-            last_plan,
-            no_session_ms,
-            plan_path,
-            read_plans,
-        )
+        from ..alerts.plan import first_fill_ms, last_plan, page_state, plan_path
         from ..checkout import last_note
-        from ..session_markets import MAX_MARKETS, last_markets
+        from ..session_markets import MAX_MARKETS, last_markets, volumes_read_ms
 
         ceiling, locked, error = self._ceiling()
         session = self._session()
         day = self._today()
-        versions = read_plans(plan_path(self.folder, day.isoformat()))
-        today = versions[-1] if versions else None
-        first_ms = first_fill_ms(self._log(day))
-        entered = first_ms is not None
-        last = None if today is not None else last_plan(self.folder, day)
-        state = (today or {}).get("state") or {}
-        prior = day - timedelta(days=1)
-        if today is not None:
-            source = "today"
-        elif last is not None:
-            source = "yesterday" if last["day"] == prior.isoformat() else "last"
-        else:
-            source = "settings"
+        path = plan_path(self.folder, day.isoformat())
+        first_ms, last = first_fill_ms(self._log(day)), last_plan(self.folder, day)
         return {
-            "day": day.isoformat(),
-            "weekday": day.strftime("%a"),
+            **page_state(ceiling, locked, day, path, last, first_ms, self._close()),
             "enabled": True,
-            "source": source,
-            "last_day": last["day"] if last else None,
-            "saved_ms": today["recv_ms"] if today else None,
-            "entered": entered,
-            "first_fill_ms": first_ms or None,
-            "no_session_ms": no_session_ms(plan_path(self.folder, day.isoformat())),
-            "rows": form(ceiling, today, last, entered, locked),
-            "locked": locked,  # false: a value may be looser than the rules (D105)
-            "state": {k: state.get(k) for k in STATE},
             "last_note": last_note(self.folder, day),
             "marked": self._marked(ceiling, day),
             "error": error,
             # the recorder runs by itself; "Start" here starts the session and its prices (D76)
-            "recording": session["on"] or session["closed"],
+            "recording": session["on"],
             "rec": self._running(),  # REC in the casing: the recorder, as on every other page
             "markets": {
                 "choices": self._market_choices(),
+                "volumes": volumes_read_ms(self.folder) is not None,  # false: the list is by name
                 "chosen": session["markets"] if session["on"] else last_markets(self.folder),
                 "max": MAX_MARKETS,
-                "on": session["on"],  # while the session is on, its markets can be changed
             },
             "plan_first": self.plan_first(),  # the account page leads with "Plan today" (D79)
         }
@@ -577,26 +555,31 @@ class Own:
         versions = read_plans(plan_path(self.folder, day.isoformat()))
         latest = versions[-1] if versions else None
         entered = first_fill_ms(self._log(day)) is not None
+        session = self._session()
+        if session["closed"]:
+            return 409, {"ok": False, "message": "The day is ended."}
         plan, errors = check(ceiling, body, latest, entered, locked)
-        start = body.get("record") is True
-        markets: list[str] = []
-        if start:  # "Start with this plan": the session and its markets (D76)
-            session = self._session()
-            if session["on"] or session["closed"]:
-                start = False  # a second start changes nothing; after "End the day" none
-            else:
-                markets = self._check_markets(body, errors)
+        # "Start session" (D76); a second start changes nothing. While the session is on, its
+        # markets change with the plan when they are posted with it (D145)
+        start = body.get("record") is True and not session["on"]
+        change = session["on"] and "markets" in body and body.get("record") is not True
+        markets = self._check_markets(body, errors) if start or change else []
         if errors:
             return 400, {"ok": False, "message": "; ".join(errors)}
         now = self._now_ms()
         done = self._hand({"kind": "plan", "plan": plan, "recv_ms": now})
+        if change:
+            done = self._hand({"kind": "session", "markets": markets, "recv_ms": now}) and done
         if not start:
-            return 200, {"ok": True, "message": self._later(done, "Day plan saved.")}
+            answer = {"ok": True, "message": self._later(done, "Day plan saved.")}
+            return 200, answer | {"applied": done, "at_ms": now}
         done = self._hand({"kind": "session", "markets": markets, "recv_ms": now}) and done
         prices = _prices_of(markets)
         return 200, {
             "ok": True,
             "message": self._later(done, f"Session started. Prices: {prices}."),
+            "applied": done,
+            "at_ms": now,
         }
 
     def _check_markets(self, body: dict[str, Any], errors: list[str]) -> list[str]:
@@ -628,11 +611,17 @@ class Own:
         return 200, {
             "ok": True,
             "message": self._later(done, f"Markets saved. Prices: {prices}."),
+            "applied": done,
         }
 
-    def plan_no_session(self) -> tuple[int, dict[str, Any]]:
+    def plan_no_session(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        from ..alerts.plan import check_state
+
+        state, errors = check_state(body.get("state"))
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
         now = self._now_ms()
-        done = self._hand({"kind": "no_session", "recv_ms": now})
+        done = self._hand({"kind": "no_session", "state": state, "recv_ms": now})
         return 200, {
             "ok": True,
             "message": self._later(done, "No session today, noted."),

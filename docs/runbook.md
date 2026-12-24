@@ -354,11 +354,11 @@ python -m blackbox app
   top (D121). A position left open when the key changes is no longer watched; its trade is marked "exit not seen".
 - Day plan (0.2.2, D55): the first "Start recording" of a trading day opens the "Today's plan" screen, filled in
   from yesterday's plan (or your alert rules). Change a number to make it stricter for today; a value above your
-  rule keeps "Start with this plan" off until it is fixed. Set the session start (New York time) or leave it empty
-  to count from the first entry; answer the three state scales if you like. "No session today" notes the day and
-  starts nothing; a later Start opens the plan again. Until the day's first entry the plan can be changed; after it,
+  rule keeps "Start recording" off until it is fixed. Set the session start by your own clock, or leave "first trade"
+  to count from the first entry; answer the three questions under "State" if you like. "No session today" notes the
+  day with these answers and starts nothing; a later Start opens the plan again. Until the day's first entry the plan can be changed; after it,
   "Make stricter" in the card "Today" of the session screen opens it to tighten only, and a saved change applies within a
-  second. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
+  second. Once the day is ended the plan is read only. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
   at the first Start" on the Session tab. The risk zone and the break are off until you turn them on in your
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "Close the day". There is no undo that trading

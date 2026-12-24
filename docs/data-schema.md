@@ -446,7 +446,7 @@ the pause, as in `alerts`. Urge presses are counted and shown with the time of t
 
 ## Day plan: `plan_<day>.jsonl`
 
-Written by the plan screen (stage 10b, D55) when the trader saves the day plan; not part of the raw log and not
+Written by the plan page (stage 10b, D55) when the trader saves the day plan; not part of the raw log and not
 rebuilt from it. Each save appends the whole plan as one line; the day is the New York trading day of the PC time.
 
 ```json
@@ -466,10 +466,13 @@ rebuilt from it. Each save appends the whole plan as one line; the day is the Ne
 A value must be equal to or stricter than the setting in force (the settings lock's order, D38); the screen keeps
 Start off while one is looser, the server refuses it, and a reader ignores it. After the day's first fill the
 screen accepts only values equal to or stricter than the latest version, and the start stays as it was. With the
-settings lock off (D105) any value in the rule's range is accepted, before and after the first fill.
+settings lock off (D105) any value in the rule's range is accepted, before and after the first fill. Once the day is
+ended, by the trader or by a limit, no plan is saved any more (D145).
 
 "No session today" is a line of its own, `{"type": "no_session", "recv_ms": ...}`: not a plan, so a later Start
-that day opens the plan again. Readers skip lines that do not parse.
+that day opens the plan again. With answers about the trader's state it has them under `state`, as a plan does (from
+0.4.16, D145); without any the field is left out. The page shows the answers of the later line of the two. Readers skip
+lines that do not parse.
 
 ## Check-out: `checkout_<day>.jsonl`
 

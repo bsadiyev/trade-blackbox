@@ -794,11 +794,11 @@ def test_the_markets_of_a_session_that_is_on_can_be_changed(own):
     write_markets(folder_a, data, int(time.time() * 1000))
     r = mypost(a, "plan/markets", {"markets": ["composite:XYZ100"]})
     assert r.status_code == 409 and r.json()["message"] == "Start the session first."
-    assert a.get("/my/api/plan").json()["markets"]["on"] is False
+    assert a.get("/my/api/plan").json()["recording"] is False
 
     r = mypost(a, "plan/save", {"rules": {}, "record": True, "markets": []})
     assert r.json()["message"].startswith("Session started. Prices: the markets you trade.")
-    assert a.get("/my/api/plan").json()["markets"]["on"] is True
+    assert a.get("/my/api/plan").json()["recording"] is True
     r = mypost(a, "plan/markets", {"markets": ["binance:ETH"]})
     assert r.status_code == 400 and "not in the firm's list" in r.json()["message"]
     r = mypost(a, "plan/markets", {"markets": ["binance:BTCUSDT", "composite:XYZ100"]})
@@ -808,12 +808,27 @@ def test_the_markets_of_a_session_that_is_on_can_be_changed(own):
     on, markets, _ = session_now(folder_a, today(), None)
     assert on and markets == ["binance:BTCUSDT", "composite:XYZ100"]
     assert a.get("/my/api/plan").json()["markets"]["chosen"] == markets
+    # the page saves a number and the markets in one press: both change, the session goes on (D145)
+    r = mypost(a, "plan/save", {"rules": {}, "markets": ["binance:ETH"]})
+    assert r.status_code == 400 and session_now(folder_a, today(), None)[1] == markets
+    r = mypost(a, "plan/save", {"rules": {}, "state": {"sleep": 3}, "markets": markets[:1]})
+    assert r.json()["ok"] and r.json()["message"].startswith("Day plan saved.")
+    after = a.get("/my/api/plan").json()
+    assert after["recording"] and after["markets"]["chosen"] == markets[:1]
+    assert after["state"]["sleep"] == 3
+    # a second start, from another tab, changes neither the session nor its markets
+    assert mypost(a, "plan/save", {"rules": {}, "record": True, "markets": []}).json()["ok"]
+    assert session_now(folder_a, today(), None)[1] == markets[:1]
     # another trader's session is not touched: b has none
     assert mypost(b, "plan/markets", {"markets": []}).status_code == 409
 
     assert mypost(a, "press", {"kind": "close"}).status_code == 200
     r = mypost(a, "plan/markets", {"markets": []})
     assert r.status_code == 409 and r.json()["message"] == "The day is ended."
+    r = mypost(a, "plan/save", {"rules": {}, "record": True, "markets": []})
+    assert r.status_code == 409 and r.json()["message"] == "The day is ended."
+    after = a.get("/my/api/plan").json()
+    assert after["closed_ms"] and after["recording"] is False  # read only from here on (D145)
 
 
 def test_the_day_plan_comes_first_until_the_day_has_one(own):

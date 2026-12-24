@@ -4,502 +4,673 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Blackbox</title>
-<!-- The day plan screen (stage 10b, D55), after the approved mock-ups A1-A5: the trader's numbers for
-     one trading day, equal to the rules or stricter, and three optional state scales. Built in the base
-     style (theme.css) with the vendored Web Awesome. It writes only to a local file: the plan, or
-     "No session today". No outside requests. -->
+<!-- The day plan (D55), in sections as Rules and the Guide (D145, after an approved mock-up): the trader's numbers for one
+     trading day, equal to the rules or stricter, three answers about the trader's state and, on the website, the markets of
+     the session. The server describes the numbers; nothing of a rule is written here. It writes only the plan, "No session
+     today" and the markets. No outside requests. -->
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
 <script src="__BLACKBOX_ASSETS__theme.js"></script>
 <style>
-  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
-  .tb-dayplan { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
-  .tb-dayplan[hidden], .tb-dp-banner[hidden], section[hidden] { display: none; }
-  .tb-pr-val .unit { color: var(--text-soft); }
-  /* the page width (--page-max) holds three columns; the note of a row goes under its value */
-  .tb-pt { --pt-cols: 200px minmax(0, 380px) minmax(0, 1fr); }
-  .tb-pr-note, .tb-pr-msg { grid-column: 2 / -1; }
-  .tb-pr-note:empty { display: none; }
-  .tb-pr .tb-pr-use { display: inline-flex; align-items: center; box-sizing: border-box; height: 24px; min-height: 0;
-               margin: 0 0 0 8px; padding: 0 10px; border: 1px solid var(--text-2); border-radius: 999px; background: none;
-               color: var(--text); font: 600 12px/1 var(--font-sans); cursor: pointer; white-space: nowrap; vertical-align: middle; }
-  .tb-pr .tb-pr-use:hover { border-color: var(--text); background: var(--surface-2); }
-  .tb-pr-use:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
-  .tb-pr.is-head > span:last-child { display: none; }
-  .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
-  .bad { color: var(--violation); font-size: 13px; margin: 0; }
-  .tb-dp-news { margin: 0; padding: 12px 18px; border-radius: 14px; background: var(--value-chip); font-size: 14px; }
-  .tb-dp-news[hidden] { display: none; }
-  .tb-dp-news a { color: inherit; }
-  .msg { font-size: 13px; color: var(--text-2); min-height: 18px; }
-  .msg.is-bad { color: var(--violation); }
-  /* the session's markets on the hosted version (stage H4 part C3) */
-  .tb-mk-chosen { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; align-items: center; }
-  .tb-mk-chip { font: 500 13px var(--font-mono); padding: 4px 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 999px; background: none; color: var(--text); cursor: pointer; }
-  .tb-mk-chip::after { content: "×"; margin-left: 6px; color: var(--text-soft); }
-  .tb-mk-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 168px; overflow-y: auto; margin-top: 10px; }
-  .tb-mk-opt { font: 13px var(--font-mono); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text-2); cursor: pointer; }
-  .tb-mk-opt:disabled { opacity: .45; cursor: default; }
-  .tb-mk-opt .v { color: var(--text-soft); font-size: 11px; margin-left: 4px; }
-  .tb-mk-none { font-size: 13px; color: var(--text-2); }
-  .tb-mk-find { margin-top: 12px; max-width: 320px; }
-  .tb-mk-save { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
-  @media (max-width: 1180px) {
-    .tb-dayplan { padding: 24px 20px 40px; }
-    .tb-pt { --pt-cols: 160px minmax(0, 1fr); }
-    .tb-pr { row-gap: 6px; }
-    .tb-pr.is-head { display: none; }
-    .tb-pr-val { flex-wrap: wrap; white-space: normal; }
-    .tb-scales { grid-template-columns: minmax(0, 1fr); }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font-sans); }
+  [hidden] { display: none !important; }
+  main { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; padding: 32px var(--space-page) 40px; }
+  main :is(h2, p) { margin: 0; }
+  main a { color: var(--value-ink); }
+  .back { padding: 10px var(--space-page) 0; font-size: 14px; font-weight: 600; }
+  .back a { color: var(--text-2); text-decoration: none; }
+  .back a:hover { color: var(--text); }
+  #planPage .hd { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; margin-bottom: -10px; }
+  #planPage h1 { grid-column: auto; margin: 0; }
+  .day { font: 13px var(--font-mono); color: var(--text-2); }
+  .sub { grid-column: 1 / -1; color: var(--text-2); font-size: 14px; }
+  .sub b { color: var(--text); font-weight: 600; }
+  #planPage .stack { display: flex; flex-direction: column; }
+  #planPage .nav i:empty { display: none; }
+  #planPage .nav i.set { color: var(--value-ink); }
+  #planPage .nav i.loose { color: var(--pause-ink); }
+  #planPage .nav i.bad { color: var(--violation-ink); }
+  .lead { color: var(--text-2); font-size: 13px; max-width: 84ch; }
+  #planPage h2 { font-size: 19px; font-weight: 700; line-height: 1.35; }
+  #planPage h2:focus { outline: none; }  /* led here by a link */
+  .note { padding: 12px 18px; border-radius: 14px; background: var(--value-chip); font-size: 14px; }
+  .note.is-bad { background: var(--violation-wash); overflow-wrap: anywhere; }
+  /* what the trader reads before the numbers */
+  .say { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 14px; align-items: center; padding: 14px var(--space-card);
+    border-radius: var(--radius-card); background: var(--surface); }
+  .wa-light .say { box-shadow: 0 0 0 1px var(--line); }
+  .say svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
+  .say p { font-size: 13px; color: var(--text-2); }
+  .say.is-limit { background: var(--limit-wash); box-shadow: inset 0 0 0 1px var(--limit-line); }
+  .say.is-limit svg { width: 12px; height: 12px; justify-self: center; fill: var(--limit); stroke: none; }
+  .say.is-limit p { color: var(--limit-sub); }
+  .say.is-note { grid-template-columns: minmax(0, 1fr); }
+  .say q { quotes: none; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+  /* a number: its name and what it is against; the field at the right */
+  .r { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 9px 0; border-top: 1px solid var(--divider); }
+  .lead + :is(.r, .o) { border-top: 0; }
+  .r .n { flex: 1 1 168px; min-width: 0; }
+  .r .n b { display: block; font-weight: 600; }
+  .r .n small { display: block; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+  .r .n small.is-set { color: var(--value-ink); }
+  .r .n small.is-loose { color: var(--pause-ink); }
+  .r .n small.is-bad { color: var(--violation-ink); }
+  .r .f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
+  .pr { display: inline-flex; align-items: center; gap: 8px; }
+  .val { font: 15px var(--font-mono); color: var(--text); line-height: 28px; }
+  .val.is-word { font-family: var(--font-sans); }
+  #planPage .in { position: relative; align-self: center; width: 124px; }
+  #planPage .in input { flex: 1; width: 100%; }
+  #planPage .in.is-time { width: 92px; }
+  #planPage .in.typed wa-select { position: absolute; opacity: 0; pointer-events: none; }  /* the unit is typed with the number */
+  #planPage .seg { grid-auto-columns: auto; }
+  #planPage .seg button { padding: 0 14px; font-size: 14px; }
+  #planPage .seg button:not([aria-pressed="true"]):hover { color: var(--text); }
+  .ln { all: unset; cursor: pointer; text-decoration: underline; color: var(--text); font-weight: 600; border-radius: 4px; }
+  :is(.sub, .bar, .lead) a { color: var(--text); font-weight: 600; border-radius: 4px; }
+  :is(.oh, .op, .mo, .sub a, .bar a, .lead a, .note a, .back a):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  /* the state: one question open at a time */
+  .o { border-top: 1px solid var(--divider); }
+  .oh { all: unset; box-sizing: border-box; width: calc(100% + 16px); margin-inline: -8px; display: grid; grid-template-columns: minmax(0, 1fr) auto 12px;
+    gap: 14px; align-items: center; min-height: 58px; padding: 8px; border-radius: 12px; }
+  button.oh { cursor: pointer; }
+  div.oh { grid-template-columns: minmax(0, 1fr) auto; }
+  button.oh:hover .ch { stroke: var(--text); }
+  .oh b { display: block; font-weight: 600; }
+  .oh small { display: block; font-size: 13px; color: var(--text-2); }
+  .oh .v { font: 600 15px var(--font-mono); color: var(--value-ink); }
+  .oh .v.no { font: 13px var(--font-sans); color: var(--text-2); }
+  .open .ch { transform: rotate(180deg); }
+  .os { display: grid; gap: 2px; padding: 0 0 14px; }
+  .op { all: unset; cursor: pointer; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 44px;
+    padding: 4px 10px 4px 6px; box-sizing: border-box; border-radius: 12px; font-size: 14px; color: var(--text-soft); }
+  .op:hover { background: var(--surface-2); }
+  .op i { font: 600 14px/32px var(--font-mono); text-align: center; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
+  .wa-light .op i { box-shadow: inset 0 0 0 1px var(--line); }
+  .op:hover i { background: var(--surface-3); }
+  .op[aria-pressed="true"] { background: var(--value-chip); color: var(--text); }
+  .op[aria-pressed="true"] i { background: none; box-shadow: none; color: var(--value-ink); }
+  /* the markets of the session, on the website */
+  .cs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; min-height: 36px; }
+  #planPage .chip { font: 600 14px var(--font-mono); }
+  #planPage .chip button { display: grid; place-items: center; line-height: 1; }
+  #planPage .chip button:hover { background: color-mix(in srgb, var(--value-ink) 16%, transparent); }
+  .none { color: var(--text-2); font-size: 14px; }
+  #planPage .in.fd { width: 100%; margin-top: 12px; }
+  #planPage .fd input { font: 15px var(--font-sans); color: var(--text); }
+  .ms { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .mo { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 6px; min-height: 36px; max-width: 100%;
+    box-sizing: border-box; padding: 4px 14px; border-radius: 99px; background: var(--surface-2); font: 14px/1.25 var(--font-mono); }
+  .wa-light .mo { box-shadow: inset 0 0 0 1px var(--line); }
+  .mo small { font: 12px var(--font-sans); color: var(--text-2); }
+  .mo:not(:disabled):hover { background: var(--surface-3); }
+  .mo:disabled { opacity: .45; cursor: default; }
+  .mt { font-size: 13px; color: var(--text-2); padding: 8px 0 10px; }
+  /* the bar: always at the lower edge, so the start is one press away in every section */
+  #planPage .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .bar > p { flex: 1; min-width: 200px; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+  .bar > p b { display: block; color: var(--text); font-size: 15px; }
+  .bs { display: flex; gap: 10px; }
+  .b { font: 600 15px/1 var(--font-sans); display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; box-sizing: border-box;
+    border-radius: 99px; cursor: pointer; white-space: nowrap; border: 1px solid var(--control-border); background: none; color: var(--text); }
+  .b.main { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .b:not(.main, :disabled):hover { background: var(--surface-3); }
+  .b.main:not(:disabled):hover { opacity: .88; }
+  .b:not(:disabled):active { transform: translateY(1px); }
+  .b:disabled { background: var(--surface-2); border-color: var(--line); color: color-mix(in srgb, var(--text-2) 72%, var(--surface-3)); cursor: default; }
+  @media (max-width: 1023px) {
+    #planPage .hd { margin-bottom: 4px; }
+    .cs, .mo { min-height: 44px; }
+    #planPage .chip, #planPage .chip button { height: 44px; }
+    #planPage .chip button { width: 44px; }
   }
+  @media (max-width: 700px) {
+    main { padding: 18px 12px 20px; }
+    .back { padding-inline: 16px; }
+    #planPage .card.list { padding-block: 16px 4px; }
+    .say { padding: 12px 16px; }
+    #planPage .in { width: 118px; }
+    #planPage .bar { padding: 12px 14px; }
+    .bar > p { flex-basis: 100%; min-width: 0; }
+    .bs { width: 100%; }
+    .bs .b { flex: 1; padding: 0 10px; }
+    .r .f:is(.two, .time) { flex-basis: 100%; }
+    .two .pr { flex: 1 1 132px; }
+    #planPage .two .in { flex: 1; width: auto; min-width: 0; }
+  }
+  @media (max-width: 360px) { .bs .b { font-size: 14px; padding: 0 8px; } }
 </style>
 </head>
 <body>
 <header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
+<div class="back" id="back" hidden><a href="../">← Session</a></div>
 
-<main class="tb-dayplan" id="form" hidden>
-  <div class="tb-dp-head"><div><h1 class="signal-m">Today's plan</h1><p id="sub"></p></div><div class="tb-dp-day" id="day"></div></div>
-  <div class="tb-dp-banner" id="banner" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span id="bannerText"></span></div>
-  <p class="bad" id="error" hidden></p>
-  <p class="tb-dp-news" id="news" role="status" hidden></p>
-  <div class="tb-flags" id="marked" hidden></div>
-  <section class="tb-card tb-dp-last" id="last" aria-label="From your last check-out" hidden></section>
-  <section class="tb-card" aria-label="The plan">
-    <h2 class="tb-sec" id="planHead">The plan · each value equal to its ceiling or stricter</h2>
-    <div class="tb-pt" id="rows"></div>
-  </section>
-  <section class="tb-card" aria-label="State" id="stateCard">
-    <h2 class="tb-sec" style="margin:0">State · optional, one tap per scale, skip any</h2>
-    <p class="tb-scale-rule">Pick the line that fits best; between two, take the lower one. Answer before you open the chart.</p>
-    <div class="tb-scales" id="scales"></div>
-  </section>
-  <section class="tb-card" aria-label="Markets" id="marketsCard" hidden>
-    <h2 class="tb-sec" style="margin:0">Markets · prices recorded during the session, up to <span id="mkMax">3</span></h2>
-    <p class="tb-scale-rule">MAE and MFE come from these prices. A market you trade without choosing it is recorded from a few seconds after your first entry until midnight in New York.</p>
-    <div class="tb-mk-chosen" id="mkChosen"></div>
-    <wa-input class="tb-mk-find" id="mkFind" placeholder="Find a market" size="small" with-clear></wa-input>
-    <div class="tb-mk-list" id="mkList"></div>
-    <div class="tb-mk-save" id="mkSave" hidden></div>
-  </section>
-  <div class="tb-dp-actions" id="actions"></div>
-  <div class="msg" id="msg" role="status"></div>
-</main>
-
-<main class="tb-dayplan" id="done" hidden>
-  <section class="tb-card tb-dp-done">
-    <div class="signal-m" style="color:var(--text)" id="doneText"></div>
-    <div class="tb-s">If you start later today, Start opens the day plan again.</div>
-    <div class="tb-s"><a href="../">Back to the app page</a></div>
-  </section>
+<main>
+  <div id="planPage">
+    <div class="hd"><h1>Today's plan</h1><span class="day" id="day"></span><p class="sub" id="sub" role="status"></p></div>
+    <nav class="nav" id="nav" aria-label="Today's plan" hidden></nav>
+    <div class="stack">
+      <p class="note is-bad" id="error" hidden></p>
+      <p class="note" id="news" role="status" hidden></p>
+      <div class="stack" id="pane"></div>
+      <div class="bar" id="bar" role="region" aria-label="Start or save" hidden></div>
+    </div>
+  </div>
 </main>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script src="__BLACKBOX_ASSETS__rules.js"></script>
 <script>
 "use strict";
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
-const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const {number, duration, clean, badNumber, choice} = TbRules;
+const NEW_YORK = "America/New_York", SHOWN = 12;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const copy = (x) => structuredClone(x);
 const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
-let plan = null, busy = false;
-function markOffered(day) { try { sessionStorage.setItem(`tb-plan-offered-${day}`, "1"); } catch (e) { /* not kept */ } }
+const LIMIT = '<svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>';
+const CHEVRON = '<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>';
 
-// The three state scales: every line describes something the trader can check, 5 the best.
-const SCALES = [
-  {key: "sleep", legend: "Sleep · last night", ends: "Hours are a guide: if you usually need 8, shift by one.", opts: [
+// The three questions: every line describes something the trader can check, 5 the best.
+const QUESTIONS = [
+  ["sleep", "Sleep", "last night", [
     "7 h or more, unbroken, woke on my own. Rested.",
     "7 h or more, mostly unbroken. Feel normal.",
     "6–7 h. A little tired; fine after an hour up.",
     "5–6 h, or woke several times. Heavy head.",
-    "Under 5 h, or broken sleep. Tired now."]},
-  {key: "pressure", legend: "Outside pressure · right now", opts: [
+    "Under 5 h, or broken sleep. Tired now."]],
+  ["pressure", "Outside pressure", "right now", [
     "Nothing pressing. Attention is free for the plan.",
     "Small things only. Nothing pulls my attention.",
     "Background worries. They come up; I can put them aside.",
     "A clear worry. It came up several times in the last hour.",
-    "Something serious presses: money, health, family, drawdown. Thoughts keep going back."]},
-  {key: "composure", legend: "Composure · right now", opts: [
+    "Something serious presses: money, health, family, drawdown. Thoughts keep going back."]],
+  ["composure", "Composure", "right now", [
     "Even and patient. A day with no trade would be fine.",
     "Even. Ready to wait for my setup.",
     "Mostly even, with some pull one way.",
     "Restless or flat: impatient for the first trade, or no interest at all.",
-    "Off balance: angry, upset, or sure the day can't go wrong. Want to act now."]},
+    "Off balance: angry, upset, or sure the day can't go wrong. Want to act now."]],
 ];
-const state = {};
 
-// ---- numbers
-const group = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-const num = x => Number.isInteger(x) ? group(String(x)) : String(x);
-// a length of time the trader sets, written as on the Rules page (D139): "2 min", or "90 s"
-const dur = sec => sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
-function show(inp, v) {
-  if (inp.off != null && v === inp.off) return "off";
-  if (inp.format === "seconds") return dur(v);
-  if (inp.prefix === "$") return "$" + num(v);
-  return num(v) + (inp.unit === "r" ? " R" : "");
+let plan = null;    // GET api/plan
+let base = null;    // what is saved, or offered while nothing is
+let draft = null;   // what is on the screen: {v: the numbers by id, start, state, markets}; a wrong value stays as typed
+const units = {};   // s or min of a length of time, while it is typed
+let at = "numbers", open = "sleep", find = "", said = "", failed = "", busy = false, skew = 0;
+
+// ---- the day. The website's own recording has markets; the demo is a recorded day; else the program
+const own = () => !!plan.markets, demo = () => !!plan.site, program = () => !own() && !demo();
+const locked = () => plan.locked !== false;  // without the settings lock a number may be looser (D105)
+const over = () => demo() && !plan.recording;  // the recorded day has run out
+const closed = () => plan.closed_ms != null || over();  // from here on the plan is read only (D145)
+const planned = () => plan.saved_ms != null, entered = () => plan.entered;
+const none = () => plan.no_session_ms != null && plan.no_session_ms > (plan.saved_ms ?? 0);
+// nothing is left to start: a session or a recording is on, or an entry on the website came without either
+const live = () => plan.recording || (own() && entered() && !planned());
+const who = () => entered() && planned() && !closed() ? "today's plan" : "your rule";
+const whose = () => who() === "your rule" ? "your rules" : who();
+
+// ---- the clock: a time is typed by the trader's own clock, the file keeps New York time (D145)
+const clock = (ms, zone, second) => new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second, hourCycle: "h23", timeZone: zone}).format(new Date(ms));
+const ny = (ms) => `${clock(ms, NEW_YORK)} NY`;
+const mine = (ms) => clock(ms);
+const isTime = (s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(s);
+const minutes = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+const later = (hhmm, add) => { const t = ((minutes(hhmm) + add) % 1440 + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+function toNewYork(hhmm) {  // the moment inside this trading day at which the trader's clock shows it
+  const d = new Date(plan.day_start_ms), [h, m] = hhmm.split(":").map(Number);
+  const moments = [0, 1, -1].map((add) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + add, h, m).getTime());
+  return clock(moments.find((ms) => ms >= plan.day_start_ms && ms < plan.next_start_ms) ?? moments[0], NEW_YORK);
 }
-function parse(inp, raw) {  // -> {value} or {bad: text}
-  raw = String(raw ?? "").trim().replace(",", ".");
-  if (inp.format === "time") {
-    if (!raw) return {value: null};
-    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(raw);
-    return m ? {value: `${m[1].padStart(2, "0")}:${m[2]}`} : {bad: "A time of day, HH:MM, or empty."};
+function fromNewYork(hhmm) {
+  let ms = plan.day_start_ms + minutes(hhmm) * 60000;
+  const off = minutes(hhmm) - minutes(clock(ms, NEW_YORK));  // the night the clocks change
+  ms += (off > 720 ? off - 1440 : off < -720 ? off + 1440 : off) * 60000;
+  return mine(ms);
+}
+
+// ---- the numbers
+const numbers = () => plan.rows.filter((r) => r.key !== "start"), inputs = () => numbers().flatMap((r) => r.inputs);
+const startRow = () => plan.rows.find((r) => r.key === "start");
+const fixed = () => startRow()?.fixed ? fromNewYork(startRow().fixed) : null;  // the rules start by the clock
+const isOff = (i, v) => i.off != null && v === i.off;
+const show = (i, v) => isOff(i, v) ? "not set" : i.seconds ? duration(v) : i.prefix + number(v) + (i.unit ? `\u00a0${i.unit}` : "");
+const unit = (i) => units[i.id] || (typeof draft.v[i.id] === "number" && draft.v[i.id] >= 60 && draft.v[i.id] % 60 === 0 ? "min" : "s");
+function shown(i) {  // the value as its field has it
+  const v = draft.v[i.id];
+  if (typeof v !== "number") return v;
+  return isOff(i, v) ? "" : i.seconds && unit(i) === "min" ? String(+(v / 60).toFixed(3)) : String(v);
+}
+function typed(i, text) {  // "2" in the unit beside it, or "90 s" and "2 min" with their own
+  let raw = clean(text);
+  if (i.seconds) {
+    const m = /^(.*\d)\s*(s|sec|m|min)$/i.exec(raw);
+    units[i.id] = m ? (/^m/i.test(m[2]) ? "min" : "s") : unit(i);
+    if (m) raw = m[1];
   }
-  let v;
-  if (inp.format === "seconds") {  // "2 min", "90 s", "2:00" or the seconds alone
-    const m = /^(\d+):([0-5]\d)$/.exec(raw), u = /^(\d+(?:\.\d+)?)\s*(s|sec|m|min)?$/i.exec(raw);
-    v = m ? Number(m[1]) * 60 + Number(m[2]) : !u ? NaN : Number(u[1]) * (/^m/i.test(u[2] || "") ? 60 : 1);
-  } else v = raw === "" ? NaN : Number(raw);
-  const range = inp.format === "seconds" ? `${dur(inp.min)} to ${dur(inp.max)}` : `${num(inp.min)} to ${num(inp.max)}`;
-  if (!Number.isFinite(v) || (inp.kind === "int" && !Number.isInteger(v)) || v < inp.min || v > inp.max)
-    return {bad: `Expected ${inp.kind === "int" && inp.format !== "seconds" ? "a whole number" : "a value"} from ${range}.`};
-  return {value: v};
+  draft.v[i.id] = raw === "" && i.off != null ? i.off : !/^(\d+\.?\d*|\.\d+)$/.test(raw) ? clean(text)
+    : i.seconds && units[i.id] === "min" ? Math.round(Number(raw) * 60000) / 1000 : Number(raw);
 }
-// "tighter", "looser" or "same" for a value against a reference (D38), as compare() on the
-// server: from the value that turns a rule off any other value is stricter, back to it looser
-function direction(inp, ref, v) {
+const against = (i) => closed() ? i.setting : i.ceiling;
+// "tighter", "looser" or "same", as compare() on the server (D38): from the value that turns a rule off any other is stricter
+function direction(i, ref, v) {
   if (v === ref) return "same";
-  if (inp.off != null && (v === inp.off || ref === inp.off)) return v === inp.off ? "looser" : "tighter";
-  return (v < ref) === (inp.tighter === "lower") ? "tighter" : "looser";
+  if (isOff(i, v) || isOff(i, ref)) return isOff(i, v) ? "looser" : "tighter";
+  return (v < ref) === (i.tighter === "lower") ? "tighter" : "looser";
 }
+const startAt = () => { const s = draft.start ?? fixed(); return s !== null && isTime(s) ? s : null; };
+function words(list) { return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`; }
 
-// the settings lock (D105): without it a value may be looser than the settings or the plan in force
-const isLocked = () => plan.locked !== false;
-
-// ---- rows
-function field(inp, name) {
-  const style = `style="width:${inp.width || 96}px"`;
-  if (inp.format === "time") {
-    return `<wa-input data-id="start" label="${esc(name)}, start" value="${esc(inp.value)}" placeholder="first entry"${inp.disabled ? " disabled" : ""} ${style}></wa-input>`;
+// a row as the trader reads it: {text, look, bad, use, kind}; the menu and the bar count from the same answer
+function status(row) {
+  if (row.key === "start") {
+    const what = words(row.counts), counts = `${what[0].toUpperCase()}${what.slice(1)} ${row.counts.length > 1 ? "count" : "counts"} from`;
+    if (draft.start === null && fixed() === null) return {text: `${counts} your first trade`};
+    const s = draft.start ?? fixed();
+    if (!isTime(s)) return {text: "A time of day, for example 19:30", look: "is-bad", bad: true};
+    const there = toNewYork(s), asRules = s.padStart(5, "0") === fixed();
+    return {text: (there === s.padStart(5, "0") ? `${counts} this time` : `${there} in New York`) + (asRules ? ", as in your rules" : "")};
   }
-  if (inp.format === "seconds") {
-    return `<wa-input data-id="${esc(inp.id)}" label="${esc(name)}, countdown" value="${esc(dur(inp.value))}" ${style}></wa-input>`;
+  let loose = false, tight = false;
+  for (const i of row.inputs) {
+    const v = draft.v[i.id], way = typeof v === "number" ? direction(i, against(i), v) : "";
+    const wrong = way === "same" || isOff(i, v) ? "" : badNumber(i, v);  // a number that is in the rules is left alone
+    if (wrong) return {text: wrong, look: "is-bad", bad: true};
+    loose ||= way === "looser";
+    tight ||= way === "tighter";
   }
-  const start = inp.prefix ? `<span slot="start">${esc(inp.prefix)}</span>` : "";
-  return `<wa-number-input data-id="${esc(inp.id)}" label="${esc(name)}" value="${esc(inp.value)}" min="0" without-steppers ${style}>${start}</wa-number-input>`;
+  const want = row.inputs.map((i) => show(i, against(i))).join(", "), start = startAt(), [a, b] = row.inputs.map((i) => draft.v[i.id]);
+  if (loose && locked() && !closed()) return {text: `Looser than ${who()}, ${want}.`, look: "is-bad", bad: true, use: true};
+  if (loose) return {text: `Looser than ${who()}, ${want}.${closed() ? "" : " The day report will say so."}`, look: "is-loose", kind: "looser"};
+  const tail = !start ? "" : row.key === "session" ? ` · until ${later(start, a)} your time`
+    : row.key === "break" ? ` · ${later(start, a)}–${later(start, a + b)} your time` : "";
+  if (tight) return {text: row.inputs.every((i) => isOff(i, against(i))) ? "For today only: your rules have no number here" : `Stricter than ${who()}, ${want}${tail}`, look: "is-set", kind: "stricter"};
+  return {text: (row.inputs.some((i) => isOff(i, draft.v[i.id])) ? "No number in your rules: you can set one for today" : `As in ${whose()}`) + tail};
 }
+const wrongRow = () => plan.rows.find((r) => status(r).bad);
+const count = (kind) => plan.rows.filter((r) => status(r).kind === kind).length;
+const some = (n) => `${n} ${n === 1 ? "number" : "numbers"}`;
+const editedRows = () => plan.rows.filter((r) => r.key === "start" ? draft.start !== base.start : r.inputs.some((i) => draft.v[i.id] !== base.v[i.id])).length;
+const editedState = () => entered() ? 0 : QUESTIONS.filter(([k]) => (draft.state[k] ?? null) !== (base.state[k] ?? null)).length;
+const editedMarkets = () => own() && !same(draft.markets, base.markets);
+const changes = () => editedRows() + editedState() + (editedMarkets() ? 1 : 0);
 
-function renderRows() {
-  const cap = isLocked() ? "Ceiling · " : "Against ";
-  const head = cap + (plan.entered ? "today's plan" : "your settings");
-  let html = `<div class="tb-pr is-head"><span>Rule</span><span>Today</span><span>${head}</span><span></span></div>`;
-  if (!plan.rows.length) html += '<div class="tb-pr"><div class="tb-pr-name">No numbers to plan</div><div class="tb-pr-val">None of your rules in force has a value the plan can set.</div><div></div><div></div></div>';
-  plan.rows.forEach((row, r) => {
-    const val = row.parts.map(p => typeof p === "number" ? field(row.inputs[p], row.name) : `<span class="unit">${esc(p)}</span>`).join("");
-    html += `<div class="tb-pr" role="group" aria-label="${esc(row.name)}" data-row="${r}"><div class="tb-pr-name">${esc(row.name)}</div>
-      <div class="tb-pr-val">${val}</div><div class="tb-pr-ceil">${esc(row.ceiling_text)}</div><div class="tb-pr-note" data-note></div></div>`;
-  });
-  $("rows").innerHTML = html;
-  $("rows").querySelectorAll("wa-input, wa-number-input").forEach(el => el.addEventListener("input", check));
+// ---- the sections
+function field(row, i, word) {
+  if (closed()) return `<span class="val">${esc(show(i, draft.v[i.id]))}</span>`;
+  const name = [row.name, word, i.unit].filter(Boolean).join(", "), box = i.seconds ? "span" : "label";
+  return `<${box} class="in${i.seconds ? " has-unit" : ""}">${i.prefix ? `<em>${esc(i.prefix)}</em>` : ""}<input data-n="${esc(i.id)}" value="${esc(shown(i))}"`
+    + ` inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="${esc(name)}" aria-describedby="s-${esc(row.key)}"${i.off != null ? ' placeholder="none"' : ""}>`
+    + `${i.seconds ? `<i data-unit="${esc(i.id)}"></i>` : i.unit ? `<em>${esc(i.unit)}</em>` : ""}</${box}>`;
 }
-// "Use $50": the values above their ceiling take the ceiling
-$("rows").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-use]");
-  if (!b || !plan) return;
-  const ids = b.dataset.use.split(" ");
-  for (const row of plan.rows) for (const inp of row.inputs) {
-    if (!ids.includes(inp.id)) continue;
-    const box = inputEl(inp.id);
-    if (box) box.value = inp.format === "seconds" ? dur(inp.ceiling) : String(inp.ceiling);
-  }
-  check();
-  const first = inputEl(ids[0]);
-  if (first) first.focus();
-});
-
-function inputEl(id) { return $("rows").querySelector(`[data-id="${CSS.escape(id)}"]`); }
-function raw(inp) {  // the typed value; before Web Awesome upgrades the field, the value from the server
-  const box = inputEl(inp.id);
-  if (box && box.value != null) return box.value;
-  return inp.format === "seconds" ? dur(inp.value) : inp.value;
+function startField() {
+  const s = draft.start ?? fixed();
+  if (entered() || closed()) return s === null ? '<span class="val is-word">first trade</span>' : `<span class="val">${esc(s)}</span><span>your time</span>`;
+  const box = `<span class="pr"><label class="in is-time"><input data-start value="${esc(s)}" placeholder="19:30" maxlength="5" autocomplete="off" aria-label="Session start" aria-describedby="s-start"></label><span>your time</span></span>`;
+  if (fixed() !== null) return box;  // the rules have a time: the plan can move it, not take it away
+  return `<div class="seg" role="group" aria-label="Session start"><button type="button" data-from="first" aria-pressed="${s === null}">first trade</button>`
+    + `<button type="button" data-from="time" aria-pressed="${s !== null}">a fixed time</button></div>${s === null ? "" : box}`;
 }
+const line = (r) => `<div class="r" data-row="${esc(r.key)}"><div class="n"><b>${esc(r.name)}</b><small id="s-${esc(r.key)}"></small></div>`
+  + `<div class="f${r.key === "start" ? " time" : r.words.length ? " two" : ""}">${r.key === "start" ? startField()
+    : r.inputs.map((i, n) => r.words.length ? `<span class="pr"><span>${esc(r.words[n])}</span>${field(r, i, r.words[n])}</span>` : field(r, i)).join("")}</div></div>`;
 
-// read every value, mark the rows above their ceiling, write the notes; true when Start may go
-function check() {
-  if (!plan) return false;
-  let fine = true;
-  const values = {};
-  plan.rows.forEach((row, r) => {
-    const el = $("rows").querySelector(`[data-row="${r}"]`);
-    const note = el.querySelector("[data-note]");
-    let problem = "", stricter = "", looser = false;
-    const over = [];  // the inputs looser than their ceiling: "Use" sets them to it
-    for (const inp of row.inputs) {
-      const got = parse(inp, raw(inp));
-      if (got.bad) { problem = got.bad; continue; }
-      values[inp.id] = got.value;
-      if (inp.format === "time") continue;
-      if (!isLocked() && direction(inp, inp.ceiling, got.value) === "looser") {
-        looser = true;
-      } else if (direction(inp, inp.ceiling, got.value) === "looser") {
-        over.push(inp);
-        // what today allows, and when a looser value can apply; no way around the lock is offered
-        problem = plan.entered
-          ? `Today ${row.ceiling_text}: the plan saved at the first entry. A looser value applies from the next trading day.`
-          : `Today ${row.ceiling_text}: your settings. A looser setting applies from the next trading day.`;
-      } else if (row.inputs.length === 1) {
-        if (inp.off != null && inp.ceiling === inp.off && got.value !== inp.off) {
-          stricter = "Off in your settings: the plan turns it on for today.";
-        } else if (inp.prev != null && direction(inp, inp.prev, got.value) === "tighter") {
-          const whose = plan.source === "yesterday" ? "yesterday's" : "the last plan's";
-          stricter = `Stricter than ${whose} ${show(inp, inp.prev)}.`;
-        } else if (direction(inp, inp.ceiling, got.value) === "tighter") {
-          stricter = `Stricter than ${show(inp, inp.ceiling)}.`;
-        }
-      }
-    }
-    el.classList.toggle("is-over", !!problem);
-    if (problem) {
-      fine = false;
-      note.className = "tb-pr-msg";
-      // one value names itself ("Use $50"); a row of several, like the pause, takes the row's ceiling
-      const own = row.inputs.filter(i => i.format !== "time").length;  // the start time has no ceiling
-      let use = "Use the ceiling";
-      if (own === 1) {  // the unit the row writes after its field: "Use 120 min", "Use 3 trades"
-        const shown = show(over[0], over[0].ceiling);
-        const after = row.parts[row.parts.indexOf(row.inputs.indexOf(over[0])) + 1];
-        const unit = typeof after === "string" && after.length <= 8 && !/[$R]|off/.test(shown) ? ` ${after}` : "";
-        use = `Use ${shown}${unit}`;
-      }
-      const button = over.length
-        ? ` <button type="button" class="tb-pr-use" data-use="${esc(over.map(i => i.id).join(" "))}">${esc(use)}</button>` : "";
-      note.innerHTML = `${LOCK}<span>${esc(problem)}${button}</span>`;
-      return;
-    }
-    if (looser) {  // allowed, and said where the day is read again
-      stricter = plan.entered ? "Looser than today's plan: it goes on the day's record. A limit already reached stays."
-        : "Looser than your settings: it goes on the day's record.";
-    }
-    note.className = "tb-pr-note";
-    note.innerHTML = (looser ? "" : rowNote(row, values)) || esc(stricter || row.note);
-  });
-  actions(fine);
-  return fine;
-}
-
-const hhmm = (start, minutes) => {
-  const [h, m] = start.split(":").map(Number);
-  const t = ((h * 60 + m + minutes) % 1440 + 1440) % 1440;
-  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+const PANE = {
+  numbers() {
+    const mark = plan.marked, note = plan.last_note, any = plan.rows.length;
+    const lead = !any ? 'None of your rules has a number yet. <a href="../#rules">Set them in Rules</a>' : closed() ? "What held today."
+      : `For today only. ${locked() ? `Each can equal ${who()} or be stricter.` : `The settings lock is off: a number may also be looser than ${who()}.`}`;
+    return (mark && !entered() && !closed() ? `<section class="say is-limit">${LIMIT}<div><b>Yesterday ${esc(mark.reason)}</b><p>Today is marked: ${esc(mark.consequence)}.</p></div></section>` : "")
+      + (entered() && locked() && any && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>A looser one waits for the next trading day${demo() ? "" : `, ${mine(plan.next_start_ms)} your time`}.</p></div></section>` : "")
+      + (note && !planned() && !entered() && !closed() ? `<section class="say is-note"><p>From your last check-out, ${esc(note.weekday)}</p><q>${esc(note.note)}</q></section>` : "")
+      + `<section class="card list"><h2 tabindex="-1">Numbers</h2><p class="lead">${lead}</p>${plan.rows.map(line).join("")}</section>`;
+  },
+  state() {
+    const fast = entered() || closed();
+    return `<section class="card list"><h2 tabindex="-1">State</h2><p class="lead">${fast ? "Your answers before the first entry." : "Optional, one tap each. Between two lines take the lower one."} No answer changes a number.</p>${
+      QUESTIONS.map(([key, name, when, lines]) => {
+        const v = draft.state[key], is = !fast && open === key;
+        const head = `<span><b>${name}</b><small>${v ? lines[5 - v] : when}</small></span><span class="v${v ? "" : " no"}">${v || (fast ? "not answered" : "")}</span>`;
+        return `<div class="o${is ? " open" : ""}">${fast ? `<div class="oh">${head}</div>` : `<button type="button" class="oh" data-open="${key}" aria-expanded="${is}">${head}${CHEVRON}</button>`}${
+          is ? `<div class="os" role="group" aria-label="${name}">${lines.map((text, n) => `<button type="button" class="op" data-q="${key}" data-v="${5 - n}" aria-pressed="${v === 5 - n}"><i>${5 - n}</i><span>${text}</span></button>`).join("")}</div>` : ""}</div>`;
+      }).join("")}</section>`;
+  },
+  markets: () => `<section class="card"><h2 tabindex="-1">Markets</h2><p class="lead">Up to ${plan.markets.max}. ${live() ? "The prices of a market you add are recorded from the moment you save"
+    : "Their prices are recorded from the start of the session"}. A market you did not choose is recorded from a few seconds after your first entry in it.</p>`
+    + `<div class="cs" id="chosen"></div><label class="in fd"><input id="find" placeholder="Find a market" autocomplete="off" spellcheck="false" aria-label="Find a market" value="${esc(find)}"></label>`
+    + '<div class="ms" id="offered"></div><p class="mt" id="more" role="status"></p></section>',
 };
-const REST = "Past midnight NY it keeps its deadline; a new session starts 4 hours after your last trade closes.";
-function rowNote(row, values) {
-  const start = values.start;
-  if (row.key === "session") {
-    const length = row.inputs[1] ? values[row.inputs[1].id] : null;
-    const until = start && length != null ? `Until <span class="m">${hhmm(start, length)}</span>. ` : "";
-    if (plan.entered) return until + (start ? "The start can't move after the first entry." : "The session counts from the first entry. " + REST);
-    return until + (start ? "The session, its break and warm-up count from this time."
-      : "No start time: the session, its break and warm-up count from the first entry. " + REST);
-  }
-  if (row.key === "break") {
-    const after = values[row.inputs[0].id], length = values[row.inputs[1].id];
-    if (start) { const b = hhmm(start, after); return `<span class="m">${b}–${hhmm(b, length)}</span>, then until “I'm back”.`; }
-    return `${num(after)} min after the first entry, then until “I'm back”.`;
-  }
-  return "";
+const sections = () => [["numbers", "Numbers"], ["state", "State"], ...(own() && !closed() ? [["markets", "Markets"]] : [])];
+
+const symbol = (m) => plan.markets.choices.find((c) => c.market === m)?.symbol || m.split(":")[1];
+function drawMarkets() {
+  if (at !== "markets") return;
+  const {choices, max, volumes} = plan.markets, full = draft.markets.length >= max, f = find.trim().toUpperCase();
+  const rest = choices.filter((c) => !draft.markets.includes(c.market) && c.symbol.toUpperCase().includes(f)), part = f ? rest : rest.slice(0, SHOWN);
+  const have = f ? draft.markets.map(symbol).filter((s) => s.toUpperCase().includes(f)) : [], more = rest.length - part.length;
+  // the row of the chosen ones stays when it is empty: without it the list would jump at the first choice
+  $("chosen").innerHTML = draft.markets.map((m) => `<span class="chip">${esc(symbol(m))}<button type="button" data-off="${esc(m)}" aria-label="Remove ${esc(symbol(m))}">×</button></span>`).join("")
+    || '<span class="none">No market chosen yet.</span>';
+  $("offered").innerHTML = part.map((c) => `<button type="button" class="mo" data-on="${esc(c.market)}"${full ? " disabled" : ""}>${esc(c.symbol)}<small>${esc(c.provider)}</small></button>`).join("");
+  const recent = part.some((c) => c.recent), order = !volumes ? recent ? "Your recent markets first. " : ""
+    : recent ? "Your recent markets, then the most traded in the last 24 hours. " : "Most traded in the last 24 hours. ";
+  $("more").textContent = !choices.length ? "The firm's market list is not read yet: it comes with the recorder's first minutes."
+    : f && !rest.length ? have.length ? `${words(have)} ${have.length > 1 ? "are" : "is"} chosen already.` : "No market with this name."
+    : full ? `${max} of ${max}. Remove one to choose another.` : f ? "" : order + (more ? `${more} more: type a name to find one.` : "");
 }
 
-// ---- state scales
-function renderScales() {
-  $("scales").innerHTML = SCALES.map(s => `<fieldset class="tb-scale is-anchored"><legend>${esc(s.legend)}</legend><div class="tb-opts">${
-    s.opts.map((t, i) => `<button type="button" class="tb-opt" data-scale="${s.key}" data-n="${5 - i}" aria-pressed="${state[s.key] === 5 - i}"><span class="n">${5 - i}</span><span>${esc(t)}</span></button>`).join("")
-  }</div>${s.ends ? `<div class="tb-ends">${esc(s.ends)}</div>` : ""}</fieldset>`).join("");
-  $("scales").querySelectorAll(".tb-opt").forEach(b => b.addEventListener("click", () => {
-    const k = b.dataset.scale, n = Number(b.dataset.n);
-    state[k] = state[k] === n ? null : n;  // a second tap takes the answer back
-    $("scales").querySelectorAll(`[data-scale="${k}"]`).forEach(x => x.setAttribute("aria-pressed", String(state[k] === Number(x.dataset.n))));
-  }));
+// ---- what the day is now, in one phrase under the title
+function phrase() {
+  const screen = ' <a href="../dashboard/">Open the session screen</a>';
+  if (over() && plan.closed_ms == null) return '<b>The recorded day is over.</b> Replay it from <a href="../">Overview</a> to set a plan.';
+  if (closed()) return `<b>${plan.closed_by_limit ? "A limit ended the day" : "You ended the day"} at ${ny(plan.closed_ms)}.</b> `
+    + (demo() ? 'Replay it from <a href="../">Overview</a> to plan it again.' : `The next plan opens with the new trading day, ${mine(plan.next_start_ms)} your time.`);
+  if (said) return said + (live() ? screen : "");
+  const saved = planned() && `lan saved at ${ny(plan.saved_ms)}`, entry = entered() && `irst entry at ${ny(plan.first_fill_ms)}`;
+  if (entered()) return !planned() ? `<b>F${entry}, without a plan.</b> You can still set one for the rest of the day.`
+    : `<b>${plan.first_fill_ms < plan.saved_ms ? `F${entry}, p${saved}` : `P${saved}, f${entry}`}.</b>${screen}`;
+  if (none()) return `<b>No session today, noted at ${ny(plan.no_session_ms)}.</b> If you trade after all, start from here.`
+    + (Object.values(draft.state).some(Boolean) ? " Your answers under State are kept." : "");
+  if (planned()) return `<b>P${saved}.</b> You can still change it until your first entry.${live() ? screen : ""}`;
+  return `<b>No plan yet today.</b>${!plan.rows.length ? "" : ` The numbers are ${{yesterday: "from yesterday's plan", last: `from the plan of ${esc(plan.last_day)}`}[plan.source] || "those in your rules"}.`}`;
 }
 
-// ---- actions
-function actions(fine) {
-  const box = $("actions");
-  const back = '<wa-button id="toSession" variant="neutral" appearance="filled" pill size="large" href="../dashboard/">Back to the session</wa-button>';
-  if (!plan.recording && plan.site) {
-    // the website's demo after its recorded day: a plan waits for the replay (stage H3 part C)
-    box.innerHTML = `<span class="tb-note">The recorded day is over. Replay it from the app page to set a plan.</span><a href="../">Back to the app page</a>`;
-  } else if (!plan.recording) {
-    // after the day's first entry "No session today" no longer fits: the day had a session
-    // on a marked day it comes first, as the main button (stage 10c part B)
-    const restFirst = !!plan.marked && !plan.entered;
-    const look = main => `variant="neutral" appearance="${main ? "accent" : "filled"}" pill size="large"`;
-    const none = plan.entered ? "" : `<wa-button id="none" ${look(restFirst)}>No session today</wa-button>`;
-    const bare = !!plan.markets && !chosen.length;  // a session with no market: prices only for positions
-    const startLabel = !plan.markets ? "Start with this plan" : bare ? "Start without markets" : "Start session";
-    const go = `<wa-button id="go" ${look(!restFirst)}${fine ? "" : " disabled"}>${startLabel}</wa-button>`;
-    const note = !fine ? "Start waits until every value is within its ceiling; “Use” sets it there."
-      : bare ? "No market chosen: prices of a market start a few seconds after your first entry in it. Pick your markets above to have them before."
-      : plan.entered ? "Saved values apply at once." : "“No session today” is a valid answer and counts as a kept day.";
-    // the website's own recording opens this page first on a day with no plan (D79): the screen stays one link away
-    const away = plan.markets && !plan.entered ? '<a href="../dashboard/">Look at the session screen first</a>' : '<a href="../">Back to the app page</a>';
-    box.innerHTML = `${restFirst ? none + go : go + none}<span class="tb-note">${note}</span>${away}`;
-    $("go").addEventListener("click", () => save(true));
-    if ($("none")) $("none").addEventListener("click", noSession);
-  } else {
-    const label = plan.entered && isLocked() ? "Save the stricter plan" : "Save the plan";
-    box.innerHTML = `<wa-button id="go" variant="neutral" appearance="accent" pill size="large"${fine ? "" : " disabled"}>${label}</wa-button>${back}
-      <span class="tb-note">${fine ? "Saved values apply at once." : "Saving waits until every value is within the ceiling."}</span>`;
-    $("go").addEventListener("click", () => save(false));
+// ---- the bar at the lower edge: the start before the session, the save during it
+const button = (text, act, main, off) => `<button type="button" class="b${main ? " main" : ""}" data-do="${act}"${off || busy ? " disabled" : ""}>${text}</button>`;
+function barText() {
+  if (closed()) return "";
+  const wrong = wrongRow(), n = changes(), prices = own() && draft.markets.length ? `Prices: ${esc(draft.markets.map(symbol).join(", "))}` : "";
+  const stop = failed ? `<b>${esc(failed)}</b>` : wrong
+    ? `<b>${esc(wrong.name)} ${status(wrong).use ? `is looser than ${who()}` : "needs a value"}</b><button type="button" class="ln" data-show="${esc(wrong.key)}">Show</button>` : "";
+  if (!live()) {
+    const tight = count("stricter"), loose = count("looser"), start = program() ? "Start recording" : "Start session", rest = !!plan.marked && !entered();
+    const about = !numbers().length ? "No numbers for today" : loose ? `${some(loose)} looser than ${whose()}${tight ? `, ${tight} stricter` : ""}`
+      : tight ? `${some(tight)} stricter than ${whose()}` : `Numbers as in ${whose()}`;
+    const then = !own() ? "Recording starts with this plan." : prices || 'No market chosen: prices start with your first entry. <a href="#markets">Choose markets</a>';
+    const no = none() || entered() ? "" : button("No session today", "none", rest);
+    return `<p>${stop || `<b>${about}</b>${then}`}</p><div class="bs">${rest ? button(start, "start", !no, !!wrong) + no : no + button(start, "start", true, !!wrong)}</div>`;
   }
+  if (!n && planned() && !failed) return "";
+  const how = !planned() ? (demo() && !entered() ? "The recorded day goes on while you plan." : "The plan holds from the moment you save it.") + (prices ? ` ${prices}.` : "")
+    : `${n === 1 ? "It applies" : "They apply"} at once.${entered() && locked() && editedRows() ? " A stricter number can't be loosened today." : editedRows() && count("looser") ? " The day report will say what is looser." : ""}`;
+  return `<p>${stop || `<b>${planned() ? `${n} ${n === 1 ? "change" : "changes"}` : "No plan saved yet"}</b>${how}`}</p><div class="bs">`
+    + `${n && planned() ? button("Undo", "undo") : ""}${n || !planned() ? button(n && planned() ? "Save" : "Save the plan", "save", true, !!wrong) : ""}</div>`;
 }
 
-function body(record) {
-  const rules = {};
-  let start = null;
-  for (const row of plan.rows) for (const inp of row.inputs) {
-    const got = parse(inp, raw(inp));
-    if (inp.format === "time") { start = got.value ?? null; continue; }
-    (rules[inp.rule] ||= {})[inp.param] = got.value;
+// ---- drawing. While the trader types, nodes are updated and never rebuilt, so the cursor and a press are not lost
+const put = (node, html) => { if (node.drawn !== html) node.innerHTML = node.drawn = html; };
+function update() {
+  put($("sub"), phrase());
+  if (at === "numbers") for (const r of plan.rows) {
+    const row = document.querySelector(`[data-row="${CSS.escape(r.key)}"]`), s = status(r), small = row.querySelector("small");
+    small.className = s.look || "";
+    put(small, esc(s.text) + (s.use ? ` <button type="button" class="ln" data-use="${esc(r.key)}">Use ${r.inputs.length > 1 ? "them" : esc(show(r.inputs[0], against(r.inputs[0])))}</button>` : ""));
+    row.querySelectorAll(".in").forEach((box, n) => {
+      const i = r.inputs[n], v = i && draft.v[i.id];
+      const wrong = !!s.bad && (!i || (direction(i, against(i), v) !== "same" && !!badNumber(i, v)) || (s.use && direction(i, against(i), v) === "looser"));
+      box.classList.toggle("bad", wrong);
+      box.querySelector("input").setAttribute("aria-invalid", wrong);
+      const list = box.querySelector("wa-select");
+      if (list && list.value !== unit(i)) list.value = unit(i);
+    });
   }
-  const out = {rules, state: {...state}, record};
-  if (!plan.entered) out.start = start;
-  if (record && plan.markets) out.markets = [...chosen];
-  return out;
+  const wrong = wrongRow(), loose = count("looser"), tight = count("stricter");
+  const figure = {numbers: wrong ? ["check", "bad"] : loose ? [`${loose} looser`, "loose"] : tight ? [`${tight} stricter`, "set"] : ["", ""],
+    state: [`${Object.values(draft.state).filter(Boolean).length}/3`, ""], markets: own() ? [`${draft.markets.length}/${plan.markets.max}`, ""] : null};
+  const parts = sections();
+  put($("nav"), parts.map(([k, name]) => `<a href="#${k}">${name}<i></i></a>`).join(""));
+  [...$("nav").children].forEach((a, n) => {
+    const [k] = parts[n], [text, look] = figure[k];
+    if (k === at) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    a.lastElementChild.textContent = text;
+    a.lastElementChild.className = look;
+  });
+  const bar = barText();
+  $("bar").hidden = !bar;
+  put($("bar"), bar);
+}
+const toCurrent = TbRules.menu($("nav"));
+function draw() {
+  if (!sections().some(([k]) => k === at)) at = "numbers";
+  $("pane").innerHTML = PANE[at]();
+  for (const spot of $("pane").querySelectorAll("[data-unit]")) {
+    const i = inputs().find((x) => x.id === spot.dataset.unit), list = choice([["s", "s"], ["min", "min"]], unit(i));
+    list.classList.add("unit");
+    list.label = `${plan.rows.find((r) => r.inputs.includes(i)).name}, unit`;
+    list.addEventListener("change", () => {  // the number stays as typed: 10 s becomes 10 min
+      if (list.value === unit(i)) return;
+      const text = shown(i);
+      units[i.id] = list.value;
+      typed(i, text);
+      edited();
+    });
+    spot.replaceWith(list);
+  }
+  update();
+  drawMarkets();
+  toCurrent();
+}
+function edited() { failed = ""; update(); }
+function go(section) {
+  at = section;
+  draw();
+  $("pane").querySelector("h2").focus({preventScroll: true});
+  scrollTo(0, 0);
 }
 
-// ---- the session's markets (the website's own recording, stage H4 part C3)
-let chosen = [];
+// ---- typing and pressing
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (!plan) return;
+  if (t.dataset.n) {
+    typed(inputs().find((i) => i.id === t.dataset.n), t.value);
+    t.parentNode.classList.toggle("typed", t.parentNode.classList.contains("has-unit") && /\d\s*[a-z]+\s*$/i.test(t.value));
+    edited();
+  } else if ("start" in t.dataset) {
+    const s = t.value.trim();
+    draft.start = isTime(s) && s.padStart(5, "0") === fixed() ? null : isTime(s) ? s.padStart(5, "0") : s;
+    edited();
+  } else if (t.id === "find") { find = t.value; drawMarkets(); }
+});
+document.addEventListener("change", (e) => {  // the field is left: 120 s reads 2 min, 1.5 min reads 90 s, as everywhere
+  const t = e.target;
+  if (!plan) return;
+  if (t.dataset?.n) {
+    const i = inputs().find((x) => x.id === t.dataset.n);
+    if (typeof draft.v[i.id] === "number") delete units[i.id];
+    t.value = shown(i);
+    t.parentNode.classList.remove("typed");
+    update();
+  } else if (t.dataset && "start" in t.dataset) t.value = draft.start ?? fixed();
+});
+const focus = (selector) => { const to = $("pane").querySelector(selector); to?.focus({preventScroll: true}); return to; };
+document.addEventListener("click", (e) => {
+  if (!plan) return;
+  const on = (name) => e.target.closest(`[data-${name}]`);
+  let b;
+  if ((b = e.target.closest("#nav a, #bar a[href='#markets']"))) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;  // a tab of its own opens at the section
+    e.preventDefault();
+    history.replaceState(null, "", b.hash);
+    if (b.closest("#bar")) return go("markets");
+    at = b.hash.slice(1);
+    draw();
+  } else if ((b = on("show"))) {
+    if (at !== "numbers") { at = "numbers"; draw(); }
+    const box = document.querySelector(`[data-row="${CSS.escape(b.dataset.show)}"] .in.bad input`);
+    box.scrollIntoView({block: "center"});
+    box.focus({preventScroll: true});
+  } else if ((b = on("use"))) {  // the values looser than what holds take it
+    const row = plan.rows.find((r) => r.key === b.dataset.use);
+    for (const i of row.inputs) if (direction(i, against(i), draft.v[i.id]) !== "tighter") { draft.v[i.id] = against(i); delete units[i.id]; }
+    failed = "";
+    draw();
+    focus(`[data-row="${CSS.escape(row.key)}"] input`);
+  } else if ((b = on("from"))) {
+    const to = b.dataset.from;
+    draft.start = to === "first" ? null : draft.start ?? base.start ?? mine(Date.now() + skew);
+    failed = "";
+    draw();
+    focus(to === "time" ? "[data-start]" : "[data-from=first]")?.select?.();
+  } else if ((b = on("open"))) {
+    open = open === b.dataset.open ? "" : b.dataset.open;
+    draw();
+    focus(`[data-open=${b.dataset.open}]`);
+  } else if ((b = on("q"))) {
+    const key = b.dataset.q, v = Number(b.dataset.v), again = draft.state[key] === v;  // a second tap takes the answer back
+    draft.state[key] = again ? null : v;
+    open = again ? key : QUESTIONS.find(([k]) => !draft.state[k])?.[0] || "";
+    failed = "";
+    draw();
+    focus(`[data-open=${open || key}]`);
+  } else if ((b = on("off"))) {
+    const place = draft.markets.indexOf(b.dataset.off), next = draft.markets[place + 1] ?? draft.markets[place - 1];
+    draft.markets = draft.markets.filter((m) => m !== b.dataset.off);
+    marketsChanged();
+    focus(next ? `[data-off="${CSS.escape(next)}"]` : `[data-on="${CSS.escape(b.dataset.off)}"]`) || focus("h2");
+  } else if ((b = on("on"))) {
+    // the second press of a double click would fall on the market that took this one's place
+    if (e.detail > 1 || draft.markets.length >= plan.markets.max) return;
+    draft.markets.push(b.dataset.on);
+    find = $("find").value = "";
+    marketsChanged();
+    focus(`[data-off="${CSS.escape(b.dataset.on)}"]`);  // not the search: a phone would open its keyboard
+  } else if ((b = on("do"))) {
+    ({undo, none: noSession, start: () => save(true), save: () => save(false)})[b.dataset.do]();
+  }
+});
+
 // the markets picked before the start, kept over a reload of the page (a visit to the rules)
-const draftKey = () => `tb-markets-${plan.day}`;
-function readDraft() {
-  try { const d = JSON.parse(sessionStorage.getItem(draftKey())); return Array.isArray(d) ? d : null; } catch (e) { return null; }
-}
-function keepDraft() {
-  try { sessionStorage.setItem(draftKey(), JSON.stringify(chosen)); } catch (e) { /* private mode: not kept */ }
-}
-function dropDraft() { try { sessionStorage.removeItem(draftKey()); } catch (e) { /* nothing kept */ } }
+const kept = () => `tb-markets-${plan.day}`;
+function readKept() { try { const d = JSON.parse(sessionStorage.getItem(kept())); return Array.isArray(d) ? d : null; } catch (e) { return null; } }
 function marketsChanged() {
-  if (!plan.markets.on) keepDraft();
-  renderMarkets();
-  if (!plan.recording) check();  // the Start button's label follows the choice
+  try { if (!plan.recording) sessionStorage.setItem(kept(), JSON.stringify(draft.markets)); } catch (e) { /* private mode: not kept */ }
+  drawMarkets();
+  edited();
 }
-function renderMarkets() {
-  const mk = plan.markets;
-  $("marketsCard").hidden = !mk || (plan.recording && !mk.on);
-  if ($("marketsCard").hidden) return;
-  const changed = mk.on && (chosen.length !== mk.chosen.length || chosen.some((m, i) => m !== mk.chosen[i]));
-  $("mkSave").hidden = !mk.on;
-  if (mk.on) {
-    $("mkSave").innerHTML = `<wa-button id="mkGo" variant="neutral" appearance="accent" pill${changed ? "" : " disabled"}>Save markets</wa-button>`
-      + `<span class="tb-note">${changed ? "The session goes on; prices switch to the new markets." : "The session's markets now."}</span>`;
-    $("mkGo").addEventListener("click", saveMarkets);
-  }
-  $("mkMax").textContent = mk.max;
-  const name = m => (mk.choices.find(c => c.market === m) || {}).symbol || m.split(":")[1];
-  $("mkChosen").innerHTML = chosen.length
-    ? chosen.map(m => `<button type="button" class="tb-mk-chip" data-m="${esc(m)}" title="Remove">${esc(name(m))}</button>`).join("")
-    : '<span class="tb-mk-none">No market chosen yet.</span>';
-  const find = ($("mkFind").value || "").trim().toUpperCase();
-  const full = chosen.length >= mk.max;
-  const rest = mk.choices.filter(c => !chosen.includes(c.market) && (!find || c.symbol.toUpperCase().includes(find)));
-  $("mkList").innerHTML = mk.choices.length ? rest.map(c => `<button type="button" class="tb-mk-opt" data-m="${esc(c.market)}"${full ? " disabled" : ""}>${esc(c.symbol)} <span class="v">${esc(c.provider)}</span></button>`).join("")
-    : '<span class="tb-mk-none">The firm\'s market list is not read yet: it comes with the recorder\'s first minutes.</span>';
-}
-$("mkChosen").addEventListener("click", e => {
-  const b = e.target.closest("[data-m]");
-  if (b) { chosen = chosen.filter(m => m !== b.dataset.m); marketsChanged(); }
-});
-$("mkList").addEventListener("click", e => {
-  const b = e.target.closest("[data-m]");
-  if (b && !b.disabled && chosen.length < plan.markets.max) { chosen.push(b.dataset.m); marketsChanged(); }
-});
-$("mkFind").addEventListener("input", renderMarkets);
 
+// ---- saving
 async function post(path, data) {
   try {
     const r = await fetch(path, {method: "POST", cache: "no-store",
-      headers: {"Content-Type": "application/json", "X-Blackbox": "1"}, body: JSON.stringify(data || {})});
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"}, body: JSON.stringify(data)});
     return await r.json();
   } catch (e) {
-    return {ok: false, message: "The program does not answer: is its window still open?"};
+    return {ok: false, message: program() ? "The program does not answer: is its window still open?" : "The website does not answer. Try again."};
   }
 }
-function say(ok, text) { $("msg").textContent = text || ""; $("msg").className = "msg" + (ok ? "" : " is-bad"); }
-
-async function save(record) {
-  if (busy || !check()) return;
-  busy = true;
-  const r = await post("../api/plan/save", body(record));
-  busy = false;
-  say(r.ok, r.message);
-  if (r.ok && record) { dropDraft(); location.href = "../dashboard/"; }
-  else if (r.ok) load();
+function body(record) {
+  const rules = {};
+  for (const i of inputs()) (rules[i.rule] ||= {})[i.param] = draft.v[i.id];
+  const out = {rules, state: draft.state, record};
+  if (!entered()) out.start = draft.start === null ? null : toNewYork(draft.start);  // after the entry it can't move
+  if (own() && (record || editedMarkets())) out.markets = draft.markets;
+  return out;
 }
-
-async function saveMarkets() {
-  if (busy) return;
+async function save(start) {
+  if (busy || wrongRow()) return;
+  const record = start || (own() && !plan.recording);  // a plan after an entry starts the session too, with its markets
+  const markets = !record && planned() && !editedRows() && !editedState(), sent = copy(draft);
   busy = true;
-  const r = await post("../api/plan/markets", {markets: [...chosen]});
+  failed = "";
+  update();
+  const r = await post(markets ? "../api/plan/markets" : "../api/plan/save", markets ? {markets: draft.markets} : body(record));
   busy = false;
-  say(r.ok, r.message);
-  if (r.ok) load();
+  if (!r.ok) {  // the day may have moved on: an entry, the close. The edits stay
+    failed = r.message;
+    return load(base);
+  }
+  if (record && own()) try { sessionStorage.removeItem(kept()); } catch (e) { /* nothing kept */ }
+  if (start) { location.href = "../dashboard/"; return; }
+  if (r.applied === false) {  // it waits for the recorder: the server does not show it yet
+    base = sent;
+    if (r.at_ms) plan.saved_ms = r.at_ms;
+    if (record) plan.recording = true;
+    said = `<b>${esc(r.message)}</b>`;
+    return draw();
+  }
+  await load(sent);
+  said = `<b>Saved at ${ny(Date.now() + skew)}.</b> ${entered() ? "It holds from now on." : "You can still change it until your first entry."}`;
+  update();
 }
-
+function undo() {
+  draft = copy(base);
+  for (const id of Object.keys(units)) delete units[id];
+  failed = "";
+  draw();
+}
 async function noSession() {
   if (busy) return;
   busy = true;
-  const r = await post("../api/plan/no-session", {});
+  update();
+  const r = await post("../api/plan/no-session", {state: draft.state});
   busy = false;
-  if (!r.ok) return say(false, r.message);
-  $("form").hidden = true;
-  $("done").hidden = false;
-  $("doneText").innerHTML = `No session today, noted at <span class="m">${clockAt(r.at_ms)}</span>.`;
+  if (!r.ok) { failed = r.message; return load(base); }
+  plan.no_session_ms = r.at_ms;
+  base.state = copy(draft.state);
+  said = failed = "";
+  draw();
+  scrollTo(0, 0);
 }
 
-// ---- the page
-function render() {
+// ---- loading. was: what the screen had when it was sent or drawn; an edit made since stays
+function offered() {
+  const known = own() ? new Set(plan.markets.choices.map((c) => c.market)) : null;
+  return {v: Object.fromEntries(inputs().map((i) => [i.id, i.value])),
+    start: startRow()?.value ? fromNewYork(startRow().value) : null, state: copy(plan.state),
+    markets: own() ? plan.markets.chosen.filter((m) => known.has(m)).slice(0, plan.markets.max) : []};
+}
+async function load(was) {
+  let next;
+  try {
+    const r = await fetch("../api/plan", {cache: "no-store"});
+    if (!r.ok) throw new Error(String(r.status));
+    next = await r.json();
+  } catch (e) {
+    if (!plan) put($("sub"), "<b>The plan did not load.</b> Reload the page.");
+    else { failed ||= "The plan did not load again. Reload the page."; update(); }
+    $("stripes").classList.remove("is-loading");
+    return;
+  }
+  const shape = () => JSON.stringify([plan.rows.map((r) => [r.key, r.inputs.map((i) => i.id), r.fixed]), entered(), closed(), planned(), live(), locked()]);
+  const before = plan && shape(), first = !plan;
+  plan = next;
+  if (plan.now_ms) skew = plan.now_ms - Date.now();  // the website's demo runs on its own clock
+  base = offered();
+  if (first) {
+    draft = copy(base);
+    const picked = own() && !plan.recording ? readKept() : null;  // the markets of an earlier look at the page
+    if (picked) draft.markets = picked.filter((m) => plan.markets.choices.some((c) => c.market === m)).slice(0, plan.markets.max);
+  } else {
+    const mineOr = (now, then, saved) => same(now, then) ? copy(saved) : now;
+    draft = {v: Object.fromEntries(Object.keys(base.v).map((id) => [id, id in draft.v ? mineOr(draft.v[id], was.v[id], base.v[id]) : base.v[id]])),
+      start: entered() ? base.start : mineOr(draft.start, was.start, base.start),
+      state: entered() ? copy(base.state) : Object.fromEntries(Object.keys(base.state).map((k) => [k, mineOr(draft.state[k] ?? null, was.state[k] ?? null, base.state[k])])),
+      markets: mineOr(draft.markets, was.markets, base.markets)};
+  }
+  frame();
+  if (before !== shape()) draw(); else { update(); drawMarkets(); }
+  if (first) {
+    if (own()) try { sessionStorage.setItem(`tb-plan-offered-${plan.day}`, "1"); } catch (e) { /* not kept */ }  // shown once (D79)
+    firstRules();
+  }
+}
+function frame() {
   const on = plan.rec ?? plan.recording;
   $("rec").classList.toggle("is-off", !on);
-  $("rec").querySelector(".rec-label").textContent = location.pathname.startsWith("/demo/") ? "DEMO" : on ? "REC" : "OFF";
-  $("day").innerHTML = `${esc(plan.weekday)} <span class="m">${esc(plan.day)}</span>`;
-  const each = isLocked() ? "Each value can equal your settings or be stricter."
-    : "The settings lock is off: a value looser than your settings goes on the day's record.";
-  const sub = {
-    today: `Saved at ${clockAt(plan.saved_ms)}. ${each}`,
-    yesterday: `Prefilled from yesterday's plan. ${each}`,
-    last: `Prefilled from the plan of ${plan.last_day}. ${each}`,
-    settings: `Prefilled from your settings. ${each}`,
-  }[plan.source];
-  $("planHead").textContent = isLocked() ? "The plan · each value equal to its ceiling or stricter" : "The plan";
-  // the website's own recording opens this page first on a day with no plan (D79): say why
-  const first = plan.markets && !plan.recording && plan.source !== "today" ? "No plan yet today: set it before the session. " : "";
-  $("sub").textContent = plan.entered
-    ? (plan.recording ? "Opened from the session screen." : isLocked() ? "The day already has an entry: the plan can only be tightened." : "The day already has an entry.")
-    : first + sub;
-  $("banner").hidden = !plan.entered || !isLocked();
-  $("bannerText").innerHTML = plan.entered
-    ? `After the first entry at <span class="m">${clockAt(plan.first_fill_ms)}</span> the plan can only be tightened. Looser values are off until the next trading day.` : "";
-  const mark = plan.marked;
-  $("marked").hidden = !mark;
-  if (mark) {
-    const shape = '<svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>';
-    const flag = (text, side) => `<div class="tb-flag">${shape}<span>${text}</span><span class="tb-s">${side}</span></div>`;
-    $("marked").innerHTML = flag(`Yesterday ${esc(mark.reason)}.`, `${esc(mark.weekday)} <span class="m">${esc(mark.day)}</span> · last at <span class="m">${clockAt(mark.last_ms)}</span>`)
-      + flag("Today is marked: after a day of rule breaks.", esc(mark.consequence));
-  }
-  const last = plan.last_note;
-  $("last").hidden = !last;
-  if (last) $("last").innerHTML = `<h2 class="tb-sec" style="margin:0">From your last check-out · <span class="m">${esc(last.weekday)} ${esc(last.day)}</span></h2><q>${esc(last.note)}</q>`;
+  $("rec").querySelector(".rec-label").textContent = demo() ? "DEMO" : on ? "REC" : "OFF";
+  $("back").hidden = !program();  // the website has its own menu
+  $("day").textContent = `${plan.weekday} ${plan.day}`;
+  $("nav").hidden = false;
   $("error").hidden = !plan.error;
-  $("error").textContent = plan.error ? `Alert rules file: ${plan.error} (the defaults are the ceiling).` : "";
-  $("stateCard").hidden = plan.entered;
-  for (const s of SCALES) state[s.key] = plan.state[s.key] ?? null;
-  renderRows();
-  renderScales();
-  if (plan.markets) {
-    const known = new Set(plan.markets.choices.map(c => c.market));
-    const draft = plan.markets.on ? null : readDraft();
-    chosen = (draft || plan.markets.chosen).filter(m => known.has(m)).slice(0, plan.markets.max);
-  }
-  renderMarkets();
-  $("form").hidden = false;
-  customElements.whenDefined("wa-number-input").then(check);
-  check();
+  $("error").textContent = plan.error ? `The rules file cannot be read, so the plan goes by the defaults. ${plan.error}` : "";
+  $("stripes").classList.remove("is-loading");
+  tick();
 }
-
 // said once, after the first rules (D140); an old line of this tab is let go
 function firstRules() {
   let done = null;
@@ -512,24 +683,19 @@ function firstRules() {
   $("news").hidden = false;
 }
 
-async function load() {
-  try {
-    const r = await fetch("../api/plan", {cache: "no-store"});
-    if (!r.ok) throw new Error(String(r.status));
-    plan = await r.json();
-    if (plan.markets) markOffered(plan.day);  // shown once: the screens open as usual for the rest of the day
-    if (plan.now_ms) skew = plan.now_ms - Date.now();  // the website's demo runs on its own clock
-    render();
-    firstRules();
-  } catch (e) {
-    $("form").hidden = false;
-    say(false, "The plan did not load: open this page from the app page.");
-  }
-  $("stripes").classList.remove("is-loading");
+if (PANE[location.hash.slice(1)]) at = location.hash.slice(1);
+addEventListener("hashchange", () => { const to = location.hash.slice(1); if (plan && PANE[to] && to !== at) go(to); });
+let turned = 0;  // the end of the day the page was read again for
+function tick() {
+  const now = Date.now() + skew;
+  $("clock").textContent = `${clock(now, NEW_YORK, "2-digit")} NY`;
+  if (!plan || demo() || busy || now < plan.next_start_ms || turned === plan.next_start_ms) return;
+  turned = plan.next_start_ms;  // a page left open goes on to the new trading day
+  said = failed = "";
+  load(base);
 }
-let skew = 0;
-setInterval(() => { $("clock").textContent = `${clockAt(Date.now() + skew)} NY`; }, 1000);
-$("clock").textContent = `${clockAt(Date.now())} NY`;
+setInterval(tick, 1000);
+tick();
 load();
 </script>
 </body>

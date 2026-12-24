@@ -47,7 +47,7 @@ The pictures follow one invented day: a good start, two losses, and the habits t
 **1. Before: the day plan.** Your limits for today, set while you are calm. Each value can equal your rules or be
 stricter. Looser works only with the settings lock turned off, and then the day's record shows it.
 
-![Day plan: base risk, daily loss limit, trade limit, rule breaks, pause and session length, each with its ceiling from the settings](docs/images/screen-day-plan.png)
+![Today's plan: risk per trade, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](docs/images/screen-day-plan.png)
 
 **2. During: one large signal.** Fast re-entry after a loss, a losing streak, no stop, a stop moved away, size added
 after the entry, your daily limits. On the screen and by sound, and from the Windows program also in Telegram with your

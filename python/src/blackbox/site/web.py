@@ -485,7 +485,7 @@ class Site:
             elif action == "plan/save":
                 return demo.plan_save(data, now)
             elif action == "plan/no-session":
-                return demo.plan_no_session(now)
+                return demo.plan_no_session(data, now)
             elif action == "checkout/save":
                 return demo.checkout_save(data, now)
             else:
@@ -605,7 +605,7 @@ class Site:
             elif action == "plan/save":
                 return own.plan_save(data)
             elif action == "plan/no-session":
-                return own.plan_no_session()
+                return own.plan_no_session(data)
             elif action == "plan/markets":
                 return own.plan_markets(data)
             elif action == "checkout/save":

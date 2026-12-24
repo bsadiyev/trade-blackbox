@@ -150,12 +150,14 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   off.
 
 ### day plan (v0.2, stage 10b, `alerts/plan.py`, D55)
-- The plan screen (`web/plan.html`, served by the app at `/plan/`) reads `GET /api/plan`: the form rows
-  (`plan.form`: the plannable settings of the rules in force under the settings lock as the ceiling, prefilled from
-  today's plan, else the last plan within the ceiling, else the rules), whether the day has a fill, and "No session
-  today". It posts `/api/plan/save` (with `record` it also starts recording) and `/api/plan/no-session`.
+- The plan page (`web/plan.html`, served by the app at `/plan/`, in sections as Rules and the Guide, D145) reads
+  `GET /api/plan`. `plan.page_state` answers for the program, the website and the demo alike: the rows (`plan.form`: the
+  plannable settings of the rules in force under the settings lock as the ceiling, prefilled from today's plan, else the
+  last plan within the ceiling, else the rules, each number with its unit and range as on the Rules page), the first
+  fill, "No session today" and the end of the day. The website adds the markets. The page posts `/api/plan/save` (with
+  `record` it also starts recording, on the website the session) and `/api/plan/no-session` with the state answers.
   `plan.check` refuses a value looser than the ceiling, or after the first fill looser than the plan in force or a
-  moved start; `plan.save` appends the version to `plan_<day>.jsonl`. `/api/record/start` answers `need_plan` on
+  moved start; `plan.save` appends the version to `plan_<day>.jsonl`. After the end of the day a save is refused (409). `/api/record/start` answers `need_plan` on
   the first start of a trading day while the switch is on, and the app page opens `/plan/`. The session screen
   links back to it (the link of "Plan" in the card "Today": "Set today's plan", "Change", after the first entry "Make
   stricter") when the app serves it.

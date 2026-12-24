@@ -367,30 +367,15 @@ class Demo:
         return next((r["recv_ms"] for r in self.day.records[: self.next] if _is_fill(r)), None)
 
     def plan_state(self, mono: float) -> dict[str, Any]:
-        from ..alerts.plan import STATE, form, no_session_ms, plan_path, read_plans
+        from ..alerts.plan import page_state, plan_path
 
         with self.lock:
             self._now(mono)
-            day = self.day.day
-            versions = read_plans(plan_path(self.data, day))
-            today = versions[-1] if versions else None
-            first_ms = self._first_fill_ms()
-            entered = first_ms is not None
-            state = (today or {}).get("state") or {}
-            locked = self.alerts.settings.locked
+            day, path = date.fromisoformat(self.day.day), plan_path(self.data, self.day.day)
+            first_ms, locked = self._first_fill_ms(), self.alerts.settings.locked
             return {
-                "day": day,
-                "weekday": date.fromisoformat(day).strftime("%a"),
+                **page_state(self._ceiling(), locked, day, path, None, first_ms, self._close()),
                 "enabled": True,
-                "source": "today" if today is not None else "settings",
-                "last_day": None,
-                "saved_ms": today["recv_ms"] if today else None,
-                "entered": entered,
-                "first_fill_ms": first_ms,
-                "no_session_ms": no_session_ms(plan_path(self.data, day)),
-                "rows": form(self._ceiling(), today, None, entered, locked),
-                "locked": locked,
-                "state": {k: state.get(k) for k in STATE},
                 "last_note": None,
                 "marked": None,
                 "error": None,
@@ -399,12 +384,17 @@ class Demo:
                 "site": True,
             }
 
+    def _close(self) -> dict[str, Any] | None:
+        return day_close(read_presses(press_path(self.data, self.day.day)))
+
     def plan_save(self, body: dict[str, Any], mono: float) -> tuple[int, dict[str, Any]]:
         from ..alerts.plan import check, plan_path, read_plans, save
 
         with self.lock:
             self._now(mono)
             self._running()
+            if self._close():
+                return 409, {"ok": False, "message": "The day is ended."}
             versions = read_plans(plan_path(self.data, self.day.day))
             latest = versions[-1] if versions else None
             entered = self._first_fill_ms() is not None
@@ -415,13 +405,16 @@ class Demo:
             save(self.data, plan, self.vnow)
         return 200, {"ok": True, "message": "Day plan saved. It applies within a second."}
 
-    def plan_no_session(self, mono: float) -> tuple[int, dict[str, Any]]:
-        from ..alerts.plan import save_no_session
+    def plan_no_session(self, body: dict[str, Any], mono: float) -> tuple[int, dict[str, Any]]:
+        from ..alerts.plan import check_state, save_no_session
 
+        state, errors = check_state(body.get("state"))
+        if errors:
+            return 400, {"ok": False, "message": "; ".join(errors)}
         with self.lock:
             self._now(mono)
             self._running()
-            save_no_session(self.data, self.vnow)
+            save_no_session(self.data, self.vnow, state)
             at = self.vnow
         return 200, {"ok": True, "message": "No session today, noted.", "at_ms": at}
 
