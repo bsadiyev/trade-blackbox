@@ -59,11 +59,12 @@ const TbSounds = (() => {
   const LOCK = "tb-sounds";
   function player(changed) {
     let state = null, seen = 0, last = null, freeAt = 0, waiting = false;
-    let mine = !navigator.locks, asked = false, elsewhere = false;
+    let mine = !navigator.locks, asked = false, elsewhere = false, missed = false;
     const running = () => ctx !== null && ctx.state === "running";
     // two tabs of one browser do not sound twice: one holds the lock, the next takes over when it closes
     const allowed = () => {
       if (!running()) return;
+      missed = false;
       if (navigator.locks && !asked) {
         asked = true;
         navigator.locks.request(LOCK, () => { mine = true; step(); return new Promise(() => {}); }).catch(() => {
@@ -77,6 +78,15 @@ const TbSounds = (() => {
     for (const name of ["pointerdown", "pointerup", "keydown"]) addEventListener(name, wake, true);
     addEventListener("visibilitychange", wake);
     wake();
+    // A reload by the browser takes the page's right to sound away, a reload by the page keeps it (D152). So the page
+    // answers F5 and Ctrl+R itself. The browser's own button is out of its reach, and so is a reload past the cache.
+    addEventListener("keydown", (e) => {
+      const r = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === "r" : e.code === "KeyR";  // any keyboard layout
+      const plain = !e.shiftKey && !e.altKey, ctrl = e.ctrlKey || e.metaKey;
+      if (!state || !state.on || !plain || !(e.key === "F5" ? !ctrl : ctrl && r)) return;
+      e.preventDefault();
+      location.reload();
+    });
 
     async function sound(name) {
       freeAt = Infinity;  // while the file is read
@@ -104,18 +114,21 @@ const TbSounds = (() => {
     return {
       // every view: what was told since the one before, and the cause that repeats
       async update(next) {
-        const told = next.told || [], news = last === null ? [] : told.filter((x) => x.id > last);
+        const told = next.told || [], first = last === null, news = first ? [] : told.filter((x) => x.id > last);
         last = Math.max(last === null ? 0 : last, ...told.map((x) => x.id));
         state = next; seen = Date.now();
         if (!running() && navigator.locks) {
           const held = (await navigator.locks.query()).held || [];
           elsewhere = held.some((x) => x.name === LOCK);
         }
+        // an alert that should have been heard, or one that goes on until its cause is gone. With the first view the
+        // browser may still be opening the sound
+        if (!first && !running() && !elsewhere && (news.length || (next.repeat && !next.repeat.muted))) missed = true;
         if (news.length && running() && mine) await sound(news.sort((a, b) => a.rank - b.rank)[0].sound);
         step();
       },
-      // the browser allows no sound yet, and no other tab makes it
-      blocked: () => !!state && state.on && !running() && !elsewhere,
+      // an alert came and the browser allowed no sound. Before that nothing is said: any press turns the sound on
+      blocked: () => missed && !!state && state.on && !running() && !elsewhere,
       wake,
       // "Mute" cuts the sound that plays; "Unmute" goes on at once
       mute(on) { if (on) { stop(); freeAt = Math.min(freeAt, Date.now()); } step(); },
