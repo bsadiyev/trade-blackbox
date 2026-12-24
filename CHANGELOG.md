@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.16] — 2026-12-24
+
+### 2026-12-24 — New pictures, and the guides for 0.4.16
+- Four pictures of the README and the picture of the website's start page are taken again: they say "Stop within 1 min and
+  kept" (D142). The day report and the phone were taken again too and show the same.
+- `docs/docker.md`: what the update to 0.4.16 needs. Going back to 0.4.15 needs no step. The step with the card "Sounds" is
+  for a version before 0.4.15; `docs/runbook.md` and `docs/server.md` say the same.
+
 ### 2026-12-24 — Today's plan in sections (D145)
 - The page has the look of Rules, Settings and the Guide: a menu with **Numbers**, **State** and, on the website,
   **Markets**. The button that starts the session is at the lower edge of every section. The page is the same in the
@@ -1804,7 +1812,8 @@ tested on sandbox sessions. Behavior alerts follow in v0.2.
   instead of a fixed offset parameter; comments cleaned for publication.
 - README and MIT license.
 
-[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.15...HEAD
+[Unreleased]: https://github.com/bsadiyev/trade-blackbox/compare/v0.4.16...HEAD
+[0.4.16]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.16
 [0.4.15]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.15
 [0.4.14]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.14
 [0.4.13]: https://github.com/bsadiyev/trade-blackbox/releases/tag/v0.4.13
