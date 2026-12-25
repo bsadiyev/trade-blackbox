@@ -45,6 +45,11 @@ Every entry carries the date the change was made.
   text, so an update in the middle of a day does not tell it a second time.
 - A test keeps the old words out of the pages, the alerts, the README and the guide.
 
+### 2026-12-25 — Settings show what was saved last
+- Sounds: when one setting is changed again before the change before it is saved, the last choice is the one that is kept,
+  in whatever order the two are saved. A choice that was saved is shown also when a later one was refused.
+- Connection: an older answer about the key that comes late does not replace a newer one.
+
 ### 2026-12-25 — A page says when it gets no answer
 - The session screen shows "NO CONNECTION" also when an error comes instead of the day, for example while the website is
   updated. Before, "REC" and the last numbers stayed as if they were live. When the sign-in has ended, for example after

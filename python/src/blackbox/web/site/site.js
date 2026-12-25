@@ -435,9 +435,11 @@
         };
         document.head.append(s);
       };
+      let keyAsked = 0, keyShown = 0;
       const showKey = async () => {
-        const k = await call("key", null, "GET");
-        if (k.status === 401 || !Array.isArray(k.allowed)) return;
+        const mine = ++keyAsked, k = await call("key", null, "GET");
+        if (k.status === 401 || !Array.isArray(k.allowed) || mine < keyShown) return;  // a later answer is shown
+        keyShown = mine;
         keyState = k;
         keyed = !!k.key;
         $("navSounds").hidden = !keyed;
