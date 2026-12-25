@@ -348,7 +348,7 @@ class SizeIncrease(Rule):
 @register
 class StateCounter(Rule):
     template = "state_counter"
-    title = "Too many warnings"
+    title = "Too many alerts"
     description = (
         "Counts chosen alerts over the day and reports once when the threshold is met. As a "
         "limit it ends the day: every entry and every add after that is reported."
@@ -416,7 +416,7 @@ class StateCounter(Rule):
         what = "Added to a position" if ctx.new_add else "Entry"
         self.alert(
             ctx, ev.time, "add_after_state_limit" if ctx.new_add else "entry_after_state_limit",
-            f"{what} after the state counter reached {self.ended[1]}", ev.trade,
+            f"{what} after too many alerts ({self.ended[1]})", ev.trade,
             severity="violation",
         )  # fmt: skip
 
@@ -434,7 +434,7 @@ class StateCounter(Rule):
         if count < self.p["threshold"] or self.told >= self.p["threshold"]:
             return
         self.told = self.p["threshold"]
-        self.alert(ctx, t, "state_limit", f"State counter reached {count}", count=count, **data)
+        self.alert(ctx, t, "state_limit", f"Too many alerts: {count}", count=count, **data)
         if self.p["severity"] == "limit":  # made quieter, it is a note and ends nothing
             self.ended = (t, count)
 
@@ -573,10 +573,10 @@ class SizeVsBase(Rule):
     default_severity = "pause"
     title = "Risk per trade"
     description = (
-        "The risk of a trade at its stop is above your base risk times the number you set, "
+        "The risk of a trade at its stop is above your usual risk times the number you set, "
         "whatever the day's result. Checked whenever the risk grows: at the entry, at the "
         "first stop, after an add and when the stop moves away. Reported once per trade; a "
-        "trade that never has a stop is left to the rule about a missing stop. A base risk "
+        "trade that never has a stop is left to the rule about a missing stop. A usual risk "
         "of 0 keeps the rule silent. When such a trade closes, a pause starts; an entry "
         "inside it is reported."
     )
@@ -587,7 +587,7 @@ class SizeVsBase(Rule):
             "base_usd",
             "float",
             0.0,
-            "Base risk per trade in USD; 0 = off.",
+            "Usual risk per trade in USD; 0 = off.",
             0,
             1e9,
             tighter="lower",
@@ -597,7 +597,7 @@ class SizeVsBase(Rule):
             "k",
             "float",
             1.5,
-            "Report when the risk is above the base times this.",
+            "Report when the risk is above the usual risk times this.",
             1,
             100,
             tighter="lower",
@@ -655,7 +655,7 @@ class SizeVsBase(Rule):
             ratio = risk / self.p["base_usd"]
             self.alert(
                 ctx, ev.time, "size_vs_base",
-                f"Risk ${risk:.0f}, {ratio:.1f}x your base of ${self.p['base_usd']:g}",
+                f"Risk ${risk:.0f}, {ratio:.1f}x your usual ${self.p['base_usd']:g}",
                 trade, risk_usd=risk, base_usd=self.p["base_usd"], ratio=ratio,
                 at_entry=ev.kind == "entry", day_net_usd=ctx.closed_net_usd,
                 below_peak_usd=ctx.peak_net_usd - ctx.closed_net_usd,
@@ -668,7 +668,7 @@ class SizeVsBase(Rule):
             return
         self.pauses.append(Pause(ev.time + sec * 1000, "pause", self.params_id))
         self.alert(
-            ctx, ev.time, "risk_pause", f"Risk was above the base. Pause {sec} s", ev.trade,
+            ctx, ev.time, "risk_pause", f"Above your usual risk. Pause {sec} s", ev.trade,
             severity="pause", countdown_sec=sec, risk_usd=over[0], base_usd=over[1],
         )  # fmt: skip
 
@@ -989,9 +989,9 @@ def _usd(x: float) -> str:
 class RiskZone(Rule):
     template = "risk_zone"
     default_severity = "info"
-    title = "Your typical good day reached"
+    title = "Good-day mark reached"
     description = (
-        "The account's closed result for the day reached your typical good day (in USD, "
+        "The account's closed result for the day reached your good-day mark (in USD, "
         "entered by hand). Worded as a risk, never as congratulations: from here the day is"
         " more often given back than built on. Reported once a day per account."
     )
@@ -1000,7 +1000,7 @@ class RiskZone(Rule):
     default_enabled = False  # the threshold is the trader's own number: they turn it on
     params = (
         Param(
-            "threshold", "float", 300.0, "A typical good day, USD per account.", 1, 1e9,
+            "threshold", "float", 300.0, "Your good-day mark, USD per account.", 1, 1e9,
             tighter="lower",
         ),
     )  # fmt: skip
@@ -1025,7 +1025,7 @@ class RiskZone(Rule):
             self.fired = True
             self.alert(
                 ctx, t, "risk_zone",
-                f"Past your typical good day ({_usd(self.p['threshold'])}). Risk zone",
+                f"Past your good-day mark ({_usd(self.p['threshold'])}). Risk zone",
                 trade, result=result, threshold=self.p["threshold"],
             )  # fmt: skip
 
@@ -1139,9 +1139,9 @@ class DayClosed(Rule):
     template = "day_closed"
     title = "Entry after you ended the day"
     description = (
-        'After "Close the day" on the session screen every new entry that trading day, on any '
+        'After "End the day" on the session screen every new entry that trading day, on any '
         "account, is reported, and so is every order that adds to an open position. Managing and "
-        "closing a position is not. The limit on rule breaks closes the day too."
+        "closing a position is not. The limit on rule breaks ends the day too."
     )
     codes = ("entry_after_close", "add_after_close")
     builtin = True
@@ -1160,7 +1160,7 @@ class DayClosed(Rule):
             if by_limit:
                 return  # the limit itself reports it: one entry, one rule break
             self.alert(
-                ctx, ev.time, "entry_after_close", "Entry after you closed the day", ev.trade,
+                ctx, ev.time, "entry_after_close", "Entry after you ended the day", ev.trade,
                 after_sec=after,
             )  # fmt: skip
         elif ev.kind == "add" and ev.fill is not None:
@@ -1170,7 +1170,7 @@ class DayClosed(Rule):
             self.orders.add(order)
             if by_limit and ev.time - closed <= COPY_MS:
                 return  # the add that reached the limit, or its copy on another account
-            who = "the day was closed" if by_limit else "you closed the day"
+            who = "the day ended" if by_limit else "you ended the day"
             self.alert(
                 ctx, ev.time, "add_after_close", f"Added to a position after {who}",
                 ev.trade, after_sec=after,
@@ -1229,7 +1229,7 @@ class DailyLimit(Rule):
         "A limit per trading day on trades, losses, net loss in USD, loss in R or rule breaks. "
         "Reaching it is reported once; every entry and every add after that is reported too. "
         "Adding to the last trade a limit on trades allows is not. Rule breaks are counted over "
-        'all accounts, as "Rule breaks today" on the session screen; their limit also closes the '
+        'all accounts, as "Rule breaks today" on the session screen; their limit also ends the '
         'day, as "End the day" does.'
     )
     codes = ("daily_limit", "entry_over_limit", "add_over_limit")

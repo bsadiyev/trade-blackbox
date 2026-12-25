@@ -43,7 +43,7 @@ def test_size_vs_base_at_entry():
     assert a.trade_no == 1 and a.time == T0 and a.severity == "pause"
     assert a.data["risk_usd"] == pytest.approx(3.0) and a.data["ratio"] == pytest.approx(3.0)
     assert a.data["at_entry"] is True
-    assert a.message == "Risk $3, 3.0x your base of $1"
+    assert a.message == "Risk $3, 3.0x your usual $1"
     assert only(run(trade, {"size_vs_base": {"base_usd": 2.0}}), "size_vs_base") == []
     assert only(run(trade), "size_vs_base") == []  # base 0: silent
 

@@ -72,8 +72,8 @@ def test_two_limits_at_one_moment_are_two_moments_in_the_report(view):
             a["time_ms"] = T0 + 10 * MIN
     said = [(e["title"], e["text"]) for e in chronology(view, view["alerts"], [])["events"]]
     assert any("your limit: 2 trades" in text for _, text in said)
-    assert any(title == "Day closed by your limit on rule breaks" for title, _ in said)
-    assert not any("day closed" in title for title, _ in said)
+    assert any(title == "Ended by your limit on rule breaks" for title, _ in said)
+    assert not any("day ended" in title for title, _ in said)
 
 
 # --------------------------------------------------------------------------- the tags
@@ -83,7 +83,7 @@ def test_the_report_has_one_tag_for_a_rule_and_every_alert_in_the_list(folder):
     day = embedded(folder)
     third, fourth = day["trades"][2:]
     said = {a["message"]: a["times"] for a in third["tags"]}
-    assert said["Added to a position after the day was closed"] == 3
+    assert said["Added to a position after the day ended"] == 3
     assert said["3 adds: 1 → 4 (×4.0), 10–12 s after entry"] == 1
     mine = [a["code"] for a in day["alerts"] if a["trade_no"] == 3]
     assert mine.count("add_after_close") == 3 and mine.count("size_increase") == 3
@@ -99,7 +99,7 @@ def test_a_report_without_alerts_has_no_tags(folder):
 
 def test_the_session_screen_counts_a_repeated_alert(view):
     tags = [t["text"] for t in trade_rows(view["trades"], view["alerts"])[1]["tags"]]
-    assert "Added to a position after the day was closed ×3" in tags
+    assert "Added to a position after the day ended ×3" in tags
 
 
 def row(code: str, message: str, account: int = 1) -> dict:
@@ -125,7 +125,7 @@ def test_adds_to_a_losing_position_are_counted_and_other_words_stay_apart():
 def test_copies_of_one_trade_show_the_larger_count(view):
     third = view["trades"][2]
     copy = third | {"account": 2}
-    late = "Added to a position after the day was closed"
+    late = "Added to a position after the day ended"
     feed = [row("add_after_close", late, n) | {"trade_no": 3} for n in (1, 1, 2, 2, 2)]
     [line] = trade_rows([third, copy], feed)
     assert [t["text"] for t in line["tags"] if late in t["text"]] == [f"{late} ×3"]

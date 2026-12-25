@@ -45,25 +45,25 @@ def facts(sig: dict) -> dict[str, str]:
 
 def test_a_clean_closed_day_is_calm_and_says_so(tmp_path):
     sig = closed_day(tmp_path, CLEAN, 300 * S)
-    assert sig["level"] == "ok" and sig["phrase"] == "Day closed"
-    assert facts(sig) == {"Trades by your rules": "1 of 1", "Rule breaks today": "0"}
+    assert sig["level"] == "ok" and sig["phrase"] == "Day ended"
+    assert facts(sig) == {"Trades within your rules": "1 of 1", "Rule breaks today": "0"}
 
 
 def test_a_closed_day_with_a_rule_break_names_it_and_is_not_calm(tmp_path):
     sig = closed_day(tmp_path, [*CLEAN, *RAISED], 300 * S)
-    assert sig["phrase"] == "Day closed · 1 rule break"
+    assert sig["phrase"] == "Day ended · 1 rule break"
     assert sig["level"] != "ok"
-    assert facts(sig) == {"Trades by your rules": "1 of 2", "Rule breaks today": "1"}
+    assert facts(sig) == {"Trades within your rules": "1 of 2", "Rule breaks today": "1"}
 
 
 def test_an_entry_after_the_close_is_counted_once_its_trade_is_closed(tmp_path):
     late = covered(150 * S, "c", 20 * S, 5)
     sig = closed_day(tmp_path, [*CLEAN, *RAISED, *late], 400 * S)
-    assert sig["phrase"] == "Day closed · 2 rule breaks"
+    assert sig["phrase"] == "Day ended · 2 rule breaks"
     assert sig["level"] != "ok"
-    assert facts(sig) == {"Trades by your rules": "1 of 3", "Rule breaks today": "2"}
+    assert facts(sig) == {"Trades within your rules": "1 of 3", "Rule breaks today": "2"}
 
 
 def test_a_closed_day_without_trades_has_no_figures(tmp_path):
     sig = closed_day(tmp_path, [], 300 * S)
-    assert (sig["level"], sig["phrase"], sig["facts"]) == ("ok", "Day closed", [])
+    assert (sig["level"], sig["phrase"], sig["facts"]) == ("ok", "Day ended", [])

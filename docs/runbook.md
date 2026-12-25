@@ -160,7 +160,7 @@ python -m blackbox rebuild --day 2026-12-02
   ```text
   day 2026-12-02 (New York): 9 trades closed
     net        +41.14 USD  (4 won, 5 lost; +0.02 R over 5 trades with a stop at entry)
-    worst MAE  39.52 USD, trade 2
+    worst move against you: 39.52 USD (trade 2)
     no stop    4 trades, 2 min 10 s in total
   ```
   `net` is after fees; R counts only trades that had a stop at entry. With several accounts each gets its own
@@ -302,7 +302,7 @@ python -m blackbox dashboard
   pause, a position without a stop, the daily limit), open positions in R ("?" explains the scale), "Today" with the day's
   figures and the plan, the trades; beside them "Urge to enter", "End the day", the accounts and the latest 8 alerts
   ("Show all" opens the rest). It reads the raw log that `record` is writing and updates every 2 s.
-- After two losses in a row, or when a trade whose risk went above your base risk closes (D104), the pause screen
+- After two losses in a row, or when a trade that went above your usual risk closes (D104), the pause screen
   counts down; "I'm back" becomes active when it ends, and the pause holds until you press it. "Urge to enter" only logs the time. Both presses go to `presses_<day>.jsonl` in the data
   folder; they place nothing.
 - Run it in a second window next to `record`, or start both at once with `python -m blackbox record --dashboard ...`.
@@ -349,7 +349,7 @@ python -m blackbox app
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
 - Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
   "Open the live dashboard", day reports on the Reports tab. The settings cards cannot change while recording.
-- "Process mode" on the Session tab: on, the session screen shows the state large and the day result small;
+- "Process mode" on the Session tab: on, the session screen puts a big focus on your state and shows the day result small;
   off, the day result large. It applies at once, also while recording.
 - "Hide account numbers" beside it: on, the screens, messages and new reports say `Account 1` instead of
   `Live ··4821`, for a screenshot. Reports made before keep the digits.
@@ -365,12 +365,12 @@ python -m blackbox app
   second. Once the day is ended the plan is read only. The plan is kept in `plan_<day>.jsonl` in the data folder. To start without it, untick "Show the day plan
   at the first Start" on the Session tab. The risk zone and the break are off until you turn them on in your
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
-- End the day (0.2.3, D56): "End the day" on the session screen, then "Close the day". There is no undo that trading
+- End the day (0.2.3, D56): "End the day" on the session screen, then "End the day" once more. There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
   is reported as a rule break (`[rules.day_closed]`). It is a note on this PC: nothing is sent to the firm, and the
-  terminal still lets you trade. After a rule break the closed day is not green: the signal says how many rule breaks
+  terminal still lets you trade. After a rule break the ended day is not green: the signal says how many rule breaks
   the day had (D97).
-- Check-out: the button on the closed day, or "check-out" beside a day report on the app page. It shows the facts of
+- Check-out: the button on the ended day, or "check-out" beside a day report on the app page. It shows the facts of
   the day and takes two optional answers: irritation 0-10 and one line for the next session, shown in the next day
   plan. They are kept in `checkout_<day>.jsonl` in the data folder.
 - After a day of rule breaks (0.2.3, D57): off until you turn on "The day after a day of rule breaks" in your alert rules. The
@@ -473,8 +473,8 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | HTTP `403 sandbox_access_expired` / close `4001` | Sandbox access lapsed | Needs a challenge purchase in the last 90 days or renewed access |
 | `record` prints `disconnected ... reconnect in N s` again and again | No internet, or the server is restarting | Nothing to do: it keeps retrying (network errors up to 5 s apart, server refusals up to 30 s). Check the connection if it lasts |
 | `account stream: disconnected (watchdog: no frames for 45 s ...)` | The link died without an error | Nothing to do: it resumes by itself |
-| `trades_<day>.csv` row with `incomplete = tick_gap` | Market data dropped while the trade was open; on the website also: the market was not recorded yet at the entry (no "Start session", or not among its markets) | Expected after a disconnect. On the website start the day with "Start session" (D125). MAE/MFE may miss the extreme of that stretch |
-| `trades_<day>.csv` row with `incomplete = gap` | An outage hid part of the trade (e.g. closed on the phone while the PC was offline) | Expected. The exit comes from REST if the recorder ran after the outage; MAE/MFE cover only the time it was watching |
+| `trades_<day>.csv` row with `incomplete = tick_gap` | Market data dropped while the trade was open; on the website also: the market was not recorded yet at the entry (no "Start session", or not among its markets) | Expected after a disconnect. On the website start the day with "Start session" (D125). The trade may have moved further against you or your way in that stretch (MAE/MFE) |
+| `trades_<day>.csv` row with `incomplete = gap` | An outage hid part of the trade (e.g. closed on the phone while the PC was offline) | Expected. The exit comes from REST if the recorder ran after the outage; how far the trade moved against you or your way (MAE/MFE) covers only the time it was watching |
 | HTTP `429` | Too many connections or `GET` requests (30/min and 60/hour sandbox, 60/min and 120/hour live, shared by all your default keys) | Nothing to do: `record` waits and reads the fills again. If it repeats, stop other programs that poll the API with your keys |
 | `git pull` / `git push` to GitHub hangs or times out | GitHub unreachable on this network | Connect through a VPN and retry |
 | Server `time` in the log is ~14 s ahead of the PC's receive time | Windows clock behind | Harmless: rebuild uses server time. To fix: Settings → Time & language → Date & time → Sync now |

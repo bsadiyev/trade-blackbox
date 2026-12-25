@@ -157,7 +157,7 @@ const TbSounds = (() => {
     ["Stop and think", "It has happened. One signal is enough.", [
       ["limit", "limit", "Limit reached", "One of your limits: the day is over."],
       ["violation", "violation", "Other red alerts", "Size added, an entry outside your hours, and the like."],
-      ["pause", "pause", "Other amber alerts", "A losing streak, a fast re-entry, risk above your base."],
+      ["pause", "pause", "Other amber alerts", "A losing streak, a fast re-entry, above your usual risk."],
     ]],
     ["Good to know", "Nothing to do now.", [
       ["info", "info", "Quiet notes", "A short time without a stop, and the like."],

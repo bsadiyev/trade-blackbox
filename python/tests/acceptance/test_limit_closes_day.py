@@ -36,7 +36,7 @@ def test_an_add_after_the_limit_is_a_violation_once_per_order():
     records = [*OPEN, add(6 * MIN, "late", 3.0), add(6 * MIN + S, "late", 4.0, seq=4)]
     (a,) = after_close(records)
     assert (a.code, a.severity, a.time) == ("add_after_close", "violation", T0 + 6 * MIN)
-    assert a.message == "Added to a position after the day was closed"
+    assert a.message == "Added to a position after the day ended"
     assert after_close(records, most=3) == []
 
 
@@ -79,7 +79,7 @@ def test_the_recorder_closes_the_day_once(tmp_path):
     statuses = live_day(tmp_path, [*TWO, *trade(10 * MIN, "c", adds=1)])
     (c,) = closes(tmp_path)
     assert (c["server_ms"], c["by"]) == (REACHED, "limit")
-    assert sum("day closed by your limit on rule breaks" in s for s in statuses) == 1
+    assert sum("day ended by your limit on rule breaks" in s for s in statuses) == 1
     live_day(tmp_path, TWO)  # a restart reads the day again
     assert len(closes(tmp_path)) == 1
 
@@ -116,11 +116,11 @@ def test_the_screen_says_the_limit_closed_the_day(view):
     s = view["session"]
     assert (s["closed_ms"], s["closed_by"]) == (REACHED, "limit")
     assert s["signal"]["phrase"] == "Day over."
-    said = f"Daily limit reached at {fmt_time(REACHED)}: 2 rule breaks. The day is closed."
+    said = f"Daily limit reached at {fmt_time(REACHED)}: 2 rule breaks. This ended the day."
     assert s["signal"]["sub"][0] == said  # with its time (D126)
     rows = [a["text"] for a in s["alerts"]]
-    assert "Day closed by your limit on rule breaks" in rows and "Day closed by you" not in rows
-    assert "you closed" not in json.dumps(s).lower() and 'closed by you"' not in json.dumps(s)
+    assert "Ended by your limit on rule breaks" in rows and "You ended the day" not in rows
+    assert "you ended" not in json.dumps(s).lower() and "nded by you " not in json.dumps(s)
 
 
 def test_the_checkout_and_the_report_say_it_too(view):
@@ -132,11 +132,11 @@ def test_the_checkout_and_the_report_say_it_too(view):
     assert [k["label"] for k in f["kept"] if k["key"] in ("limit", "closed")] == ["Limit kept"]
     c = chronology(view, view["alerts"], [])
     told = json.dumps(c)
-    assert 'closed by you"' not in told
+    assert "You ended the day" not in told
     # the limit and the close it caused are one moment of the day, one event
     limits = [e for e in c["events"] if e["kind"] in ("limit", "close")]
     assert [e["kind"] for e in limits] == ["limit"]
-    assert limits[0]["title"].startswith("Daily limit reached, day closed")
+    assert limits[0]["title"].startswith("Daily limit reached, day ended")
 
 
 def test_a_position_open_at_the_limit(tmp_path):
@@ -156,5 +156,5 @@ def test_an_add_after_the_limit_holds_the_screen_and_the_limit_is_not_kept(tmp_p
     sig = v["session"]["signal"]
     assert (sig["level"], sig["label"]) == ("violation", "Rule break · add after the limit")
     assert v["session"]["accounts"][0]["state"] == "Added after the limit"
-    assert "the day was closed by your limit on rule breaks at " in sig["sub"][0]
+    assert "your limit on rule breaks ended the day at " in sig["sub"][0]
     assert "Limit kept" not in [k["label"] for k in facts(v, [])["kept"]]

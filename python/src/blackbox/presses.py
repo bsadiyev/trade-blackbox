@@ -1,5 +1,5 @@
 """Presses on the session screen (stage 10a, D53): "I'm back" after a pause, "Urge to enter" and,
-from stage 10c, "Close the day" (D56).
+from stage 10c, "End the day" (D56).
 
 A press is a note the trader makes; it never reaches the firm. Presses go to their own local file,
 `presses_<trading-day>.jsonl` beside the raw log, never into the raw log, which holds only what the

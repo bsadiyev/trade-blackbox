@@ -106,7 +106,7 @@ def test_live_alerts_pick_up_the_close_during_the_session(tmp_path):
     text = (tmp_path / f"alerts_{DAY}.jsonl").read_text("utf-8")
     codes = [json.loads(x).get("code") for x in text.splitlines()]
     assert "entry_after_close" in codes and not live.failed
-    assert sum(s.startswith("day closed by you") for s in statuses) == 1
+    assert sum(s.startswith("day ended by you") for s in statuses) == 1
 
 
 # --------------------------------------------------------------------------- the press
@@ -137,14 +137,14 @@ def test_screen_of_a_closed_day(tmp_path):
     s = screen(tmp_path, T0 + 70 * S)["session"]
     sig = s["signal"]
     assert s["closed_ms"] == CLOSE
-    assert (sig["level"], sig["label"]) == ("ok", "Process mode · day closed")
-    assert sig["phrase"] == "Day closed" and sig["at_ms"] == CLOSE
+    assert (sig["level"], sig["label"]) == ("ok", "Process mode · day ended")
+    assert sig["phrase"] == "Day ended" and sig["at_ms"] == CLOSE
     assert [f["value"] for f in sig["facts"]] == ["1 of 1", "0"]
     assert sig["sub"] == [
-        "Closed by you. New entries stop here; recording goes on.",
+        "Ended by you. New entries stop here; recording goes on.",
         "A new entry today on any account is reported as a rule break.",
     ]
-    assert s["alerts"][0]["text"] == "Day closed by you"
+    assert s["alerts"][0]["text"] == "You ended the day"
     assert s["alerts"][0]["time_ms"] == CLOSE
 
 
@@ -160,7 +160,7 @@ def test_screen_of_a_closed_day_with_a_position_open(tmp_path):
     from blackbox.session import signal
 
     sig = signal(view, [], set(), float(T0 + 20 * S), s["closed_ms"])
-    assert sig["phrase"] == "Day closed · 1 position open" and sig["at_ms"] is None
+    assert sig["phrase"] == "Day ended · 1 position open" and sig["at_ms"] is None
     assert "The position on account 1 can be managed and closed." in sig["sub"][0]
     assert sig["sub"][1].startswith("Adding to it is an entry")
     assert sig["facts"][0]["label"] == "Open risk at stop"
@@ -176,14 +176,14 @@ def test_screen_holds_an_entry_after_the_close_while_its_position_is_open(tmp_pa
     write_day(tmp_path, records)
     s = screen(tmp_path, T0 + 100 * S)["session"]
     sig = s["signal"]
-    assert sig["level"] == "violation" and sig["phrase"] == "Entry after you closed the day."
-    assert "Account 1 at " in sig["sub"][0] and "you closed the day at " in sig["sub"][0]
-    assert s["accounts"][0]["state"] == "Entry after close"
+    assert sig["level"] == "violation" and sig["phrase"] == "Entry after you ended the day."
+    assert "Account 1 at " in sig["sub"][0] and "you ended the day at " in sig["sub"][0]
+    assert s["accounts"][0]["state"] == "Entry after day ended"
     done = [*records, fill(4, 110 * S, "bx", "sell", 1.0, 100.0, "flat", 0.0), heartbeat(400 * S)]
     (tmp_path / f"presses_{DAY}.jsonl").unlink()
     write_day(tmp_path, done)
     assert (
-        screen(tmp_path, T0 + 400 * S)["session"]["signal"]["phrase"] == "Day closed · 1 rule break"
+        screen(tmp_path, T0 + 400 * S)["session"]["signal"]["phrase"] == "Day ended · 1 rule break"
     )
 
 
@@ -195,7 +195,7 @@ def test_a_closed_day_has_no_pause_to_wait_for(tmp_path):
     assert screen(tmp_path, T0 + 300 * S)["session"]["signal"]["level"] == "pause"
     record_press(tmp_path, "close", T0 + 290 * S, float(T0 + 290 * S))
     sig = screen(tmp_path, T0 + 300 * S)["session"]["signal"]
-    assert sig["phrase"] == "Day closed · 1 rule break" and "pause" not in sig
+    assert sig["phrase"] == "Day ended · 1 rule break" and "pause" not in sig
 
 
 # --------------------------------------------------------------------------- the facts
@@ -225,12 +225,12 @@ def test_facts_of_the_day_from_the_recording(tmp_path):
     assert f["broken"]["text"] == [
         "entry during a pause: 1",
         "burst of entries: 1",
-        "entry after closing the day: 1",
+        "entry after you ended the day: 1",
     ]
     # kept (D91): the pause is broken without a press too (D115); the urge's 10 min have not passed;
     # no stop is listed (D98): every trade closed within the minute, without one
     assert [(k["label"], k["value"]) for k in f["kept"]] == [
-        ("Trades by your rules", "2 of 5"),
+        ("Trades within your rules", "2 of 5"),
         ("Pause kept", "0 of 1"),
     ]
     assert f["result"].startswith("Day result: ")

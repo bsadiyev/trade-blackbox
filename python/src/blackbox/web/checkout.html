@@ -116,7 +116,7 @@ function dayFacts(f) {
   if (f.limit_ms != null && !(byLimit && f.limit_ms === f.closed_ms && f.limit_text === (f.closed_limit || f.limit_text)))
     moments.push([f.limit_ms, `Daily limit${f.limit_text ? ` of ${esc(f.limit_text)}` : ""} reached at ${at(f.limit_ms)}.`]);
   if (f.closed_ms != null)
-    moments.push([f.closed_ms, `Day closed by ${!byLimit ? "you" : f.closed_limit ? `your limit of ${esc(f.closed_limit)}` : "your limit on rule breaks"} at ${at(f.closed_ms)}.`]);
+    moments.push([f.closed_ms, `${!byLimit ? "You ended the day" : `Ended by your limit ${f.closed_limit ? `of ${esc(f.closed_limit)}` : "on rule breaks"}`} at ${at(f.closed_ms)}.`]);
   const lines = moments.sort((a, b) => a[0] - b[0]).map(([ms, text]) => {
     const late = (f.late_entries || []).filter(t => t > ms);
     return text + (!late.length ? "" : late.length === 1 ? ` 1 entry after it, at ${at(late[0])}.` : ` ${late.length} entries after it, the last at ${at(Math.max(...late))}.`);

@@ -62,7 +62,7 @@
         <h2 class="tb-sec" id="posHead" tabindex="-1">Open positions</h2>
         <button type="button" class="tb-q" id="legendBtn" aria-label="How to read the R scale" aria-controls="legend" aria-expanded="false" hidden>?</button>
         <div id="posList"></div>
-        <p class="tb-s tb-legend" id="legend" hidden>Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report keeps its own MAE and MFE.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
+        <p class="tb-s tb-legend" id="legend" hidden>Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report tracks how far each trade moved against you or your way.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
       </section>
       <section class="tb-card tb-today" id="today" tabindex="-1" aria-label="Today"></section>
       <section class="tb-card" id="trades" aria-label="Trades today"></section>
@@ -184,7 +184,7 @@ function casing() {
     rec.classList.add("is-gap"); strip.classList.add("is-gap");
     const quiet = st.price_age_sec ?? st.tick_age_sec;  // an open position's own market first
     title = quiet == null ? "Market data down" : `Market data down · <span class="m">${dur(quiet + elapsed())}</span>`;
-    text = "Trades and orders are still recorded. Prices for MAE and MFE are missing: trades open in this gap say for how long.";
+    text = "Trades and orders are still recorded. Can't track how far trades move against you or your way right now: trades open in this gap say for how long.";
   } else if (view.own && view.prices && !view.prices.closed && !(view.prices.on && (view.prices.markets || []).length)) {
     // the website's own recording: prices start with the session and its markets (stage H4 part C3, D125)
     strip.classList.add("is-tip");
@@ -208,7 +208,7 @@ function zone(sig) {
   if (!z) return "";
   const at = z.at_ms != null ? ` at <span class="m">${clockAt(z.at_ms)}</span>` : "";
   const money = z.threshold != null ? ` (<span class="m">${usd(z.threshold, z.threshold < 100)}</span>)` : "";
-  return `<div class="tb-zone"><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true">${INFO}</svg><span>Past your typical good day${money}${at}. Risk zone.</span></div>`;
+  return `<div class="tb-zone"><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true">${INFO}</svg><span>Past your good-day mark${money}${at}. Risk zone.</span></div>`;
 }
 const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${esc(x)}</div>`).join("");
 
@@ -616,7 +616,7 @@ function alerts() {
 $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });
 
 // why the first trade in a market has no prices at its entry, and what to do about it (D125)
-const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may show a low MAE and MFE. Start the day with <a href="../plan/">Start session</a> and pick your markets there: their prices are then on before the first entry.';
+const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may have moved further against you or your way than it shows. Start the day with <a href="../plan/">Start session</a> and pick your markets there: their prices are then on before the first entry.';
 function trades() {
   const a = alone(), rows = (a || view.session).trades;
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}</p>` : "";
@@ -653,11 +653,11 @@ function endDay() {
   if (closed != null) {
     const out = view.plan_page
       ? `<div class="tb-act"><wa-button variant="neutral" appearance="filled" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Reports</div></div>` : "";
-    el.innerHTML = `<div class="tb-t">Day closed at <span class="m">${clockAt(closed)}</span>.</div>${out}`;
+    el.innerHTML = `<div class="tb-t">Day ended at <span class="m">${clockAt(closed)}</span>.</div>${out}`;
   } else if (asking) {
-    el.innerHTML = `<div class="tb-t">Close the day now?</div>
+    el.innerHTML = `<div class="tb-t">End the day now?</div>
       <div class="tb-s">No undo today. New entries stop; an open position can still be managed and closed. Adding to it counts as an entry.</div>
-      <div class="tb-act"><wa-button id="endYes" variant="neutral" appearance="filled" pill>Close the day</wa-button><wa-button id="endNo" variant="brand" appearance="plain" pill>Not now</wa-button></div>`;
+      <div class="tb-act"><wa-button id="endYes" variant="neutral" appearance="filled" pill>End the day</wa-button><wa-button id="endNo" variant="brand" appearance="plain" pill>Not now</wa-button></div>`;
     $("endYes").addEventListener("click", () => press("close"));
     $("endNo").addEventListener("click", () => { asking = false; endDay(); });
   } else {

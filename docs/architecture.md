@@ -95,7 +95,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - Extremes for MAE/MFE come from `mark` ticks while the position is open **and** from fill prices (D23).
 - Flags rows it cannot fully trust (`incomplete`) and runs self-checks (`sanity`).
 - `summary.py` prints a short day summary from the trades rows: trades closed and open, net result and R,
-  worst MAE, time without a stop, flagged rows. Shown by `rebuild` and when `record` stops (D28).
+  the worst move against the trader, time without a stop, flagged rows. Shown by `rebuild` and when `record` stops (D28).
 - `anonymize.py` turns a sandbox log into a test fixture under the same policy (`docs/testing.md`).
 
 ### dashboard (v0.2, stages 5 and 7, `view.py`, `dashboard.py`, `web/dashboard.html`)
@@ -108,7 +108,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - The view also carries the day's alert feed and two of the trader's own settings (trade limit, stop deadline)
   from `alerts_<day>.jsonl`, and each closed trade's outcome (win / loss / scratch) with the file's bands.
 - The page of the report is the glass cockpit (D35): an orange casing with hazard stripes; five figures (the largest risk at
-  the stop, or the open risk when a position is left; time without a stop, day result, clean trades, trades against
+  the stop, or the open risk when a position is left; time without a stop, day result, trades within the rules, trades against
   the limit); open positions as a tape in R;
   the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Light by
   default, with a switch. A loss stays neutral, a gain is green; other colour means an alert level or a value the trader
@@ -181,7 +181,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `DayShared.plan_missing`. Its code is in `breaks.STATE_CODES`, so nothing counts it as a rule break.
 
 ### closing the day and the check-out (v0.2, stage 10c, `presses.py`, `checkout.py`, D56)
-- "Close the day" is a press of kind `close` in `presses_<day>.jsonl`; the first one of a day counts and a past day
+- "End the day" is a press of kind `close` in `presses_<day>.jsonl`; the first one of a day counts and a past day
   cannot be closed. `LiveAlerts` reads the file every second (with the plan) and calls `Engine.close_day`, which
   sets `DayShared.closed_at` for all accounts; the rule `day_closed` reports entries and adds after it.
   `alerts --replay` reads the same file beside the log, so a replay gives the same alerts.
@@ -255,7 +255,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   rule instances.
 - Rules (`rules.py`): one class each, registered with `@register`. A rule declares its `template`, `codes` and
   `params` and overrides what it needs: `on_event` (a trade event), `next_due` / `on_due` (a timer in server
-  time; a timed alert carries its due time), `on_alert` (another rule's alert, e.g. the state counter).
+  time; a timed alert carries its due time), `on_alert` (another rule's alert, e.g. "Too many alerts").
   Behavior patterns (`builtin = True`) run by default under their own name; own-rule templates run only where
   `alerts.toml` names them, any number of times with different settings.
 - Settings (`settings.py`, `params.py`): every parameter is declared once with its type, default and limits.

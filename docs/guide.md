@@ -176,9 +176,9 @@ Open it with **Open the live dashboard** in the program, or **Session screen** o
 firm's terminal.
 
 - **The signal on top:** what is happening now, why, and what to do: calm, a pause after two losses in a row or after
-  a trade above your base risk, a position without a stop, a daily limit.
+  a trade above your usual risk, a position without a stop, a daily limit.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
-  stop. **?** explains the scale.
+  stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
 - **Today:** the day's result, what was kept, the rule breaks and the plan. With two or more accounts each has its own
   result, on a line of its own: they are never added up, here and in the lists of positions and trades. With more than
   three the card says how many are up and down, the lowest and the highest.
@@ -211,16 +211,16 @@ At a daily limit, at the end of the session and at the number of rule breaks you
 program cannot block an order: every new entry that day is reported as a rule break, and so is every order that adds to a
 position. Only the last trade that your limit on trades allows may still be added to.
 
-### 3. After: close the day and the check-out
+### 3. After: end the day and the check-out
 
 ![Check-out: what was kept, and what was counted: 5 trades, 3 rule breaks, one entry during a pause](images/screen-check-out.png)
 
-1. To end the day early, press **End the day**, then **Close the day**. There is no undo that day. Recording goes on,
+1. To end the day early, press **End the day**, and once more to confirm. There is no undo that day. Recording goes on,
    an open position stays yours to manage, and a new entry is reported as a rule break.
 2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
    summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
    after midnight in New York, and until then **Reports** says that it is being prepared.
-3. Open the **Check-out**, from the closed day or beside the day's report: the facts from the recording and two
+3. Open the **Check-out**, from the ended day or beside the day's report: the facts from the recording and two
    optional answers, your irritation from 0 to 10 and one line for the next session. That line shows in tomorrow's
    plan.
 
@@ -267,7 +267,7 @@ and a limit that was made looser during the day under **Limits loosened** as wel
 
 **Which market code do I enter?** Pick it from the list with **Pick from the MyFundedPerps list**. The code is the
 API's, not the terminal's name: NAS100 on Composite is `composite:XYZ100`, BTC on Binance is `binance:BTCUSDT`.
-Without a market there are no prices for MAE and MFE.
+Without a market there are no prices, and the trades say "max move unknown".
 
 **My antivirus removed TradeBlackbox.exe.** A common false alarm on programs without a signature. Check the SHA-256
 and the VirusTotal scan in the release notes, then restore the file and allow the folder.
@@ -278,10 +278,11 @@ its `FAIL` line says why.
 **A trade says "no prices for the first 3 s".** On the website the prices of a market start with your session. Without
 one, or in a market you did not choose, they start a few seconds after your first entry there and go on until midnight in
 New York. Start the day with **Plan**, **Start session** and your markets. Your result, R and the rules do not depend on
-these prices; only MAE and MFE may miss the extreme.
+these prices, but the trade may have moved further against you or your way than it shows.
 
 **A trade says "no prices for 38 s", or `tick_gap` in the CSV.** Part of the trade fell into a lost connection or a
-restart. The program does not guess what it missed; it marks the trade. Its MAE and MFE may miss the extreme.
+restart. The program does not guess what it missed; it marks the trade, which may have moved
+further against you or your way than it shows.
 
 **A trade says "entry not recorded".** You opened it while nothing was recorded, and the firm no longer had those events:
 it keeps about a minute and a half. Its time, price and costs come from the firm, and your rules apply to it. The stop you

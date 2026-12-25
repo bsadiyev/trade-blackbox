@@ -12,7 +12,7 @@ const TbRules = (() => {
     violation: '<path d="M6 .5 11.5 6 6 11.5.5 6z"/>',
     limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
   };
-  const ONE = {trades: "trade", losses: "loss", breaks: "break", warnings: "warning", "re-entries": "re-entry", entries: "entry", changes: "change"};
+  const ONE = {trades: "trade", losses: "loss", breaks: "break", alerts: "alert", "re-entries": "re-entry", entries: "entry", changes: "change"};
   const ZONES = ["America/New_York", "America/Chicago", "Europe/London", "UTC"];
   const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/, NUMBER = /^(\d+\.?\d*|\.\d+)$/;
@@ -304,7 +304,7 @@ const TbRules = (() => {
         s.prepend(next);
       };
     }
-    // the warnings that count: chips that can be taken away, and a list to add from
+    // the alerts that count: chips that can be taken away, and a list to add from
     function chipsField(name, f, node, note) {
       const box = el("div", "chips");
       box.setAttribute("role", "group");
@@ -322,10 +322,10 @@ const TbRules = (() => {
         }));
         if (rest.length) {
           const add = choice(rest, "");
-          add.label = "Add a warning";
+          add.label = "Add an alert";
           add.placeholder = "Add";
           add.className = "add";
-          // the order of the file stays, so taking a warning away and adding it back is no change
+          // the order of the file stays, so taking an alert away and adding it back is no change
           add.addEventListener("change", () => {
             if (!add.value) return;
             const was = saved(name)[f.param], next = [...list, add.value];

@@ -61,7 +61,7 @@ from .store import digest
 
 DEMO_DAY = "2026-12-02"
 DEMO_LOG = f"demo/scenario_{DEMO_DAY}.jsonl.gz"  # the test fixture of that day
-# a base risk, so that the plan and the risk limit show one; the other rules are at their defaults
+# a usual risk, so that the plan and the risk limit show one; the other rules are at their defaults
 DEMO_RULES = {"rules": {"size_vs_base": {"base_usd": 100}}}
 LEAD_MS = 60_000  # the demo starts this long before the first fill
 STEP_MS = int(TICK_SEC * 1000)

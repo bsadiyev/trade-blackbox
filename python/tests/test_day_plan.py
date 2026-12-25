@@ -64,7 +64,7 @@ def test_risk_zone_once_when_the_day_reaches_a_typical_good_day():
     (a,) = only(run(recs, ZONE), "risk_zone")
     assert a.trade_no == 2 and a.severity == "info"
     assert a.data["result"] == pytest.approx(1.6) and a.data["threshold"] == 1.5
-    assert a.message == "Past your typical good day ($1.50). Risk zone"
+    assert a.message == "Past your good-day mark ($1.50). Risk zone"
     assert only(run(recs), "risk_zone") == []  # off by default
 
 

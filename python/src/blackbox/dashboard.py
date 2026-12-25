@@ -8,7 +8,7 @@ every 2 s; the GitHub Pages demo is the same page with a view embedded and the a
 
 The live server binds to 127.0.0.1 only, reads local files only, and needs no API key (D29). Its
 one write is the day's `presses_<day>.jsonl`: started empty at the first pause of the day, then a
-line per press on the session screen ("I'm back", "Urge to enter", "Close the day"); nothing is
+line per press on the session screen ("I'm back", "Urge to enter", "End the day"); nothing is
 sent anywhere (D53, D56).
 """
 

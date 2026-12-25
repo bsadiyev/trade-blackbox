@@ -27,12 +27,12 @@ def test_the_open_risk_stays_in_today_when_the_limit_closes_the_day(view):
     assert s["signal"]["phrase"] == "Day over." and view["positions"]
     labels = [f["label"] for f in s["today"]["facts"]]
     assert labels[0] == "Open risk at stop"
-    assert "Trades by your rules" in labels and "Since the last loss" not in labels
+    assert "Trades within your rules" in labels and "Since the last loss" not in labels
 
 
 def test_the_close_stands_above_the_alerts_that_led_to_it(view):
     rows = view["session"]["alerts"]
-    assert rows[0]["text"] == "Day closed by your limit on rule breaks"
+    assert rows[0]["text"] == "Ended by your limit on rule breaks"
     assert rows[0]["time_ms"] == rows[1]["time_ms"] == REACHED
     assert rows[1]["text"].startswith("Daily limit reached")
 
@@ -56,7 +56,7 @@ def alert(code: str, severity: str) -> dict:
 @pytest.mark.parametrize(
     ("code", "severity", "label"),
     [
-        ("size_vs_base", "pause", "Rule break · risk above the base"),
+        ("size_vs_base", "pause", "Rule break · above your usual risk"),
         ("size_increase", "violation", "Rule break · size increase"),
         (
             "peak_giveback",

@@ -421,7 +421,7 @@
     <div class="cap">Trades</div>
     <div class="scroll"><table>
       <thead><tr>
-        <th>#</th><th>Entry</th><th>Exit</th><th>Symbol</th><th>Side</th><th>Size</th><th>MAE</th><th>MFE</th>
+        <th>#</th><th>Entry</th><th>Exit</th><th>Symbol</th><th>Side</th><th>Size</th><th>Went against<br>you <small>(MAE)</small></th><th>Went your<br>way <small>(MFE)</small></th>
         <th>Result</th><th>USD</th><th>No stop</th><th>Exit reason</th>
       </tr></thead>
       <tbody id="trades"></tbody>
@@ -510,11 +510,11 @@ const icon = (lv, word) => `<svg class="lv" viewBox="0 0 12 12" fill="currentCol
 const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of");
 // why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {
-  no_entry: ["entry not recorded", "Opened while nothing was recorded. Its time, price and costs come from the firm: no R, no MAE and MFE."],
+  no_entry: ["entry not recorded", "Opened while nothing was recorded. Its time, price and costs come from the firm: no R, max move unknown."],
   restart: ["recording restarted", "The recording started again while the trade was open: the result may be incomplete."],
   gap: ["recording interrupted", "Part of the trade was not recorded: the result may be incomplete."],
-  tick_gap: ["incomplete price data", "Some prices were not recorded while the trade was open: MAE and MFE may be low."],
-  no_ticks: ["no price data", "No prices were recorded while the trade was open: no MAE and MFE."],
+  tick_gap: ["incomplete price data", "Some prices were not recorded while the trade was open: the trade may have moved further against you or your way."],
+  no_ticks: ["no price data", "No prices were recorded while the trade was open: max move unknown."],
 };
 const flagName = f => (FLAG[f] || [`data: ${f}`])[0];
 // on a trade the flag says how long the prices were missing (D125), as session.no_price_text
@@ -678,7 +678,7 @@ function entriesCard() {
       (t.tags.length ? `<div class="tags">${t.tags.map(g => tag(g.level, (g.level === "data" ? "" : icon(level(g.level))) + esc(g.text))).join("")}</div>` : "") +
       (t.folded.length ? toggle(open ? "Hide the list" : `Each of ${t.each.length} accounts`) : "") + every + "</li>";
   });
-  return `<h2>Trades</h2><p class="note">A copied entry is one line with the result of each account. MAE, MFE and the stop times are on the page of an account.</p>
+  return `<h2>Trades</h2><p class="note">A copied entry is one line with the result of each account. How far each trade moved against you or your way and the stop times are on the page of an account.</p>
     ${rows.length ? `<ul class="ent">${rows.join("")}</ul>` : '<p class="empty">No trades.</p>'}`;
 }
 
@@ -841,7 +841,7 @@ const keyOf = html => html && `<div class="key">${html}</div>`;
 function dayCard(c, intro, chart) {
   const sign = c.sign_to_last_sec;
   const [fig, under] = !c.alerts_known ? [UNKNOWN, "alerts did not run on this day"]
-    : sign == null ? ["no sign", "no fast re-entry, size increase or risk above the base"]
+    : sign == null ? ["no sign", "no fast re-entry, size increase or trade above your usual risk"]
     : sign === 0 ? ["0 min", "no entry or add after the sign"]
     : [words(sign), [c.after_sign.entries && plural(c.after_sign.entries, "entry"), c.after_sign.adds && plural(c.after_sign.adds, "add")].filter(Boolean).join(", ") + " after the sign"];
   const list = c.events.map((e, i) => {
@@ -1196,15 +1196,15 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
     const sub = s.risk_grew ? `${rr(s.net_r)} of the entry risk · ${grew(s.risk_grew)} · after fees · ${counts}${partial}` : (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
     out.push(kpi("Day result", v, sub));
   }
-  // clean trades
-  if (feed == null) out.push(kpi("Clean trades", DASH, "alerts did not run"));
-  else if (!trades.length) out.push(kpi("Clean trades", DASH, "no trades"));
+  // trades within the rules
+  if (feed == null) out.push(kpi("Trades within your rules", DASH, "alerts did not run"));
+  else if (!trades.length) out.push(kpi("Trades within your rules", DASH, "no trades"));
   else {
     const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(broke));
     // one rule in one trade is one break (D90, as `breaks.breaks`); the list below has every alert
     const n = broken.reduce((a, t) => a + new Set(byTrade.get(t.trade_no).filter(broke).map(x => x.code)).size, 0);
     const other = feed.filter(a => a.trade_no == null && broke(a)).length;  // a break outside any trade
-    out.push(kpi("Clean trades", `${trades.length - broken.length} / ${trades.length}`,
+    out.push(kpi("Trades within your rules", `${trades.length - broken.length} / ${trades.length}`,
       n + other ? plural(n + other, "rule break") + (other ? "" : ` in ${plural(broken.length, "trade")}`) : "no rule breaks"));
   }
   // trades
@@ -1215,7 +1215,8 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
   $("kpis").innerHTML = out.join("");
 }
 
-// position tape: stop, entry, MAE, MFE and now on one scale (R when the entry had a stop, else USD)
+const AGAINST = "Went against you <small>(MAE)</small>", YOUR_WAY = "Went your way <small>(MFE)</small>";
+// position tape: stop, entry, how far it went against you and your way, and now on one scale (R when the entry had a stop, else USD)
 function tape(p, t) {
   const R = t && t.risk_grew ? null : p.initial_risk_usd;  // dollars when the risk grew (D103)
   const unit = R || null;
@@ -1241,8 +1242,8 @@ function tape(p, t) {
   if (stop != null) o += `<polygon points="34,${Y(stop)} 46,${Y(stop) - 7} 46,${Y(stop) + 7}" class="f-set"/>` +
     `<text x="50" y="${Y(stop) + 4}" class="lbl t-set">stop ${unit ? num(stop, 1, true) : ""}</text>`;
   else o += `<text x="44" y="200" class="lbl t-bad">no stop</text>`;
-  if (mae != null && Math.abs(Y(mae) - Y(0)) > 14 && (stop == null || Math.abs(Y(mae) - Y(stop)) > 14)) o += `<text x="46" y="${Y(mae) + 4}" class="lbl">MAE</text>`;
-  if (mfe != null && Math.abs(Y(mfe) - Y(0)) > 14) o += `<text x="46" y="${Y(mfe) + 4}" class="lbl">MFE</text>`;
+  if (mae != null && Math.abs(Y(mae) - Y(0)) > 14 && (stop == null || Math.abs(Y(mae) - Y(stop)) > 14)) o += `<text x="46" y="${Y(mae) + 4}" class="lbl">against you</text>`;
+  if (mfe != null && Math.abs(Y(mfe) - Y(0)) > 14) o += `<text x="46" y="${Y(mfe) + 4}" class="lbl">your way</text>`;
   if (now != null) {
     const y = Math.min(196, Math.max(14, Y(now)));
     o += `<rect x="44" y="${y - 12}" width="80" height="24" rx="3" class="now"/><text x="84" y="${y + 4}" text-anchor="middle" class="big">${fmt(now)}</text>`;
@@ -1263,8 +1264,8 @@ function position(p, t) {
     ["Now", p.unrealized_usd == null ? DASH
       : `<span class="m">${R ? `${rr(p.unrealized_usd / R)} · ` : ""}${usd(p.unrealized_usd, true)}</span>${p.initial_risk_usd ? "" : " · no R"}`],
   ];
-  if (t && t.mae_r != null && !t.risk_grew) rows.push(["MAE", `<span class="m">${rr(t.mae_r, false)}</span>`], ["MFE", `<span class="m">${rr(t.mfe_r, false)}</span>`]);
-  else if (t && t.mae_usd != null) rows.push(["MAE", `<span class="m">${usd(t.mae_usd)}</span>`]);
+  if (t && t.mae_r != null && !t.risk_grew) rows.push([AGAINST, `<span class="m">${rr(t.mae_r, false)}</span>`], [YOUR_WAY, `<span class="m">${rr(t.mfe_r, false)}</span>`]);
+  else if (t && t.mae_usd != null) rows.push([AGAINST, `<span class="m">${usd(t.mae_usd)}</span>`]);
   if (p.uncovered_size > 1e-9) rows.push(["Uncovered size", `<span class="m bad">${size(p.uncovered_size)}</span>`]);
   const solid = p.no_stop_now_sec != null ? `<div class="solid" role="status">${icon("violation")} No stop <span class="m">${words(p.no_stop_now_sec)}</span></div>` : "";
   return `<article class="card${p.has_stop ? "" : " alert"}" aria-label="Open position ${esc(p.symbol)}">
@@ -1290,7 +1291,7 @@ const tag = (lv, text) => `<span class="tag ${lv}">${text}</span>`;
 // the rules of a trade, the gravest first; past the first four a button opens the rest
 function ruleTags(t) {
   const mine = t.tags || [];  // one for a rule that fired more than once (session.fold_alerts)
-  // risk above the base and the pause it started are one story: one tag (D104)
+  // a trade above the usual risk and the pause it started are one story: one tag (D104)
   const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
   const all = mine.filter(a => a !== paused).map(a => {
     const sec = a.code === "size_vs_base" && paused ? paused.data?.countdown_sec : null;
@@ -1335,7 +1336,7 @@ function table(trades) {
     return `<tr class="${alt}${tags.length ? " has" : ""}"><td class="m c-no"><span class="wide">${t.trade_no}</span><span class="phone">#${t.trade_no} · ${esc(t.symbol)} ${side}</span></td>`
       + cell("Entry", "m", clock(t.entry_ms)) + cell("Exit", "m", t.open ? DASH : clock(t.exit_ms))
       + `<td class="wide">${esc(t.symbol)}</td><td class="wide">${side}</td>` + cell("Size", "m c-line", sz)
-      + cell("MAE", "m", `<span>${move(t.mae_r, t.mae_usd)}</span>`) + cell("MFE", "m", `<span>${move(t.mfe_r, t.mfe_usd)}</span>`)
+      + cell("Went against you (MAE)", "m c-line", `<span>${move(t.mae_r, t.mae_usd)}</span>`) + cell("Went your way (MFE)", "m c-line", `<span>${move(t.mfe_r, t.mfe_usd)}</span>`)
       + cell("Result", "m", `<span>${res}</span>`)
       + (t.open ? `<td class="m usd dim"><span class="wide">${DASH}</span><span class="phone">open</span></td>`
         : `<td class="m usd${t.result_usd_net > 0 ? " win" : ""}"><span class="wide">${num(t.result_usd_net, 2, true)}</span><span class="phone">${usd(t.result_usd_net, true)}</span></td>`)

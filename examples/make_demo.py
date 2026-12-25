@@ -40,7 +40,7 @@ NOW_MS = int(datetime(2026, 11, 16, 14, 43, 35, tzinfo=UTC).timestamp() * 1000)
 def demo_view(log_path: Path = SAMPLE_LOG, now_ms: int = NOW_MS) -> dict[str, Any]:
     """The live day view at `now_ms`, with the alerts `record` would have written by then.
 
-    With a base risk of $100, so that the plan shows one."""
+    With a usual risk of $100, so that the plan shows one."""
     lines = log_path.read_text(encoding="utf-8").splitlines(keepends=True)
     with tempfile.TemporaryDirectory() as tmp:
         # the log as it stood at `now_ms`: the lines received by then, as they were written

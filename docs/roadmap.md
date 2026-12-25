@@ -181,7 +181,7 @@ longer form:
 - **The day plan** (stage 10b) gains the size of the first trade, planned the day before. Red flags are computed from
   history, not asked: the previous trading day ended at a `limit` or at the firm's daily loss limit, two winning days in
   a row.
-- **Review after the session**: share of rules kept, result of trades that broke a rule against clean trades, one focus
+- **Review after the session**: share of rules kept, result of trades that broke a rule vs. trades within your rules, one focus
   for the next session. Trades that broke a rule and still made money are shown beside the total of all rule-breaking
   trades (D39).
 - **Chain review** after a day that ended at a `limit`: on top of the chronology of stage 10d, the trader adds the
@@ -208,7 +208,7 @@ It carries "How you trade" (step 3 of "Three modes") on from the first days to w
   The day after a day that ended at a limit, as its own category.
 - Rules-aware thresholds: `risk.daily_loss_room`, `risk.max_drawdown_room`, `requirements.*` from
   `GET /v1/accounts/{id}` and the effective trading policy. Risk expressed as a share of the remaining daily room.
-- Payout zone: a warning when the distance to the payout threshold is smaller than the trader's typical good day,
+- Payout zone: a warning when the distance to the payout threshold is smaller than the trader's good-day mark,
   once the threshold is confirmed in recorded frames (`api-notes.md`). Until then the risk zone of stage 10b uses
   a threshold the trader enters.
 - Weekly report: one goal for the week and progress on it.
