@@ -30,6 +30,7 @@ from ..alerts.editor import (
     lock_records,
     page_state,
     read_page,
+    silent_sounds,
     sound_data,
     with_sound,
 )
@@ -476,7 +477,12 @@ class Own:
 
     def sounds_state(self) -> dict[str, Any]:
         settings, error = self._rules()
-        return {"values": sound_data(settings, files=False), "error": error, "available": True}
+        return {
+            "values": sound_data(settings, files=False),
+            **({} if error else silent_sounds(settings, self._rules_day()[2])),
+            "error": error,
+            "available": True,
+        }
 
     def sounds_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         existing, error = self._rules()

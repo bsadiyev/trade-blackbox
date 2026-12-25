@@ -542,6 +542,8 @@ function setTheme() {
 const many = () => view.accounts.length > 3;  // more than a few accounts: a table instead of names (D149)
 const short = a => a.short || a.name;
 const limitOf = a => a.chronology?.limit || null;
+const watch = () => view.rules?.watch;  // when the day had something to break (D161); none: not known
+const plain = text => text.replace(/\.$/, "");
 const card = (cls, html) => `<section class="card${cls}">${html}</section>`;
 
 function render() {
@@ -569,7 +571,7 @@ function render() {
   } else {
     const byTrade = new Map();
     for (const a of feed || []) if (a.trade_no != null) byTrade.set(a.trade_no, [...(byTrade.get(a.trade_no) || []), a]);
-    kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, view.rules || {});
+    kpis(acc ? acc.summary : null, trades, positions, feed, byTrade, view.rules || {}, acc);
     $("day").innerHTML = acc ? dayOne(acc) : "";
     table(trades);
     alertList(feed);
@@ -657,7 +659,7 @@ function accountsCard() {
   }).join("");
   const sum = m ? `<div class="sum"><div class="c">${m.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div>
     <div>${m.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>` : "";
-  return `<div class="card-h"><div><h2>Accounts</h2><p>Each by itself, after fees${off ? ". The alerts did not run: rule breaks and limits are unknown" : ""}. Press one to see its day alone.</p></div></div>${sum}
+  return `<div class="card-h"><div><h2>Accounts</h2><p>Each by itself, after fees${off ? ". The alerts did not run: rule breaks and limits are unknown" : watch() && !watch().ever ? `. ${esc(plain(watch().day))}` : watch()?.when ? `. ${esc(plain(watch().head))}` : ""}. Press one to see its day alone.</p></div></div>${sum}
     <div class="acc-h" aria-hidden="true">${["", "Account", "Day", "R", "Trades", "Rule breaks", "No stop", "Daily limit"].map(h => `<span>${h}</span>`).join("")}</div>${rows}` +
     (many() && list.length > FIRST ? moreButton("rows", more.rows ? `Show the first ${FIRST}` : `Show all ${list.length} accounts`) : "");
 }
@@ -839,9 +841,12 @@ function pathChart(c, listed, solo, on = listed) {
 const keyOf = html => html && `<div class="key">${html}</div>`;
 
 function dayCard(c, intro, chart) {
-  const sign = c.sign_to_last_sec;
+  const sign = c.sign_to_last_sec, w = watch();
+  // only the signs a rule watched for that day are said to be missing (D161)
+  const signs = w ? w.signs : ["fast re-entry", "size increase", "trade above your usual risk"];
+  const none = `no ${signs.length > 1 ? `${signs.slice(0, -1).join(", ")} or ${signs.at(-1)}` : signs[0]}${w?.when ? ` ${w.when}` : ""}`;
   const [fig, under] = !c.alerts_known ? [UNKNOWN, "alerts did not run on this day"]
-    : sign == null ? ["no sign", "no fast re-entry, size increase or trade above your usual risk"]
+    : sign == null ? ["no sign", none]
     : sign === 0 ? ["0 min", "no entry or add after the sign"]
     : [words(sign), [c.after_sign.entries && plural(c.after_sign.entries, "entry"), c.after_sign.adds && plural(c.after_sign.adds, "add")].filter(Boolean).join(", ") + " after the sign"];
   const list = c.events.map((e, i) => {
@@ -852,23 +857,23 @@ function dayCard(c, intro, chart) {
     <span><b>${esc(e.title)}</b><small>${[on, text].filter(Boolean).join(" · ")}</small></span></li>`;
   }).join("");
   return card("", `<div class="card-h"><div><h2>The day, minute by minute</h2><p>${intro} Minutes count from the first entry.</p></div>
-    <div class="fig">First sign to the last entry or add<b>${fig}</b>${under}</div></div>
+    ${c.alerts_known && sign == null && !signs.length ? "" : `<div class="fig">First sign to the last entry or add<b>${fig}</b>${under}</div>`}</div>
     <div class="split"><div>${chart}</div><ol class="events">${list}</ol></div>`);
 }
 function pausesCard(c) {
-  const u = c.urges, followed = u ? u.followed.filter(Boolean).length : 0;
+  const judged = !watch() || watch().ever, u = c.urges, followed = u ? u.followed.filter(Boolean).length : 0;
   return card("", `<h2>Pauses and urges</h2>${factRows([
     !c.alerts_known ? ["First sign, rule breaks, daily limit", UNKNOWN, "alerts did not run"] : null,
-    c.pause_entries ? ["Entries during a pause", c.pause_entries.length, times(c.pause_entries)] : ["Entries during a pause or a break", UNKNOWN, "alerts did not run"],
-    c.break_entries ? ["Entries during a break", c.break_entries.length, times(c.break_entries)] : null,
-    c.alerts_known && !c.rule_break ? ["First rule break", "none"] : null,
+    c.pause_entries ? judged || c.pause_entries.length ? ["Entries during a pause", c.pause_entries.length, times(c.pause_entries)] : null : ["Entries during a pause or a break", UNKNOWN, "alerts did not run"],
+    c.break_entries && (judged || c.break_entries.length) ? ["Entries during a break", c.break_entries.length, times(c.break_entries)] : null,
+    c.alerts_known && !c.rule_break && judged ? ["First rule break", "none"] : null,
     u ? ["Urge presses", u.times.length, times(u.times)] : ["Urge presses", UNKNOWN, "no presses were recorded"],
     u && u.times.length ? [`Followed by an entry within ${u.window_min} min`, `${followed} of ${u.times.length}`, times(u.entries)] : null,
   ])}`);
 }
 // what was kept (D91): the rules followed, only once their occasion arose; never the result
 const keptCard = (c, intro, cls = " two") => !c.kept || !c.kept.length ? "" : card("", `<h2>Kept</h2><p>${intro}</p>${factRows(
-  c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`]), cls)}`);
+  c.kept.map(k => [esc(k.label), `<span class="kept${k.missed ? " missed" : ""}">${k.value != null ? esc(k.value) : `no entry since ${hm(k.since_ms)}`}</span>`, k.note ? esc(k.note) : ""]), cls)}`);
 const KEPT = "Rules followed that day, from the same recording and alerts as the breaks.";
 
 // one account: every card is about it alone
@@ -1156,12 +1161,12 @@ function kpi(cap, value, sub, alert = false) {
   return `<div class="card kpi${alert ? " alert" : ""}"><div class="cap">${cap}</div><div class="v">${value}</div><div class="s">${sub}</div></div>`;
 }
 
-function kpis(s, trades, positions, feed, byTrade, rules) {
-  const out = [];
+function kpis(s, trades, positions, feed, byTrade, rules, acc) {
+  const out = [], w = watch(), late = n => `${n === 1 ? "1 entry" : `${n} entries`} after you ended the day`;
   // open risk at stop
   if (!positions.length) {  // a finished day: the most that was at stake in one trade
     const most = trades.filter(t => t.risk_usd_max > 0).sort((a, b) => b.risk_usd_max - a.risk_usd_max)[0];
-    out.push(most ? kpi("Max risk at stop", usd(most.risk_usd_max), `trade ${most.trade_no}${most.risk_grew ? ` · ${grew(most.risk_grew)}` : ""}`)
+    out.push(most ? kpi("Max risk at stop", usd(most.risk_usd_max), `trade ${most.trade_no}${most.risk_grew ? ` · ${grew(most.risk_grew)}` : ""}${w?.unset ? " · usual risk not set" : ""}`)
       : kpi("Max risk at stop", DASH, trades.length ? "no trade had a stop" : "no trades"));
   } else {
     const naked = positions.filter(p => !p.has_stop);
@@ -1199,6 +1204,13 @@ function kpis(s, trades, positions, feed, byTrade, rules) {
   // trades within the rules
   if (feed == null) out.push(kpi("Trades within your rules", DASH, "alerts did not run"));
   else if (!trades.length) out.push(kpi("Trades within your rules", DASH, "no trades"));
+  else if (w && !w.ever) out.push(kpi("Trades within your rules", DASH, plain(w.day[0].toLowerCase() + w.day.slice(1)) + (acc?.breaks ? ` · ${late(acc.breaks)}` : "")));
+  else if (w?.when) {  // a part of the day; none counted when the only trade was opened on an earlier day
+    const c = acc?.chronology?.counted || {of: 0, breaks: acc?.breaks || 0, late: 0};
+    out.push(kpi("Trades within your rules", c.of ? `${c.clean} / ${c.of}` : DASH, (c.of ? w.when : `no trades ${w.when}`) +
+      (c.breaks ? ` · ${plural(c.breaks, "rule break")}` : c.of ? " · no rule breaks" : "") +
+      (!c.late ? "" : c.breaks ? `, ${c.late} more after you ended the day` : ` · ${late(c.late)}`)));
+  }
   else {
     const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(broke));
     // one rule in one trade is one break (D90, as `breaks.breaks`); the list below has every alert

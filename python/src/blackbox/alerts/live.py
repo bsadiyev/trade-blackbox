@@ -40,6 +40,7 @@ from ..presses import close_times, day_close, press_path, read_presses, record_p
 from ..rawlog import now_ms
 from ..rebuild import read_log
 from ..sessions import Session, sessions_before
+from ..watch import watched
 from .engine import HOLD_MS, MARGIN_MS, QUIET_MS, Alert, AlertSession
 from .layout import duration
 from .lock import LOCK_META, day_versions, lock_records
@@ -718,6 +719,17 @@ def _with_plan(config: dict, plan: dict) -> dict[str, dict]:
     return rules
 
 
+def _step(steps: list[tuple[float | None, dict]], at: float | None, rules: dict) -> None:
+    """The rules in force from PC time `at` on. After new settings the line of the plan comes again
+    with its own, earlier time: the two are one change."""
+    before = steps[-1][0] if steps else None
+    if before is not None:
+        at = max(at or before, before)
+    if steps and at == before:
+        steps.pop()
+    steps.append((at, rules))
+
+
 def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     """What the dashboard shows of the settings in the config line: the outcome bands, the trade
     limit of the day, the stop deadline and the usual risk, when the trader set them (D35); the
@@ -728,6 +740,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     sessions: list[dict] = []
     looser: list[dict] = []  # limits loosened during the day (D105)
     since: dict[str, tuple[float | None, Any]] = {}  # a trade's limit -> (its value, from when)
+    steps: list[tuple[float | None, dict]] = []  # the rules of the day, each from its PC time on
     for row in rows:
         if row.get("type") in ("plan", "settings"):
             looser += [
@@ -735,7 +748,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
                 for c in row.get("loosened") or []
             ]
         if row.get("type") == "config":
-            config, plan, marks, sessions, looser, since = row, {}, [], [], [], {}
+            config, plan, marks, sessions, looser, since, steps = row, {}, [], [], [], {}, []
         elif row.get("type") == "settings":
             config, plan = row, {}  # the plan's line follows
         elif row.get("type") == "marked":
@@ -745,7 +758,10 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         elif row.get("type") == "plan" and isinstance(row.get("rules"), dict):
             plan = row["rules"]  # the day plan in force: its values over the config's (stage 10b)
         if row.get("type") in ("config", "settings", "plan"):
-            for key, limit in _trade_limits(_with_plan(config, plan)).items():
+            now = _with_plan(config, plan)
+            if config:
+                _step(steps, None if row["type"] == "config" else row.get("recv_ms"), now)
+            for key, limit in _trade_limits(now).items():
                 before, at = since.get(key, (None, None))
                 if limit is not None and (before is None or limit < before):
                     # turned on or stricter from here on (D156)
@@ -792,6 +808,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         # during the day (D156)
         "judged_since": {k: at for k, (limit, at) in since.items() if limit and at is not None},
         "day_closed": closing,  # an entry after "End the day" is reported (stage 10c)
+        "watch": watched(steps, bool(marks)),  # when something could be broken (D161)
         # no new entry this soon after a loss, shown beside the time since it (D160)
         "reentry_sec": reentry if isinstance(reentry, nums) else None,
         "session_minutes": minutes if isinstance(minutes, nums) else None,

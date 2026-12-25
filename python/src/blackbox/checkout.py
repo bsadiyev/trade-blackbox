@@ -27,7 +27,9 @@ from .session import (
     accounts_text,
     day_results,
     day_summary,
+    judged_groups,
     press_time,
+    watch_of,
 )
 
 IRRITATION = (0, 10)
@@ -88,9 +90,17 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
     reached = min(limits, key=lambda a: a["time_ms"]) if limits else {}
     closing = closing_limit(feed, closes.get("closed_ms"), closes.get("closed_by"))
     ends = [x for x in (reached.get("time_ms"), closes.get("closed_ms")) if x is not None]
-    from .kept import kept
+    from .kept import kept, urges_calm
 
+    # the day's time with something to break (D161); `outside`: trades that are not in the count
+    watch = watch_of(view) if feed is not None else None
+    if watch is not None:
+        own = [t for t in trades if not t.get("carried")]
+        apart = len(_group_copies(own)) - len(judged_groups(view, feed or []))
+        watch = {k: watch[k] for k in ("ever", "day", "when", "head", "where")} | {"outside": apart}
+    calm, over = urges_calm(view, presses, offset, view.get("now_ms"))
     return {
+        "watch": watch,
         "kept": kept(view, feed, presses, offset, view.get("now_ms")),
         "trades": len(groups),
         "trades_on": f"each on {where}" if everywhere else f"on {where}" if len(nos) > 1 else "",
@@ -106,6 +116,8 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         "break_entries": entries("entry_in_break", "break"),
         "loosened": (view.get("settings") or {}).get("loosened") or [],  # not a rule break (D105)
         "urges": sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "urge"),
+        "urges_over": over,  # their 10 minutes are over, `urges_calm` of them without an entry
+        "urges_calm": calm,
         "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in groups),
         "no_stop_on": f"in all, {where}" if len(nos) > 1 else "",
         "closed_ms": closes.get("closed_ms"),

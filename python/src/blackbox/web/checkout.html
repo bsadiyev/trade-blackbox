@@ -94,17 +94,23 @@ $("days").addEventListener("click", e => {
   if (end) now.closest(".tb-cf-end").scrollIntoView({block: "nearest"});  // the list above the finger is gone
 });
 function dayFacts(f) {
-  const b = f.broken, unknown = "not checked";
+  const b = f.broken, unknown = "not checked", w = f.watch;
+  // the rules of that day (D161): without one that could be broken there is no "0" to be proud of
+  const judged = !w || w.ever, out = w && w.outside;
+  const note = !judged ? `<p class="tb-cf-note"><b>${esc(w.day)}</b> ${b.count ? "Only an entry after you ended the day counts as a rule break." : "Nothing here counts as a rule break."}</p>`
+    : w && w.when ? `<p class="tb-cf-note"><b>${esc(w.head)}</b>${out ? ` The ${out === 1 ? "trade" : `${out} trades`} ${w.where} ${out === 1 ? "is" : "are"} not in the count.` : ""}</p>` : "";
+  const some = (name, list) => !judged && !list.length ? "" : row(name, list.length, times(list));
+  const calm = f.urges_calm, over = f.urges_over;  // the presses whose 10 minutes have passed
+  const urged = times(f.urges) + (!over ? "" : over === 1 ? (calm ? " · no entry in the 10 min after it" : " · an entry within 10 min") : ` · ${calm} of ${over} without an entry in the next 10 min`);
   // what was kept (D91), before what was broken; a fact only once its occasion arose
   const kept = f.kept || [];
-  const keptBox = !kept.length ? "" : '<h3 class="tb-cf-h">Kept</h3><dl class="tb-cf">' + kept.map(k => row(esc(k.label), k.value != null ? `<span class="${k.missed ? "tb-cf-missed" : "tb-cf-ok"}">${esc(k.value)}</span>`
+  const keptBox = !kept.length ? "" : '<h3 class="tb-cf-h">Kept</h3><dl class="tb-cf">' + kept.map(k => row(esc(k.label), k.value != null ? `<span class="${k.missed ? "tb-cf-missed" : "tb-cf-ok"}">${esc(k.value)}</span>${k.note ? `<small>${esc(k.note)}</small>` : ""}`
     : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("") + '</dl><h3 class="tb-cf-h">Counted</h3>';
   const broken = !f.alerts_known ? unknown : String(b.count);
   const counted = row("Trades", f.trades, esc(f.trades_on))
-    + row("Rule breaks", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day.")
-    + row("Entries during a pause", f.pause_entries.length, times(f.pause_entries))
-    + row("Entries during a break", f.break_entries.length, times(f.break_entries))
-    + row("Urge presses", f.urges.length, times(f.urges))
+    + (!judged && !b.count ? "" : row("Rule breaks", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day."))
+    + some("Entries during a pause", f.pause_entries) + some("Entries during a break", f.break_entries)
+    + row("Urge presses", f.urges.length, urged)
     + row("Without a stop", dur(f.no_stop_sec), esc(f.no_stop_on))
     // D105: a fact of the day, not a rule break; only when there was one
     + ((f.loosened || []).length ? row("Limits loosened", f.loosened.length,
@@ -128,7 +134,7 @@ function dayFacts(f) {
     + (!sum ? "" : `<div class="tb-sum"><div class="c">${sum.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div><div class="s">${
       sum.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>${unfold(f, open, several.length)}`)
     + (!several.length || (sum && !open) ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>${sum && several.length > 20 ? unfold(f, open, several.length, " data-end") : ""}`);
-  return `${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + result + "</div>";
+  return `${note}${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + result + "</div>";
 }
 
 function steps() {

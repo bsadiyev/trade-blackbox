@@ -90,6 +90,7 @@
   #rulesPage .list h3 { margin: 6px 0 0; padding: 18px 0 2px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text-2); }
   #rulesPage .r { border-top: 1px solid var(--divider); }
   #rulesPage .list :is(h2, h3, p) + .r { border-top: 0; }
+  #rulesPage .always { font-size: 13px; color: var(--text-2); white-space: nowrap; }
   #rulesPage .rh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
   #rulesPage .ro { all: unset; cursor: pointer; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 16px; gap: 14px; align-items: center;
     min-height: 52px; border-radius: 8px; }
@@ -566,6 +567,8 @@
       <tbody role="rowgroup">
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-ok" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg></i>In order</th>
           <td role="cell">No signal is waiting for you.</td><td role="cell">Nothing to do.</td></tr>
+        <tr role="row"><th role="rowheader"><i></i>Recording your day</th>
+          <td role="cell">No rule is on, or only notes and reminders. Only an entry after you end the day counts as a rule break.</td><td role="cell">Nothing to do. You can turn rules on in <em>Rules</em>.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true"><circle class="o" cx="6" cy="6" r="4.5"/></svg></i>Quiet note</th>
           <td role="cell">Nothing is broken. Silent by default.</td><td role="cell">Read it when you have time.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg></i>Amber alert</th>
@@ -638,18 +641,18 @@ async function post(path, body) {
 }
 
 // the card "Sounds" (D134): the program plays them, also for "Listen"
-let soundCardAsked = false;
+let soundCardAsked = false, soundNotes = () => {};  // what it says of the rules that are off (D161)
 function soundCard() {
   if (soundCardAsked) return;
   soundCardAsked = true;
   const s = document.createElement("script");
   s.src = "__BLACKBOX_ASSETS__sounds.js";
   s.onload = async () => {
-    await TbSounds.card($("soundCard"), {
+    soundNotes = await TbSounds.card($("soundCard"), {
       load: () => fetch("api/sounds", {cache: "no-store"}).then((r) => r.ok ? r.json() : null),
       save: (changes) => post("api/sounds", changes),
       listen: (kind, volume) => post("api/sounds/listen", {kind, volume}),
-    });
+    }) || soundNotes;
     $("soundCard").hidden = !$("soundCard").childElementCount;
     if ($("tabs").active === "settings") toCard();  // opened by its address before it was there
   };
@@ -1308,7 +1311,7 @@ const rulesPage = TbRules.page($("rulesPage"), {
     location.assign("dashboard/");
   },
   changed: () => { $("rulesDirty").hidden = !rulesPage.dirty(); },
-  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); drawGuide(); },
+  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); drawGuide(); soundNotes(); },
 });
 const loadRules = () => rulesPage.load();
 const rulesDirty = () => rulesPage.dirty();

@@ -4,6 +4,7 @@ breaks (D99, D100), so that they never disagree."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s (approved mock-ups)
@@ -73,6 +74,77 @@ def is_break(a: dict) -> bool:
     of the day's state. A fast re-entry is one; the loss streak's pause itself is not, an entry
     during it is. The session screen, the check-out and the day report count with this."""
     return a.get("severity") in ("pause", "violation", "limit") and a.get("code") not in STATE_CODES
+
+
+def works(template: str, p: dict) -> bool:
+    """Whether a rule that is on has the number it needs: the usual risk may be left out."""
+    if template == "size_vs_base":
+        return (p.get("base_usd") or 0) > 0
+    if template == "tilt_burst":
+        return bool(p.get("entries") or p.get("loss_r"))
+    return True
+
+
+def follows(template: str, p: dict) -> bool:
+    """A rule that reports only what others bring about: their alerts, breaks, pauses or limits."""
+    if template == "after_violations":
+        return p.get("action") != "reminder"
+    return template in ("cross_account", "state_counter") or p.get("count") == "breaks"
+
+
+def speaking(on: Iterable[tuple[str, dict]], marked: bool = False) -> list[tuple[str, dict]]:
+    """Of the rules that are on, given as (template, settings), those that can report anything
+    today: one that follows others needs one of them on. `marked`: the day follows a day of rule
+    breaks. "Entry after you ended the day" is always on and is left out: it is the trader's own
+    word."""
+    from .alerts.engine import TEMPLATES
+
+    on = [
+        (name, p) for name, p in on
+        if name in TEMPLATES and not TEMPLATES[name].always and p.get("action") != "reminder"
+    ]  # fmt: skip
+    out = [(name, p) for name, p in on if works(name, p) and not follows(name, p)]
+    codes = {code for name, _ in out for code in TEMPLATES[name].codes}
+    counters = [
+        (name, p) for name, p in on
+        if name == "state_counter" and not codes.isdisjoint(p.get("counts") or ())
+    ]  # fmt: skip
+    # a pause of a rule that is no quiet note, or a limit, holds on every account
+    holds = any(
+        name in ("daily_limit", "session_deadline")
+        or (name in ("loss_streak", "size_vs_base", "scheduled_break") and _loud(p))
+        or (name == "state_counter" and p.get("severity") == "limit")
+        for name, p in out + counters
+    )
+    for name, p in on:
+        if name == "daily_limit" and follows(name, p):
+            out.append((name, p))  # an entry after the trader ended the day counts for it as well
+        elif (name == "cross_account" and holds) or (
+            name == "after_violations" and follows(name, p) and marked
+        ):
+            out.append((name, p))
+    return out + counters
+
+
+def _loud(p: dict) -> bool:
+    return p.get("severity") != "info"
+
+
+def can_break(on: Iterable[tuple[str, dict]], marked: bool = False) -> bool:
+    """Whether any of the rules that are on, given as (template, settings), can report a broken rule
+    (D161): the question `is_break` answers about an alert. A quiet note, a reminder or a risk rule
+    without the usual risk cannot, nor can a limit on rule breaks by itself. See `speaking`."""
+
+    def can(name: str, p: dict) -> bool:
+        if name == "daily_limit":  # an entry after a limit is a break, however loud the limit is
+            return not follows(name, p)
+        if name == "state_counter":
+            return p.get("severity") == "limit"
+        if name in ("session_deadline", "scheduled_break"):
+            return True
+        return _loud(p) and name not in ("no_plan", "peak_giveback")
+
+    return any(can(name, p) for name, p in speaking(on, marked))
 
 
 def alert_word(a: dict) -> str:

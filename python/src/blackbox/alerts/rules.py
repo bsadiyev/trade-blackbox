@@ -7,6 +7,7 @@ decorate with `@register`. Read the shared `Context`, keep only the rule's own s
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -1143,10 +1144,31 @@ class DayClosed(Rule):
     description = (
         'After "End the day" on the session screen every new entry that trading day, on any '
         "account, is reported, and so is every order that adds to an open position. Managing and "
-        "closing a position is not. The limit on rule breaks ends the day too."
+        "closing a position is not. The limit on rule breaks ends the day too. Always on: the "
+        "press is the trader's own word for the day."
     )
     codes = ("entry_after_close", "add_after_close")
     builtin = True
+    always = True
+
+    @classmethod
+    def schema(cls) -> tuple[Param, ...]:
+        return tuple(
+            replace(p, help="Always on.") if p.name == "enabled"
+            else replace(p, choices=("pause", "violation")) if p.name == "severity"
+            else p
+            for p in super().schema()
+        )  # fmt: skip
+
+    @classmethod
+    def read(cls, table: dict) -> dict:
+        """Turned off, or a quiet note, as it could be before D161: on, and amber."""
+        level = table.get("severity")
+        if table.get("enabled") is False or level == "info":
+            table = {**table, "enabled": True, "severity": "pause"}
+        elif level == "limit":
+            table = {**table, "severity": "violation"}
+        return table
 
     def __init__(self, *args) -> None:
         super().__init__(*args)

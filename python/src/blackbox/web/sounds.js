@@ -174,8 +174,9 @@ const TbSounds = (() => {
     return e;
   };
 
-  // `el`: an empty section. `load()` gives {values, available, error}, `save(changes)` {ok, message, values}, `listen(kind,
-  // volume)` plays one sound and ends with it. A choice is saved at once: the settings lock has nothing to say here.
+  // `el`: an empty section. `load()` gives {values, available, error, off, top}, `save(changes)` {ok, message, values},
+  // `listen(kind, volume)` plays one sound and ends with it. A choice is saved at once: the settings lock has nothing to
+  // say here. `off` and `top` say which sounds have no rule that is on (D161). Gives a function that reads them again.
   async function card(el, {load, save, listen}) {
     const got = await load();
     if (!got || !got.values) return;
@@ -261,6 +262,11 @@ const TbSounds = (() => {
       }
       return box;
     }
+    const notes = [], ruleless = make("p", "tb-sounds-top");
+    notes.push(() => {
+      ruleless.hidden = !got.top;
+      ruleless.replaceChildren(...(got.top ? [make("b", "", got.top[0]), ` ${got.top[1]}`] : []));
+    });
     let now = null;
     for (const [title, about, list] of GROUPS) {
       const group = make("section", "tb-sounds-g");
@@ -274,7 +280,13 @@ const TbSounds = (() => {
           draws.push(() => { b.hidden = values[key] !== "repeat"; });
           top.append(b);
         }
-        text.append(top, make("div", "tb-sounds-w", what));
+        const told = make("div", "tb-sounds-w", what), why = make("b");
+        told.append(" ", why);
+        notes.push(() => {
+          why.textContent = got.off?.[kind] || "";
+          line.classList.toggle("is-idle", !!got.off?.[kind] && kind !== "after_limit");  // that one still sounds
+        });
+        text.append(top, told);
         const pick = badge ? choice(`Sound: ${name}`, key)
           : onOff(`Sound: ${name}`, () => values[key] !== "off", (on) => set({[key]: on ? "once" : "off"}));
         draws.push(() => { line.classList.toggle("is-off", values[key] === "off"); pick.disabled = !values.on; });
@@ -311,9 +323,16 @@ const TbSounds = (() => {
         own.append(l);
       }
     }
-    el.replaceChildren(head, lead, silent, rows, ...("pause" in values ? [own] : []), message);
+    notes.forEach((f) => f());
+    el.replaceChildren(head, lead, silent, ruleless, rows, ...("pause" in values ? [own] : []), message);
     if (got.error) message.textContent = `The settings file has an error, and nothing can be saved: ${got.error}`;
     draw();
+    return async () => {
+      const next = await load().catch(() => null);
+      if (!next) return;
+      got.off = next.off; got.top = next.top;
+      notes.forEach((f) => f());
+    };
   }
 
   // "Listen" on the website: the page plays it itself

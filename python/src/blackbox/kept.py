@@ -2,8 +2,12 @@
 presses as the rules broken. Process only, never the result. A fact is listed only once its occasion
 arose: no pause, no "Pause kept". Copies of one entry on several accounts are one trade.
 
+Only a rule that is on can be kept (D161): on a day that had nothing to break there is the day the
+trader ended, and nothing else. How the urges went is a count, `urges_calm`, not a rule.
+
 Each fact is `{"key", "label", "value", "since_ms", "missed"}`: `value` is "N of M", or None with
-`since_ms` when the fact is "no entry since" a moment; `missed` when N is less than M (D97).
+`since_ms` when the fact is "no entry since" a moment; `missed` when N is less than M (D97). `note`:
+the part of the day the fact is about, when it is not the whole one.
 """
 
 from __future__ import annotations
@@ -12,9 +16,31 @@ from typing import Any
 
 from .alerts.layout import duration
 from .breaks import by_rules
-from .session import _group_copies, fmt_usd, pause_groups, pauses, press_time
+from .session import (
+    _group_copies,
+    fmt_usd,
+    judged_groups,
+    pause_groups,
+    pauses,
+    press_time,
+    watch_of,
+)
+from .watch import ever
 
 URGE_WINDOW_MS = 10 * 60_000  # an entry this soon after an urge press follows it (D58)
+
+
+def urges_calm(
+    view: dict[str, Any], presses: list[dict] | None, offset: float, now: float | None
+) -> tuple[int, int]:
+    """(urge presses without an entry in the next 10 minutes, those whose 10 minutes are over)."""
+    now = now if now is not None else float("inf")
+    groups = _group_copies([t for t in view["trades"] if not t.get("carried")])
+    entries = [g[0]["entry_ms"] for g in groups]
+    urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
+    over = [u for u in urges if u + URGE_WINDOW_MS <= now]
+    calm = sum(1 for u in over if not any(u < e <= u + URGE_WINDOW_MS for e in entries))
+    return calm, len(over)
 
 
 def kept(
@@ -32,7 +58,8 @@ def kept(
         return []
     groups = _group_copies([t for t in view["trades"] if not t.get("carried")])
     entries = [g[0]["entry_ms"] for g in groups]
-    rules = view.get("rules") or {}
+    rules, watch = view.get("rules") or {}, watch_of(view)
+    judging = ever(watch)
     now = now if now is not None else float("inf")
     out: list[dict[str, Any]] = []
 
@@ -62,12 +89,15 @@ def kept(
         start = judged_since.get(limit, float("-inf"))
         return [known and e >= start for known, e in zip(seen, entries, strict=True)]
 
-    fact("rules", "Trades within your rules", *by_rules(groups, feed))
+    if judging:
+        fact("rules", "Trades within your rules", *by_rules(judged_groups(view, feed), feed))
+        if out and watch and watch["when"]:
+            out[0]["note"] = watch["when"]
 
     # the trader's own deadline for a stop: `stop_within`, else when `no_stop` reports (D98)
     limit = "stop_within_sec" if rules.get("stop_within_sec") else "no_stop_alert_sec"
     within = rules.get(limit)
-    if within:
+    if judging and within:
         # not counted: a trade still inside its time, one closed inside it that never had a stop
         late = ("stop_late", "no_stop")
         due = [
@@ -80,14 +110,11 @@ def kept(
         # a stop that was there and went missing is reported by `no_stop`: a miss as well (D142)
         kept_on = " and kept" if rules.get("no_stop_alert_sec") else ""
         fact("stop", f"Stop within {duration(within)}{kept_on}", ok, len(due))
-    else:
-        ok = sum(1 for g in groups if all(t.get("initial_risk_usd") for t in g))
-        fact("stop", "Stop at entry", ok, sum(seen))
 
     # an entry breaks a pause at once, pressed "I'm back" or not; one still running and not broken
     # is not counted yet (D115); one that copies started on several accounts is one (D150)
     held = broke = 0
-    for g in pause_groups(pauses(feed, presses, offset)):
+    for g in pause_groups(pauses(feed, presses, offset)) if judging else ():
         ends = [p["released_ms"] if p["released_ms"] is not None else float("inf") for p in g]
         spans = [(p["start_ms"], until) for p, until in zip(g, ends, strict=True)]
         if any(start < e < until for start, until in spans for e in entries):
@@ -96,13 +123,8 @@ def kept(
             held += 1
     fact("pause", "Pause kept", held, held + broke)
 
-    urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
-    passed = [u for u in urges if u + URGE_WINDOW_MS <= now]
-    calm = sum(1 for u in passed if not any(u < e <= u + URGE_WINDOW_MS for e in entries))
-    fact("urge", "Urge passed", calm, len(passed))
-
     most = rules.get("risk_limit_usd")
-    if most:
+    if judging and most:
         # reported without a stop, a trade had no limit to its loss: not within the risk (D142)
         over = [on(g, ("size_vs_base", "no_stop")) for g in groups]
         ok = sum(1 for k, o in zip(judged("risk_limit_usd"), over, strict=True) if k and not o)

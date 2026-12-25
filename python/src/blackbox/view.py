@@ -28,6 +28,7 @@ from .alerts.words import change_text
 from .price_runs import PriceRun
 from .rebuild import EPS, _Builder, _risk, loss_parts, risk_grew, trade_row
 from .session import mark_pause_entries, pauses, session_view
+from .watch import said
 
 ACCOUNT_SILENT_MS = 45_000  # the account stream sends a heartbeat every 15 s (api-notes)
 
@@ -493,6 +494,8 @@ def view_of(
             "risk_limit_usd": alerts.get("risk_limit_usd") if alerts else None,
             "day_closed": bool(alerts and alerts.get("day_closed")),
             "reentry_sec": alerts.get("reentry_sec") if alerts else None,
+            # when something could be broken; None: not known (D161)
+            "watch": said(alerts.get("watch"), offset) if alerts else None,
             "marked": rows["marks"][-1] if rows["marks"] else None,
             "session_minutes": alerts.get("session_minutes") if alerts else None,
             "sessions": rows["sessions"],

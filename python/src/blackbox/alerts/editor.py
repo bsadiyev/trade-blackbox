@@ -16,12 +16,14 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from ..breaks import speaking, works
 from . import first
 from .engine import OUTCOME_PARAMS, TEMPLATES
 from .layout import BANDS, LINES, Line, fields, line_for, page, shown
 from .lock import in_force, last_lock, lock_records, traded
 from .params import Param, SettingsError, validate
 from .settings import LOCK_PARAMS, SOUND_PARAMS, TELEGRAM_PARAMS, Settings, load, parse
+from .signals import KINDS, kind_of
 from .words import change_text, choice_title, param_title, rule_title, setting_text
 
 HEADER = "# Written by the Trade Blackbox app"
@@ -226,6 +228,45 @@ def with_sound(existing: Settings, values: Any, *, files: bool) -> Settings:
 def sound_data(s: Settings, *, files: bool) -> dict[str, Any]:
     """What the card "Sounds" shows."""
     return {p.name: s.sound[p.name] for p in SOUND_PARAMS if files or p.kind != "wav"}
+
+
+ONLY_AFTER = "Only an entry after you ended the day sounds."
+
+
+def silent_sounds(saved: Settings, log_path: Path | None) -> dict[str, Any]:
+    """What the card "Sounds" says of the rules in force today (D161): `off`, the rows that stay
+    silent because no rule of theirs is on, each with the reason; `top`, the sentence above the rows
+    when none of them has a rule: its first words and the rest."""
+    rules = _hold(saved, log_path)[0].rules
+    on = [
+        (r.template, r.settings) for r in rules
+        if r.settings["enabled"] and not TEMPLATES[r.template].always
+    ]  # fmt: skip
+    top = None
+    if not any(works(name, p) for name, p in on):
+        top = ["Usual risk is not set." if on else "No rule is on.", ONLY_AFTER]
+    heard: set[str | None] = set()
+    limits = False
+    for name, p in speaking(on, marked=True):
+        level = p["severity"]
+        heard.add(kind_of(TEMPLATES[name].codes[0], level))
+        limits |= name in ("daily_limit", "session_deadline") or level == "limit"
+        # what the rule reports at a level of its own
+        if name == "no_stop":
+            heard.add("info")  # a short time without a stop
+        elif name == "scheduled_break" or (name == "size_vs_base" and level != "info"):
+            heard.add("pause")  # an entry in the break; the pause after the trade
+        elif name == "loss_streak" and level != "info":
+            heard.add("violation")  # an entry during the pause
+    off = {
+        k.name: "Its rule is off." if k.name in ("no_stop", "stop_moved", "no_plan")
+        else "None of its rules is on."
+        for k in KINDS if k.name not in (*heard, "limit", "after_limit")
+    }  # fmt: skip
+    if not limits:
+        off["limit"] = "No limit is on."
+        off["after_limit"] = "No limit is on: this sounds only after you end the day."
+    return {"off": off, "top": top}
 
 
 def _same(a: Settings, b: Settings) -> bool:

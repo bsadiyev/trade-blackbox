@@ -235,7 +235,7 @@ function signal() {
   const closedBroken = sig.day_closed && sig.level === "pause";
   const ring = sig.level === "pause" && sig.pause;
   el.className = `tb-signal is-${closedBroken ? "ok is-broken" : sig.level}${ring ? " is-ring" : ""}`;
-  let left = shape(closedBroken ? "pause" : sig.level, true), act = "", when = "", next = "", at = "", reached = "";
+  let left = sig.level === "rec" ? "" : shape(closedBroken ? "pause" : sig.level, true), act = "", when = "", next = "", at = "", reached = "";
   if (ring) {
     const rest = (sig.pause.end_ms - nowMs()) / 1000;
     const total = (sig.pause.end_ms - sig.pause.start_ms) / 1000;
@@ -280,7 +280,7 @@ function figures(t) {
     return !n ? "" : most && n >= Number(most[1]) ? " is-limit" : breaks ? " is-pause" : "";
   };
   const facts = t.facts.map(f => f.rule ? withRule(f) : `<div><span>${esc(f.label)}</span><b class="fact${tone(f)}"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
-    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
+    f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}${f.note ? ` <small>${words(f.note)}</small>` : ""}</b></div>`).join("");
   // what was kept (D91): process facts, only once their occasion arose
   const kept = t.kept.map(k => `<span class="tb-kept-c${k.missed ? " is-missed" : ""}">${esc(k.label)} <b>${k.value != null ? esc(k.value)
     : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b></span>`).join("");

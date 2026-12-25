@@ -19,7 +19,8 @@ What a cabin chime means differs between airlines and airplanes; these are commo
 
 The volume, each sound and all of them at once are set in the program under Settings, on the website on the page
 Settings of an account with a key. "Off" silences the sound only: the alert stays on the screen and in the report. The
-sounds can be turned off at any time, also while the settings lock holds the rules.
+sounds can be turned off at any time, also while the settings lock holds the rules. A sound comes only with an alert, so
+one whose rule is off stays silent, and its row says so.
 
 ## Borrowed from the cockpit
 

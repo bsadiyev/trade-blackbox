@@ -263,6 +263,7 @@ def test_view_and_live_page_carry_the_feed(tmp_path):
         "risk_limit_usd": None,
         "day_closed": False,
         "reentry_sec": None,
+        "watch": None,  # a file that does not say it: not known (D161)
         "marked": None,
         "session_minutes": None,
         "sessions": [],
@@ -341,6 +342,7 @@ def test_rules_view_reads_the_trader_limits():
         "stop_within_sec": None,
         "day_closed": False,
         "reentry_sec": None,
+        "watch": None,
         "marked": None,
         "marks": [],
         "session_minutes": None,

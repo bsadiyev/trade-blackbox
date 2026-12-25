@@ -66,6 +66,7 @@ MODULES = (
     "blackbox.telegram",
     "blackbox.unattended",
     "blackbox.view",
+    "blackbox.watch",
     "blackbox.workproc",
 )
 

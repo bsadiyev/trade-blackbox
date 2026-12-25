@@ -338,6 +338,7 @@ class Rule:
     default_severity: ClassVar[str] = "violation"
     default_enabled: ClassVar[bool] = True
     day_timer: ClassVar[bool] = False  # counted from the session start: ends at midnight (D92)
+    always: ClassVar[bool] = False  # on in every setting: the trader chooses only how loud (D161)
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
         self.name = name
@@ -352,6 +353,11 @@ class Rule:
     @classmethod
     def schema(cls) -> tuple[Param, ...]:
         return common_params(cls.default_severity, cls.default_enabled) + cls.params
+
+    @classmethod
+    def read(cls, table: dict) -> dict:
+        """The settings of a file, or of the day's record, as this version understands them."""
+        return table
 
     # ---- hooks: override what the rule needs
 

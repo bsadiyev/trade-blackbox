@@ -54,7 +54,9 @@ def test_every_screen_has_the_same_names_and_shapes():
 
 def test_the_rules_page_offers_the_levels_by_the_same_names():
     rules = [r for section in form_schema()["sections"] for r in section["rules"]]
-    levels = [f for r in rules for f in r["fields"] if f["param"] == "severity"]
+    levels = [
+        f for r in rules if not r["always"] for f in r["fields"] if f["param"] == "severity"
+    ]  # fmt: skip
     assert len(levels) > 15
     for field in levels:
         words = {level: said for level, said, _ in field["choices"]}
@@ -62,6 +64,11 @@ def test_the_rules_page_offers_the_levels_by_the_same_names():
             assert words == LEVEL_WORDS
         else:  # what the counter does at its limit
             assert words == {**LEVEL_WORDS, "limit": "End the day"}
+    # a rule without a switch is never quiet (D161)
+    (always,) = [r for r in rules if r["always"]]
+    (level,) = [f for f in always["fields"] if f["param"] == "severity"]
+    assert always["name"] == "day_closed"
+    assert [said for _, said, _ in level["choices"]] == ["Red alert", "Amber alert"]
 
 
 def test_no_text_calls_a_rule_break_or_a_level_by_an_old_word():
