@@ -8,12 +8,14 @@ Synthetic tests cover cases the scenario does not have: reversal, unknown entry,
 from __future__ import annotations
 
 import csv
+import random
 from pathlib import Path
 
 import pytest
 
 from blackbox.__main__ import main
 from blackbox.rebuild import _Builder, read_log, rebuild, trade_row
+from blackbox.view import _price_range
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scenario_2026-12-02.jsonl.gz"
 
@@ -340,6 +342,76 @@ def test_kept_excursions_are_those_of_a_fresh_rebuild():
         if i % 500 == 0:
             kept, builder.excursions = _seen(builder), {}
             assert kept == _seen(builder), i
+
+
+def test_a_view_of_an_open_trade_reads_only_the_new_prices():
+    builder = _Builder()
+    builder.feed(fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0))
+    for i in range(50):
+        builder.feed(tick(1000 + i, 99.0))
+    (series,) = builder.ticks.values()
+    series.prices = prices = _Prices(series.prices)
+    assert _seen(builder)[0][0]["mae_usd"] == "1" and prices.read == 50
+    builder.feed(tick(2000, 95.0))
+    builder.feed(tick(2001, 103.0))
+    row = _seen(builder)[0][0]
+    assert (row["mae_usd"], row["mfe_usd"], prices.read) == ("5", "3", 52)
+    builder.feed(fill(2, 3000, "b", "buy", 1.0, 101.0, "long", 2.0))  # the size changed: from anew
+    builder.feed(tick(4000, 90.0))
+    row = _seen(builder)[0][0]
+    assert (row["mae_usd"], row["mfe_usd"], prices.read) == ("21", "3", 52 + 53)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_what_is_kept_is_what_a_fresh_count_gives(seed):
+    """Entries, adds, partial exits and exits, prices one by one, some of them late, some with the
+    time of a fill: at any moment a view with what earlier ones kept is the view without it."""
+    rnd = random.Random(seed)
+    builder, held, t, price = _Builder(), 0.0, 0, 100.0
+
+    def view(kept: bool):
+        known, ranges = builder.excursions, builder.price_ranges
+        if not kept:
+            builder.excursions, builder.price_ranges = {}, {}
+        rows, snap = _seen(builder), builder.snapshot()
+        snap.flush()
+        seen = [
+            _price_range(snap, key, trade, snap.ticks.get(trade.price_key))
+            for key, trade in snap.open.items()
+        ]
+        builder.excursions, builder.price_ranges = known, ranges
+        return rows, seen
+
+    views = 0
+    for n in range(600):
+        t += rnd.choice((0, 1, 250, 900))
+        price = round(price + rnd.uniform(-1, 1), 2)
+        if rnd.random() < 0.06:
+            size = 1.0 if held < 0.5 or rnd.random() < 0.5 else -rnd.choice((0.5, held))
+            held += size
+            builder.feed(
+                fill(n + 1, t, f"o{n}", "buy" if size > 0 else "sell", abs(size), price,
+                     "long" if held else "flat", held)
+            )  # fmt: skip
+        else:
+            builder.feed(tick(t - rnd.choice((0, 0, 0, 0, 0, 0, 0, 0, 700, 5000)), price))
+        if rnd.random() < 0.3:
+            views += 1
+            assert view(kept=True) == view(kept=False), n
+    assert views > 100 and len(builder.trades) > 2 and builder.excursions
+
+
+def test_a_new_day_forgets_what_was_kept():
+    builder = _Builder()
+    builder.feed(fill(1, 0, "a", "buy", 1.0, 100.0, "long", 1.0))
+    builder.feed(tick(1000, 90.0))
+    snap = builder.snapshot()
+    snap.finish()
+    ((key, trade),) = snap.open.items()
+    assert _price_range(snap, key, trade, snap.ticks[trade.price_key]) == (90.0, 100.0)
+    assert builder.excursions and builder.price_ranges  # one copy serves the next
+    builder.start_day("2026-12-03")
+    assert not builder.excursions and not builder.price_ranges
 
 
 def test_cli_rebuild_writes_both_csv(tmp_path, capsys):

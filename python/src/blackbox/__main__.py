@@ -242,7 +242,7 @@ def _record(
         if telegram is not None:
             if code == EXIT_KEY_REFUSED and telegram.chat_id:
                 telegram.outbox.deliver(telegram.chat_id, KEY_REFUSED_TEXT)
-            telegram.outbox.bot.close()
+            telegram.outbox.close_bot()
         return code
     if rebuild_after:
         _rebuild_after_record(cfg.data_dir, start_ms, stop_ms)
@@ -251,7 +251,7 @@ def _record(
             _telegram_summaries(cfg.data_dir, start_ms, stop_ms, telegram)
         except KeyboardInterrupt:
             print("telegram: day summary skipped (Ctrl+C)")
-        telegram.outbox.bot.close()
+        telegram.outbox.close_bot()
     return code
 
 
@@ -403,7 +403,8 @@ def _telegram_summaries(data_dir: Path, start_ms: int, stop_ms: int, telegram) -
                 rows = [trade_row(t) for t in result.trades]
                 hide = accounts_hidden(data_dir)
                 lines = summary_lines(day.isoformat(), rows, result.accounts, hide)
-                for who, error in telegram.day_summary(lines, session_notes(read_log(log_path))):
+                notes = session_notes(read_log(log_path, market=False))
+                for who, error in telegram.day_summary(lines, notes):
                     if error is None:
                         print(f"telegram: day summary {day} sent to {who}")
                     else:
@@ -953,7 +954,7 @@ def _alerts(args: argparse.Namespace) -> int:
     if not args.config:  # the settings the day ran with, if `record` logged them
         from .alerts.lock import day_versions
 
-        versions = day_versions(read_log(log_path))
+        versions = day_versions(read_log(log_path, market=False))
         if versions:
             settings = versions.pop(0)[1]
             settings.source = "the log (in force that day)"
@@ -975,9 +976,8 @@ def _alerts(args: argparse.Namespace) -> int:
     sessions = sessions_before(log_path.parent, day_text)
     rows: list = []
     before = accounts_before(log_path)
-    alerts = replay(
-        read_log(log_path), settings, plans, closes, marks, sessions, versions, rows, before
-    )
+    records = read_log(log_path, market=False)  # no rule reads a price
+    alerts = replay(records, settings, plans, closes, marks, sessions, versions, rows, before)
     hide = accounts_hidden(log_path.parent)
     names = {int(n): n for n in before.names(before.traded, hide).values()}
     out_dir = Path(args.out) if args.out else data_dir

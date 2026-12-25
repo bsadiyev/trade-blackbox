@@ -223,6 +223,46 @@ def test_one_message_per_second_per_chat():
     assert box.sent == 3
 
 
+def test_a_message_beside_the_thread_waits_for_its_turn():
+    """A notice of the recorder goes out while an alert is on its way (`unattended.Notices`)."""
+    sent: list[tuple[str, float]] = []
+    t = FakeTime()
+
+    class Bot:
+        def send(self, chat_id, text):
+            sent.append((text, t.t))
+            if text == "1":
+                assert box.deliver(CHAT, "2")  # nothing is locked while a message is on its way
+                assert box.deliver(SECOND, "other chat")
+
+    box = tg.Outbox(Bot(), status=print, sleep=t.sleep, clock=t.clock)
+    assert box.deliver(CHAT, "1") and box.deliver(CHAT, "3")
+    assert sent == [("1", 100.0), ("2", 101.0), ("other chat", 101.0), ("3", 102.0)]
+
+
+def test_the_connection_stays_open_while_a_message_is_on_its_way():
+    gate, closed = threading.Event(), []
+
+    class SlowBot:
+        def send(self, chat_id, text):
+            gate.wait(5)
+
+        def close(self):
+            closed.append(True)
+
+    box = tg.Outbox(SlowBot(), status=print, sleep=lambda s: None)
+    box.close_bot()  # nothing was ever sent
+    assert closed == [True]
+    box.put(CHAT, "1")
+    box.close(timeout=0.05)
+    box.close_bot()
+    assert closed == [True] and box.sent == 0
+    gate.set()
+    box._thread.join(5)
+    box.close_bot()
+    assert closed == [True, True] and box.sent == 1
+
+
 def test_429_waits_and_retries_once():
     limited = (429, {"ok": False, "error_code": 429, "parameters": {"retry_after": 3}})
     api = Api(limited, (200, {"ok": True}))

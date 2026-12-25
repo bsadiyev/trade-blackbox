@@ -179,7 +179,7 @@ const TbSounds = (() => {
   async function card(el, {load, save, listen}) {
     const got = await load();
     if (!got || !got.values) return;
-    let values = got.values;
+    let values = got.values, saved = got.values;  // as shown, and as the file has them
     const head = make("div", "tb-sounds-h"), lead = make("p", "tb-sounds-lead"), silent = make("p", "tb-sounds-lead"),
       rows = make("div"), message = make("p", "tb-sounds-msg"), why = make("a", "", "Why an airplane? →");
     el.classList.add("tb-sounds");
@@ -187,13 +187,17 @@ const TbSounds = (() => {
     const draws = [];
     const draw = () => draws.forEach((f) => f());
     async function set(changes) {
-      const before = values;
       values = {...values, ...changes};
       draw();
       message.textContent = "";
       const r = await save(changes);
       const ok = !!(r && r.ok);
-      if (!ok) { values = before; draw(); }
+      if (ok) saved = {...saved, ...changes};
+      else {  // back to the file, but for a setting that was changed again meanwhile
+        const back = Object.keys(changes).filter((k) => values[k] === changes[k]);
+        values = {...values, ...Object.fromEntries(back.map((k) => [k, saved[k]]))};
+        draw();
+      }
       message.textContent = ok ? r.message || "" : `Not saved. ${(r && (r.message || r.error)) || "Try again."}`;
       return ok;
     }

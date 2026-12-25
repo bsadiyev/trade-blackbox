@@ -6,6 +6,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import time
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
@@ -20,7 +21,7 @@ from blackbox.__main__ import _settings_of_new_day, main
 from blackbox.alerts.live import LiveAlerts
 from blackbox.alerts.lock import last_lock, lock_for_day, settings_for_new_day
 from blackbox.alerts.settings import load, parse
-from blackbox.logfiles import log_file
+from blackbox.logfiles import CompressError, log_file
 from blackbox.rawlog import RawLog
 from blackbox.rebuild import read_log
 from blackbox.record import Endpoints, record
@@ -148,6 +149,27 @@ def test_a_day_that_cannot_be_closed_is_told_and_kept(tmp_path):
     assert f"Day {DAY1} could not be closed (ValueError)" in box.sent[0][1]
     assert "secret" not in box.sent[0][1]
     assert log_file(tmp_path, DAY1).suffix == ".jsonl"
+
+
+def test_a_day_that_is_not_compressed_is_told_with_its_summary_once(tmp_path):
+    write(tmp_path, *overnight())
+    mark_unattended(tmp_path, DAY1)
+
+    async def disk_full(work, *args):
+        if work is compress_day:
+            raise CompressError("no space")
+        return work(*args)
+
+    watch = make(tmp_path, Clock(MIDNIGHT + 3600 * S), Box(), second=SECOND, run_work=disk_full)
+
+    async def two_nights():
+        for _ in range(2):
+            await watch.close_days(RawLog(tmp_path, watch.clock))
+
+    asyncio.run(two_nights())
+    texts = [n.text for n in watch.notices.pending]
+    assert sum("1 trade closed" in x for x in texts) == 2  # to each of the two, once
+    assert sum("was not compressed" in x for x in texts) == 2  # every night
 
 
 def test_the_days_of_one_server_are_closed_in_turn(tmp_path):
@@ -518,6 +540,26 @@ def test_status_without_a_log(tmp_path, monkeypatch, capsys):
 def test_an_error_of_the_work_comes_back_as_it_was_raised():
     with pytest.raises(ValueError, match="invalid literal"):
         asyncio.run(in_process(int, "not a number"))
+
+
+def test_stopped_work_is_over_when_the_recorder_goes_on(monkeypatch):
+    started, start = [], asyncio.create_subprocess_exec
+
+    async def watched(*args, **kw):
+        started.append(await start(*args, **kw))
+        return started[-1]
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", watched)
+
+    async def go():
+        task = asyncio.create_task(in_process(time.sleep, 60))
+        await wait_for(lambda: bool(started), 10)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert started[0].returncode is not None
+
+    asyncio.run(go())
 
 
 def test_what_the_work_prints_does_not_spoil_its_answer(capfd):

@@ -200,26 +200,27 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
 
 def _price_range(b: _Builder, key, t, ticks) -> tuple[float, float] | None:
     """The lowest and highest price since the entry: fill prices and the market's prices. Kept on
-    the builder (index read up to, lowest, highest) and read on from where the last view stopped,
-    so a long trade with prices is not read again every 2 s."""
+    the builder (first index, index read up to, lowest, highest) and read on from where the last
+    view stopped, so a long trade with prices is not read again every 2 s. A price that comes late
+    can move the first index: then all are read again."""
     fills = [step[1] for step in t.path]
     if not fills:
         return None
     lo, hi = min(fills), max(fills)
     if ticks is None:
         return lo, hi
-    ranges = b.__dict__.setdefault("price_ranges", {})
+    ranges = b.price_ranges
     k = (key, t.no, t.entry_time)
     seen = ranges.get(k)
     times, prices = ticks.times, ticks.prices
-    if seen is None or seen[0] > len(prices):
-        start, plo, phi = bisect.bisect_left(times, int(t.entry_time)), lo, hi
-    else:
-        start, plo, phi = seen
-    if start < len(prices):
-        part = prices[start:]
+    first = read = bisect.bisect_left(times, int(t.entry_time))
+    plo, phi = lo, hi
+    if seen is not None and seen[0] == first and seen[1] <= len(prices):
+        _, read, plo, phi = seen
+    if read < len(prices):
+        part = prices[read:]
         plo, phi = min(plo, min(part)), max(phi, max(part))
-    ranges[k] = (len(prices), plo, phi)
+    ranges[k] = (first, len(prices), plo, phi)
     return min(lo, plo), max(hi, phi)
 
 

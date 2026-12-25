@@ -1117,7 +1117,8 @@ def _running_instance(url_file: Path) -> str | None:
     if parts.hostname != "127.0.0.1" or not parts.port:
         return None
     try:
-        resp = httpx.get(f"http://127.0.0.1:{parts.port}/api/state", timeout=1.0)
+        # never through a proxy of the system: it does not reach this computer's own programs
+        resp = httpx.get(f"http://127.0.0.1:{parts.port}/api/state", timeout=1.0, trust_env=False)
     except httpx.HTTPError:
         return None
     if not resp.headers.get("Server", "").startswith("TradeBlackbox"):

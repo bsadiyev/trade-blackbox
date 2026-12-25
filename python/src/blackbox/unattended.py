@@ -134,6 +134,7 @@ async def in_process(work: Callable[..., Any], *args: Any) -> Any:
     except BaseException:
         with contextlib.suppress(ProcessLookupError):
             proc.kill()
+        await proc.wait()  # its end is taken, no dead process stays
         raise
     if proc.returncode != 0 or not out:
         raise RuntimeError(f"the work process ended with code {proc.returncode}")
@@ -261,6 +262,7 @@ class Unattended:
         first = now + self.turn_ms
         self.close_at: int = first if trading_day(first) == trading_day(now) else self._night(now)
         self.pack_at: int = 0  # and for finished hours of prices
+        self.summed: set[str] = set()  # days whose summary went out: it goes once in a run
 
     def _night(self, now: int) -> int:
         """This trader's turn after the next midnight."""
@@ -326,9 +328,10 @@ class Unattended:
                 continue
             for line in lines:
                 self.status(line)
-            if self.telegram is not None:
+            if self.telegram is not None and day not in self.summed:
                 for _who, chat_id, text in self.telegram.summary_messages(lines, notes):
                     self.notices.add(chat_id, text)
+            self.summed.add(day)  # a day that was not compressed comes here again the next night
             try:  # only with the full copy on (`BLACKBOX_CHECK_LOG`, D128)
                 compared = await self.run_work(compare_copy, self.data_dir, day)
             except Exception as exc:

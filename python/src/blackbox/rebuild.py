@@ -477,6 +477,8 @@ class _Builder:
         # MAE and MFE by trade number, with what they were computed from: a view made again while
         # the log grows does not read the prices of a closed trade again
         self.excursions: dict[int, _Excursions] = {}
+        # the lowest and the highest price of an open trade (`view._price_range`), kept likewise
+        self.price_ranges: dict[tuple, tuple[int, int, float, float]] = {}
         self.batch: list[dict] = []
         self.batch_time: Any = None
         self.skipped_replays = 0
@@ -584,7 +586,8 @@ class _Builder:
             first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
         self.waiting = {id(t) for t in self.open.values()}
         self.ticks = {k: v.since(first[k]) for k, v in self.ticks.items() if k in first}
-        self.excursions = {}  # the numbers start again, and so do the places of the prices
+        # the numbers start again, and so do the places of the prices
+        self.excursions, self.price_ranges = {}, {}
 
     def _into_day(self, trade: Trade) -> None:
         """A trade open since an earlier day enters this day's table with its first change."""
@@ -596,9 +599,9 @@ class _Builder:
     def snapshot(self) -> _Builder:
         """A copy to `flush` and `finish` while this builder goes on reading the log: the day view
         of a growing log (`dashboard.LiveView`). The prices are shared, not copied: `finish` only
-        reads them, and they are the bulk of the memory. `excursions` is shared too, so what one
-        copy computed serves the next."""
-        shared = (self.ticks, self.excursions)
+        reads them, and they are the bulk of the memory. `excursions` and `price_ranges` are shared
+        too, so what one copy computed serves the next."""
+        shared = (self.ticks, self.excursions, self.price_ranges)
         memo = {id(self.listener): None} | {id(x): x for x in shared}
         snap = copy.deepcopy(self, memo)
         snap.listener = None
@@ -1295,7 +1298,8 @@ def _excursions(trade: Trade, ticks: Ticks | None, known: dict[int, _Excursions]
 
     `known`: results of an earlier call for the same log. One is used only when the fills and the
     places of the prices are the same: prices are only added, so the same places hold the same
-    prices, and one that comes late moves them."""
+    prices, and one that comes late moves them. When there are only more prices after the last
+    fill, the count goes on from them: an open trade is not read from its entry at every view."""
     if not trade.path or trade.entry_order_id is None:
         return
     ticks = ticks if ticks is not None else Ticks()
@@ -1316,18 +1320,32 @@ def _excursions(trade: Trade, ticks: Ticks | None, known: dict[int, _Excursions]
     if sum(hi - lo for lo, hi in places) == 0:
         trade.incomplete.add("no_ticks")
     before = known.get(trade.no)
-    if before is not None and before.path == path and before.places == places:
-        trade.mae, trade.mfe = before.mae, before.mfe
-        return
-    points: list[tuple[float, float, float, float]] = []  # (time, price, size, avg)
-    for (t, price, size_before, avg_before, size_after, avg_after), (lo, hi) in zip(
-        path, places, strict=True
+    read = None  # of the prices after the last fill: the place read up to
+    if (
+        before is not None
+        and before.path == path
+        and before.places[:-1] == places[:-1]
+        and before.places[-1][0] == places[-1][0]
+        and before.places[-1][1] <= places[-1][1]
     ):
-        if size_before > EPS:
-            points.append((t, price, size_before, avg_before))
-        for j in range(lo, hi):
-            points.append((times[j], prices[j], size_after, avg_after))
-    for t, price, size, avg in points:
+        trade.mae, trade.mfe = before.mae, before.mfe
+        if before.places == places:
+            return
+        read = before.places[-1][1]
+
+    def points() -> Iterator[tuple[float, float, float, float]]:  # (time, price, size, avg)
+        last = len(path) - 1
+        for i in range(last if read is not None else 0, last + 1):
+            t, price, size_before, avg_before, size_after, avg_after = path[i]
+            lo, hi = places[i]
+            if read is not None:
+                lo = read
+            elif size_before > EPS:
+                yield t, price, size_before, avg_before
+            for j in range(lo, hi):
+                yield times[j], prices[j], size_after, avg_after
+
+    for t, price, size, avg in points():
         usd = (price - avg) * trade.direction * size
         bps = (price - avg) / avg * 1e4 * trade.direction
         if trade.mae is None or usd < trade.mae[0] - EPS:

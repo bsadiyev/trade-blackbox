@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -507,3 +508,65 @@ def test_a_reload_keeps_the_sound_and_the_notice_waits_for_an_alert():
     # the name stays: for an hour after an update a browser may keep the script of the old version
     assert "blocked: () => missed && " in page
     assert "sounds.blocked()" in (WEB / "session.html").read_text("utf-8")
+
+
+CARD = """
+let made = [];
+class El {
+  constructor(tag) {
+    made.push(this);
+    Object.assign(this, {tag, kids: [], attrs: {}, textContent: ""});
+    this.classList = {add() {}, remove() {}, toggle() {}};
+  }
+  append(...kids) { this.kids.push(...kids); }
+  replaceChildren(...kids) { this.kids = kids; }
+  setAttribute(name, value) { this.attrs[name] = value; }
+  get lastChild() { return this.kids.at(-1); }
+}
+const document = {currentScript: {src: "/sounds.js"}, createElement: (tag) => new El(tag)};
+SCRIPT
+// `steps`: what is chosen, one after the other before any answer; `answers`: saved or not, of each
+async function after(steps, answers) {
+  made = [];
+  const waiting = [];
+  await TbSounds.card(new El("div"), {
+    load: async () => ({values: VALUES, available: true}),
+    save: () => new Promise((done) => waiting.push(done)),
+    listen: async () => ({ok: true}),
+  });
+  const range = made.find((e) => e.id === "soundVolume");
+  const all = made.find((e) => e.attrs["aria-label"] === "All sounds");
+  const done = steps.map((x) => x === "all" ? all.onclick() : (range.value = x, range.onchange()));
+  for (const [i, ok] of answers.entries()) { waiting[i]({ok}); await done[i]; }
+  return [range.value, all.attrs["aria-checked"]];
+}
+(async () => {
+  const out = [];
+  for (const [steps, answers] of CASES) out.push(await after(steps, answers));
+  process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def test_a_choice_that_was_not_saved_goes_back_to_what_the_file_has():
+    """Also when several were on their way at once: the card never shows as saved what is not."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node to run the script with")
+    cases = [
+        ([60, "all"], [False, False], [40, "true"]),
+        ([60, "all"], [False, True], [40, "false"]),
+        ([60, 70], [False, False], [40, "true"]),
+        ([60, 70], [True, False], [60, "true"]),
+        ([60, 70], [False, True], [70, "true"]),
+    ]
+    values = {"on": True, "volume": 40}
+    text = CARD.replace("SCRIPT", (WEB / "sounds.js").read_text("utf-8"))
+    text = text.replace("VALUES", json.dumps(values)).replace(
+        "CASES", json.dumps([case[:2] for case in cases])
+    )
+    done = subprocess.run(
+        [node, "-"], input=text, capture_output=True, encoding="utf-8", timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [case[2] for case in cases]

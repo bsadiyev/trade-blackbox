@@ -610,3 +610,33 @@ def test_no_wait_for_a_price_without_a_position():
     assert (
         day_view([tick(0, 1.0)], today(), pc_now_ms=T0 + 90_000)["status"]["price_age_sec"] is None
     )
+
+
+def test_a_stop_while_the_markets_change_ends_the_stream(tmp_path):
+    """A read that is slow to end must not take the stop for its own."""
+
+    class SlowWs:
+        async def recv(self):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0.05)
+
+    async def main():
+        log = RawLog(tmp_path)
+        stream = MarketStream("wss://x", FAKE_KEY, [], log, dynamic=True, status=print)
+
+        async def sync(_ws):
+            stream.active = {BTC: 1}
+
+        stream._sync = sync
+        task = asyncio.create_task(stream._receive(SlowWs()))
+        await asyncio.sleep(0.01)
+        stream._changed.set()  # the read is given up, and is not over yet
+        await asyncio.sleep(0.01)
+        task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=2)
+        assert done and task.cancelled()
+        log.close()
+
+    asyncio.run(main())

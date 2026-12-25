@@ -692,3 +692,13 @@ def test_every_screen_has_the_theme_switch(served):
         assert page.count('class="tb-theme-btn"') == 1, path
     js = client.get("/assets/theme.js", headers=_cookie(app))
     assert js.status_code == 200 and "bb-theme" in js.text
+
+
+def test_a_running_program_is_found_whatever_the_proxy(served, monkeypatch):
+    app, client, _run, tmp_path = served
+    url_file = tmp_path / "url.txt"
+    url_file.write_text(f"{client.base_url}/?t=x", encoding="utf-8")
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")  # nothing answers there
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    assert appmod._running_instance(url_file) == url_file.read_text(encoding="utf-8")

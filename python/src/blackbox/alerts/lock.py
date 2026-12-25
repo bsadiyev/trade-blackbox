@@ -37,6 +37,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..logfiles import open_log
 from ..marked import RULE as MARK_RULE
 from ..marked import alerts_before, mark
 from ..rebuild import _Builder, read_log
@@ -357,7 +358,7 @@ def lock_records(log_path: Path):
     for a preview at every click."""
     if not log_path.is_file():
         return
-    with open(log_path, "rb") as fh:
+    with open_log(log_path) as fh:
         for line in fh:
             if b'"alert_settings"' not in line:
                 continue

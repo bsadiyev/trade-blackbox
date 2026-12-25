@@ -892,9 +892,11 @@ def session_start(p: dict, t: float, ctx: Context) -> float | None:
         return ctx.session.start if ctx.session is not None else ctx.first_fill
     moment = datetime.fromtimestamp(t / 1000, UTC)
     tz = p["timezone"]
-    local = moment.astimezone() if tz == "local" else moment.astimezone(ZoneInfo(tz))
-    start = datetime.combine(local.date(), time.fromisoformat(p["start"]), local.tzinfo)
-    return start.timestamp() * 1000
+    at = time.fromisoformat(p["start"])
+    if tz == "local":  # the clock of this computer at that time, also on a day the clocks change
+        return datetime.combine(moment.astimezone().date(), at).astimezone().timestamp() * 1000
+    zone = ZoneInfo(tz)
+    return datetime.combine(moment.astimezone(zone).date(), at, zone).timestamp() * 1000
 
 
 @register
