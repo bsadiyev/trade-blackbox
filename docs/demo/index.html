@@ -768,6 +768,7 @@ function sound() {
   const e = document.createElement("script");
   e.src = ASSETS + "sounds.js";
   e.onload = () => { sounds = TbSounds.player(soundBar); sound(); };
+  e.onerror = () => { e.remove(); setTimeout(() => { soundsAsked = false; }, 10000); };  // a later view asks again
   document.head.append(e);
 }
 $("soundOn").addEventListener("click", () => sounds.wake());
@@ -837,6 +838,8 @@ async function poll(again = true) {
       busy((await r.json()).error || "Try again in a minute.");
       wait = location.pathname.startsWith("/my/") ? 3000 : 30000;  // the own recorder writes its view in seconds
     }
+    else if (r.status === 401) { location.assign("/signin"); return; }  // the session has ended, as on a reload
+    else throw new Error(String(r.status));  // no view: the old numbers must not stand under "REC"
   } catch (e) {
     $("rec").classList.add("is-off");
     $("rec").querySelector(".rec-label").textContent = "NO CONNECTION";

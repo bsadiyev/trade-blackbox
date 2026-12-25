@@ -599,7 +599,7 @@ const TbRules = (() => {
         if (!r.ok) { mine.disabled = false; failed = r.message; return update(); }
         chosen = true;
         if (led !== null) return o.started({count: n, numbers, applied: r.applied !== false});
-        await load();
+        if (!await reread()) { mine.disabled = false; return; }
         const later = r.preview.edits.filter((e) => e.waits).length;
         news = r.applied === false ? [r.message] : later ? [el("b", "", "Your rules are saved."), ` ${plural(later, "changes")} from tomorrow: the settings lock holds since your first trade.`]
           : [el("b", "", `${n} rules are on.`), program() ? " They apply at the next start. Turn on the others when you need them." : " Turn on the others when you need them."];
@@ -611,7 +611,7 @@ const TbRules = (() => {
         const r = await o.own();
         if (!r.ok) { mine.disabled = false; failed = r.message; return update(); }
         chosen = true;
-        await load();
+        if (!await reread()) { mine.disabled = false; return; }
         scrollTo(0, 0);
       });
       rows.push({update() {
@@ -667,7 +667,7 @@ const TbRules = (() => {
       go.disabled = true;
       const r = await o.save({...payload(), ...(pressed.size ? {answers: answers()} : {})});
       if (!r.ok) { failed = r.message; return update(); }
-      await load();
+      if (!await reread()) return;
       said = r.message + (program() ? ". It applies at the next start." : "");
       update();
       // on the website the news is short and nothing is left to do; elsewhere it says when the rules apply
@@ -692,6 +692,8 @@ const TbRules = (() => {
     }
 
     function reset() {
+      clearTimeout(timer);
+      asked++;  // an answer on its way is about the draft that goes now
       pressed.clear();
       draft = structuredClone(data.current);
       if (choosing) begin();
@@ -835,7 +837,7 @@ const TbRules = (() => {
     // ---- loading. keep: the draft stays, only what the server says of the day and the notifications is new
     async function load(keep) {
       const next = await o.load();
-      if (!next) return;
+      if (!next) return false;
       data = next;
       const known = draft && Object.keys(draft.rules).every((name) => next.current.rules[name]), before = choosing;
       choosing = !!data.first_rules && !chosen;
@@ -843,6 +845,14 @@ const TbRules = (() => {
       if (dirty() && !choosing) await ask(); else update();
       o.changed();
       o.loaded(data);
+      return true;
+    }
+    // after a save. Without an answer the page still shows the state before it: say so
+    async function reread() {
+      if (await load()) return true;
+      failed = "Saved, but the page could not be read again. Reload it.";
+      update();
+      return false;
     }
     // once a minute: the time to the next trading day; after midnight in New York what waited is in force
     async function tick() {

@@ -7,6 +7,7 @@
   const val = (id) => ($(id).value || "").trim();
   const raw = (id) => $(id).value || "";
 
+  const NO_ANSWER = "The site does not answer. Check the connection and try again.";
   async function call(path, body, method) {
     try {
       const r = await fetch(path.startsWith("/") ? path : "/api/" + path, method === "GET" ? {cache: "no-store"} : {
@@ -15,9 +16,10 @@
         body: JSON.stringify(body || {}),
       });
       const data = (r.headers.get("content-type") || "").startsWith("application/json") ? await r.json() : {};
-      return Object.assign({status: r.status}, data, r.ok ? {} : {ok: false});
+      // an error of the server in front of the site has no text of ours
+      return r.ok ? {status: r.status, ...data} : {status: r.status, error: NO_ANSWER, ...data, ok: false};
     } catch (e) {
-      return {ok: false, error: "The site does not answer. Check the connection and try again."};
+      return {ok: false, error: NO_ANSWER};
     }
   }
 
@@ -236,10 +238,11 @@
         return back;
       };
 
+      let shown = 0;
       const show = async () => {
-        const me = await call("me", null, "GET");
+        const mine = ++shown, me = await call("me", null, "GET");
         if (me.status === 401) return location.assign(`/signin${location.hash}`);
-        if (!me.email) return;
+        if (!me.email || mine !== shown) return;  // a later question knows more
         $("who").textContent = me.email;
         $("emailNow").textContent = me.email;
         $("secondNow").textContent = me.second_step ? "On" : "Off";
@@ -263,10 +266,7 @@
           if (!s.this) {
             const b = document.createElement("wa-button");
             b.size = "small"; b.appearance = "outlined"; b.pill = true; b.textContent = "Sign out";
-            b.addEventListener("click", async () => {
-              const r = await call("sessions/revoke", {id: s.id});
-              if (r.ok) show();
-            });
+            b.addEventListener("click", () => signOut(b, "sessions/revoke", {id: s.id}));
             li.append(b);
           }
           list.append(li);
@@ -275,6 +275,15 @@
         $("delOff").hidden = !!me.deletion_ms;
         $("delOn").hidden = !me.deletion_ms;
         if (me.deletion_ms) $("delWhen").textContent = day(me.deletion_ms);
+      };
+
+      // the button waits for the new list, and a refusal is said: a device that is still signed in must not look signed out
+      const signOut = async (button, path, body) => {
+        busy(button, true);
+        const r = await call(path, body);
+        say("devMsg", r.ok, r.ok ? "" : r.error);
+        if (r.ok) await show();
+        busy(button, false);
       };
 
       const closeEmail = fold("emForm", "emOpen", {look: onSubmit("emForm", "emGo", async () => {
@@ -368,10 +377,7 @@
         if (!r.ok) return say("delCancelMsg", false, r.error);
         show();
       });
-      $("others").addEventListener("click", async () => {
-        const r = await call("sessions/revoke-others", {});
-        if (r.ok) show();
-      });
+      $("others").addEventListener("click", () => signOut($("others"), "sessions/revoke-others", {}));
 
       // The API key (stage H4 part A): the notice, then the key; afterwards only its mask.
       let keyState = null;

@@ -37,6 +37,16 @@ Every entry carries the date the change was made.
   text, so an update in the middle of a day does not tell it a second time.
 - A test keeps the old words out of the pages, the alerts, the README and the guide.
 
+### 2026-12-25 — A page says when it gets no answer
+- The session screen shows "NO CONNECTION" also when an error comes instead of the day, for example while the website is
+  updated. Before, "REC" and the last numbers stayed as if they were live. When the sign-in has ended, for example after
+  a new password on another device, it opens the sign-in page.
+- The alert sounds of the session screen are loaded again when they did not come the first time.
+- Settings, Devices: "Sign out" says when it did not work, and the button waits for the answer. The forms of the website
+  say so too when the server gives no reason.
+- Rules: when a save worked but the page could not be read again, it says so, and no button stays dead. An answer about
+  a draft that is gone is not shown any more.
+
 ### 2026-12-25 — A long open trade costs the session screen nothing
 - The session screen goes on from the prices it has read, for the worst and the best move of an open trade and for its
   line in R. Before, every view, one in 2 s, read them all again from the entry: 0.45 s for 860,000 prices, about a day.

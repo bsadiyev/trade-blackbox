@@ -309,7 +309,7 @@ python -m blackbox dashboard
 - Local files only: no key, no network. The page is served on 127.0.0.1, so other computers cannot open it.
 - `--day YYYY-MM-DD` shows another day; `--port N` uses another port; `--no-browser` does not open the browser.
 - `REC` in the orange casing is lit while account frames arrive (a heartbeat comes every 15 s), `OFF` means that
-  nothing is recorded, `NO CONNECTION` that the page gets no answer. A strip under it says when the account stream is
+  nothing is recorded, `NO CONNECTION` that the page gets no answer or an error. A strip under it says when the account stream is
   silent, market data is down or recording has stopped. Times are New York time.
 - `rebuild` writes the day report, `report_<day>.html`, next to the CSV files. It opens without the program and has
   no account ids.
