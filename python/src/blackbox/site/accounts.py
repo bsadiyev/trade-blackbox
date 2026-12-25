@@ -792,12 +792,12 @@ class Accounts:
         if not self.hasher.verify(user["pw_hash"], password):
             raise wrong
         # before the code: a recovery code works once and is not spent on an answer that says no
-        if self.store.one("SELECT 1 FROM api_keys WHERE user_id = ? AND env = 'live'", s.user_id):
-            raise AccountError("A live key needs the second step: disconnect the key first.", 409)
+        self._no_live_key(s.user_id)
         if not self._second_factor_ok(user, code):
             raise wrong
         with self.store.tx() as db:
             self._unchanged(db, user, str(wrong))
+            self._no_live_key(s.user_id)  # one may have been connected meanwhile
             db.execute(
                 "UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0 WHERE "
                 "id = ?",
@@ -810,6 +810,10 @@ class Accounts:
             "Signing in to Trade Blackbox no longer asks for a code.\n\n"
             f"If you did not do this, reset your password now: {self.site_url}/reset",
         )
+
+    def _no_live_key(self, user_id: int) -> None:
+        if self.store.one("SELECT 1 FROM api_keys WHERE user_id = ? AND env = 'live'", user_id):
+            raise AccountError("A live key needs the second step: disconnect the key first.", 409)
 
     def me(self, s: Session) -> dict[str, Any]:
         user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)

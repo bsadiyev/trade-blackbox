@@ -23,7 +23,8 @@ Not in this version: payments, a mobile app, other firms, the review layers ([ro
   session screen. Part C1 (D68): the tabs of the app on the demo, under `/demo/`: the rules, the day plan, the
   check-out and the report of the day. Saved rules apply when the day is replayed; a signed-in trader's rules are kept
   with the account (`users/<id>/`), a guest's go with the demo. A replay begins with a day plan saved, and the report of
-  the whole recorded day is open from the first second; it is made once for each set of rules and shared (D157).
+  the whole recorded day is open from the first second; it is made once for each set of rules and shared (D157), at most 10
+  times a minute for one address.
 - **Connecting a key.** Before the field for the key, a notice the trader must read and confirm with a tick box:
   - Trade Blackbox is an independent tool. It is in the MyFundedPerps Builders Program, but it is not the firm's
     software, and the firm does not answer for it.
@@ -72,7 +73,8 @@ Telegram ── webhook ──────── web
 - Built in H4 part A (D70): `web` hands the sealed key to `supervisor` over a local socket; `supervisor` runs apart
   from the website, checks the key with the firm by one `GET /accounts` and keeps it only if the firm accepts it, sealed, one
   file per trader in a folder only it can read. No request to `supervisor` returns a key. A live key needs the second
-  step; the second step cannot be turned off while a live key is connected. One key per trader.
+  step; the second step cannot be turned off while a live key is connected, and a live key whose second step went
+  during its check is removed again. One key per trader.
 - A worker gets its key through a pipe at start: not in the command line, the environment or a file.
 - Pages show a mask only, as now. Keys never reach URLs, logs or Telegram; the secret scan tests cover the new code.
 - **Stored keys are not backed up.** After the loss of the server a trader pastes the key again.

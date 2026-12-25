@@ -250,6 +250,17 @@ def casing_script() -> str:
     return f'<script src="{asset_base()}casing.js" defer></script>'
 
 
+# in place of a report that is not made now
+SAID = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox</title>
+<p>{message}</p>
+<p><a href="/demo/#reports">Back to the demo</a></p>
+"""
+
+
 def account_menu(email: str, env: str | None) -> str:
     """The account button of the website's casing and its menu (D88): the address, the key's
     environment and the version, Settings, the theme, "Sign out". `casing.js` opens it."""
@@ -537,14 +548,25 @@ class Site:
         return self._json(answer, status)
 
     def demo_report(self, request: Request) -> Response:
-        """The report of the demo's day, once the day is over."""
+        """The report of the demo's day."""
         if self.demos is None:
             return self._off()
         demos = self.demos
         demo = demos.find(request.cookies.get(DEMO_COOKIE), self._uid(request))
         if demo is None:
             return self._off()
-        html = demo.report(request.path_params["name"], demos.clock())
+        ip = self._ip(request)
+        try:
+            html = demo.report(
+                request.path_params["name"], demos.clock(), lambda: demos.count_report(ip)
+            )
+        except DemoError as exc:  # opened as a page: words and a way back, not JSON
+            page = SAID.format(message=escape(exc.message))
+            response = self._secure(Response(page, exc.status, media_type="text/html"))
+            response.headers["Content-Security-Policy"] = csp()
+            if exc.retry_after:
+                response.headers["Retry-After"] = str(int(exc.retry_after))
+            return response
         if html is None:
             return self._off()
         html = with_nav(html, DEMO, "reports")

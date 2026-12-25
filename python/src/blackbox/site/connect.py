@@ -226,12 +226,8 @@ class KeyService:
             if reason == FULL:
                 raise self._join(s)
             raise AccountError(WHY.get(reason, "The key could not be connected."), 400)
-        with self.store.tx() as db:
-            db.execute("DELETE FROM waitlist WHERE user_id = ?", (s.user_id,))
-            db.execute(
-                "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
-                (s.user_id, env, mask, self.accounts.now()),
-            )
+        if not self._keep(s, env, mask):
+            raise self._give_back(s, env, mask)
         self.accounts.mail.send(
             s.email,
             "An API key was connected to Trade Blackbox",
@@ -240,6 +236,38 @@ class KeyService:
             f"your password: {self.accounts.site_url}/reset",
         )
         return self.state(s)
+
+    def _keep(self, s: Session, env: str, mask: str, checked: bool = True) -> bool:
+        """Write down the key the supervisor has taken. False, and nothing written, when it is a
+        live one and the second step was turned off while the firm checked it: asked in the same
+        transaction, as `totp_disable` asks for the key."""
+        with self.store.tx() as db:
+            if checked and env == "live":
+                row = db.execute(
+                    "SELECT totp_secret FROM users WHERE id = ?", (s.user_id,)
+                ).fetchone()
+                if row is None or row["totp_secret"] is None:
+                    return False
+            db.execute("DELETE FROM waitlist WHERE user_id = ?", (s.user_id,))
+            db.execute(
+                "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
+                (s.user_id, env, mask, self.accounts.now()),
+            )
+        return True
+
+    def _give_back(self, s: Session, env: str, mask: str) -> AccountError:
+        """A live key that came without the second step leaves the supervisor again; the error to
+        raise. One that cannot be removed now is shown as connected: the trader can disconnect
+        it."""
+        off = "The second step was turned off while the key was checked."
+        try:
+            gone = bool(self.supervisor.ask({"op": "drop", "uid": s.user_id}).get("ok"))
+        except SupervisorDown:
+            gone = False
+        if gone:
+            return AccountError(f"{off} Turn it on and connect the key again.", 409)
+        self._keep(s, env, mask, checked=False)
+        return AccountError(f"{off} Disconnect the key, or turn the second step on again.", 409)
 
     def disconnect(self, s: Session) -> dict:
         row = self._row(s.user_id)
