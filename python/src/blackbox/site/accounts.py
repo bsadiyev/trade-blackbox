@@ -53,6 +53,7 @@ EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+[a-z0-9-]{{2,63}}"
 KNOWN_EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}")
 
 WRONG = "Email or password is wrong."
+EXPIRED = "Sign in again: this step has expired."
 BLOCKED = "This account is blocked."
 CONFIRM_PASSWORD = "Enter the password you chose for this account."
 CONFIRM_WRONG = (
@@ -353,8 +354,9 @@ class Accounts:
         A new account's link also needs the account's password (D84): the link proves the address,
         the password proves this is the person who chose it. Without it, or with a wrong one, the
         link stays unused (401)."""
+        checked = None
         if self._peek_link(token, ("confirm", "email"))["kind"] == "confirm":
-            self._check_confirm_password(token, password)
+            checked = self._check_confirm_password(token, password)
         row = self._take_link(token, ("confirm", "email"))
         user_id = row["user_id"]
         if row["kind"] == "email":
@@ -394,9 +396,12 @@ class Accounts:
         user = self.store.one("SELECT * FROM users WHERE id = ?", user_id)
         if user["totp_secret"] is not None:
             return None
+        if checked is not None and user["pw_hash"] != checked:
+            raise AccountError(WRONG, 401)  # a reset came between
         return self._new_session(user, keep, device_label(user_agent), notify=False)
 
-    def _check_confirm_password(self, token: str, password: str) -> None:
+    def _check_confirm_password(self, token: str, password: str) -> str:
+        """The hash the password was right for."""
         row = self._peek_link(token, ("confirm",))
         if not password:
             raise AccountError(CONFIRM_PASSWORD, 401)
@@ -404,6 +409,7 @@ class Accounts:
         user = self.store.one("SELECT pw_hash FROM users WHERE id = ?", row["user_id"])
         if not self.hasher.verify(user["pw_hash"] if user else None, password):
             raise AccountError(CONFIRM_WRONG, 401)
+        return user["pw_hash"]
 
     # ---- sign-in
 
@@ -430,10 +436,15 @@ class Accounts:
             )
         if self.hasher.needs_rehash(user["pw_hash"]):
             self._replace_password(user, self.hasher.hash(password))
+            # as it is now: renewed here or by a sign-in beside this one, or another password
+            user = self.store.one("SELECT * FROM users WHERE id = ?", user["id"])
+            if not self.hasher.verify(user["pw_hash"] if user else None, password):
+                raise AccountError(WRONG, 401)
         device = device_label(user_agent)
         if user["totp_secret"] is not None:
             ticket = secrets.token_urlsafe(24)
             with self.store.tx() as db:
+                self._same_password(db, user)
                 db.execute(
                     "DELETE FROM tickets WHERE user_id = ? OR expires_ms < ?",
                     (user["id"], self.now()),
@@ -454,7 +465,7 @@ class Accounts:
                 "SELECT * FROM tickets WHERE token_hash = ?", (digest(ticket or ""),)
             ).fetchone()
             if row is None or row["expires_ms"] < self.now() or row["tries"] >= TICKET_TRIES:
-                raise AccountError("Sign in again: this step has expired.", 410)
+                raise AccountError(EXPIRED, 410)
             db.execute(
                 "UPDATE tickets SET tries = tries + 1 WHERE token_hash = ?", (row["token_hash"],)
             )
@@ -462,7 +473,10 @@ class Accounts:
         if not self._second_factor_ok(user, code):
             raise AccountError("That code does not work. Try the next one from the app.", 401)
         with self.store.tx() as db:
-            db.execute("DELETE FROM tickets WHERE token_hash = ?", (row["token_hash"],))
+            # gone when the password was changed while the code was looked at
+            cur = db.execute("DELETE FROM tickets WHERE token_hash = ?", (row["token_hash"],))
+            if cur.rowcount == 0:
+                raise AccountError(EXPIRED, 410)
         self.limits.clear(f"signin:{user['email']}:{ip}")
         return self._new_session(user, bool(row["keep"]), row["device"])
 
@@ -493,12 +507,21 @@ class Accounts:
             )
             return cur.rowcount == 1
 
+    def _same_password(self, db: Any, user: Any) -> None:
+        """AccountError when the password is no longer the one of `user`, as read before it was
+        checked. In one transaction with what the sign-in writes: a new password signs out every
+        other device, so a sign-in with the old one must not come in after it."""
+        row = db.execute("SELECT pw_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if row is None or row["pw_hash"] != user["pw_hash"]:
+            raise AccountError(WRONG, 401)
+
     def _new_session(
         self, user: Any, keep: bool, device: str, notify: bool = True
     ) -> tuple[str, Session]:
         token = secrets.token_urlsafe(32)
         now = self.now()
         with self.store.tx() as db:
+            self._same_password(db, user)
             db.execute("DELETE FROM sessions WHERE expires_ms < ?", (now,))
             db.execute(
                 "INSERT INTO sessions (token_hash, user_id, created_ms, seen_ms, expires_ms, "
@@ -655,6 +678,7 @@ class Accounts:
                 "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                 (s.user_id, s.token_hash),
             )
+            db.execute("DELETE FROM tickets WHERE user_id = ?", (s.user_id,))
         self._notice_password(user["email"])
 
     def _replace_password(self, user: Any, pw_hash: str) -> bool:
