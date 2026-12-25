@@ -15,6 +15,7 @@ pytest.importorskip("nacl")
 
 from starlette.testclient import TestClient  # noqa: E402
 
+from blackbox.site import limits as limits_module  # noqa: E402
 from blackbox.site import (
     totp,  # noqa: E402
     web,  # noqa: E402
@@ -408,6 +409,23 @@ def test_reset_signs_out_everywhere_and_works_once(env):
     assert box.to("t@example.com")[-1][1] == "Your Trade Blackbox password was changed"
 
 
+def test_a_reset_link_is_checked_before_the_password(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    post(c, "reset", {"email": "t@example.com"})
+    token = box.token("t@example.com", "reset")
+    # a password that is refused leaves the link for the next try
+    assert post(c, "reset/finish", {"token": token, "password": "short"}).status_code == 400
+    assert post(c, "reset/finish", {"token": token, "password": PW2}).status_code == 200
+    # a link that is used up says so, whatever the password
+    assert post(c, "reset/finish", {"token": token, "password": "short"}).status_code == 410
+    # and a link of another kind resets nothing
+    post(c, "register", {"email": "n@example.com", "password": PW})
+    other = box.token("n@example.com", "confirm")
+    assert post(c, "reset/finish", {"token": other, "password": "short"}).status_code == 410
+
+
 def test_reset_link_expires_after_30_minutes(env):
     accounts, box, clock, app = env
     register_and_confirm(client(app), box, "t@example.com")
@@ -487,6 +505,18 @@ def test_second_step_at_sign_in_and_codes_work_once(env):
     t3 = post(fourth, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
     assert post(fourth, "signin/code", {"ticket": t3, "code": recovery[0]}).status_code == 401
     assert third.get("/api/me").json()["recovery_left"] == 9
+
+
+def test_two_requests_with_one_code_let_one_in(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    secret, _ = _turn_on(c, accounts, clock)
+    clock.t += 30
+    user = accounts.store.one("SELECT * FROM users")  # as both requests read it
+    code = totp.code_at(secret, int(clock.t // 30))
+    assert accounts._second_factor_ok(user, code)
+    assert not accounts._second_factor_ok(user, code)
 
 
 def test_second_step_ticket_allows_five_tries(env):
@@ -659,6 +689,38 @@ def test_limits_window():
     assert 59 <= err.value.retry_after <= 60
     clock.t += 61
     limits.hit("k", 2, 60)
+
+
+def test_many_addresses_do_not_open_a_key_that_is_at_its_limit(monkeypatch):
+    monkeypatch.setattr(limits_module, "MOST_KEYS", 100)
+    monkeypatch.setattr(limits_module, "KEEP_KEYS", 50)
+    clock = Clock()
+    limits = Limits(clock)
+    for _ in range(3):
+        limits.hit("closed", 3, 60)
+    for n in range(1000):
+        limits.hit(f"visitor-{n}", 3, 60)
+    assert len(limits._seen) <= 101
+    with pytest.raises(Limited):
+        limits.hit("closed", 3, 60)
+    with pytest.raises(Limited):  # the newest of them are kept too
+        for _ in range(3):
+            limits.hit("visitor-999", 3, 60)
+
+
+def test_keys_whose_window_is_over_go_first(monkeypatch):
+    monkeypatch.setattr(limits_module, "MOST_KEYS", 100)
+    monkeypatch.setattr(limits_module, "KEEP_KEYS", 50)
+    clock = Clock()
+    limits = Limits(clock)
+    for n in range(90):
+        limits.hit(f"short-{n}", 1, 60)
+    clock.t += 30
+    for n in range(10):
+        limits.hit(f"long-{n}", 5, 3600)
+    clock.t += 31  # the short windows are over
+    limits.hit("one more", 1, 60)
+    assert set(limits._seen) == {f"long-{n}" for n in range(10)} | {"one more"}
 
 
 @pytest.mark.parametrize(

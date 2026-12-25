@@ -97,6 +97,8 @@ def test_the_site_listens_on_this_computer_only_behind_caddy():
     caddy = (SERVER / "Caddyfile.template").read_text(encoding="utf-8")
     assert f"reverse_proxy 127.0.0.1:{DEFAULT_PORT}" in caddy
     assert "Strict-Transport-Security" in caddy and "\t\t-Server\n" in caddy and "defer" in caddy
+    in_docker = (SERVER.parent / "docker" / "Caddyfile").read_text(encoding="utf-8")
+    assert "max_size 1MB" in caddy and "max_size 1MB" in in_docker  # larger bodies end at Caddy
     rules = [line.strip() for line in caddy.splitlines() if not line.lstrip().startswith("#")]
     assert not any(line.startswith("log") for line in rules)  # no access log of addresses
     assert caddy.startswith("# Trade Blackbox: written by")  # install.sh rewrites only its own file

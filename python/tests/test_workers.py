@@ -6,6 +6,8 @@ import asyncio
 import base64
 import io
 import json
+import os
+import signal
 import sys
 from pathlib import Path
 
@@ -16,6 +18,8 @@ pytest.importorskip("nacl")
 from nacl.public import PrivateKey  # noqa: E402
 
 from blackbox import __main__ as cli  # noqa: E402
+from blackbox.site import supervisor as supervisor_module  # noqa: E402
+from blackbox.site import workers as workers_module  # noqa: E402
 from blackbox.site.keys import seal  # noqa: E402
 from blackbox.site.supervisor import Supervisor  # noqa: E402
 from blackbox.site.workers import (  # noqa: E402
@@ -23,6 +27,7 @@ from blackbox.site.workers import (  # noqa: E402
     REFUSED,
     RUNNING,
     WAITING,
+    Adopted,
     LocalLauncher,
     Workers,
     worker_input,
@@ -278,6 +283,137 @@ def test_the_server_takes_no_more_keys_than_its_limit(tmp_path):
         assert await sup.handle(put(sup, 8)) == {"ok": False, "reason": "full"}
         assert await sup.handle(put(sup, 7, KEY2)) == {"ok": True}  # a new key of the same trader
         await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def slow_check(sup: Supervisor) -> asyncio.Event:
+    """The firm answers when the event is set."""
+    go_on = asyncio.Event()
+
+    async def check(_env: str, _key: str) -> str:
+        await go_on.wait()
+        return "ok"
+
+    sup.check = check
+    return go_on
+
+
+def test_a_key_dropped_during_its_check_does_not_come_back(tmp_path):
+    async def go():
+        sup, workers, launcher, *_ = make(tmp_path)
+        go_on = slow_check(sup)
+        taking = asyncio.create_task(sup.handle(put(sup, 7)))
+        await settle()
+        dropping = asyncio.create_task(sup.handle({"op": "drop", "uid": 7}))
+        await settle()
+        # another trader does not wait for this one
+        assert (await sup.handle({"op": "drop", "uid": 8}))["ok"]
+        go_on.set()
+        assert await taking == {"ok": True}
+        assert await dropping == {"ok": True, "had": True}
+        await settle()
+        assert not sup.has(7) and workers.describe(7) is None
+        assert not list((tmp_path / "keys").iterdir())
+        assert len(sup._locks) == 0  # none is kept once nobody asks
+
+    asyncio.run(go())
+
+
+def test_two_keys_checked_at_once_take_one_last_place(tmp_path):
+    async def go():
+        sup, workers, *_ = make(tmp_path, max_workers=1)
+        go_on = slow_check(sup)
+        both = [asyncio.create_task(sup.handle(put(sup, uid))) for uid in (7, 8)]
+        await settle()
+        go_on.set()
+        answers = await asyncio.gather(*both)
+        assert sorted(a["ok"] for a in answers) == [False, True]
+        assert {"ok": False, "reason": "full"} in answers and sup.count() == 1
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
+def test_a_connection_that_asks_nothing_is_closed(tmp_path, monkeypatch):
+    monkeypatch.setattr(supervisor_module, "CLIENT_TIMEOUT_S", 0.05)
+
+    async def go():
+        sup, *_ = make(tmp_path)
+        server = await asyncio.start_server(sup._client, "127.0.0.1", 0)
+        async with server:
+            reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+            try:
+                assert await asyncio.wait_for(reader.read(), 5) == b""
+            finally:
+                writer.close()
+
+    asyncio.run(go())
+
+
+class Children:
+    """The system's side of adopted workers: an exit code is taken once."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.ended: dict[int, int] = {}
+        self.signals: list[tuple[int, int]] = []
+        monkeypatch.setattr(os, "WNOHANG", 1, raising=False)
+        monkeypatch.setattr(signal, "SIGKILL", 9, raising=False)
+        monkeypatch.setattr(os, "waitpid", self.waitpid)
+        monkeypatch.setattr(os, "waitstatus_to_exitcode", lambda status: status)
+        monkeypatch.setattr(os, "kill", lambda pid, number: self.signals.append((pid, number)))
+        monkeypatch.setattr(workers_module, "END_CHECK_S", 0.01)
+
+    def waitpid(self, pid: int, options: int) -> tuple[int, int]:
+        assert options == os.WNOHANG, "a wait that blocks its thread"
+        if self.ended.get(pid) == -1:
+            raise ChildProcessError
+        if pid not in self.ended:
+            return 0, 0
+        code, self.ended[pid] = self.ended[pid], -1
+        return pid, code
+
+
+async def adopted(pid: int) -> Adopted:
+    async def no_output() -> None:
+        return None
+
+    return Adopted(pid, asyncio.create_task(no_output()), io.BytesIO())
+
+
+def test_the_end_of_every_adopted_worker_is_noticed(monkeypatch):
+    """However many there are: none waits in a thread of the pool."""
+    children = Children(monkeypatch)
+
+    async def go():
+        handles = [await adopted(pid) for pid in range(100, 200)]
+        waiting = [asyncio.create_task(h.wait()) for h in handles]
+        await asyncio.sleep(0.05)
+        assert not any(t.done() for t in waiting)
+        children.ended[199] = 3
+        assert await asyncio.wait_for(waiting[-1], 5) == 3
+        assert not any(t.done() for t in waiting[:-1])
+        children.ended.update({pid: 0 for pid in range(100, 199)})
+        assert set(await asyncio.wait_for(asyncio.gather(*waiting[:-1]), 5)) == {0}
+
+    asyncio.run(go())
+
+
+def test_an_adopted_worker_tells_its_end_to_all_who_wait(monkeypatch):
+    children = Children(monkeypatch)
+
+    async def go():
+        handle = await adopted(100)
+        # the worker's own task and `stop` wait for it together
+        both = [asyncio.create_task(handle.wait()) for _ in range(2)]
+        await asyncio.sleep(0.03)
+        handle.terminate()
+        children.ended[100] = 5
+        assert await asyncio.wait_for(asyncio.gather(*both), 5) == [5, 5]
+        handle.kill()  # its number may belong to another process by now
+        assert children.signals == [(100, signal.SIGTERM)]
+        gone = await adopted(100)  # taken before
+        assert await asyncio.wait_for(gone.wait(), 5) == -1
 
     asyncio.run(go())
 

@@ -14,7 +14,8 @@ the same settings files.
 Every program container runs on a read-only file system. The website and the recorder run as a user without rights
 (`blackbox`, id 10001) and without capabilities. The supervisor runs as root of its container with seven capabilities
 only (`SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `FSETID`, `DAC_OVERRIDE`, `KILL`), to start each trader's worker under
-that trader's own user, id 300000 + the trader's number, with none of them (D81, D83). Only Caddy publishes ports; behind the
+that trader's own user, id 300000 + the trader's number, with none of them (D81, D83). Caddy has one,
+`NET_BIND_SERVICE`, for its two ports. Only Caddy publishes ports; behind the
 server's own web server, the website publishes one port to the server itself and nothing else.
 
 ## 1. What the server needs

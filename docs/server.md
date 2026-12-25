@@ -277,7 +277,7 @@ No login of the server may have an id from 300000 to 399999, the workers' users:
 | `/etc/blackbox/keys.env` | `BLACKBOX_KEYS`: which keys may be connected. Root only |
 | `/var/lib/blackbox-keys/` | one sealed key per trader, `<id>.sealed`. Not in backups |
 | `/var/lib/blackbox/traders/<id>/` | the trader's recording, written by the trader's worker under its own user, id 300000 + `<id>` (mode 2750, group `blackbox`): the files of [data-schema.md](data-schema.md) |
-| `/var/lib/blackbox/inputs/<id>/` | what the trader did on the website, waiting for the worker (mode 2770, owner `blackbox`, the trader's group) |
+| `/var/lib/blackbox/inputs/<id>/` | what the trader did on the website, waiting for the worker in its `inbox/` (owner `blackbox`, the trader's group; mode 2750, `inbox/` 2770: the worker removes what it has applied) |
 
 `install.sh` never replaces an existing key pair. If `supervisor.key` is lost, the stored keys cannot be opened:
 delete `/var/lib/blackbox-keys/*.sealed` and the pair, run `install.sh` again, and every trader connects the key
