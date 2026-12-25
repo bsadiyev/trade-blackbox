@@ -268,6 +268,9 @@ function signal() {
 }
 
 // ---- today (D102): how the day goes, in the same place in every state
+// the time since the last loss with the trader's own rule beside it (D160): the server words it, tick() takes it away
+const withRule = f => `<div><span>${esc(f.label)}</span><b class="fact"><span data-since="${f.since_ms}">${dur((nowMs() - f.since_ms) / 1000)}</span> <small data-gone="${
+  f.rule.until_ms}"${nowMs() < f.rule.until_ms ? "" : " hidden"}>${esc(f.rule.text)} <span class="v">${words(f.rule.value)}</span></small></b></div>`;
 function figures(t) {
   // rule breaks (D97, D99): in the colour of a pause, at the limit in the limit's; trades: only the latter (D126)
   const tone = f => {
@@ -276,7 +279,7 @@ function figures(t) {
     const n = parseInt(f.value, 10), most = /(?:of|limit)\s(\d+)/.exec(f.value);
     return !n ? "" : most && n >= Number(most[1]) ? " is-limit" : breaks ? " is-pause" : "";
   };
-  const facts = t.facts.map(f => `<div><span>${esc(f.label)}</span><b class="fact${tone(f)}"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
+  const facts = t.facts.map(f => f.rule ? withRule(f) : `<div><span>${esc(f.label)}</span><b class="fact${tone(f)}"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
     f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : esc(f.value)}</b></div>`).join("");
   // what was kept (D91): process facts, only once their occasion arose
   const kept = t.kept.map(k => `<span class="tb-kept-c${k.missed ? " is-missed" : ""}">${esc(k.label)} <b>${k.value != null ? esc(k.value)
@@ -751,6 +754,7 @@ function tick() {
   }
   if ($("timer") && sig.timer_sec != null) $("timer").textContent = dur(sig.timer_sec + elapsed());
   document.querySelectorAll("[data-since]").forEach(el => { el.textContent = dur((nowMs() - Number(el.dataset.since)) / 1000); });
+  document.querySelectorAll("[data-gone]").forEach(el => { el.hidden = nowMs() >= Number(el.dataset.gone); });
   document.querySelectorAll("[data-until]").forEach(el => { el.textContent = dur(Math.max(0, (Number(el.dataset.until) - nowMs()) / 1000)); });
   document.querySelectorAll("[data-tick]").forEach(el => { el.textContent = dur(Number(el.dataset.tick) + elapsed()); });
 }

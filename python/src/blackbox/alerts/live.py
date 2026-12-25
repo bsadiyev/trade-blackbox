@@ -756,6 +756,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     limits = []
     base, closing, minutes = None, False, None
     breaks = []
+    reentry = None
     for r in rules.values():
         params = r.get("params") or {}
         if not params.get("enabled", True):
@@ -766,6 +767,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             breaks.append(params.get("max"))
         elif r.get("template") == "day_closed":
             closing = True
+        elif r.get("template") == "fast_reentry" and "dashboard" in params.get("channels", []):
+            reentry = params.get("window_sec")
         elif r.get("template") == "session_deadline" and params.get("mode") == "first_fill":
             minutes = params.get("minutes")
         elif r.get("template") == "size_vs_base" and isinstance(
@@ -789,6 +792,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         # during the day (D156)
         "judged_since": {k: at for k, (limit, at) in since.items() if limit and at is not None},
         "day_closed": closing,  # an entry after "End the day" is reported (stage 10c)
+        # no new entry this soon after a loss, shown beside the time since it (D160)
+        "reentry_sec": reentry if isinstance(reentry, nums) else None,
         "session_minutes": minutes if isinstance(minutes, nums) else None,
         "sessions": sessions,  # going on since the day before (D93)
         "loosened": looser,

@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — Your own rule after a loss
+- Session screen, card "Today": while the rule "Fast re-entry after a loss" would report a new entry, it stands beside the
+  time since the last loss: "0:24 | your rule: no new entry for 1 min". When its time is over the line leaves by itself and
+  the time goes on alone (D160). It is a reminder: no sound, no alert and no rule break come with it, and it holds nothing
+  back.
+- With several accounts it names those where the rule still runs, "no new entry on Sandbox ··9150 for 1 min", and more than
+  three as a number. An account that has entered since its loss is no longer among them.
+- It is not there with the rule off, during a pause or a break, on a day that is over or marked, and while nothing is
+  recorded.
+
 ### 2026-12-25 — The demo's reports and a live key's second step
 - The demo's report of the whole recorded day (D157) is made at most 10 times a minute for one address; above that the page
   asks to try again in a minute. A report that was made before is given at once, also while another one is being made.
