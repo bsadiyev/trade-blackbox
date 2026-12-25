@@ -6,6 +6,7 @@ Everything runs in memory: the mail goes to a list, the clock is a number the te
 from __future__ import annotations
 
 import re
+import threading
 
 import pytest
 
@@ -446,6 +447,69 @@ def test_change_password_keeps_this_device_only(env):
     assert post(pc, "password", {"current": PW, "new": PW2}).json() == {"ok": True}
     assert pc.get("/api/me").status_code == 200
     assert phone.get("/api/me").status_code == 401
+
+
+class Meanwhile(Hasher):
+    """Calls `then` while a password is hashed. Other settings than those of `env`, so a sign-in
+    makes the hash anew."""
+
+    def __init__(self, then) -> None:
+        super().__init__(time_cost=2, memory_cost=8, parallelism=1)
+        self.then = then
+
+    def hash(self, password: str) -> str:
+        if then := self.__dict__.get("then"):
+            then()
+        return super().hash(password)
+
+
+def test_the_accounts_can_be_read_while_a_password_is_hashed(env):
+    """A hash takes a fraction of a second: nobody else waits for it."""
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    read = []
+
+    def another_visitor():
+        one = threading.Thread(target=lambda: accounts.store.one("SELECT 1"), daemon=True)
+        one.start()
+        one.join(2)
+        read.append(not one.is_alive())
+
+    accounts.hasher = Meanwhile(another_visitor)
+    signin = {"email": "t@example.com", "password": PW}
+    assert post(c, "signin", signin).status_code == 200 and read == [True]
+    assert post(c, "signin", signin).status_code == 200 and read == [True]  # made anew once
+    assert post(c, "password", {"current": PW, "new": PW2}).status_code == 200
+    post(c, "reset", {"email": "t@example.com"})
+    done = {"token": box.token("t@example.com", "reset"), "password": PW}
+    assert post(c, "reset/finish", done).status_code == 200
+    post(c, "register", {"email": "new@example.com", "password": PW})
+    assert read == [True] * 4
+
+
+@pytest.mark.parametrize("asked", ["signin", "password"])
+def test_a_password_set_meanwhile_stays(env, asked):
+    """By a reset, while the old password signs in or is being changed on another device."""
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    post(c, "reset", {"email": "t@example.com"})
+    link, theirs = box.token("t@example.com", "reset"), "granite willow lantern"
+
+    def reset():
+        accounts.hasher.then = None
+        accounts.reset_finish(link, theirs)
+
+    accounts.hasher = Meanwhile(reset)
+    if asked == "signin":
+        post(c, "signin", {"email": "t@example.com", "password": PW})
+    else:
+        r = post(c, "password", {"current": PW, "new": PW2})
+        assert r.status_code == 409 and "a moment ago" in r.json()["error"]
+        assert c.get("/api/me").status_code == 401  # the reset signed every device out
+    stored = accounts.store.one("SELECT pw_hash FROM users")["pw_hash"]
+    assert [accounts.hasher.verify(stored, x) for x in (theirs, PW, PW2)] == [True, False, False]
 
 
 def test_change_email_by_a_link_to_the_new_address(env):

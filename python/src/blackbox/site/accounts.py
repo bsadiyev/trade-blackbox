@@ -429,11 +429,7 @@ class Accounts:
                 f"Confirm your address first: {link}. Until then, the demo is open.", 403
             )
         if self.hasher.needs_rehash(user["pw_hash"]):
-            with self.store.tx() as db:
-                db.execute(
-                    "UPDATE users SET pw_hash = ? WHERE id = ?",
-                    (self.hasher.hash(password), user["id"]),
-                )
+            self._replace_password(user, self.hasher.hash(password))
         device = device_label(user_agent)
         if user["totp_secret"] is not None:
             ticket = secrets.token_urlsafe(24)
@@ -651,15 +647,25 @@ class Accounts:
             check_new(new, user["email"])
         except PasswordError as exc:
             raise AccountError(str(exc)) from None
+        pw_hash = self.hasher.hash(new)
         with self.store.tx() as db:
-            db.execute(
-                "UPDATE users SET pw_hash = ? WHERE id = ?", (self.hasher.hash(new), s.user_id)
-            )
+            if not self._replace_password(user, pw_hash):
+                raise AccountError("The password was changed a moment ago. Try again.", 409)
             db.execute(
                 "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                 (s.user_id, s.token_hash),
             )
         self._notice_password(user["email"])
+
+    def _replace_password(self, user: Any, pw_hash: str) -> bool:
+        """Only over the password that was checked: False when another one was set meanwhile. The
+        hash is made by the caller before any transaction: it is slow, and the others would wait."""
+        with self.store.tx() as db:
+            done = db.execute(
+                "UPDATE users SET pw_hash = ? WHERE id = ? AND pw_hash = ?",
+                (pw_hash, user["id"], user["pw_hash"]),
+            )
+        return done.rowcount == 1
 
     def _notice_password(self, email: str) -> None:
         self.mail.send(

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — A password change holds up nobody else
+- The hash of a new password is made before the database is taken, so the other visitors do not wait for it. The same
+  when a sign-in brings an older hash up to date.
+- Both write only over the password they have checked. One that was set meanwhile, by a reset or on another device,
+  stays, and a change that came second says so.
+
 ### 2026-12-25 — The website and its workers under load
 - The supervisor notices the end of a trader's worker at once however many there are, also after an update it went through
   without stopping them (D159). One request at a time changes a trader's key, worker or folders, in the order they were
