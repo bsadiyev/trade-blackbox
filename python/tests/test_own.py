@@ -22,6 +22,7 @@ import pytest
 from test_alerts import long_trade, loss
 from test_live_alerts import Clock, arrived, file_alerts
 
+from blackbox import inbox
 from blackbox.alerts import parse
 from blackbox.alerts.editor import dumps
 from blackbox.alerts.live import LiveAlerts
@@ -173,8 +174,39 @@ def test_the_inputs_folders_are_shared_with_the_worker_by_group(tmp_path):
         put(tmp_path / "7", {"kind": "no_session", "recv_ms": 1})
     finally:
         os.umask(old)
-    for folder in (tmp_path / "7", tmp_path / "7" / INBOX):
-        assert folder.stat().st_mode & 0o7777 == 0o2770
+    assert (tmp_path / "7" / INBOX).stat().st_mode & 0o7777 == 0o2770
+    assert (tmp_path / "7").stat().st_mode & 0o7777 == 0o2750
+
+
+def test_the_website_writes_only_files_it_makes_itself(tmp_path, monkeypatch):
+    item = {"kind": "no_session", "recv_ms": 1}
+    monkeypatch.setattr(inbox.secrets, "token_hex", lambda _n: "aaaaaaaa")
+    there = tmp_path / INBOX / ".0000000000001-aaaaaaaa.json.tmp"
+    there.parent.mkdir()
+    there.write_text("not the website's")
+    with pytest.raises(FileExistsError):
+        put(tmp_path, item)
+    assert there.read_text() == "not the website's"
+    there.unlink()
+
+    def full(*_a):
+        raise OSError("no space")
+
+    with monkeypatch.context() as m:
+        m.setattr(inbox.os, "replace", full)
+        with pytest.raises(OSError, match="no space"):
+            put(tmp_path, item)
+    assert list(there.parent.iterdir()) == []  # nothing half written stays
+    assert json.loads(put(tmp_path, item).read_bytes()) == item
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symbolic links without privileges")
+def test_the_website_does_not_follow_a_link_named_watching(tmp_path):
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / WATCHING).symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(OSError):
+        watch(tmp_path / "in")
+    assert not (tmp_path / "elsewhere").exists()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="symbolic links without privileges")
@@ -393,6 +425,31 @@ def test_the_view_is_the_one_the_worker_wrote_and_asking_keeps_it_written(own):
     assert view["day"] == today() and view["plan_page"] and "written_ms" not in view
     write_view(folder, {"day": today(), "now_ms": now, "written_ms": now - 60_000})
     assert c.get("/my/api/view").status_code == 503  # a worker that stopped writing
+
+
+def test_the_accounts_are_asked_off_the_event_loop(own, monkeypatch):
+    """A page that waits for the database holds up its own visitor only (D159)."""
+    c, _folder = recording(own, "a@example.com")
+    accounts, on_the_loop, asked = own["accounts"], [], []
+    session = accounts.session
+
+    def watched_session(token):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            asked.append(token)
+        else:
+            on_the_loop.append(token)
+        return session(token)
+
+    monkeypatch.setattr(accounts, "session", watched_session)
+    for path in ("/", "/app", "/my/", "/my/dashboard/", "/my/api/state", "/api/me"):
+        n = len(asked)
+        assert c.get(path, follow_redirects=False).status_code in (200, 303), path
+        assert len(asked) > n, path
+    assert c.get("/my/reports/report_2026-12-01.html").status_code == 404
+    assert mypost(c, "press", {"kind": "urge"}).status_code == 200
+    assert on_the_loop == []
 
 
 def test_a_press_reaches_the_trader_folder_only(own):

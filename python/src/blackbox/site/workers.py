@@ -47,6 +47,7 @@ RETRY_MAX_S = 300.0
 STABLE_S = 600.0  # a worker that ran this long starts again after the first pause
 STOP_TIMEOUT_S = 15.0
 MEMORY_CHECK_S = 30.0
+END_CHECK_S = 0.5  # how often an adopted worker is asked whether it has ended
 MOVE_CHECK_S = 5.0  # how often workers on an older release are looked at (D82)
 POSITIONS = re.compile(r"(?:^|\s)open positions: (\d+)$")  # the worker's line (`prices.py`)
 # whether the firm's account stream reaches the worker (`unattended.py`)
@@ -145,6 +146,7 @@ class Adopted:
         self._pid = pid
         self.reader = reader
         self.pipe = pipe
+        self._code: int | None = None  # its exit code, once it was taken
 
     @classmethod
     async def take(cls, pid: int, fd: int, output: Status) -> Adopted:
@@ -158,22 +160,32 @@ class Adopted:
         return self.pipe.fileno() if not self.pipe.closed else None
 
     async def wait(self) -> int:
-        try:
-            _, status = await asyncio.to_thread(os.waitpid, self._pid, 0)
-            code = os.waitstatus_to_exitcode(status)
-        except ChildProcessError:
-            code = -1  # not this process's child: it ended and was taken before
+        """Its exit code. Asked again and again instead of waiting in a thread: a thread for each
+        adopted worker would use up the pool, and an end would then go unnoticed (D159)."""
+        while self._code is None:
+            try:
+                pid, status = os.waitpid(self._pid, os.WNOHANG)
+            except ChildProcessError:
+                self._code = -1  # not this process's child: it ended and was taken before
+            else:
+                if pid:
+                    self._code = os.waitstatus_to_exitcode(status)
+                else:
+                    await asyncio.sleep(END_CHECK_S)
         with contextlib.suppress(Exception):
             await self.reader
-        return code
+        return self._code
+
+    def _signal(self, number: int) -> None:
+        if self._code is None:  # once taken, its number may belong to another process
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(self._pid, number)
 
     def terminate(self) -> None:
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(self._pid, signal.SIGTERM)
+        self._signal(signal.SIGTERM)
 
     def kill(self) -> None:
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(self._pid, signal.SIGKILL)
+        self._signal(signal.SIGKILL)
 
 
 class LocalLauncher:

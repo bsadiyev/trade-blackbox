@@ -277,6 +277,9 @@ def own_casing(html: str, env: str | None, email: str) -> str:
 
 
 class Site:
+    """The handlers. Those that do not read a body are plain functions: Starlette runs them in its
+    thread pool, so neither the database nor a report holds up the other visitors."""
+
     def __init__(
         self,
         accounts: Accounts,
@@ -369,7 +372,7 @@ class Site:
         own = self.keys.own(session)
         return "/my/" if own is not None and own.has_key() else "/app"
 
-    async def page(self, request: Request) -> Response:
+    def page(self, request: Request) -> Response:
         name = request.path_params.get("name") or "start"
         if name not in PAGES:
             return self._secure(Response("Not found", 404, media_type="text/plain"))
@@ -502,12 +505,11 @@ class Site:
             data = await self._body(request)
         except AccountError as exc:
             return self._error(exc)
-        demo = demos.find(request.cookies.get(DEMO_COOKIE), self._uid(request))
-        if demo is None:
-            message = "This demo has ended. Reload the page."
-            return self._json({"ok": False, "error": message, "message": message}, 404)
 
         def run() -> tuple[int, dict[str, Any]]:
+            demo = demos.find(request.cookies.get(DEMO_COOKIE), self._uid(request))
+            if demo is None:
+                raise DemoError("This demo has ended. Reload the page.", 404)
             now = demos.clock()
             if action == "press":
                 kind = data.get("kind")
@@ -534,7 +536,7 @@ class Site:
             return self._demo_error(exc)
         return self._json(answer, status)
 
-    async def demo_report(self, request: Request) -> Response:
+    def demo_report(self, request: Request) -> Response:
         """The report of the demo's day, once the day is over."""
         if self.demos is None:
             return self._off()
@@ -542,7 +544,7 @@ class Site:
         demo = demos.find(request.cookies.get(DEMO_COOKIE), self._uid(request))
         if demo is None:
             return self._off()
-        html = await run_in_threadpool(demo.report, request.path_params["name"], demos.clock())
+        html = demo.report(request.path_params["name"], demos.clock())
         if html is None:
             return self._off()
         html = with_nav(html, DEMO, "reports")
@@ -561,7 +563,7 @@ class Site:
             raise AccountError("Not found.", 404)
         return own
 
-    async def own_screen(self, request: Request) -> Response:
+    def own_screen(self, request: Request) -> Response:
         name = request.path_params.get("screen", "")
         if self.keys.traders is None or not (name in SCREENS or name == "dashboard"):
             return self._off()
@@ -662,13 +664,13 @@ class Site:
             return self._demo_error(exc)
         return self._json(answer, status)
 
-    async def own_report(self, request: Request) -> Response:
+    def own_report(self, request: Request) -> Response:
         try:
             own = self._own(request)
         except AccountError:
             return self._off()
         name = request.path_params["name"]
-        html = await run_in_threadpool(own.report, name)
+        html = own.report(name)
         if html is None:
             return self._off()
         html = with_nav(html, OWN, "reports")
@@ -693,11 +695,16 @@ class Site:
                 if API[action] != "POST":
                     return self._json({"error": "Not found."}, 404)
                 data = await self._body(request)
-            session = self._session(request)
-            if action not in PUBLIC and session is None:
-                raise AccountError("Sign in first.", 401)
-            # password hashes take a fraction of a second: off the event loop
-            return await run_in_threadpool(handler, request, data, session)
+
+            def run() -> Response:
+                session = self._session(request)
+                if action not in PUBLIC and session is None:
+                    raise AccountError("Sign in first.", 401)
+                return handler(request, data, session)
+
+            # password hashes take a fraction of a second, the database may wait for another
+            # request: off the event loop
+            return await run_in_threadpool(run)
         except AccountError as exc:
             return self._error(exc)
 

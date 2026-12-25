@@ -480,8 +480,12 @@ class Accounts:
         if step is None:
             return False
         with self.store.tx() as db:
-            db.execute("UPDATE users SET totp_last = ? WHERE id = ?", (step, user["id"]))
-        return True
+            # of two requests with one code, the first to write it is let in
+            cur = db.execute(
+                "UPDATE users SET totp_last = ? WHERE id = ? AND totp_last < ?",
+                (step, user["id"], step),
+            )
+            return cur.rowcount == 1
 
     def _use_recovery(self, user_id: int, code: str) -> bool:
         normal = code.replace(" ", "").replace("-", "").lower()
@@ -620,20 +624,12 @@ class Accounts:
         )
 
     def reset_finish(self, token: str, password: str) -> None:
-        with self.store.tx() as db:
-            row = db.execute(
-                "SELECT * FROM links WHERE token_hash = ?", (digest(token or ""),)
-            ).fetchone()
-            user = (
-                db.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
-                if row
-                else None
-            )
-        if user is not None:
-            try:
-                check_new(password, user["email"])
-            except PasswordError as exc:
-                raise AccountError(str(exc)) from None
+        row = self._peek_link(token, ("reset",))  # a password that is refused leaves it unused
+        user = self.store.one("SELECT * FROM users WHERE id = ?", row["user_id"])
+        try:
+            check_new(password, user["email"])
+        except PasswordError as exc:
+            raise AccountError(str(exc)) from None
         row = self._take_link(token, ("reset",))
         pw_hash = self.hasher.hash(password)
         with self.store.tx() as db:
@@ -752,12 +748,14 @@ class Accounts:
     def totp_disable(self, s: Session, password: str, code: str) -> None:
         self._limit(f"totp:{s.user_id}", 10, 900)
         user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
-        if not self.hasher.verify(user["pw_hash"], password) or not self._second_factor_ok(
-            user, code
-        ):
-            raise AccountError("The password or the code is wrong.", 401)
+        wrong = AccountError("The password or the code is wrong.", 401)
+        if not self.hasher.verify(user["pw_hash"], password):
+            raise wrong
+        # before the code: a recovery code works once and is not spent on an answer that says no
         if self.store.one("SELECT 1 FROM api_keys WHERE user_id = ? AND env = 'live'", s.user_id):
             raise AccountError("A live key needs the second step: disconnect the key first.", 409)
+        if not self._second_factor_ok(user, code):
+            raise wrong
         with self.store.tx() as db:
             db.execute(
                 "UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0 WHERE "

@@ -34,6 +34,7 @@ import shutil
 import signal
 import socket
 import sys
+import weakref
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -128,6 +129,8 @@ class Supervisor:
         self.argv: list[str] = []
         self.exec_into: str | None = None  # set by `upgrade`: replace this process's code
         self._stop: asyncio.Event | None = None
+        # one per trader, kept while a request uses it
+        self._locks: weakref.WeakValueDictionary[int, asyncio.Lock] = weakref.WeakValueDictionary()
         self.keys_dir.mkdir(parents=True, exist_ok=True)
         if os.name == "posix":
             os.chmod(self.keys_dir, 0o700)
@@ -155,6 +158,14 @@ class Supervisor:
         """(env, key) of a stored key: only for starting the trader's worker."""
         return unseal(self._private, self._path(user_id).read_bytes(), user_id)
 
+    def _lock(self, user_id: int) -> asyncio.Lock:
+        """What changes a trader's key, worker or folders happens one after the other, in the order
+        it was asked: a key disconnected while the firm is checking it does not come back."""
+        lock = self._locks.get(user_id)
+        if lock is None:
+            lock = self._locks[user_id] = asyncio.Lock()
+        return lock
+
     async def handle(self, request: Any) -> dict[str, Any]:
         if not isinstance(request, dict):
             return {"ok": False, "reason": "bad"}
@@ -169,31 +180,38 @@ class Supervisor:
         if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
             return {"ok": False, "reason": "bad"}
         if op == "put":
-            return await self._put(user_id, request)
+            async with self._lock(user_id):
+                return await self._put(user_id, request)
         if op == "status":
             worker = self.workers.describe(user_id) if self.workers is not None else None
             return {"ok": True, "key": self.has(user_id), "worker": worker}
         if op == "drop":
-            if self.workers is not None:
-                await self.workers.stop(user_id)
-            path = self._path(user_id)
-            had = path.exists()
-            path.unlink(missing_ok=True)
-            if had:
-                self.status(f"key of trader {user_id} removed")
-            return {"ok": True, "had": had}
+            async with self._lock(user_id):
+                return await self._drop(user_id)
         return {"ok": False, "reason": "bad"}
+
+    async def _drop(self, user_id: int) -> dict[str, Any]:
+        if self.workers is not None:
+            await self.workers.stop(user_id)
+        path = self._path(user_id)
+        had = path.exists()
+        path.unlink(missing_ok=True)
+        if had:
+            self.status(f"key of trader {user_id} removed")
+        return {"ok": True, "had": had}
+
+    def _full(self, user_id: int) -> bool:
+        """Whether a key of this trader would be one more than the workers there may be."""
+        if self.workers is None or self.has(user_id) or self.count() < self.workers.max_workers:
+            return False
+        self.status(f"key of trader {user_id}: not taken, {self.count()} keys is the limit")
+        return True
 
     async def _put(self, user_id: int, request: dict) -> dict[str, Any]:
         env = request.get("env")
         if env not in self.allowed:
             return {"ok": False, "reason": "env"}
-        if (
-            self.workers is not None
-            and not self.has(user_id)
-            and self.count() >= self.workers.max_workers
-        ):
-            self.status(f"key of trader {user_id}: not taken, {self.count()} keys is the limit")
+        if self._full(user_id):
             return {"ok": False, "reason": FULL}
         try:
             sealed = base64.b64decode(str(request.get("sealed", "")), validate=True)
@@ -206,6 +224,8 @@ class Supervisor:
         self.status(f"key of trader {user_id} ({env}) checked with the firm: {result}")
         if result != OK:
             return {"ok": False, "reason": result}
+        if self._full(user_id):  # another trader's key took the last place during the check
+            return {"ok": False, "reason": FULL}
         path = self._path(user_id)
         tmp = path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -259,6 +279,10 @@ class Supervisor:
         `inputs/<id>/`. The account itself is deleted by `blackbox users delete` on the website."""
         if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
             return {"ok": False, "reason": "bad"}
+        async with self._lock(user_id):
+            return await self._erase(user_id)
+
+    async def _erase(self, user_id: int) -> dict[str, Any]:
         assert self.workers is not None
         await self.workers.stop(user_id)
         removed = []
@@ -343,7 +367,10 @@ class Supervisor:
 
     async def _answer(self, reader, writer, handler) -> None:
         try:
-            line = await reader.readline()
+            try:
+                line = await asyncio.wait_for(reader.readline(), CLIENT_TIMEOUT_S)
+            except TimeoutError:
+                return  # connected and asked nothing
             if not line.endswith(b"\n") or len(line) > LINE_MAX:
                 answer: dict[str, Any] = {"ok": False, "reason": "bad"}
             else:
