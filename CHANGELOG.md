@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — The website and its workers under load
+- The supervisor notices the end of a trader's worker at once however many there are, also after an update it went through
+  without stopping them (D159). One request at a time changes a trader's key, worker or folders, in the order they were
+  asked, and two keys checked at the same moment cannot take one last place. A connection that asks nothing is closed.
+- A page or a request that waits for the database holds up its own visitor only.
+- "Turn off the second step" with a live key connected says so before it takes the code, so a recovery code is not spent
+  for nothing. One code lets one request in, also when two come together.
+- A password reset checks its link first: a used or old link says so whatever the new password is, and a password that is
+  refused leaves the link for the next try.
+- The limits on attempts hold also when very many addresses come at once: a key at its limit stays closed.
+- In `inputs/<id>/` only `inbox/` is the worker's to change (2750 and 2770), and the website writes there only files it
+  makes itself. A worker's start sets the modes, so an update needs no step by hand. `blackbox supervisor
+  --check-isolation` looks at it too.
+- Caddy takes requests of up to 1 MB in both installs, and in Docker it runs with the one capability it needs.
+
 ### 2026-12-25 — One word for one thing
 - The words of the program are the same everywhere: on the pages, in the alerts, in Telegram, in the emails and in the
   guide (D158). Only words change. The rules, their counts, levels and sounds are the same, and so are the names in

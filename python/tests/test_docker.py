@@ -89,6 +89,9 @@ def test_the_website_trusts_forwarded_addresses_from_caddy_only():
     caddy_ip = re.search(r"\n  caddy:\n.*?ipv4_address: ([\d.]+)", compose, re.S).group(1)
     assert f"FORWARDED_ALLOW_IPS: {caddy_ip}" in compose
     assert "reverse_proxy site:8770" in text("Caddyfile")
+    caddy = compose.split("\n  caddy:\n")[1].split("\nsecrets:\n")[0]
+    assert "cap_drop: [ALL]\n    cap_add: [NET_BIND_SERVICE]" in caddy
+    assert "no-new-privileges:true" in caddy
     assert '--port, "8770"' in compose
 
 

@@ -10,8 +10,9 @@ goes instead into a folder of its own, `inputs/<id>/`:
 - `watching`: a file the website touches while a page of the trader is open. Only then does the
   worker keep the day view (`view.json`) up to date.
 
-Both are made group-writable (2770 on Linux) whatever the website's umask: the worker runs as
-another user in the same group and deletes what it has applied.
+The worker runs as another user in the same group and deletes what it has applied, so `inbox/` is
+made group-writable (2770 on Linux) whatever the website's umask. The folder itself is not (2750):
+what the website opens there is what the website made (D159).
 
 Kinds: `press` (`press`, `server_ms`), `plan` (`plan`), `no_session`, `checkout` (`day`,
 `answers`), `rules` (`toml`: the rules file as the website wrote it), `first_rules` (`answers`: the
@@ -54,6 +55,8 @@ KINDS = (
 )  # fmt: skip
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 NAME = re.compile(r"\d{13,}-[0-9a-f]{8}\.json")
+NO_LINK = getattr(os, "O_NOFOLLOW", 0)  # 0 on Windows
+BINARY = getattr(os, "O_BINARY", 0)  # Windows only
 
 
 Mute = Callable[[str, bool], None]  # the cause, muted or not
@@ -79,8 +82,15 @@ def put(inputs_dir: Path, item: dict[str, Any]) -> Path:
     box = _folder(Path(inputs_dir) / INBOX)
     name = f"{recv:013d}-{secrets.token_hex(4)}.json"
     tmp = box / f".{name}.tmp"
-    tmp.write_bytes(data)
-    os.replace(tmp, box / name)
+    # a new file of the website's own, never one that is there already or a link
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NO_LINK | BINARY, 0o666)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, box / name)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
     return box / name
 
 
@@ -97,7 +107,14 @@ def wait_applied(path: Path, timeout: float, sleep: Callable[[float], Any] = tim
 def watch(inputs_dir: Path) -> None:
     """A page of the trader is open: the worker keeps the day view up to date."""
     path = _folder(Path(inputs_dir)) / WATCHING
-    path.touch()
+    if not NO_LINK:  # Windows
+        path.touch()
+        return
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | NO_LINK, 0o666)
+    try:
+        os.utime(fd)
+    finally:
+        os.close(fd)
 
 
 def _folder(path: Path) -> Path:
@@ -106,7 +123,7 @@ def _folder(path: Path) -> Path:
         if not part.is_dir():
             part.mkdir(parents=True, exist_ok=True)
             if os.name == "posix":
-                os.chmod(part, 0o2770)
+                os.chmod(part, 0o2770 if part.name == INBOX else 0o2750)
     return path
 
 

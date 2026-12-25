@@ -7,8 +7,8 @@ workers); the worker gets none.
 
 - `traders/<id>/`: the worker's user owns it, the website's group reads it (2750). Another worker
   can neither read nor write it.
-- `inputs/<id>/` and its `inbox/`: the website's user owns them, the trader's group may read and
-  remove what the website queued (2770). Another worker cannot reach them.
+- `inputs/<id>/`: the website's user owns it, the trader's group reads it (2750); in its `inbox/`
+  the group may also remove what the website queued (2770). Another worker cannot reach them.
 - The two parent folders let others pass (o+x) but not list them; the keys folder, the private key
   and the supervisor's socket stay closed to every worker.
 
@@ -132,11 +132,11 @@ def prepare(base: int, user_id: int, folder: Path, inputs: Path | None) -> tuple
         inputs = Path(inputs)
         _passable(inputs.parent)
         site_uid = inputs.parent.stat().st_uid  # the website writes the inputs
-        for part in (inputs, inputs / "inbox"):
+        for part, mode in ((inputs, 0o2750), (inputs / "inbox", 0o2770)):
             part.mkdir(exist_ok=True)
             if part.is_symlink() or not part.is_dir():
                 raise IsolationError(f"{part} is not a folder")
-            _folder(part, site_uid, gid, 0o2770)
+            _folder(part, site_uid, gid, mode)
         for item in inputs.iterdir():
             if item.is_file() and not item.is_symlink():
                 _own(item, site_uid, gid)
@@ -178,6 +178,11 @@ def probe(args: dict[str, str]) -> dict[str, bool]:
         found["write to other trader's folder"] = True
     except OSError:
         found["write to other trader's folder"] = False
+    try:
+        Path(args["own_inputs"], "probe-write").write_text("x")
+        found["folder of its inputs for writing"] = True
+    except OSError:
+        found["folder of its inputs for writing"] = False
     if args.get("socket"):
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:

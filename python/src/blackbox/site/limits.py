@@ -8,6 +8,10 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass, field
+
+MOST_KEYS = 100_000  # above it, keys are forgotten down to KEEP_KEYS
+KEEP_KEYS = 50_000
 
 
 class Limited(Exception):
@@ -30,25 +34,48 @@ def visitor(host: str) -> str:
     return str(ipaddress.ip_network((int(ip), 64), strict=False))
 
 
+@dataclass
+class _Key:
+    most: int
+    window: float
+    times: deque[float] = field(default_factory=deque)
+
+    def forget(self, now: float) -> None:
+        while self.times and self.times[0] <= now - self.window:
+            self.times.popleft()
+
+
 class Limits:
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.clock = clock
-        self._seen: dict[str, deque[float]] = {}
+        self._seen: dict[str, _Key] = {}
         self._lock = threading.Lock()
 
     def hit(self, key: str, most: int, window: float) -> None:
         """Count one attempt; raise Limited when `most` were made within the last `window` s."""
         now = self.clock()
         with self._lock:
-            times = self._seen.setdefault(key, deque())
-            while times and times[0] <= now - window:
-                times.popleft()
-            if len(times) >= most:
-                raise Limited(times[0] + window - now)
-            times.append(now)
-            if len(self._seen) > 100_000:  # an attack from many addresses: drop the oldest keys
-                for old in list(self._seen)[:50_000]:
-                    del self._seen[old]
+            seen = self._seen.setdefault(key, _Key(most, window))
+            seen.most, seen.window = most, window
+            seen.forget(now)
+            if len(seen.times) >= most:
+                raise Limited(seen.times[0] + window - now)
+            seen.times.append(now)
+            if len(self._seen) > MOST_KEYS:
+                self._trim(now)
+
+    def _trim(self, now: float) -> None:
+        """Attempts from very many addresses: forget the keys whose window is over and, when more
+        than KEEP_KEYS are left, those furthest from their limit, the oldest first. A key at its
+        limit stays closed. At least MOST_KEYS - KEEP_KEYS new keys come before the next time."""
+        for seen in self._seen.values():
+            seen.forget(now)
+        live = {key: seen for key, seen in self._seen.items() if seen.times}
+        if len(live) > KEEP_KEYS:
+            by_use = sorted(live, key=lambda k: len(live[k].times) / live[k].most)
+            for key in by_use[: len(live) - KEEP_KEYS]:
+                del live[key]
+        self._seen = live
 
     def allow(self, key: str, most: int, window: float) -> bool:
         """Count one attempt; False, and not counted, when it is over the limit."""

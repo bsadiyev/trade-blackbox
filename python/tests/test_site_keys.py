@@ -349,6 +349,20 @@ def test_a_live_key_needs_the_second_step(env):
     assert r.status_code == 409
 
 
+def test_a_recovery_code_is_not_spent_while_a_live_key_is_connected(env):
+    c = trader(env, "a@example.com")
+    secret = post(c, "second/start").json()["secret"].replace(" ", "")
+    code = totp.code_at(secret, int(env["clock"].t // 30))
+    recovery = post(c, "second/enable", {"code": code}).json()["recovery"]
+    assert connect(c, LIVE, "live").status_code == 200
+    left = c.get("/api/me").json()["recovery_left"]
+    r = post(c, "second/disable", {"password": PW, "code": recovery[0]})
+    assert r.status_code == 409
+    assert c.get("/api/me").json()["recovery_left"] == left
+    # who does not know the password learns nothing about the key
+    assert post(c, "second/disable", {"password": "x", "code": recovery[0]}).status_code == 401
+
+
 def test_an_environment_the_server_does_not_allow(env):
     keys = env["app"].state.site.keys
     keys.allowed = ("sandbox",)

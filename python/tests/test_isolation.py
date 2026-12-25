@@ -86,7 +86,8 @@ def test_prepare_gives_the_folder_to_the_trader_and_the_inputs_to_the_website(
     assert owners.mode[traders / "7"] == 0o2750
     for part in (inputs / "7", inputs / "7" / "inbox"):
         assert owners.owner[part] == (site_uid, 300_007)  # the trader's group takes the inputs
-        assert owners.mode[part] == 0o2770
+    assert owners.mode[inputs / "7" / "inbox"] == 0o2770
+    assert owners.mode[inputs / "7"] == 0o2750  # nothing but the inbox is the worker's to change
     assert owners.owner[inputs / "7" / "watching"] == (site_uid, 300_007)
     if os.name != "posix":
         return  # the parents' modes are a Linux matter
@@ -226,6 +227,7 @@ def test_the_probe_reports_what_it_reached(tmp_path):
     assert found["private key"] and found["keys folder"] and found["other trader's folder"]
     assert found["own folder"] and found["own inputs"]
     assert set(found) >= {"capabilities", "write to other trader's folder"}
+    assert found["folder of its inputs for writing"]
 
 
 def test_the_folders_of_the_install_let_workers_pass_but_not_list():
@@ -261,7 +263,7 @@ def test_the_set_group_id_bit_survives_a_file_system_that_drops_it_on_chown(tmp_
     fs = OldXfs(monkeypatch)
     isolation.prepare(BASE, 7, traders / "7", inputs / "7")
     assert fs.mode[traders / "7"] == 0o2750
-    assert fs.mode[inputs / "7"] == 0o2770
+    assert fs.mode[inputs / "7"] == 0o2750
     assert fs.mode[inputs / "7" / "inbox"] == 0o2770
 
 
@@ -298,7 +300,7 @@ def test_the_check_fails_when_a_folder_lost_its_set_group_id_bit(tmp_path, monke
     good = {
         traders: {"st_mode": 0o42751, "st_gid": 10001},
         traders / "5": {"st_mode": 0o42750, "st_gid": 10001},
-        inputs / "5": {"st_mode": 0o42770, "st_gid": 300005},
+        inputs / "5": {"st_mode": 0o42750, "st_gid": 300005},
         inputs / "5" / "inbox": {"st_mode": 0o42770, "st_gid": 300005},
         traders / "5" / "probe-write": {"st_mode": 0o100640, "st_gid": 10001},
     }
