@@ -24,6 +24,7 @@ class El {
   get childElementCount() { return this.children.length; }
   get firstElementChild() { return this.children[0]; }
   get lastElementChild() { return this.children.at(-1); }
+  get lastChild() { return this.kids.at(-1); }
   append(...nodes) { for (const x of nodes) { if (x instanceof El) x.parent = this; this.kids.push(x); } }
   replaceChildren(...nodes) { this.kids = []; this.append(...nodes); }
   replaceWith(node) { const at = this.parent.kids.indexOf(this); node.parent = this.parent; this.parent.kids[at] = node; }

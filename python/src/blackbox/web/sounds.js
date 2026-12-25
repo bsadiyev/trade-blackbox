@@ -186,12 +186,21 @@ const TbSounds = (() => {
     message.setAttribute("role", "status");
     const draws = [];
     const draw = () => draws.forEach((f) => f());
+    // Each choice is sent at once, so that leaving the page loses none. Two about one setting may then be saved in the
+    // other order: when both are answered, what the card shows is sent once more
+    const going = new Map(), unsure = new Set();
     async function set(changes) {
+      const names = Object.keys(changes);
       values = {...values, ...changes};
       draw();
       message.textContent = "";
+      for (const k of names) going.set(k, (going.get(k) || 0) + 1);
       const r = await save(changes);
       const ok = !!(r && r.ok);
+      for (const k of names) {
+        going.set(k, going.get(k) - 1);
+        if (ok && going.get(k)) unsure.add(k);
+      }
       if (ok) saved = {...saved, ...changes};
       else {  // back to the file, but for a setting that was changed again meanwhile
         const back = Object.keys(changes).filter((k) => values[k] === changes[k]);
@@ -199,6 +208,13 @@ const TbSounds = (() => {
         draw();
       }
       message.textContent = ok ? r.message || "" : `Not saved. ${(r && (r.message || r.error)) || "Try again."}`;
+      const last = names.filter((k) => !going.get(k)), again = last.filter((k) => unsure.delete(k));
+      if (again.length) return set(Object.fromEntries(again.map((k) => [k, values[k]])));
+      const other = last.filter((k) => values[k] !== saved[k]);  // an earlier choice was saved after a later one was not
+      if (other.length) {
+        values = {...values, ...Object.fromEntries(other.map((k) => [k, saved[k]]))};
+        draw();
+      }
       return ok;
     }
 

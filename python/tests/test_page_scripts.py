@@ -117,6 +117,13 @@ const button = (n) => $("devices").children[n].children[2];
 """
 
 
+KEY = SITE.replace(": answered(200, {allowed: []})", ": onKey()")
+KEY += """
+const keys = [], onKey = () => { const a = later(); keys.push(a); return a; };
+const state = (second) => ({allowed: ["sandbox", "live"], second_step: second, key: null});
+"""
+
+
 def test_signing_a_device_out_says_when_it_did_not_work():
     test = """
     await wait(20);
@@ -162,6 +169,80 @@ def test_an_old_list_of_devices_does_not_replace_a_newer_one():
     """
     got = ran(test, SITE, (WEB / "site/site.js").read_text("utf-8"))
     assert got == ["PC (this device)"]
+
+
+def test_an_old_state_of_the_key_does_not_replace_a_newer_one():
+    """The second step was turned on while the page still asked: a live key can be connected."""
+    test = """
+    await wait(20);
+    $("keyEnv2").value = "live";
+    onPost = async () => answered(200, {ok: true, recovery: []});
+    $("secondEnable").disabled = false;
+    await $("secondEnable").click();
+    await wait(5);
+    keys[1].come(answered(200, state(true)));
+    await wait(5);
+    const now = $("liveNeeds").hidden;
+    keys[0].come(answered(200, state(false)));
+    await wait(5);
+    const late = $("liveNeeds").hidden;
+    for (const n of [2, 3]) { $("secondEnable").disabled = false; await $("secondEnable").click(); }
+    keys[3].come(answered(502, "<html>", "text/html"));  // no answer to the later question
+    await wait(5);
+    keys[2].come(answered(200, state(false)));
+    await wait(5);
+    return [keys.length, now, late, $("liveNeeds").hidden];
+    """
+    assert ran(test, KEY, (WEB / "site/site.js").read_text("utf-8")) == [4, True, True, False]
+
+
+# ---- the card "Sounds"
+
+SOUNDS = """
+// `steps`: volumes chosen before any answer; `order`: how the server takes them; `ok`: saved or no.
+// Gives what the card shows, what the file has, how many requests went at once and how many in all
+async function chosen(steps, order, ok) {
+  const file = {on: true, volume: 40}, sent = [], root = new El();
+  await TbSounds.card(root, {
+    load: async () => ({values: {...file}, available: true}),
+    save: (changes) => {
+      const answer = later(), n = sent.push({changes, answer}) - 1;
+      if (n >= steps.length) { Object.assign(file, changes); answer.come({ok: true}); }
+      return answer;
+    },
+    listen: async () => ({ok: true}),
+  });
+  const range = root.all().find((x) => x.id === "soundVolume");
+  const done = steps.map((x) => { range.value = x; return range.onchange(); });
+  const at_once = sent.length;
+  for (const n of order) {
+    if (ok[n]) Object.assign(file, sent[n].changes);
+    sent[n].answer.come({ok: ok[n]});
+    await wait(1);
+  }
+  await Promise.all(done);
+  return [Number(range.value), file.volume, at_once, sent.length];
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("steps", "order", "ok", "volume", "sent"),
+    [
+        ([60], [0], [True], 60, 1),
+        ([60, 70], [0, 1], [True, True], 70, 3),
+        ([60, 70], [1, 0], [True, True], 70, 3),  # taken in the other order
+        ([60, 70, 80], [2, 0, 1], [True, True, True], 80, 4),
+        ([60, 70], [1, 0], [True, False], 60, 2),  # the later one was refused first
+        ([60, 70], [0, 1], [False, False], 40, 2),
+    ],
+)
+def test_the_card_of_the_sounds_shows_what_was_saved(steps, order, ok, volume, sent):
+    """Whatever order the server takes the choices in; none waits here for another one."""
+    test = f"return chosen({json.dumps(steps)}, {json.dumps(order)}, {json.dumps(ok)});"
+    here = 'document.currentScript = {src: "/sounds.js"};'
+    script = (WEB / "sounds.js").read_text("utf-8")
+    assert ran(test, here, script, SOUNDS) == [volume, volume, len(steps), sent]
 
 
 # ---- the rules

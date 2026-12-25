@@ -531,7 +531,10 @@ async function after(steps, answers) {
   const waiting = [];
   await TbSounds.card(new El("div"), {
     load: async () => ({values: VALUES, available: true}),
-    save: () => new Promise((done) => waiting.push(done)),
+    // what the card sends once more on its own is saved
+    save: () => new Promise((done) => {
+      if (waiting.push(done) > answers.length) done({ok: true});
+    }),
     listen: async () => ({ok: true}),
   });
   const range = made.find((e) => e.id === "soundVolume");
