@@ -172,7 +172,8 @@ class Outbox:
         self.clock = clock
         self._queue: queue.Queue[tuple[str, str] | None] = queue.Queue(maxsize=queue_size)
         self._thread: threading.Thread | None = None
-        self._last_sent: dict[str, float] = {}
+        self._last_sent: dict[str, float] = {}  # by chat: the last message, or the next one's turn
+        self._turns = threading.Lock()  # `deliver` is also called beside the thread
         self.sent = 0
         self.dropped = 0
         self.errors = 0
@@ -205,6 +206,12 @@ class Outbox:
                 "(every alert is still in alerts_<day>.jsonl)"
             )
 
+    def close_bot(self) -> None:
+        """Close the connection, after `close`. Not while a message is still on its way: it would
+        be lost, and the connection ends with the program anyway."""
+        if self._thread is None or not self._thread.is_alive():
+            self.bot.close()
+
     def _run(self) -> None:
         while True:
             item = self._queue.get()
@@ -219,11 +226,12 @@ class Outbox:
     def deliver(self, chat_id: str, text: str) -> bool:
         """Send now, keeping the gap per chat; one retry after a 429. True when sent."""
         for attempt in (1, 2):
-            last = self._last_sent.get(chat_id)
-            if last is not None:
-                wait = MIN_GAP_SEC - (self.clock() - last)
-                if wait > 0:
-                    self.sleep(wait)
+            with self._turns:  # held only to take a turn, never while a message is sent
+                now, last = self.clock(), self._last_sent.get(chat_id)
+                wait = 0.0 if last is None else max(0.0, MIN_GAP_SEC - (now - last))
+                self._last_sent[chat_id] = now + wait
+            if wait > 0:
+                self.sleep(wait)
             try:
                 self.bot.send(chat_id, text)
             except RateLimited as exc:
@@ -234,7 +242,8 @@ class Outbox:
             except TelegramError as exc:
                 return self._failed(exc)
             finally:
-                self._last_sent[chat_id] = self.clock()
+                with self._turns:  # a turn taken meanwhile is later than now and stays
+                    self._last_sent[chat_id] = max(self._last_sent[chat_id], self.clock())
             self.sent += 1
             return True
         return False

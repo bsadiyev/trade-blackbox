@@ -19,7 +19,6 @@ Two ways to run (D76):
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import re
 from collections.abc import Callable
@@ -172,8 +171,9 @@ class MarketStream:
                         self.backoff.reset()
                     else:
                         receive.cancel()
-                        with contextlib.suppress(BaseException):
-                            await receive
+                        await asyncio.wait({receive})  # a stop of this task gets through here
+                        if not receive.cancelled() and receive.exception() is None:
+                            self.log.write_frame("market", receive.result())
             finally:
                 changed.cancel()
 

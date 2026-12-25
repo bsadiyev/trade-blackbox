@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 
 from ..accounts import DISPLAY_FILE
 from ..days import NEW_YORK, trading_day, trading_day_start_ms
+from ..logfiles import open_log
 from .engine import TEMPLATES, RuleSpec, params_id
 from .layout import line_for
 from .params import NO_MAX, Param, SettingsError, compare
@@ -396,7 +397,7 @@ def first_fill_ms(log_path: Path) -> int | None:
         return None
     builder = _Builder()
     last = 0  # PC time of the last frame read: a fill still in the pending batch came by then
-    with open(log_path, "rb") as fh:
+    with open_log(log_path) as fh:
         for line in fh:
             if b'"src":"market"' in line:
                 continue  # price ticks: most of a day's log, never a fill

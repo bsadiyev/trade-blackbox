@@ -22,6 +22,21 @@ Every entry carries the date the change was made.
   text, so an update in the middle of a day does not tell it a second time.
 - A test keeps the old words out of the pages, the alerts, the README and the guide.
 
+### 2026-12-25 — A long open trade costs the session screen nothing
+- The session screen goes on from the prices it has read, for the worst and the best move of an open trade and for its
+  line in R. Before, every view, one in 2 s, read them all again from the entry: 0.45 s for 860,000 prices, about a day.
+  The numbers are the same: 1347 views, 157 trades and 307 lines of alerts of recorded and made-up days were compared.
+- A session start by the clock of the PC is right on the day the clocks change; it was an hour off before the change.
+- A choice on the card "Sounds" that could not be saved goes back to what the settings file has, also when two were on
+  their way at once.
+- Unattended, the summary of a day goes out once, also when the day's log could not be compressed and is tried again the
+  next night.
+- Telegram keeps one second between two messages to a chat also when a notice and an alert come together, and the
+  connection is not closed under a message on its way.
+- A stop that comes while the markets of a session change always ends the price stream.
+- A second start of the program finds the running one also behind a proxy of the system.
+- A replay of the alerts and the summary of a day no longer read the prices, which no rule looks at.
+
 ### 2026-12-25 — The demo begins with a day plan, and its report is open at once
 - The replay of the website's demo begins with a day plan already saved (D157). Its numbers are those of the rules the
   replay runs with, so "Entry without a day plan" no longer comes to a visitor who has done nothing. The plan can be

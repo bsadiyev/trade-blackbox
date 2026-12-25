@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time as clock
 from datetime import UTC, date, datetime, timedelta
 from importlib import resources
 from zoneinfo import ZoneInfo
@@ -14,6 +15,7 @@ from test_live_alerts import Clock, arrived, make, run_live
 from test_rebuild import T0, heartbeat
 
 from blackbox.alerts import parse, replay, write_alerts
+from blackbox.alerts.editor import lock_records
 from blackbox.alerts.live import plan_chips, read_alert_file
 from blackbox.alerts.plan import (
     check,
@@ -32,7 +34,9 @@ from blackbox.alerts.plan import (
     save,
     save_no_session,
 )
+from blackbox.alerts.rules import session_start
 from blackbox.days import trading_day
+from blackbox.logfiles import compress_log
 from blackbox.session import mark_pause_entries, pauses, signal
 
 MAX5 = {"max_trades": {"template": "daily_limit", "count": "trades", "max": 5}}
@@ -545,3 +549,37 @@ def test_the_limit_on_rule_breaks_is_a_row_that_can_only_be_lowered():
     assert row["name"] == "Max rule breaks per day" and row["inputs"][0]["ceiling"] == 3
     assert check(specs, {"rules": {"max_rule_breaks": {"max": 2}}}, None, False)[1] == []
     assert check(specs, {"rules": {"max_rule_breaks": {"max": 4}}}, None, False)[1] != []
+
+
+@pytest.mark.skipif(
+    not hasattr(clock, "tzset"), reason="the time zone of a process: not on Windows"
+)
+@pytest.mark.parametrize("day", [date(2026, 11, 1), date(2027, 3, 14), date(2026, 12, 2)])
+def test_a_local_start_on_a_day_the_clocks_change(day, monkeypatch):
+    """09:30 is 09:30 by the clock on the wall, also asked for before the clocks change at 2:00."""
+    monkeypatch.setenv("TZ", "America/New_York")
+    clock.tzset()
+    try:
+        for asked in (0, 1, 5, 12):  # the hour
+            t = datetime(day.year, day.month, day.day, asked, 30, tzinfo=NY).timestamp() * 1000
+            start = datetime(day.year, day.month, day.day, 9, 30, tzinfo=NY).timestamp() * 1000
+            for zone in ("local", "America/New_York"):
+                p = {"mode": "time", "timezone": zone, "start": "09:30"}
+                assert session_start(p, t, None) == start, (asked, zone)
+    finally:
+        monkeypatch.undo()
+        clock.tzset()
+
+
+def test_a_compressed_log_is_read_as_well(tmp_path):
+    log = tmp_path / "events_2026-12-02.jsonl"
+    lines = [
+        {"recv_ms": T0, "src": "meta", "frame": {"type": "alert_settings", "applied": {}}},
+        *long_trade(10 * S, "a", 5 * S),
+    ]
+    log.write_text("".join(json.dumps(x, separators=(",", ":")) + "\n" for x in lines), "utf-8")
+    first, records = first_fill_ms(log), list(lock_records(log))
+    assert first is not None and records == lines[:1]
+    packed = compress_log(log)
+    assert packed.suffix == ".gz" and not log.exists()
+    assert (first_fill_ms(packed), list(lock_records(packed))) == (first, records)
