@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.19] — 2026-12-25
+
+### 2026-12-25 — New pictures, and the guides for 0.4.19
+- The pictures of the session screen, the check-out and the day report in the README and the guide are taken again, and with
+  them the two of the website's start page: they show the words of today (D158) and the new chart (D155). Today's plan
+  looks the same, its picture stays.
+- `docs/docker.md`: what the update to 0.4.19 needs, and what a day on which a rule was made stricter counts after it. Going
+  back to 0.4.18 needs no step; an open session screen is reloaded once. `docs/runbook.md` says the same for the Windows
+  program, `docs/server.md` how Caddy gets the limit on the size of a request in the install without Docker.
+- `docs/testing.md`: rows for the changes of this release that had none.
+
 ### 2026-12-25 — Your own rule after a loss
 - Session screen, card "Today": while the rule "Fast re-entry after a loss" would report a new entry, it stands beside the
   time since the last loss: "0:24 | your rule: no new entry for 1 min". When its time is over the line leaves by itself and

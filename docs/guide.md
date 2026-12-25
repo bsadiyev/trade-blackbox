@@ -6,7 +6,7 @@ loser, a day past its own limit. Afterwards it shows what really happened. It on
 cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.18. The short form is the page
+[runbook.md](runbook.md). Everything here is for version 0.4.19. The short form is the page
 **Guide** of the program and the website: the first steps, the trading day, the signals and common questions.
 
 ## Three ways to start

@@ -3,11 +3,12 @@
 Status values: `done`, `in progress`, `next`, `planned`. The details of each stage are in the decisions it names
 ([decisions.md](decisions.md)) and in [CHANGELOG.md](../CHANGELOG.md).
 
-## Now (2026-12-24)
+## Now (2026-12-25)
 
-- **Testing.** The author tests the released version (0.4.18) on the sandbox, on the website and in the Windows
+- **Testing.** The author tests the released version (0.4.19) on the sandbox, on the website and in the Windows
   program (stage 10). What the tests find is fixed in short releases.
 - **Next: the three modes**, up to the first question of a new trader (steps 1 to 4 of "Three modes" below).
+  What they stand on is in 0.4.19: a rule judges while it is on (D156), and one word for one thing (D158).
 - **Then: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the
   website. What it needs has been in the program since 0.4.15 ("Releases" below). It opens after the modes, so that
   the first thing a new trader meets is the choice of a mode, and the rules of the beta do not change on the way. The
@@ -129,6 +130,7 @@ has passed after parts D and E.
 | 0.4.16 | 2026-12-24 | Today's plan in sections, by the trader's clock (D145); the market list starts with the trader's and the most traded markets (D144); one account alone on the session screen (D143); pauses, risk and stop counted right after the day is over (D142); the risk of all positions in an account's block |
 | 0.4.17 | 2026-12-24 | Every result is of one account, on the session screen, in the check-out and in the day report (D147, D150); a short session screen with many accounts (D149); a start that does not read the prices, and a day of prices read about three times faster (D146); what the tool is for, in one page (D148) |
 | 0.4.18 | 2026-12-24 | A page opens in one step, and the header and the menu stand still (D151); the sound of the website stays after a reload, and the notice comes only for an alert that was not heard (D152) |
+| 0.4.19 | 2026-12-25 | A rule judges while it is on (D156); your own rule beside the time since the last loss (D160); one word for one thing (D158); the trader chooses the lines of the day's chart (D155); a demo with a day plan and its report at once (D157); no Ctrl+F5 after an update (D154); the website and the supervisor when many ask at once (D159) |
 
 ## Three modes: Flexible, Steady, Strict — next
 
