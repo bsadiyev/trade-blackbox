@@ -349,6 +349,75 @@ def test_a_live_key_needs_the_second_step(env):
     assert r.status_code == 409
 
 
+def second_step_off(e, c: TestClient):
+    row = e["accounts"].store.one("SELECT totp_secret FROM users")
+    code = totp.code_at(e["accounts"].box.open(row["totp_secret"]), int(e["clock"].t // 30))
+    return post(c, "second/disable", {"password": PW, "code": code})
+
+
+def off_during_the_check(e, c: TestClient, then=lambda: None) -> None:
+    """The second step is turned off when the supervisor has just taken the key."""
+    ask = e["direct"].ask
+
+    def slow(request: dict) -> dict:
+        answer = ask(request)
+        if request["op"] == "put":
+            assert second_step_off(e, c).status_code == 200
+            then()
+        return answer
+
+    e["direct"].ask = slow
+
+
+def test_a_live_key_does_not_stay_when_the_second_step_goes_during_its_check(env):
+    c = trader(env, "a@example.com")
+    second_step_on(env, c)
+    off_during_the_check(env, c)
+    r = connect(c, LIVE, "live")
+    assert r.status_code == 409 and "turned off while the key was checked" in r.json()["error"]
+    assert c.get("/api/key").json()["key"] is None
+    assert not env["supervisor"].has(uid(env, "a@example.com"))  # nothing is recorded with it
+    assert not any("was connected" in subject for _to, subject, _body in env["box"].sent)
+
+
+def test_a_sandbox_key_needs_no_second_step_at_any_time(env):
+    c = trader(env, "a@example.com")
+    second_step_on(env, c)
+    off_during_the_check(env, c)
+    assert connect(c).status_code == 200
+    assert c.get("/api/key").json()["key"]["env"] == "sandbox"
+
+
+def test_a_live_key_the_supervisor_cannot_remove_now_is_shown(env):
+    c = trader(env, "a@example.com")
+    second_step_on(env, c)
+    direct = env["direct"]
+    off_during_the_check(env, c, then=lambda: setattr(direct, "down", True))
+    r = connect(c, LIVE, "live")
+    assert r.status_code == 409 and "Disconnect the key" in r.json()["error"]
+    direct.down = False
+    assert c.get("/api/key").json()["key"]["env"] == "live"
+    assert post(c, "key/disconnect").status_code == 200
+    assert not env["supervisor"].has(uid(env, "a@example.com"))
+
+
+def test_the_second_step_stays_when_a_live_key_comes_while_it_is_turned_off(env, monkeypatch):
+    c = trader(env, "a@example.com")
+    second_step_on(env, c)
+    checked = env["accounts"]._second_factor_ok
+
+    def slow(user, code):
+        ok = checked(user, code)
+        assert connect(c, LIVE, "live").status_code == 200
+        return ok
+
+    monkeypatch.setattr(env["accounts"], "_second_factor_ok", slow)
+    r = second_step_off(env, c)
+    assert r.status_code == 409 and "disconnect the key first" in r.json()["error"]
+    assert c.get("/api/me").json()["second_step"] is True
+    assert c.get("/api/key").json()["key"]["env"] == "live"
+
+
 def test_a_recovery_code_is_not_spent_while_a_live_key_is_connected(env):
     c = trader(env, "a@example.com")
     secret = post(c, "second/start").json()["secret"].replace(" ", "")

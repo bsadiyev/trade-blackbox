@@ -20,7 +20,8 @@ money at stake, so the settings lock of the PC does not hold anything back here.
 
 The report is open from the first second (D157): until the replay is over it is the one of the
 whole recorded day, by the saved rules, then the one of this replay. The first is made once for
-each set of rules and shared (`DayReports`), so it holds nothing of anybody's replay.
+each set of rules and shared (`DayReports`), so it holds nothing of anybody's replay. One address
+has at most `REPORTS_PER_MINUTE` made a minute; one that is there already is given at once.
 
 A demo lives while its page asks: one not asked for `LEASE_SEC` is stopped and its folder deleted.
 At most `max_demos` run at once, at most `MAX_PER_ADDRESS` of them from one address, and one address
@@ -69,6 +70,7 @@ LEASE_SEC = 90  # a background tab asks about once a minute
 MAX_DEMOS = 30  # the recorded day is read once and shared; a demo holds its own replay state only
 MAX_PER_ADDRESS = 3  # demos open at once from one address: one office may share it
 STARTS_PER_MINUTE = 10  # one office may share an address
+REPORTS_PER_MINUTE = 10  # made for one address: each is a whole day played through
 RULES_FILE = "alerts.toml"
 DISPLAY_FILE = "display.json"
 REPORTS_KEPT = 32  # sets of rules whose report of the whole day is kept, about 140 KB each
@@ -138,16 +140,32 @@ class DayReports:
     def __init__(self, folder: Path) -> None:
         self.folder = folder  # of the replay that makes one; gone when it is made
         self._made: dict[tuple[str, str], str] = {}  # the last asked for at the end
-        self._lock = threading.Lock()  # one is made at a time
+        self._lock = threading.Lock()  # of `_made`; never held while one is made
+        self._making = threading.Lock()  # one is made at a time
 
-    def get(self, day: Day, rules: Settings) -> str:
+    def get(self, day: Day, rules: Settings, count: Callable[[], None] | None = None) -> str:
+        """`count` is called before a new one is made and may refuse it with an exception."""
         rules = replace(rules, source=RULES_FILE)  # not the path of the demo it was read from
         key = (day.day, json.dumps(rules.config_record(), sort_keys=True))
+        if (html := self._kept(key)) is not None:
+            return html
+        if count is not None:
+            count()  # before the wait: a refused request holds up nobody
+        with self._making:
+            html = self._kept(key)  # made while this request waited
+            if html is None:
+                html = self._make(day, rules)
+                with self._lock:
+                    self._made[key] = html
+                    if len(self._made) > REPORTS_KEPT:
+                        del self._made[next(iter(self._made))]
+        return html
+
+    def _kept(self, key: tuple[str, str]) -> str | None:
         with self._lock:
-            html = self._made.pop(key, None) or self._make(day, rules)
-            self._made[key] = html
-            if len(self._made) > REPORTS_KEPT:
-                del self._made[next(iter(self._made))]
+            html = self._made.pop(key, None)
+            if html is not None:
+                self._made[key] = html
         return html
 
     def _make(self, day: Day, rules: Settings) -> str:
@@ -513,9 +531,10 @@ class Demo:
             row = save(self.data, day, answers, self.vnow)
         return 200, {"ok": True, "message": "Check-out saved.", "at_ms": row["recv_ms"]}
 
-    def report(self, name: str, mono: float) -> str | None:
+    def report(self, name: str, mono: float, count: Callable[[], None] | None = None) -> str | None:
         """The report page of the day: of this replay once it is over, as `record` writes it at its
-        stop, and until then of the whole recorded day, by the saved rules (D157)."""
+        stop, and until then of the whole recorded day, by the saved rules (D157). `count`: see
+        `DayReports.get`."""
         with self.lock:
             self._now(mono)
             if name != self.report_name:
@@ -523,7 +542,7 @@ class Demo:
             if self.ended:
                 return self._report()
             day, rules = self.day, self._rules()[0]
-        return self.reports.get(day, rules)
+        return self.reports.get(day, rules, count)
 
     def _report(self) -> str:
         day, path = self.day.day, self.data / f"alerts_{self.day.day}.jsonl"
@@ -612,6 +631,14 @@ class Demos:
             self._open[key] = demo
             self._address[key] = ip
         return token, demo
+
+    def count_report(self, ip: str) -> None:
+        """A report is about to be made for this address; DemoError when it asked for too many."""
+        try:
+            self.limits.hit(f"report:{ip}", REPORTS_PER_MINUTE, 60)
+        except Limited as exc:
+            raise DemoError("Too many reports with new rules from here. Try again in a minute.",
+                            429, exc.retry_after) from None  # fmt: skip
 
     def count(self) -> int:
         with self._lock:

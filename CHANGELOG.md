@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-25 — The demo's reports and a live key's second step
+- The demo's report of the whole recorded day (D157) is made at most 10 times a minute for one address; above that the page
+  asks to try again in a minute. A report that was made before is given at once, also while another one is being made.
+- A live key stays connected only with the second step on, also when the second step is turned off while the firm checks
+  the key: the key is removed again and Settings says why. Turning the second step off asks for a live key once more at
+  the end.
+
 ### 2026-12-25 — A password change holds up nobody else
 - The hash of a new password is made before the database is taken, so the other visitors do not wait for it. The same
   when a sign-in brings an older hash up to date.

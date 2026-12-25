@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import re
+import threading
 from pathlib import Path
 
 import pytest
@@ -507,6 +508,73 @@ def test_only_the_last_sets_of_rules_are_kept(demos, day, monkeypatch):
         demo.rules_action(True, {"settings": settings})
         demo.report(f"report_{day.day}.html", clock())
     assert len(found.reports._made) == 2 and not found.reports.folder.exists()
+
+
+def test_an_address_has_only_so_many_reports_made_a_minute(web, day, monkeypatch):
+    client, found, clock = web
+    monkeypatch.setattr(demo_mod, "REPORTS_PER_MINUTE", 2)
+    c = client()
+    c.get("/demo/api/view")
+
+    def report(base: int):
+        settings = c.get("/demo/api/rules").json()["current"]
+        settings["rules"]["size_vs_base"]["base_usd"] = base
+        h = {"X-Blackbox": "1", "Origin": SITE}
+        saved = c.post("/demo/api/rules/save", json={"settings": settings}, headers=h)
+        assert saved.status_code == 200
+        return c.get(f"/demo/reports/report_{day.day}.html")
+
+    assert [report(base).status_code for base in (60, 70)] == [200, 200]
+    r = report(80)
+    assert r.status_code == 429 and 'href="/demo/#reports"' in r.text
+    assert "Too many reports with new rules from here. Try again in a minute." in r.text
+    assert "default-src 'none'" in r.headers["content-security-policy"]
+    assert 0 < int(r.headers["retry-after"]) <= 60
+    assert [report(base).status_code for base in (60, 70, 60)] == [200] * 3  # made already
+    found.count_report("10.0.0.9")  # another address has its own count
+    clock.t += 60
+    assert report(80).status_code == 200
+
+
+def test_a_report_that_is_there_waits_for_none_being_made(demos, day, monkeypatch):
+    found, _clock = demos
+    begun, go = threading.Event(), threading.Event()
+
+    def make(_self, _day, rules):
+        if _usual_risk(rules) == 60:
+            begun.set()
+            assert go.wait(10)
+        return f"made with {_usual_risk(rules):g}"
+
+    monkeypatch.setattr(demo_mod.DayReports, "_make", make)
+    there, slow = (parse({"rules": {"size_vs_base": {"base_usd": n}}}) for n in (50, 60))
+    assert found.reports.get(day, there) == "made with 50"
+    got = []
+    first, second = (
+        threading.Thread(target=lambda: got.append(found.reports.get(day, slow))) for _ in range(2)
+    )
+    first.start()
+    assert begun.wait(10)
+    second.start()  # the same rules: made once, for both
+    done = threading.Event()
+    third = threading.Thread(target=lambda: found.reports.get(day, there) and done.set())
+    third.start()
+    assert done.wait(5)  # while the other one is still being made
+
+    def refuse() -> None:
+        raise demo_mod.DemoError("no", 429)
+
+    with pytest.raises(demo_mod.DemoError):  # refused at once, not after the wait
+        found.reports.get(day, parse({"rules": {"size_vs_base": {"base_usd": 70}}}), refuse)
+    assert not go.is_set() and got == []
+    go.set()
+    for t in (first, second, third):
+        t.join(10)
+    assert got == ["made with 60"] * 2
+
+
+def _usual_risk(rules) -> float:
+    return next(r.settings["base_usd"] for r in rules.rules if r.name == "size_vs_base")
 
 
 def test_the_early_report_has_nothing_of_a_guest(demos, day):
