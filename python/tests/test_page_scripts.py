@@ -1,0 +1,245 @@
+"""What the scripts of the pages do when an answer is late, refused or missing. They run in node
+with `fake_browser.js` around them."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import blackbox
+from blackbox.alerts import parse
+from blackbox.alerts.editor import form_data, page_state
+
+WEB = Path(blackbox.__file__).parent / "web"
+BROWSER = Path(__file__).with_name("fake_browser.js").read_text("utf-8")
+
+
+def ran(test: str, *scripts: str):
+    """What `test`, the body of an async function, gives back with the scripts loaded before it."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node to run the script with")
+    end = ".then((x) => process.stdout.write(JSON.stringify(x), () => process.exit(0)));"
+    text = "\n".join([BROWSER, *scripts, f"(async () => {{\n{test}\n}})(){end}"])
+    done = subprocess.run(
+        [node, "-"], input=text, capture_output=True, encoding="utf-8", timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+# ---- the session screen
+
+
+def function(head: str) -> str:
+    """One function of the session screen's script."""
+    text = (WEB / "session.html").read_text("utf-8")
+    start = text.index(f"\n{head}")
+    return text[start : text.index("\n}\n", start) + 3]
+
+
+SESSION = """
+const $ = document.getElementById, ASSETS = "/a/", embedded = null;
+const day = {day: "2026-12-02", sound: {page: true}};
+let view = null, received = 0, sounds = null, soundsAsked = false, answer = null, timers = [];
+const setTimeout = (work, ms) => timers.push([work, ms]);
+const keepMute = () => {}, planOffered = () => true, soundBar = () => {}, busy = () => {};
+const label = () => $("rec").querySelector(".rec-label");
+const render = () => { label().textContent = "REC"; };
+const fetch = async () => answer;
+"""
+
+
+def test_the_session_screen_never_shows_old_numbers_as_live():
+    """An answer that is no view: a refusal, or an error of the server in front of the website."""
+    test = """
+    const out = [], good = [200, day];
+    for (const [status, body] of [good, [502, "<html>"], good, [404, {}], good, [500, {}]]) {
+      answer = answered(status, body); timers = [];
+      await poll();
+      out.push([status, label().textContent, timers.length]);
+    }
+    answer = answered(200, day); await poll();
+    answer = answered(401, {error: "Sign in first."}); timers = [];
+    await poll();
+    return [out, location.went, timers.length];
+    """
+    seen, went, more = ran(
+        SESSION + function("function sound(") + function("async function poll(") + test
+    )
+    lost = "NO CONNECTION"
+    assert seen == [
+        *([200, "REC", 1], [502, lost, 1], [200, "REC", 1]),
+        *([404, lost, 1], [200, "REC", 1], [500, lost, 1]),
+    ]
+    assert (went, more) == (
+        "/signin",
+        0,
+    )  # the session has ended: as on a reload, and no more questions
+
+
+def test_the_sounds_are_asked_for_again_when_they_did_not_come():
+    test = """
+    view = day;
+    const asked = () => document.head.children.length;
+    sound(); sound();
+    const first = asked(), script = document.head.children[0];
+    script.onerror();
+    sound();
+    const soon = asked();
+    for (const [work] of timers) work();
+    sound();
+    return [first, script.removed, soon, asked()];
+    """
+    assert ran(SESSION + function("function sound(") + test) == [1, True, 1, 2]
+
+
+# ---- the website's Settings
+
+SITE = """
+document.body.dataset.page = "app";
+const me = (...names) => ({email: "t@example.com", second_step: false, deletion_ms: null,
+  sessions: names.map((n, i) => ({id: "id" + n, device: n, this: i === 0, seen_ms: 0}))});
+const posts = [];
+let onPost = null, onMe = async () => answered(200, me("PC", "Phone", "Tablet"));
+const fetch = async (path, o) => {
+  if (o.method === "POST") { posts.push(path); return onPost(); }
+  return path === "/api/me" ? onMe() : answered(200, {allowed: []});
+};
+const $ = document.getElementById;
+$("notice").dataset.notice = "1";
+const devices = () => $("devices").children.map((li) => li.children[0].textContent);
+const button = (n) => $("devices").children[n].children[2];
+"""
+
+
+def test_signing_a_device_out_says_when_it_did_not_work():
+    test = """
+    await wait(20);
+    const out = [], before = devices();
+    for (const no of [answered(502, "<html>", "text/html"), answered(429, {error: "Too many."})]) {
+      onPost = async () => no;
+      for (const b of [button(1), $("others")]) {
+        await b.click();
+        out.push([$("devMsg").textContent, !!b.disabled]);
+      }
+    }
+    let answer; onPost = () => answer = later();
+    const b = button(1), first = b.click();
+    b.click();  // a second click while the first is on its way
+    onMe = async () => answered(200, me("PC", "Tablet"));
+    await wait(5);
+    const sent = posts.length;
+    answer.come(answered(200, {ok: true}));
+    await first;
+    return [before, out, sent, $("devMsg").textContent, devices()];
+    """
+    before, refused, sent, said, after = ran(test, SITE, (WEB / "site/site.js").read_text("utf-8"))
+    assert before == ["PC (this device)", "Phone", "Tablet"]
+    lost = "The site does not answer. Check the connection and try again."
+    assert refused == [[lost, False]] * 2 + [["Too many.", False]] * 2
+    assert sent == 5  # the four refused ones and one more
+    assert (said, after) == ("", ["PC (this device)", "Tablet"])
+
+
+def test_an_old_list_of_devices_does_not_replace_a_newer_one():
+    test = """
+    await wait(20);
+    const asked = [];
+    onPost = async () => answered(200, {ok: true});
+    onMe = () => { const a = later(); asked.push(a); return a; };
+    const phone = button(1).click(), tablet = button(2).click();
+    await wait(5);
+    asked[1].come(answered(200, me("PC")));
+    await wait(5);
+    asked[0].come(answered(200, me("PC", "Tablet")));
+    await Promise.all([phone, tablet, wait(5)]);
+    return devices();
+    """
+    got = ran(test, SITE, (WEB / "site/site.js").read_text("utf-8"))
+    assert got == ["PC (this device)"]
+
+
+# ---- the rules
+
+RULES = """
+const root = new El();
+let next = later(), saving = later(), previews = [];
+const page = () => TbRules.page(root, {
+  load: () => next, save: () => saving, own: async () => ({ok: true}),
+  preview: () => { const a = later(); previews.push(a); return a; },
+  changed() {}, loaded() {}, started() {},
+});
+const lock = () => root.all().find((x) => x.className === "card lock");
+const title = () => lock().children[1].children[0].textContent;
+const bar = () => root.all().find((x) => x.className === "bar");
+const turn = async (on) => {
+  const s = lock().children[3];
+  s.checked = on;
+  await s.fire("change");
+  await wait(200);  // the page asks the server a moment after the last change
+};
+const SAVED = "Saved, but the page could not be read again.";
+"""
+
+
+def rules_state(tmp_path, lock: bool = True, first: bool = False) -> str:
+    saved = parse({"lock": {"enabled": lock}})
+    folder = tmp_path if first else None
+    state = page_state(saved, None, tmp_path / "events_2026-12-02.jsonl", folder)
+    assert state["first_rules"] is first
+    more = {"defaults": form_data(parse({})), "own": True, "error": None, "next_start_ms": 4e12}
+    return json.dumps(state | more)
+
+
+def test_a_late_answer_about_an_older_draft_is_not_shown(tmp_path):
+    """Changed again while the save was on its way: what the server says of that change comes after
+    the page has shown the saved rules, and is about a draft that is gone."""
+    test = f"""
+    const open = {rules_state(tmp_path)}, saved = {rules_state(tmp_path, lock=False)};
+    const waits = {{changes: [{{applied: false, section: "lock"}}], first: false, traded: true,
+      edits: [{{text: "Lock: off", waits: true}}]}};
+    const p = page(); next.come(open); await p.load();
+    await turn(false);
+    previews[0].come({{ok: true, preview: waits}}); await wait(5);
+    const told = title(), go = bar().named("Review & save");
+    await go.click(); const done = go.click();
+    await turn(false);  // while the save is on its way
+    next = Promise.resolve(saved); saving.come({{ok: true, message: "Saved"}}); await done;
+    const now = title();
+    previews[1].come({{ok: true, preview: waits}}); await wait(5);
+    return [previews.length, told, now, title()];
+    """
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
+    off = "Settings lock · Off"
+    assert got == [2, f"{off} from tomorrow", off, off]
+
+
+def test_saved_rules_that_cannot_be_read_again_say_so(tmp_path):
+    test = f"""
+    const p = page(); next.come({rules_state(tmp_path)}); await p.load();
+    await turn(false);
+    const same = {{changes: [], edits: [], first: true, traded: false}};
+    previews[0].come({{ok: true, preview: same}}); await wait(5);
+    const go = bar().named("Review & save");
+    await go.click(); next = null; saving.come({{ok: true, message: "Saved"}}); await go.click();
+    return [bar().hidden, bar().textContent.includes(SAVED), !!go.disabled];
+    """
+    assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [False, True, False]
+
+
+@pytest.mark.parametrize("press", ["I'll set them myself", "Start with these rules"])
+def test_the_first_rules_leave_no_dead_button(tmp_path, press):
+    test = f"""
+    const p = page(); next.come({rules_state(tmp_path, first=True)}); await p.load();
+    next = null; saving.come({{ok: true, message: "Saved", preview: {{edits: []}}}});
+    await root.named({json.dumps(press)}).click();
+    const both = ["I'll set them myself", "Start with these rules"].map((x) => root.named(x));
+    const under = root.all().find((x) => x.className === "under err");
+    return [both.map((x) => !!x.disabled), !!under && under.textContent.startsWith(SAVED)];
+    """
+    assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [[False, False], True]
