@@ -196,6 +196,8 @@ browser ── web ──reads──────────── traders/<id>/
   sign-up with it sets the password, so someone who signs up first with another person's address cannot keep the
   account once that person signs up and confirms.
   A forgotten password is reset by a one-time link (30 minutes, single use); a reset signs out every other session.
+  A new password, and turning on the second factor, also end what was begun before: a sign-in that waits for its code and
+  a change of the address that was not confirmed yet.
 - **Second factor, optional and recommended**: a code from an authenticator app (TOTP, RFC 6238), with ten one-time
   recovery codes. Required before a live key can be connected.
 - **Mail** goes through a transactional mail service over SMTP, from the site's own domain with SPF and DKIM. The
