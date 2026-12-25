@@ -11,8 +11,8 @@ Every entry carries the date the change was made.
   when a sign-in brings an older hash up to date.
 - Both write only over the password they have checked. One that was set meanwhile, by a reset or on another device,
   stays, and a change that came second says so.
-- A new password ends every sign-in begun with the old one, also one that is at the step with the code: it asks to sign
-  in again.
+- A new password, changed or reset, ends what was begun with the old one: a sign-in, also one that is at the step with the
+  code, and a change of the address whose link was not opened yet. Turning on the second step does the same.
 
 ### 2026-12-25 — The website and its workers under load
 - The supervisor notices the end of a trader's worker at once however many there are, also after an update it went through

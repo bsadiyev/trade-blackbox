@@ -357,28 +357,19 @@ class Accounts:
         checked = None
         if self._peek_link(token, ("confirm", "email"))["kind"] == "confirm":
             checked = self._check_confirm_password(token, password)
-        row = self._take_link(token, ("confirm", "email"))
-        user_id = row["user_id"]
-        if row["kind"] == "email":
-            new = json.loads(row["data"])["email"]
-            old = self.store.one("SELECT email FROM users WHERE id = ?", user_id)["email"]
-            with self.store.tx() as db:
+        with self.store.tx() as db:
+            row = self._take_link(token, ("confirm", "email"))
+            user_id = row["user_id"]
+            before = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            if row["kind"] == "email":
+                new = json.loads(row["data"])["email"]
                 if db.execute("SELECT 1 FROM users WHERE email = ?", (new,)).fetchone():
                     raise AccountError("That address belongs to another account now.", 409)
                 db.execute("UPDATE users SET email = ? WHERE id = ?", (new, user_id))
                 db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-            self.mail.send(
-                old,
-                "Your Trade Blackbox address was changed",
-                f"Your account now signs in with {new}. If you did not do this, write to us at "
-                "once "
-                "by replying to this message.",
-            )
-        else:
-            with self.store.tx() as db:
-                first = db.execute(
-                    "SELECT confirmed_ms IS NULL FROM users WHERE id = ?", (user_id,)
-                ).fetchone()[0]
+            else:
+                if before["pw_hash"] != checked:  # a reset came between
+                    raise AccountError(WRONG, 401)
                 db.execute(
                     "UPDATE users SET confirmed_ms = COALESCE(confirmed_ms, ?) WHERE id = ?",
                     (self.now(), user_id),
@@ -386,18 +377,24 @@ class Accounts:
                 count = db.execute(
                     "SELECT COUNT(*) FROM users WHERE confirmed_ms IS NOT NULL"
                 ).fetchone()[0]
-            if first:
-                email = self.store.one("SELECT email FROM users WHERE id = ?", user_id)["email"]
-                self.tell_owner(
-                    "a new account",
-                    f"Account {user_id} ({email}) confirmed its address. Confirmed accounts: "
-                    f"{count}.",
-                )
-        user = self.store.one("SELECT * FROM users WHERE id = ?", user_id)
+            # read here: `_new_session` refuses when the password was changed after the link
+            user = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row["kind"] == "email":
+            self.mail.send(
+                before["email"],
+                "Your Trade Blackbox address was changed",
+                f"Your account now signs in with {new}. If you did not do this, write to us at "
+                "once "
+                "by replying to this message.",
+            )
+        elif before["confirmed_ms"] is None:
+            self.tell_owner(
+                "a new account",
+                f"Account {user_id} ({user['email']}) confirmed its address. Confirmed accounts: "
+                f"{count}.",
+            )
         if user["totp_secret"] is not None:
             return None
-        if checked is not None and user["pw_hash"] != checked:
-            raise AccountError(WRONG, 401)  # a reset came between
         return self._new_session(user, keep, device_label(user_agent), notify=False)
 
     def _check_confirm_password(self, token: str, password: str) -> str:
@@ -444,7 +441,7 @@ class Accounts:
         if user["totp_secret"] is not None:
             ticket = secrets.token_urlsafe(24)
             with self.store.tx() as db:
-                self._same_password(db, user)
+                self._unchanged(db, user)
                 db.execute(
                     "DELETE FROM tickets WHERE user_id = ? OR expires_ms < ?",
                     (user["id"], self.now()),
@@ -507,13 +504,23 @@ class Accounts:
             )
             return cur.rowcount == 1
 
-    def _same_password(self, db: Any, user: Any) -> None:
-        """AccountError when the password is no longer the one of `user`, as read before it was
-        checked. In one transaction with what the sign-in writes: a new password signs out every
-        other device, so a sign-in with the old one must not come in after it."""
-        row = db.execute("SELECT pw_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+    def _unchanged(self, db: Any, user: Any, wrong: str = WRONG) -> None:
+        """AccountError when the account got another password, or its second step, since `user` was
+        read and the password checked. In one transaction with what the caller writes: both sign
+        out every other device, so nothing begun before may come in after them."""
+        row = db.execute(
+            "SELECT pw_hash, totp_secret FROM users WHERE id = ?", (user["id"],)
+        ).fetchone()
         if row is None or row["pw_hash"] != user["pw_hash"]:
-            raise AccountError(WRONG, 401)
+            raise AccountError(wrong, 401)
+        if row["totp_secret"] is not None and user["totp_secret"] is None:
+            raise AccountError("The second step was turned on a moment ago. Sign in again.", 409)
+
+    def _drop_begun(self, db: Any, user_id: int) -> None:
+        """A new password or a second step ends what was begun before it: a sign-in that waits for
+        its code, and a change of the address whose link was not opened yet."""
+        db.execute("DELETE FROM tickets WHERE user_id = ?", (user_id,))
+        db.execute("DELETE FROM links WHERE user_id = ? AND kind = 'email'", (user_id,))
 
     def _new_session(
         self, user: Any, keep: bool, device: str, notify: bool = True
@@ -521,7 +528,7 @@ class Accounts:
         token = secrets.token_urlsafe(32)
         now = self.now()
         with self.store.tx() as db:
-            self._same_password(db, user)
+            self._unchanged(db, user)
             db.execute("DELETE FROM sessions WHERE expires_ms < ?", (now,))
             db.execute(
                 "INSERT INTO sessions (token_hash, user_id, created_ms, seen_ms, expires_ms, "
@@ -658,7 +665,7 @@ class Accounts:
                 (pw_hash, self.now(), row["user_id"]),
             )
             db.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
-            db.execute("DELETE FROM tickets WHERE user_id = ?", (row["user_id"],))
+            self._drop_begun(db, row["user_id"])
         self._notice_password(user["email"])
 
     def change_password(self, s: Session, current: str, new: str) -> None:
@@ -678,7 +685,7 @@ class Accounts:
                 "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                 (s.user_id, s.token_hash),
             )
-            db.execute("DELETE FROM tickets WHERE user_id = ?", (s.user_id,))
+            self._drop_begun(db, s.user_id)
         self._notice_password(user["email"])
 
     def _replace_password(self, user: Any, pw_hash: str) -> bool:
@@ -711,7 +718,9 @@ class Accounts:
             raise AccountError("That is your address already.")
         if self.store.one("SELECT 1 FROM users WHERE email = ?", new):
             return  # the same answer: the new address gets nothing, the owner of it is not told
-        token = self._link(s.user_id, "email", EMAIL_MS, {"email": new})
+        with self.store.tx() as db:
+            self._unchanged(db, user, "The password is wrong.")
+            token = self._link(s.user_id, "email", EMAIL_MS, {"email": new})
         self.mail.send(
             new,
             "Confirm your new address for Trade Blackbox",
@@ -765,6 +774,7 @@ class Accounts:
                 "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                 (s.user_id, s.token_hash),
             )
+            self._drop_begun(db, s.user_id)
         self.mail.send(
             user["email"],
             "The second step is on",
@@ -787,6 +797,7 @@ class Accounts:
         if not self._second_factor_ok(user, code):
             raise wrong
         with self.store.tx() as db:
+            self._unchanged(db, user, str(wrong))
             db.execute(
                 "UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0 WHERE "
                 "id = ?",

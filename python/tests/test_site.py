@@ -598,178 +598,6 @@ def test_two_sign_ins_that_renew_the_hash_both_come_in(env):
     assert pc.get("/api/me").status_code == phone.get("/api/me").status_code == 200
 
 
-class After(Hasher):
-    """Calls `then` once a password was found right, before the caller goes on."""
-
-    def __init__(self, then) -> None:
-        super().__init__(time_cost=1, memory_cost=8, parallelism=1)
-        self.then = then
-
-    def verify(self, pw_hash: str | None, password: str) -> bool:
-        ok, then = super().verify(pw_hash, password), self.then
-        if ok and then:
-            self.then = None
-            then()
-        return ok
-
-
-def _new_password(accounts, box, pc, how: str):
-    """What the trader does on the PC: a change of the password, or a reset by a link."""
-    if how == "reset":
-        post(pc, "reset", {"email": "t@example.com"})
-        done = {"token": box.token("t@example.com", "reset"), "password": PW2}
-        return lambda: post(pc, "reset/finish", done)
-    return lambda: post(pc, "password", {"current": PW, "new": PW2})
-
-
-@pytest.mark.parametrize("second", [False, True])
-@pytest.mark.parametrize("how", ["change", "reset"])
-def test_a_sign_in_begun_before_a_new_password_ends_with_it(env, how, second):
-    accounts, box, clock, app = env
-    pc, phone = client(app), client(app, UA_PHONE)
-    register_and_confirm(pc, box, "t@example.com")
-    if second:
-        _turn_on(pc, accounts, clock)
-    accounts.hasher = After(_new_password(accounts, box, pc, how))
-    r = post(phone, "signin", {"email": "t@example.com", "password": PW})
-    assert r.status_code == 401 and accounts.hasher.then is None
-    assert phone.get("/api/me").status_code == 401
-    assert accounts.store.one("SELECT COUNT(*) FROM tickets")[0] == 0
-    assert accounts.store.one("SELECT COUNT(*) FROM sessions")[0] == (how == "change")  # the PC
-    assert post(phone, "signin", {"email": "t@example.com", "password": PW2}).status_code == 200
-
-
-@pytest.mark.parametrize("during", [False, True])
-@pytest.mark.parametrize("how", ["change", "reset"])
-def test_a_code_step_from_before_a_new_password_has_expired(env, monkeypatch, how, during):
-    accounts, box, clock, app = env
-    pc, phone = client(app), client(app, UA_PHONE)
-    register_and_confirm(pc, box, "t@example.com")
-    _, recovery = _turn_on(pc, accounts, clock)
-    ticket = post(phone, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
-    new_password, checked = _new_password(accounts, box, pc, how), accounts._second_factor_ok
-    if during:  # while the code is looked at
-        monkeypatch.setattr(
-            accounts, "_second_factor_ok", lambda *a: checked(*a) and bool(new_password())
-        )
-    else:
-        new_password()
-    r = post(phone, "signin/code", {"ticket": ticket, "code": recovery[0]})
-    assert r.status_code == 410 and phone.get("/api/me").status_code == 401
-
-
-def test_a_new_account_confirmed_while_its_password_is_reset(env):
-    accounts, box, clock, app = env
-    c = client(app)
-    post(c, "register", {"email": "t@example.com", "password": PW})
-    link = box.token("t@example.com", "confirm")
-    accounts.hasher = After(_new_password(accounts, box, client(app), "reset"))
-    assert post(c, "confirm", {"token": link, "password": PW}).status_code == 401
-    assert c.get("/api/me").status_code == 401
-
-
-def test_two_sign_ins_that_renew_the_hash_both_come_in(env):
-    accounts, box, clock, app = env
-    pc, phone = client(app), client(app, UA_PHONE)
-    register_and_confirm(pc, box, "t@example.com")
-    signin, codes = {"email": "t@example.com", "password": PW}, []
-
-    def another():
-        accounts.hasher.then = None
-        codes.append(post(phone, "signin", signin).status_code)
-
-    accounts.hasher = Meanwhile(another)
-    codes.append(post(pc, "signin", signin).status_code)
-    assert codes == [200, 200]
-    assert pc.get("/api/me").status_code == phone.get("/api/me").status_code == 200
-
-
-class After(Hasher):
-    """Calls `then` once a password was found right, before the caller goes on."""
-
-    def __init__(self, then) -> None:
-        super().__init__(time_cost=1, memory_cost=8, parallelism=1)
-        self.then = then
-
-    def verify(self, pw_hash: str | None, password: str) -> bool:
-        ok, then = super().verify(pw_hash, password), self.then
-        if ok and then:
-            self.then = None
-            then()
-        return ok
-
-
-def _new_password(accounts, box, pc, how: str):
-    """What the trader does on the PC: a change of the password, or a reset by a link."""
-    if how == "reset":
-        post(pc, "reset", {"email": "t@example.com"})
-        done = {"token": box.token("t@example.com", "reset"), "password": PW2}
-        return lambda: post(pc, "reset/finish", done)
-    return lambda: post(pc, "password", {"current": PW, "new": PW2})
-
-
-@pytest.mark.parametrize("second", [False, True])
-@pytest.mark.parametrize("how", ["change", "reset"])
-def test_a_sign_in_begun_before_a_new_password_ends_with_it(env, how, second):
-    accounts, box, clock, app = env
-    pc, phone = client(app), client(app, UA_PHONE)
-    register_and_confirm(pc, box, "t@example.com")
-    if second:
-        _turn_on(pc, accounts, clock)
-    accounts.hasher = After(_new_password(accounts, box, pc, how))
-    r = post(phone, "signin", {"email": "t@example.com", "password": PW})
-    assert r.status_code == 401 and accounts.hasher.then is None
-    assert phone.get("/api/me").status_code == 401
-    assert accounts.store.one("SELECT COUNT(*) FROM tickets")[0] == 0
-    assert accounts.store.one("SELECT COUNT(*) FROM sessions")[0] == (how == "change")  # the PC
-    assert post(phone, "signin", {"email": "t@example.com", "password": PW2}).status_code == 200
-
-
-@pytest.mark.parametrize("during", [False, True])
-@pytest.mark.parametrize("how", ["change", "reset"])
-def test_a_code_step_from_before_a_new_password_has_expired(env, monkeypatch, how, during):
-    accounts, box, clock, app = env
-    pc, phone = client(app), client(app, UA_PHONE)
-    register_and_confirm(pc, box, "t@example.com")
-    _, recovery = _turn_on(pc, accounts, clock)
-    ticket = post(phone, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
-    new_password, checked = _new_password(accounts, box, pc, how), accounts._second_factor_ok
-    if during:  # while the code is looked at
-        monkeypatch.setattr(
-            accounts, "_second_factor_ok", lambda *a: checked(*a) and bool(new_password())
-        )
-    else:
-        new_password()
-    r = post(phone, "signin/code", {"ticket": ticket, "code": recovery[0]})
-    assert r.status_code == 410 and phone.get("/api/me").status_code == 401
-
-
-def test_a_new_account_confirmed_while_its_password_is_reset(env):
-    accounts, box, clock, app = env
-    c = client(app)
-    post(c, "register", {"email": "t@example.com", "password": PW})
-    link = box.token("t@example.com", "confirm")
-    accounts.hasher = After(_new_password(accounts, box, client(app), "reset"))
-    assert post(c, "confirm", {"token": link, "password": PW}).status_code == 401
-    assert c.get("/api/me").status_code == 401
-
-
-def test_two_sign_ins_that_renew_the_hash_both_come_in(env):
-    accounts, box, clock, app = env
-    pc, phone = client(app), client(app, UA_PHONE)
-    register_and_confirm(pc, box, "t@example.com")
-    signin, codes = {"email": "t@example.com", "password": PW}, []
-
-    def another():
-        accounts.hasher.then = None
-        codes.append(post(phone, "signin", signin).status_code)
-
-    accounts.hasher = Meanwhile(another)
-    codes.append(post(pc, "signin", signin).status_code)
-    assert codes == [200, 200]
-    assert pc.get("/api/me").status_code == phone.get("/api/me").status_code == 200
-
-
 def test_change_email_by_a_link_to_the_new_address(env):
     accounts, box, clock, app = env
     c = client(app)
@@ -784,7 +612,76 @@ def test_change_email_by_a_link_to_the_new_address(env):
     )
 
 
+@pytest.mark.parametrize("how", ["change", "reset", "second step"])
+def test_a_change_of_address_not_confirmed_ends_with_a_new_password(env, how):
+    """The same when the second step is turned on: the other devices are signed out then."""
+    accounts, box, clock, app = env
+    pc, phone = client(app), client(app, UA_PHONE)
+    register_and_confirm(pc, box, "t@example.com")
+    post(phone, "signin", {"email": "t@example.com", "password": PW})
+    asked = {"email": "other@example.com", "password": PW}
+    assert post(phone, "email", asked).status_code == 200
+    if how == "second step":
+        _turn_on(pc, accounts, clock)
+    else:
+        assert _new_password(accounts, box, pc, how)().status_code == 200
+    r = post(phone, "confirm", {"token": box.token("other@example.com", "confirm")})
+    assert r.status_code == 410 and phone.get("/api/me").status_code == 401
+    assert accounts.store.one("SELECT email FROM users")["email"] == "t@example.com"
+    assert pc.get("/api/me").status_code == (401 if how == "reset" else 200)
+
+
+def test_an_address_asked_for_or_opened_as_the_password_changes(env, monkeypatch):
+    accounts, box, clock, app = env
+    pc, phone = client(app), client(app, UA_PHONE)
+    register_and_confirm(pc, box, "t@example.com")
+    post(phone, "signin", {"email": "t@example.com", "password": PW})
+    asked = {"email": "other@example.com", "password": PW}
+    accounts.hasher = After(_new_password(accounts, box, pc, "change"))
+    assert post(phone, "email", asked).status_code == 401
+    assert accounts.store.one("SELECT COUNT(*) FROM links WHERE kind = 'email'")[0] == 0
+    assert not box.to("other@example.com")
+
+    # opened first: the address is the new one, and the sign-in with it ends with the password
+    assert post(pc, "email", asked | {"password": PW2}).status_code == 200
+    session, back = accounts._new_session, {"current": PW2, "new": PW}
+    s = accounts.session(pc.cookies[COOKIE])
+
+    def later(*args, **kw):
+        accounts.change_password(s, back["current"], back["new"])
+        return session(*args, **kw)
+
+    monkeypatch.setattr(accounts, "_new_session", later)
+    link = box.token("other@example.com", "confirm")
+    assert post(phone, "confirm", {"token": link}).status_code == 401
+    assert phone.get("/api/me").status_code == 401
+
+
 # ---- second step
+
+
+def test_a_sign_in_without_a_code_begun_before_the_second_step(env):
+    accounts, box, clock, app = env
+    pc, phone = client(app), client(app, UA_PHONE)
+    register_and_confirm(pc, box, "t@example.com")
+    signin = {"email": "t@example.com", "password": PW}
+    accounts.hasher = After(lambda: _turn_on(pc, accounts, clock))
+    r = post(phone, "signin", signin)
+    assert r.status_code == 409 and "Sign in again" in r.json()["error"]
+    assert phone.get("/api/me").status_code == 401 and pc.get("/api/me").status_code == 200
+    assert post(phone, "signin", signin).json()["step"] == "code"
+
+
+def test_the_second_step_stays_on_when_the_password_changes_meanwhile(env):
+    accounts, box, clock, app = env
+    pc, phone = client(app), client(app, UA_PHONE)
+    register_and_confirm(pc, box, "t@example.com")
+    _, recovery = _turn_on(pc, accounts, clock)
+    r = post(phone, "signin", {"email": "t@example.com", "password": PW})
+    post(phone, "signin/code", {"ticket": r.json()["ticket"], "code": recovery[0]})
+    accounts.hasher = After(_new_password(accounts, box, pc, "change"))
+    off = post(phone, "second/disable", {"password": PW, "code": recovery[1]})
+    assert off.status_code == 401 and pc.get("/api/me").json()["second_step"]
 
 
 def _turn_on(c, accounts, clock) -> tuple[str, list[str]]:
