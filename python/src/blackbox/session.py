@@ -34,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .accounts import account_text
+from .alerts.layout import duration
 from .breaks import (
     ADD_CODES,
     COPY_MS,
@@ -1236,6 +1237,54 @@ def _day_facts(
     return facts
 
 
+def _after_loss(view: dict, pause_list: list[dict]) -> dict[str, Any] | None:
+    """The trader's own rule beside the time since the last loss (D160): no new entry on the
+    accounts where one would be reported now as a fast re-entry. The rule judges each account by its
+    last closed trade; one that has entered since that trade is left out. None while something
+    stronger holds the trader: a pause, a break, a day that is over, a marked day. `until_ms`: from
+    then on the page hides it by itself."""
+    rules, now = view.get("rules") or {}, view["now_ms"]
+    window = (rules.get("reentry_sec") or 0) * 1000
+    if not window or now is None or not (view.get("status") or {}).get("recording"):
+        return None
+    paused = any(
+        p["start_ms"] <= now and (p["released_ms"] is None or now < p["released_ms"])
+        for p in pause_list
+    )
+    if paused or rules.get("marked") or _limits(view["alerts"]) or _rests(view, now):
+        return None
+    ends: dict[int, float] = {}  # the accounts to wait on -> when their last trade closed
+    latest = 0.0
+    for no in (a["no"] for a in view["accounts"]):
+        mine = [t for t in view["trades"] if t["account"] == no]
+        end = max((t["exit_ms"] for t in mine if t["exit_ms"]), default=0.0)
+        entry = max((t["entry_ms"] for t in mine if t["entry_ms"]), default=0.0)
+        latest = max(latest, end, entry)
+        lost = all(t["outcome"] == "loss" for t in mine if t["exit_ms"] == end)
+        if lost and entry < end and now < end + window:
+            ends[no] = end
+    if not ends:
+        return None
+    on = ""
+    if len(ends) < len(view["accounts"]):
+        if now - latest < COPY_MS:
+            return None  # copies reach the accounts seconds apart: no names that change at once
+        on = f" on {accounts_text(list(ends), capital=False)}"
+    return {
+        "until_ms": max(ends.values()) + window,
+        "text": f"your rule: no new entry{on} for",
+        "value": duration(rules["reentry_sec"]),
+    }
+
+
+def _rests(view: dict, now: float) -> bool:
+    """A session of the day before is over and its rest is not (D93): the screen says so."""
+    return any(
+        s["traded"] and s["deadline_ms"] <= now and (s["free_ms"] is None or now < s["free_ms"])
+        for s in carried_sessions(view)
+    )
+
+
 def _with_time(text: str, a: dict) -> str:
     """The line of a reached limit with its time (D126), beside what was reached."""
     at = f"at {fmt_time(a['time_ms'])}"
@@ -1636,6 +1685,9 @@ def session_view(
     day = kept(view, view["alerts"], presses, offset, now, closed_ms, closed_by)
     over = closed_ms is not None or bool(sig.get("over"))
     facts = sig["facts"] if "facts" in sig else _day_facts(view, now, over=over)
+    rule = _after_loss(view, pause_list)
+    if rule is not None:
+        facts = [f | {"rule": rule} if "since_ms" in f else f for f in facts]
     today = {"facts": facts, "kept": [k for k in day if k["key"] != "rules"]}
     if not process_mode and calm:
         sig["label"] = "Calm" if closed_ms is None else "Day ended"

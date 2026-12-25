@@ -410,6 +410,13 @@ stop now), `alerted` (those of them already reported) and `risk` (USD at the sto
 stop). `common` has the `facts` and `kept` that count over all accounts. A line that closed the day is in the alerts of
 every account.
 
+## The rule after a loss in the view
+
+`today.facts` of the session screen's view has the item "Since the last loss" with `since_ms`. While the trader's rule
+against a fast re-entry runs (D160) that item also has `rule`: `text` and `value` ("your rule: no new entry for", "1 min") and
+`until_ms`, the server time at which it ends for the last account. Without `rule` only the time is shown. `rules.reentry_sec`
+is the length in seconds, null when the rule is off or not on the screen.
+
 ## Hosted version: `view.json` and `inputs/<id>/`
 
 On the server (D75) the trader's folder is `traders/<id>/`, written only by the trader's worker. `view.json` there is

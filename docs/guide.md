@@ -181,7 +181,9 @@ firm's terminal.
   stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
 - **Today:** the day's result, what was kept, the rule breaks and the plan. With two or more accounts each has its own
   result, on a line of its own: they are never added up, here and in the lists of positions and trades. With more than
-  three the card says how many are up and down, the lowest and the highest.
+  three the card says how many are up and down, the lowest and the highest. After a loss the time since then runs there,
+  with your own rule beside it, "your rule: no new entry for 1 min", for as long as the rule asks. It is a reminder and
+  holds nothing back.
 - **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.

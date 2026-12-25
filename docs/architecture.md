@@ -144,7 +144,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   (D147), or in the few lines of `many.py` when there are more than three (D149), the alerts grouped the same way, the plan
   chips from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
   `loss_streak`, `risk_pause` (D104) and `scheduled_break` alerts and the presses; the one that ends last is shown. `today` holds the day's figures and what was kept, the
-  same in every state of the signal (D102). `say` turns an alert's message into the screen's text ("→", "×"); the
+  same in every state of the signal (D102). `_after_loss` puts the trader's rule beside the time since the last loss while
+  `fast_reentry` would report a new entry on one of the accounts (D160); the page hides it at `until_ms` by itself. `say` turns an alert's message into the screen's text ("→", "×"); the
   alert file and Telegram keep the plain characters.
 - The market list: `record` logs `GET /v1/markets?venues=all` at start and after each New York midnight, for the
   website's market picker (D76) and the raw log. The size hint that read it (D54) is gone (D116); `session.hint` stays
