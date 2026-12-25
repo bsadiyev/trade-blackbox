@@ -177,7 +177,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.18      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.19      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -190,7 +190,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.18 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.19 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -215,6 +215,17 @@ cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 super
 
 It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
 the alerts and the day being recorded alone. It prints a summary of each day.
+
+**From 0.4.18 (or any version from 0.4.2) to 0.4.19.** The usual update above, no `--force` needed: no new folder or
+setting, and `setup.sh` is not needed. The website restarts; each worker moves to the new code once its trader has no open
+position, and sets the modes of its `inputs/<id>/` itself (D159). With Caddy from this install (`--domain`) its container is
+replaced once: the website is away for a few seconds more. Nobody has to press Ctrl+F5 any more (D154). A session screen that
+stayed open over the update works on; the trader's rule beside the time since the last loss (D160) is there after a reload. A
+worker reads its day again when it moves: if a rule was made stricter that day, what came before it is no rule break any
+more (D156), so the count of that day can go down. Day reports written before keep their chart and their words; write them
+again as above. Going back to 0.4.18 needs no step on the server: it reads the days, the plans and the rules written by
+0.4.19, and a rule made stricter on that day counts from its morning again. A session screen that is open then is reloaded
+once, or it can miss a sound. Coming from a version before 0.4.17, read the next paragraphs too.
 
 **From 0.4.17 (or any version from 0.4.2) to 0.4.18.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. Only the pages changed. The website restarts; each worker moves to the new code once
