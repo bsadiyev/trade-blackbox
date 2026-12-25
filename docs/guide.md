@@ -259,7 +259,8 @@ second step at sign-in. If **Overview** says that the firm refused the key, it w
 new one in **Settings**.
 
 **The confirmation email did not come.** Check the spam folder, then press **Send the link again**. A forgotten
-password: **Forgot password?** on the sign-in page. A new password signs out every device.
+password: **Forgot password?** on the sign-in page. A new password signs out every device. If you were changing your
+address and have not opened its link yet, ask for that change again.
 
 **Why can't I loosen a rule right now?** That is the settings lock: a looser rule applies from the next trading day.
 You can turn the lock off at the top of **Rules**. The report lists every change of the day under **Settings changed**,
