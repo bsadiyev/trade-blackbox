@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.20] — 2026-12-27
+
+### 2026-12-27 — New pictures, and the guides for 0.4.20
+- The pictures of the day plan, the check-out, the day report, the pause and the phone in the README and the guide are taken
+  again: two columns (D164), the dark theme (D172) and "Usual risk" (D171).
+- `docs/docker.md`: what the update to 0.4.20 needs, and what the day of the update counts after it. Going back to 0.4.19
+  needs no step. `docs/runbook.md` says the same for the Windows program.
+- `docs/testing.md`: a row for the changes to the website, the supervisor and the updates (D162), which had none.
+
 ### 2026-12-27 — The website and the workers read plain files only
 - Hosted version: in the folders of the traders and in the queues between the website and the workers, only plain files are
   read, whichever name they have (D175). Any other kind of entry counts as a file that is not there: the page goes on, and
