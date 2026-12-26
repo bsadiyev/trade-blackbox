@@ -248,9 +248,11 @@ is in [api-notes.md](api-notes.md).
   tool that acts on an account, so everything it relies on has to be right first.
 - **Studied on the sandbox** (2026-12-26): lockouts turned on by hand, recorded from start to end with the read-only
   key, on a flat account, with an open position and with a working order. The account stream says at once until when the
-  account is locked, and says by itself when it is open again.
+  account is locked, and says by itself when it is open again. A trade the firm closed for it has its own exit reason
+  already (D165).
 - **A step without leaving read-only**: at "Day over" a link to the firm's own lockout setting, so the trader turns it
-  on in one click; the tool reads whether the account is locked and until when.
+  on in one click; the tool reads whether the account is locked and until when. The screen can say "Locked until
+  19:26" also when the tool is started after the lockout began: the first snapshot of the account has the end time.
 - **The lockout by the tool**: a lockout needs a key with trading permission, so it leaves the read-only boundary of
   the project. It is decided at that stage, with a row in `decisions.md` and a security review, and the README, the
   notice before a key and the repository rules change with it. A key with trading permission is asked for only where
@@ -258,8 +260,8 @@ is in [api-notes.md](api-notes.md).
 - **Orders and positions**: on a locked account the trader can close nothing by hand, move no stop and cancel no
   order. So the account has to be flat first: working orders are canceled and open positions closed at the market
   price, and only then is it locked. The firm does all of it in the one lockout request (`close_trades_first`). In the
-  study it canceled the stop and the take profit, closed the position and locked the account in less than a second.
-  Still to be seen: that it also cancels a working entry order. The tool opens no trades, also with such a key.
+  study it canceled the stop, the take profit and a working entry order, closed the position and locked the account in
+  about a second. The tool opens no trades, also with such a key.
 - **A short lockout after losses in a row**: for 15 minutes, the shortest of the durations the firm lists, instead of
   the rest of the day. A part of Strict, an option in Steady. The countdown after losses in a row reminds, and the
   trader can still enter; a lockout holds until its time is up. After how many losses it starts, the trader sets

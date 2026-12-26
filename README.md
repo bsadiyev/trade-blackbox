@@ -206,7 +206,7 @@ day 2026-11-16 (New York): 4 trades closed
 - how far it went against you and your way (MAE / MFE) in USD, bps and R, with time and position size at the extreme;
 - stop at entry and initial risk, the highest risk after adds and stop moves, size without a stop,
   seconds without a stop;
-- adds and partial exits by order, exit reason (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, ...);
+- adds and partial exits by order, exit reason (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, `LOCKOUT`, ...);
 - `incomplete` when an outage or a restart hid part of the trade: flagged, never guessed.
 
 A complete example on synthetic data (raw log, fills, trades, HTML report): [examples/](examples/README.md).

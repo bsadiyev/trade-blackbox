@@ -9,6 +9,10 @@ snapshot `positions[]` (`market_id`, `side`, `size`, and for an entry nobody rec
 `position_side_after`, `position_size_after`, `settled_at`, `type`). Meta `start` = a restart of
 the recorder.
 
+Closed by the firm (D165): at a Trader Lockout the firm cancels the orders and closes the position,
+and the frames say `user`, as for the trader. `account` / `updated` with `locked_out: true` comes
+right after; it turns the close into `LOCKOUT` (`_Closing`).
+
 Gaps (D26): a trade whose position is missing from a later snapshot, or that is still open when a
 new entry arrives, is closed with `incomplete=gap`. A REST fill the stream never delivered, settled
 inside the gap, supplies the exit; without one the exit stays empty. Excursions stop where the
@@ -60,6 +64,8 @@ EPS = 1e-9
 SAME_OPEN_MS = 1000  # `opened_at` of a position is the time of its first fill (api-notes)
 PRICE_SOURCE = "mark"
 MAX_DAYS_BACK = 14  # how far back the entry of a trade open across midnight is looked for
+# between two steps of the firm as it closes an account and locks it: 0.4 s at most was seen
+LOCKOUT_STEP_MS = 2000
 ORDER_TIMES = {"created": "requested_at", "canceled": "canceled_at", "filled": "settled_at"}
 CLOSED_STATUSES = {"filled", "canceled", "cancelled", "rejected", "expired"}
 CLOSE_REASON_EXIT = {
@@ -248,6 +254,7 @@ class Trade:
     last_t: float | None = None
     last_has_stop: bool = False
     stop_at_exit: bool = False
+    by_lockout: bool = False  # closed by the firm as a Trader Lockout began (D165)
     # excursions
     mae: tuple[float, float, float, float] | None = None  # (usd, bps, time, size)
     mfe: tuple[float, float, float, float] | None = None
@@ -429,6 +436,30 @@ class _Snapshot:
     seen: float | None  # its start
 
 
+@dataclass
+class _Before:
+    """An open trade as it was before the firm may have begun to close it."""
+
+    trade: Trade
+    has_stop: bool
+    no_stop_ms: float
+    max_uncovered: float
+    stop_short: float
+
+
+@dataclass
+class _Closing:
+    """Orders canceled and positions closed at the market, each soon after the one before (D165).
+    When the account is locked right after them, it was the firm: one by one it cancels the orders,
+    closes the positions and locks. The trader needs longer from a close to a lockout."""
+
+    last: float  # time of the latest step
+    before: dict[tuple[str, str], _Before]
+    closed: list[Trade] = field(default_factory=list)
+    # markets where a close canceled what was left (`reduce_only`): the firm cancels first
+    by_hand: set[tuple[str, str]] = field(default_factory=set)
+
+
 def _replayed(frame: dict) -> bool:
     """An event sent again after a break. The frame's `time` and `seq` are those of the replay; the
     times inside the event are its own."""
@@ -506,6 +537,7 @@ class _Builder:
         self.day = ""  # the day begun with the last `rotate`
         self.days = 0  # how many times a new day began
         self.accounts = Accounts()  # the environment and the number of each account (D114)
+        self.closing: _Closing | None = None  # what a Trader Lockout may end (D165)
 
     # ---- input
 
@@ -863,6 +895,8 @@ class _Builder:
                 self._order(frame, touched)
             elif kind == "position":
                 self._position(frame)
+            elif kind == "account":
+                self._locked(frame)
             elif kind == "hello":
                 self.stream_start = _num(frame.get("server_time"))
                 self.gap_from = self.last_stream_time
@@ -933,7 +967,11 @@ class _Builder:
             before = 0.0
         if abs(after) <= EPS:
             after = 0.0
+        smaller = abs(after) < abs(before) and before * after >= 0
+        steps = self._closing_step(t) if smaller and f.get("order_type") == "market" else None
         self._apply(key, row, before, after, f.get("order_type"))
+        if steps is not None and after == 0.0:
+            steps.closed.append(self.pending_close[key])
         touched[key] = min(touched.get(key, t), t)
         self.fills.append(row)
 
@@ -1065,6 +1103,11 @@ class _Builder:
         t = _num(o.get(ORDER_TIMES.get(frame.get("event"), "")))
         if t is None:
             t = _num(frame.get("time"))
+        if t is not None and frame.get("event") == "canceled":
+            if o.get("cancel_reason") == "user":
+                self._closing_step(t)
+            elif o.get("cancel_reason") == "reduce_only" and self.closing is not None:
+                self.closing.by_hand.add(key)
         if t is not None and _is_stop(o):
             touched[key] = min(touched.get(key, t), t)
         if _replayed(frame):
@@ -1251,6 +1294,47 @@ class _Builder:
         if trade is not None:
             trade.close_reason = p.get("close_reason")
             trade.firm_realized_pnl = _num(p.get("realized_pnl"))
+
+    # ---- closed by the firm at a Trader Lockout (D165)
+
+    def _closing_step(self, t: float) -> _Closing:
+        """An order canceled or a position closed at the market, by the trader or by the firm. Soon
+        after the one before it goes on with those steps, later it begins new ones."""
+        steps = self.closing
+        if steps is None or t - steps.last > LOCKOUT_STEP_MS:
+            before = {
+                key: _Before(x, x.last_has_stop, x.no_stop_ms, x.max_uncovered, x.stop_short)
+                for key, x in self.open.items()
+            }
+            steps = self.closing = _Closing(t, before)
+        steps.last = max(steps.last, t)
+        return steps
+
+    def _locked(self, frame: dict) -> None:
+        """The trades closed in the steps just before a Trader Lockout were closed by the firm. A
+        stop it canceled was there until then: the time and the size without it are its own. A trade
+        that had no stop before keeps both."""
+        account, changes, t = frame.get("account"), frame.get("changes"), _num(frame.get("time"))
+        if not isinstance(account, dict) or account.get("locked_out") is not True:
+            return
+        if not isinstance(changes, list) or "trader_lockout" not in changes or t is None:
+            return
+        steps = self.closing
+        if steps is None or t - steps.last > LOCKOUT_STEP_MS:
+            return
+        steps.last = max(steps.last, t)  # the next account is locked after this one
+        for trade in steps.closed:
+            key = (trade.account_id, trade.market_id)
+            if key[0] != frame.get("account_id") or key in steps.by_hand:
+                continue
+            if trade.stop_at_exit or trade.close_reason != "user":
+                continue
+            trade.by_lockout = True
+            was = steps.before.get(key)
+            if was is not None and was.trade is trade and was.has_stop:
+                trade.stop_at_exit = True
+                trade.no_stop_ms, trade.max_uncovered = was.no_stop_ms, was.max_uncovered
+                trade.stop_short = was.stop_short
 
     def _active_stops(self, key, direction: int) -> list[tuple[float, float]]:
         closing_side = "sell" if direction > 0 else "buy"
@@ -1509,6 +1593,8 @@ def exit_reason(trade: Trade) -> str | None:
             return "STOP"
         if "take_profit" in trade.exit_order_type:
             return "TAKE"
+    if trade.by_lockout:
+        return "LOCKOUT"
     return "MANUAL" if trade.stop_at_exit else "MANUAL_NO_STOP"
 
 
@@ -1535,6 +1621,8 @@ def loss_parts(t: Trade) -> dict[str, float] | None:
     if t.fees - t.gross <= risk * RISK_GREW or risk_grew(risk, t.risk_max):
         return None
     if t.stop_short > EPS or exit_reason(t) == "MANUAL_NO_STOP":
+        return None
+    if t.by_lockout and not t.stop_at_exit:
         return None
     parts = {"past_stop_usd": -t.gross - risk, "fees_usd": t.fees}
     return {k: v if v >= risk * 0.01 else 0.0 for k, v in parts.items()}  # less is rounding
