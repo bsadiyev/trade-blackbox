@@ -84,6 +84,9 @@ class Config:
     __str__ = __repr__
 
 
+_KEY = re.compile(r"[\x21-\x7e]+")
+
+
 def load_config(environ: Mapping[str, str] | None = None) -> Config:
     """Build the configuration.
 
@@ -108,6 +111,10 @@ def load_config(environ: Mapping[str, str] | None = None) -> Config:
         raise ConfigError(
             f"key prefix does not match FP_ENV={env}: expected a key starting with {expected}"
         )
+
+    if not _KEY.fullmatch(key):
+        # such a key cannot be a request header, and the libraries' error for it quotes the header
+        raise ConfigError("FP_API_KEY has a space or a character that no key has: copy it again")
 
     raw_dir = environ.get("FP_DATA_DIR", "").strip()
     data_dir = Path(raw_dir).expanduser() if raw_dir else default_data_dir()

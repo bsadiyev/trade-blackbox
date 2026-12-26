@@ -16,6 +16,8 @@ import os
 import re
 import shutil
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 NAME = re.compile(r"\d+\.\d+\.\d+[A-Za-z0-9.]*-[0-9a-f]{12}")
@@ -51,17 +53,40 @@ def install(src: Path, root: Path) -> str:
     if not NAME.fullmatch(text):
         raise SystemExit(f"not a release: {text!r}")
     target = root / text
-    if not target.is_dir():
-        tmp = root / f".{text}.tmp"
-        shutil.rmtree(tmp, ignore_errors=True)
-        shutil.copytree(src, tmp, symlinks=True)
-        os.chmod(tmp, 0o755)
-        os.replace(tmp, target)
-    pointer = root / ".current.tmp"
-    pointer.write_text(text + "\n", encoding="ascii")
-    os.chmod(pointer, 0o644)
-    os.replace(pointer, root / "current")
+    # two of these may run at once (`up` starts one, docker/update.sh another): each works in a folder of its own
+    work = Path(tempfile.mkdtemp(prefix=".install-", suffix=".tmp", dir=root))
+    try:
+        if not whole(src, target):
+            shutil.copytree(src, work / "code", symlinks=True)
+            os.chmod(work / "code", 0o755)
+            if target.is_dir():  # cut short by a crash or a full disk
+                os.replace(target, work / "broken")
+            try:
+                os.replace(work / "code", target)
+            except OSError:
+                if not whole(src, target):  # not the other one, which was faster
+                    raise
+        pointer = work / "current"
+        pointer.write_text(text + "\n", encoding="ascii")
+        os.chmod(pointer, 0o644)
+        os.replace(pointer, root / "current")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    for old in root.glob(".*.tmp"):  # left by one that was killed
+        if old.is_dir() and time.time() - old.stat().st_mtime > 3600:
+            shutil.rmtree(old, ignore_errors=True)
     return text
+
+
+def whole(src: Path, target: Path) -> bool:
+    """Whether every file of the release is there with its size."""
+    try:
+        return all(
+            (target / path.relative_to(src)).stat().st_size == path.stat().st_size
+            for path in [*files(src), src / "RELEASE", src / "PYTHON"]
+        )
+    except OSError:
+        return False
 
 
 if __name__ == "__main__":

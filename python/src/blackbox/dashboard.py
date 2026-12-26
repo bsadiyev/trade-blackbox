@@ -29,7 +29,7 @@ from typing import IO, Any
 from .accounts import Accounts, accounts_hidden, read_accounts
 from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .alerts.sound import Sound
-from .assets import PREFIX, asset
+from .assets import CSP, PREFIX, asset
 from .breaks import alert_word
 from .days import trading_day
 from .logfiles import PriceReader, day_lines, in_order, log_file, price_lines
@@ -381,6 +381,10 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             self.wfile.write(body)
 

@@ -310,6 +310,8 @@ def test_server_serves_page_and_view(tmp_path):
     try:
         with urllib.request.urlopen(base + "/") as r:
             assert r.status == 200 and _embedded(r.read().decode("utf-8")) is None
+            assert r.headers["X-Frame-Options"] == "DENY"
+            assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
         with urllib.request.urlopen(base + "/api/view") as r:
             view = json.loads(r.read())
         assert view["day"] == DAY and len(view["trades"]) == 4

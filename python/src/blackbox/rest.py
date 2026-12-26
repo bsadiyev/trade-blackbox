@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 
 from .rawlog import RawLog, embed
+from .reconnect import scrub
 
 # The tool is read-only: nothing else may ever be called (CLAUDE.md, safety rules).
 # `/markets`: the market list, for the market picker (D44, D76) and the raw log (D54).
@@ -59,7 +60,7 @@ def _retry_after(value: str | None) -> float | None:
         seconds = float(value) if value is not None else None
     except ValueError:
         return None
-    return seconds if seconds is not None and seconds >= 0 else None
+    return min(seconds, HOUR_S) if seconds is not None and seconds >= 0 else None
 
 
 class GetBudget:
@@ -102,14 +103,14 @@ class RestReader:
         budget: GetBudget | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        headers = {"Authorization": f"Bearer {api_key}"}
+        self._headers = headers
         self.log = log
         self.status = status or (lambda _msg: None)
         self.budget = budget or GetBudget()
         self._warned_at: float | None = None
         self.market_list: list = []  # the newest GET /markets data
-        self._client = httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {api_key}"}, timeout=timeout
-        )
+        self._client = httpx.AsyncClient(headers=headers, timeout=timeout)
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -134,7 +135,7 @@ class RestReader:
                 "method": "GET",
                 "path": request_path,
                 "status": None,
-                "error": f"{type(exc).__name__}: {exc}",
+                "error": scrub(f"{type(exc).__name__}: {exc}", self._headers),
             }
             self.log.write_obj("rest", frame)
             self.status(f"REST GET {_label(path)}: {type(exc).__name__}")
@@ -170,8 +171,8 @@ class RestReader:
             primary = self.base_url
             self.base_url = primary[: -len("/v1")]
             status, _ = await self.get("/accounts")
-            if status == 404:
-                self.base_url = primary
+            if status != 200:
+                self.base_url = primary  # only an answer shows that this is the place
 
     async def markets(self) -> int | None:
         """GET /markets?venues=all, logged like every answer; the number of markets, or None."""

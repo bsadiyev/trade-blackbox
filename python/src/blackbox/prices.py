@@ -77,8 +77,15 @@ class Prices:
         self.builder = builder
 
     def on_record(self, rec: dict) -> None:
-        """Every record as it is written; only account frames matter."""
-        if self.builder is None or rec.get("src") != "account":
+        """Every record as it is written; only account frames matter, and the change of the day:
+        with it the closed trades of the day before go, as when the model starts from the logs."""
+        if self.builder is None:
+            return
+        frame = rec.get("frame")
+        if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == "rotate":
+            self.builder.feed(rec)
+            return
+        if rec.get("src") != "account":
             return
         self.builder.feed(rec)
         if self.builder.batch:
@@ -125,7 +132,7 @@ class Prices:
         first (D125). At most MAX_MARKETS: a trader who goes through many does not record all."""
         midnight, accounts = trading_day_start_ms(trading_day(now)), self.builder.accounts
         ends = []
-        for trade in self.builder.trades:  # of every day since the start: this model has no days
+        for trade in self.builder.trades:
             end = trade.exit_time or trade.gap_to or trade.gap_from
             if end is None or end < midnight:
                 continue

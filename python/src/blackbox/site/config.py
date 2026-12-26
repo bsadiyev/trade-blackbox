@@ -27,9 +27,11 @@ from __future__ import annotations
 import ipaddress
 import math
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ..config import ConfigError, default_data_dir
 from .disk import STOP_GB, WARN_GB, DiskGuard
@@ -98,7 +100,7 @@ class SiteConfig:
 def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
     env = os.environ if environ is None else environ
     url = env.get("BLACKBOX_SITE_URL", "").strip().rstrip("/") or f"http://127.0.0.1:{DEFAULT_PORT}"
-    if not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+    if not _good_url(url):
         raise ConfigError("BLACKBOX_SITE_URL must start with https:// (http only on this computer)")
     home = Path(
         env.get("BLACKBOX_SITE_HOME", "").strip() or default_data_dir() / "site"
@@ -164,6 +166,20 @@ def load_site_config(environ: Mapping[str, str] | None = None) -> SiteConfig:
     )
 
 
+def _good_url(url: str) -> bool:
+    """https with a host, or http on this computer: the host itself, not how the text begins."""
+    try:
+        parts = urlsplit(url)
+        host, _ = parts.hostname, parts.port
+    except ValueError:
+        return False
+    if parts.username is not None:
+        return False
+    return bool(host) and (
+        parts.scheme == "https" or (parts.scheme == "http" and host in ("127.0.0.1", "localhost"))
+    )
+
+
 def _gigabytes(env: Mapping[str, str], name: str, default: float) -> float:
     try:
         value = float(env.get(name, "").strip() or default)
@@ -218,13 +234,34 @@ def accounts_of(cfg: SiteConfig, *, background: bool = True, status=print):
     from .box import Box, load_key
     from .store import Store
 
-    return Accounts(
-        Store(cfg.db_path),
+    store = Store(cfg.db_path)
+    if not cfg.key_path.exists() and store.one(
+        "SELECT 1 FROM users WHERE totp_secret IS NOT NULL LIMIT 1"
+    ):
+        store.close()
+        raise ConfigError(
+            f"{cfg.key_path} is missing, and accounts have a second step sealed with it: put the "
+            "file back. A new one would lock their owners out"
+        )
+    accounts = Accounts(
+        store,
         MailQueue(mailer_of(cfg, status), background=background, status=status),
         Box(load_key(cfg.key_path)),
         cfg.url,
         owner_email=cfg.owner_email,
     )
+    folders = (cfg.traders_dir, cfg.inputs_dir, cfg.home / "users")
+    accounts.skip_ids(max(map(_highest_number, folders)))
+    return accounts
+
+
+def _highest_number(folder: Path) -> int:
+    """The highest account number a folder in here has, 0 without one."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    return max((int(n) for n in names if re.fullmatch(r"[0-9]{1,9}", n)), default=0)
 
 
 def build(cfg: SiteConfig, *, status=print):
