@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ..files import write_whole
+from ..files import read_text, write_whole
 from .params import SettingsError
 from .settings import Settings
 
@@ -77,7 +77,7 @@ def check(answers: Any) -> dict[str, dict[str, Any]]:
 def read(folder: Path) -> dict[str, Any]:
     """{"chosen_ms", "answers"}; {} while the trader has not chosen."""
     try:
-        saved = json.loads((Path(folder) / FILE).read_text("utf-8"))
+        saved = json.loads(read_text(Path(folder) / FILE))
     except (OSError, ValueError):
         return {}
     return saved if isinstance(saved, dict) else {}

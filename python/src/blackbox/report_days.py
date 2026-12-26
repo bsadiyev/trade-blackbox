@@ -14,6 +14,7 @@ from threading import Lock
 from typing import Any
 
 from .accounts import ENV_NAMES
+from .files import open_text, stat_file
 
 LEVELS = ("pause", "violation", "limit")  # of a rule break, the gravest last
 KEPT = 4000  # days of all folders
@@ -28,7 +29,7 @@ def _files(folder: Path, day: str) -> list[Path]:
 
 def _stamp(path: Path) -> tuple[int, int] | None:
     try:
-        st = path.stat()
+        st = stat_file(path)
     except OSError:
         return None
     return st.st_mtime_ns, st.st_size
@@ -37,7 +38,7 @@ def _stamp(path: Path) -> tuple[int, int] | None:
 def _trades(path: Path) -> Counter | None:
     """The trades of the day by environment ("" in a file from before it was written), or None."""
     try:
-        with open(path, encoding="utf-8", newline="") as fh:
+        with open_text(path, newline="") as fh:
             return Counter(row.get("env") or "" for row in csv.DictReader(fh))
     except (OSError, ValueError, csv.Error):
         return None

@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 
 from ..accounts import DISPLAY_FILE
 from ..days import NEW_YORK, trading_day, trading_day_start_ms
+from ..files import is_file, open_text, read_text
 from ..logfiles import open_log
 from .engine import TEMPLATES, RuleSpec, params_id
 from .layout import line_for
@@ -275,7 +276,7 @@ def save_no_session(
 
 def _lines(path: Path) -> list[dict[str, Any]]:
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open_text(path) as fh:
             lines = fh.readlines()
     except FileNotFoundError:
         return []
@@ -338,7 +339,7 @@ def day_plan_on(data_dir: Path, default: bool | None = None) -> bool | None:
     """Whether the trader wants a day plan before the session (`day_plan` in `display.json`);
     `default` when nothing says so."""
     try:
-        saved = json.loads((Path(data_dir) / DISPLAY_FILE).read_text("utf-8"))
+        saved = json.loads(read_text(Path(data_dir) / DISPLAY_FILE))
     except (OSError, ValueError):
         return default
     on = saved.get("day_plan") if isinstance(saved, dict) else None
@@ -394,7 +395,7 @@ def first_entry_ms(log_path: Path) -> int | None:
     plan is still free. Closing a trade held over midnight, or adding to it, is no entry (D166)."""
     from ..rebuild import _Builder
 
-    if not log_path.is_file():
+    if not is_file(log_path):
         return None
     builder = _Builder()
     goes_on = None  # the recorder ran through midnight: a trade of unknown entry is an older one

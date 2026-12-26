@@ -38,6 +38,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..files import is_file, open_file, open_text, stat_file
 from ..logfiles import open_log
 from ..marked import RULE as MARK_RULE
 from ..marked import alerts_before, mark
@@ -78,7 +79,7 @@ def traded(log_path: Path) -> bool:
         return False
     for _, table in sorted(tables.items(), reverse=True):
         try:
-            with open(table, "rb") as fh:
+            with open_file(table) as fh:
                 if fh.readline() and fh.readline():
                     return True
         except OSError:
@@ -88,7 +89,7 @@ def traded(log_path: Path) -> bool:
         if day in tables and log.suffix == ".gz":
             continue
         try:
-            seen = log.stat()
+            seen = stat_file(log)
             if _has_fill(log, seen.st_size, seen.st_mtime_ns):
                 return True
         except (OSError, EOFError):
@@ -275,7 +276,7 @@ def _mark_lock(log_path: Path) -> Settings | None:
     day = date.fromisoformat(m.group(1)).isoformat()
     rows = []
     try:
-        with open(alerts_before(log_path.parent, day), encoding="utf-8", errors="replace") as fh:
+        with open_text(alerts_before(log_path.parent, day), errors="replace") as fh:
             for line in fh:
                 if '"rules"' in line:
                     with contextlib.suppress(ValueError):  # a line cut by a crash
@@ -321,7 +322,7 @@ def in_force(
 def lock_for_day(new: Settings, log_path: Path) -> tuple[Settings, dict[str, Any]]:
     """Lock `new` against the day's log. Returns the settings in force and the `alert_settings`
     record to write (without its `type`). Read before the recording starts, so without prices."""
-    previous = last_lock(read_log(log_path, market=False)) if log_path.is_file() else None
+    previous = last_lock(read_log(log_path, market=False)) if is_file(log_path) else None
     effective, changes, first = in_force(new, previous, log_path)
     record = effective.config_record()
     del record["type"]
@@ -409,7 +410,7 @@ def settings_row(
 def lock_records(log_path: Path):
     """Only the `alert_settings` lines of a day log: a full day of ticks is large, and the page asks
     for a preview at every click."""
-    if not log_path.is_file():
+    if not is_file(log_path):
         return
     with open_log(log_path) as fh:
         for line in fh:

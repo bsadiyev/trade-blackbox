@@ -7,7 +7,6 @@ here the folder preparation, the launcher's options and the refusals are checked
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import os
 import sys
 from pathlib import Path
@@ -23,23 +22,34 @@ from blackbox.site.workers import FAILED, LocalLauncher, Workers  # noqa: E402
 BASE = 300_000
 
 
-@contextlib.contextmanager
-def by_name(path, uid, gid):
-    yield path
+linux = pytest.mark.skipif(sys.platform != "linux", reason="workers are isolated on Linux only")
 
 
 class Owners:
-    """Records lchown and chmod in place of the real ones, which need root."""
+    """Records the owners and modes in place of the real ones, which need root. An open folder is
+    told by the path it has now."""
 
     def __init__(self, monkeypatch) -> None:
         self.owner: dict[Path, tuple[int, int]] = {}
         self.mode: dict[Path, int] = {}
-        monkeypatch.setattr(isolation.os, "lchown", self.lchown, raising=False)
+        monkeypatch.setattr(isolation.os, "chown", self.chown)
+        monkeypatch.setattr(isolation.os, "fchown", self.fchown)
+        monkeypatch.setattr(isolation.os, "fchmod", self.fchmod)
         monkeypatch.setattr(isolation.os, "chmod", self.chmod)
-        monkeypatch.setattr(isolation, "_opened", by_name)  # the owners above are not real
 
-    def lchown(self, path, uid, gid) -> None:
-        self.owner[Path(path)] = (uid, gid)
+    @staticmethod
+    def path(fd: int) -> Path:
+        return Path(os.readlink(f"/proc/self/fd/{fd}"))
+
+    def chown(self, name, uid, gid, *, dir_fd, follow_symlinks) -> None:
+        assert follow_symlinks is False
+        self.owner[self.path(dir_fd) / name] = (uid, gid)
+
+    def fchown(self, fd, uid, gid) -> None:
+        self.owner[self.path(fd)] = (uid, gid)
+
+    def fchmod(self, fd, mode) -> None:
+        self.mode[self.path(fd)] = mode
 
     def chmod(self, path, mode) -> None:
         self.mode[Path(path)] = mode
@@ -70,6 +80,7 @@ def test_the_worker_keeps_no_other_group_and_no_wide_umask():
     assert options == {"user": 300_007, "group": 300_007, "extra_groups": [], "umask": 0o027}
 
 
+@linux
 def test_prepare_gives_the_folder_to_the_trader_and_the_inputs_to_the_website(
     tmp_path, monkeypatch
 ):
@@ -89,14 +100,13 @@ def test_prepare_gives_the_folder_to_the_trader_and_the_inputs_to_the_website(
     assert owners.mode[inputs / "7" / "inbox"] == 0o2770
     assert owners.mode[inputs / "7"] == 0o2750  # nothing but the inbox is the worker's to change
     assert owners.owner[inputs / "7" / "watching"] == (site_uid, 300_007)
-    if os.name != "posix":
-        return  # the parents' modes are a Linux matter
     # the parents: others pass through, never list
     for parent in (traders, inputs):
         mode = owners.mode[parent]
         assert mode & 0o001 and not mode & 0o006
 
 
+@linux
 def test_a_folder_of_an_earlier_worker_moves_to_its_trader_whole(tmp_path, monkeypatch):
     traders, inputs = layout(tmp_path)
     old = traders / "7"
@@ -109,7 +119,7 @@ def test_a_folder_of_an_earlier_worker_moves_to_its_trader_whole(tmp_path, monke
         assert owners.owner[path][0] == 300_007
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need rights on Windows")
+@linux
 def test_a_link_is_never_followed(tmp_path, monkeypatch):
     traders, inputs = layout(tmp_path)
     outside = tmp_path / "outside"
@@ -124,6 +134,79 @@ def test_a_link_is_never_followed(tmp_path, monkeypatch):
     os.symlink(outside, traders / "8")
     with pytest.raises(isolation.IsolationError):
         isolation.prepare(BASE, 8, traders / "8", None)
+    os.symlink(outside, inputs / "7")
+    with pytest.raises(isolation.IsolationError):
+        isolation.prepare(BASE, 7, traders / "7", inputs / "7")
+    (inputs / "9").mkdir()
+    os.symlink(outside, inputs / "9" / "inbox")
+    with pytest.raises(isolation.IsolationError):
+        isolation.prepare(BASE, 9, traders / "9", inputs / "9")
+    assert not [p for p in owners.owner if p.is_relative_to(outside)]
+
+
+@linux
+@pytest.mark.parametrize("what", ["sub", "sub/deeper", "inputs", "inbox"])
+def test_a_folder_replaced_by_a_link_meanwhile_leads_nowhere(tmp_path, monkeypatch, what):
+    """Whatever is swapped while the folders are prepared, nothing outside them changes owner."""
+    traders, inputs = layout(tmp_path)
+    outside = tmp_path / "outside"
+    for part in (outside, outside / "deeper", traders / "7" / "sub" / "deeper", inputs / "7/inbox"):
+        part.mkdir(parents=True, exist_ok=True)
+        (part / "secret").write_text("x")
+    target = {"inputs": inputs / "7", "inbox": inputs / "7" / "inbox"}.get(
+        what, traders / "7" / what
+    )
+    swapped: list[Path] = []
+
+    def swap() -> None:
+        if not swapped:
+            swapped.append(target)
+            target.rename(tmp_path / "moved")
+            target.symlink_to(outside, target_is_directory=True)
+
+    class Swapping(Owners):
+        def chown(self, name, uid, gid, **kw) -> None:
+            super().chown(name, uid, gid, **kw)
+            if what.startswith("sub") and name == target.name:
+                swap()  # listed as a folder, a link when its turn comes
+
+        def fchown(self, fd, uid, gid) -> None:
+            super().fchown(fd, uid, gid)
+            if self.path(fd) == target:
+                swap()
+
+    owners = Swapping(monkeypatch)
+    isolation.prepare(BASE, 7, traders / "7", inputs / "7")
+    assert swapped and target.is_symlink()
+    assert not [p for p in owners.owner if p.is_relative_to(outside)]
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux" or os.geteuid() != 0, reason="a real change of owner needs root"
+)
+def test_the_real_owners_after_a_swap(tmp_path, monkeypatch):
+    traders, inputs = layout(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret").write_text("x")
+    sub = traders / "7" / "sub"
+    sub.mkdir(parents=True)
+    (sub / "secret").write_text("own")
+    real, done = os.chown, []
+
+    def chown(name, *a, **kw):
+        real(name, *a, **kw)
+        if name == "sub" and not done:
+            done.append(1)
+            sub.rename(tmp_path / "moved")
+            sub.symlink_to(outside, target_is_directory=True)
+
+    monkeypatch.setattr(isolation.os, "chown", chown)
+    isolation.prepare(BASE, 7, traders / "7", inputs / "7")
+    assert done and (outside / "secret").stat().st_uid == 0
+    assert (traders / "7").stat().st_uid == 300_007
+    assert (inputs / "7" / "inbox").stat().st_gid == 300_007
+    assert (inputs / "7" / "inbox").stat().st_mode & 0o7777 == 0o2770
 
 
 def test_the_launcher_starts_the_worker_as_its_trader(tmp_path, monkeypatch):
@@ -238,26 +321,16 @@ def test_the_folders_of_the_install_let_workers_pass_but_not_list():
         assert '-m 2771 "$DATA/inputs"' in text, script
 
 
-class OldXfs:
-    """A file system that drops the set-group-id bit on every chown (XFS on kernel 3.10, D83)."""
+class OldXfs(Owners):
+    """A file system that drops the set-group-id bit on every chown (XFS on kernel 3.10, D83); the
+    supervisor has CAP_FSETID: a chmod keeps the bit."""
 
-    def __init__(self, monkeypatch) -> None:
-        self.mode: dict[Path, int] = {}
-        self.ids: dict[Path, tuple[int, int]] = {}
-        monkeypatch.setattr(isolation.os, "lchown", self.lchown, raising=False)
-        monkeypatch.setattr(isolation.os, "chmod", self.chmod)
-        monkeypatch.setattr(isolation, "_opened", by_name)  # the owners above are not real
-
-    def lchown(self, path, uid, gid) -> None:
-        path = Path(path)
-        old = self.ids.get(path, (-1, -1))
-        self.ids[path] = (old[0] if uid == -1 else uid, old[1] if gid == -1 else gid)
-        self.mode[path] = self.mode.get(path, 0o750) & ~0o2000
-
-    def chmod(self, path, mode) -> None:
-        self.mode[Path(path)] = mode  # the supervisor has CAP_FSETID: the bit is kept
+    def fchown(self, fd, uid, gid) -> None:
+        super().fchown(fd, uid, gid)
+        self.mode[self.path(fd)] = self.mode.get(self.path(fd), 0o750) & ~0o2000
 
 
+@linux
 def test_the_set_group_id_bit_survives_a_file_system_that_drops_it_on_chown(tmp_path, monkeypatch):
     traders, inputs = layout(tmp_path)
     fs = OldXfs(monkeypatch)
@@ -267,6 +340,7 @@ def test_the_set_group_id_bit_survives_a_file_system_that_drops_it_on_chown(tmp_
     assert fs.mode[inputs / "7" / "inbox"] == 0o2770
 
 
+@linux
 def test_a_file_the_worker_made_with_its_own_group_goes_back_to_the_website(tmp_path, monkeypatch):
     """Only what has another owner or group is changed; the rest is left alone."""
     traders, inputs = layout(tmp_path)
@@ -274,11 +348,18 @@ def test_a_file_the_worker_made_with_its_own_group_goes_back_to_the_website(tmp_
     folder.mkdir()
     for name in ("events_2026-12-15.jsonl", "markets.json"):
         (folder / name).write_text("{}")
-    site_gid = traders.stat().st_gid
-    right = (300_007, site_gid)
-    ids = {folder: right, folder / "events_2026-12-15.jsonl": right}
-    ids[folder / "markets.json"] = (300_007, 300_007)  # made while the bit was lost
-    monkeypatch.setattr(isolation, "_ids_of", lambda p: ids[Path(p)])
+    st = traders.stat()
+    right = (st.st_uid, st.st_gid)  # what is there is the trader's already
+    real = os.stat
+
+    def stat_of(path, **kw):
+        found = list(real(path, **kw))
+        if path == "markets.json":
+            found[5] += 1  # another group: made while the bit was lost
+        return os.stat_result(found)
+
+    monkeypatch.setattr(isolation, "ids", lambda *a: right)
+    monkeypatch.setattr(isolation.os, "stat", stat_of)
     owners = Owners(monkeypatch)
     isolation.prepare(BASE, 7, folder, None)
     changed = {p for p in owners.owner if p.parent == folder}
@@ -345,23 +426,6 @@ def test_the_probe_runs_the_supervisors_own_code(tmp_path, monkeypatch):
     assert seen["env"]["PYTHONPATH"] == "/releases/0.4.0-aaaaaaaaaaaa"
     assert set(seen["env"]) <= {"PATH", "PYTHONPATH"}
     assert not (tmp_path / "t" / str(isolation.PROBES[0])).exists()  # cleaned up
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="no descriptors of folders on Windows")
-def test_a_mode_is_set_only_on_the_folder_just_given_to_the_trader(tmp_path):
-    folder = tmp_path / "7"
-    folder.mkdir()
-    st = folder.stat()
-    with isolation._opened(folder, st.st_uid, st.st_gid) as fd:
-        assert isinstance(fd, int)
-    with pytest.raises(isolation.IsolationError, match="changed"):
-        with isolation._opened(folder, st.st_uid + 1, st.st_gid):
-            pass  # another owner: the name now leads elsewhere
-    link = tmp_path / "link"
-    link.symlink_to(folder, target_is_directory=True)
-    with pytest.raises(isolation.IsolationError, match="not a folder"):
-        with isolation._opened(link, st.st_uid, st.st_gid):
-            pass
 
 
 def test_the_check_reads_the_kernel_guards_of_links(tmp_path):

@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .days import trading_day
+from .files import guard
 from .inbox import DISPLAY_FILE, drain, pending, watched, write_view
 
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ class Companion:
     ) -> None:
         self.data_dir = Path(data_dir)
         self.inputs_dir = Path(inputs_dir)
+        guard(self.inputs_dir, lambda text: status(f"an input from the website: {text}"))  # D175
         self.status = status
         self.reload_rules = reload_rules
         self.sound = sound  # what the open page plays (D134)

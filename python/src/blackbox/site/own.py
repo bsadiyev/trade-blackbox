@@ -39,6 +39,7 @@ from ..alerts.lock import traded
 from ..alerts.params import SettingsError
 from ..dashboard import mute_body
 from ..days import trading_day, trading_day_start_ms
+from ..files import is_file, read_text
 from ..inbox import (
     DISPLAY_FILE,
     RULES_FILE,
@@ -136,7 +137,7 @@ class Own:
 
     def _read_view(self) -> dict[str, Any] | None:
         try:
-            view = json.loads((self.folder / VIEW_FILE).read_text("utf-8"))
+            view = json.loads(read_text(self.folder / VIEW_FILE))
         except (OSError, ValueError):
             return None
         if not isinstance(view, dict) or not isinstance(view.get("written_ms"), int):
@@ -252,7 +253,7 @@ class Own:
 
     def display(self) -> dict[str, bool]:
         try:
-            saved = json.loads((self.folder / DISPLAY_FILE).read_text("utf-8"))
+            saved = json.loads(read_text(self.folder / DISPLAY_FILE))
         except (OSError, ValueError):
             saved = {}
         saved = saved if isinstance(saved, dict) else {}
@@ -317,7 +318,7 @@ class Own:
             day = today - timedelta(days=back)
             if f"events_{day}.jsonl" not in logs:
                 continue
-            if (self.folder / f"report_{day}.html").is_file():
+            if is_file(self.folder / f"report_{day}.html"):
                 return None
             since = max(trading_day_start_ms(today), found.get("since_ms") or 0)
             return {
@@ -403,7 +404,7 @@ class Own:
         open_day = None
         for back in range(1, 8):  # a weekend or a holiday between: the last day with a trade
             prior = (day - timedelta(days=back)).isoformat()
-            if self._log(prior).is_file():
+            if is_file(self._log(prior)):
                 marks = day_marks(self.folder, prior)
                 if not marks["checkout"] and idle(marks):
                     continue  # nothing to check out (D173)
@@ -475,7 +476,7 @@ class Own:
             **page_state(settings, error, log, self._choosing()),
             "defaults": form_data(parse({}, "defaults")),
             "file": RULES_FILE,
-            "exists": (self.folder / RULES_FILE).is_file(),
+            "exists": is_file(self.folder / RULES_FILE),
             "error": error,
             "day": day.isoformat(),
             "next_day": next_day.isoformat(),
@@ -685,7 +686,7 @@ class Own:
         day = self.checkout_shown(raw)
         if not isinstance(day, str) or not DAY_NAME.fullmatch(day) or day > today:
             raise DemoError("No recording for this day.", 404)
-        if not self._log(day).is_file():
+        if not is_file(self._log(day)):
             raise DemoError("No recording for this day.", 404)
         return day
 
@@ -714,7 +715,7 @@ class Own:
             "day": day,
             "weekday": date.fromisoformat(day).strftime("%a"),
             "today": day == today,
-            "today_open": self._log(today).is_file(),  # an earlier day leads to it
+            "today_open": is_file(self._log(today)),  # an earlier day leads to it
             "recording": self._running(),
             **day_facts(views),
             "saved": read_checkout(checkout_path(self.folder, day)),
@@ -740,7 +741,7 @@ class Own:
         if not REPORT_NAME.fullmatch(name):
             return None
         try:
-            html = (self.folder / name).read_text("utf-8")
-        except OSError:
+            html = read_text(self.folder / name)
+        except (OSError, ValueError):
             return None
         return with_days(html, name, report_names(self.folder), all_reports=False)

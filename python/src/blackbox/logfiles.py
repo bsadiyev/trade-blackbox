@@ -28,6 +28,8 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import IO
 
+from .files import is_file, open_file
+
 CHUNK = 1 << 20
 BLOCK = 1 << 17  # prices read at a time; a damaged file loses at most this before the damage
 MARKET = b'"src":"market"'
@@ -52,15 +54,30 @@ def log_file(data_dir: Path, day: date | str) -> Path:
     With neither, the plain name (the caller checks `is_file`)."""
     plain = Path(data_dir) / f"events_{day}.jsonl"
     packed = packed_path(plain)
-    return packed if not plain.is_file() and packed.is_file() else plain
+    return packed if not is_file(plain) and is_file(packed) else plain
 
 
 def packed_path(plain: Path) -> Path:
     return plain.with_name(plain.name + ".gz")
 
 
+class _Packed(gzip.GzipFile):
+    """A compressed log over a file already open, closed with it."""
+
+    def __init__(self, fh: IO[bytes]) -> None:
+        self._under = fh
+        super().__init__(fileobj=fh, mode="rb")
+
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            self._under.close()
+
+
 def open_log(path: Path) -> IO[bytes]:
-    return gzip.open(path, "rb") if path.suffix == ".gz" else open(path, "rb")
+    fh = open_file(path)
+    return _Packed(fh) if path.suffix == ".gz" else fh
 
 
 # --------------------------------------------------------------------------- the prices of a day
