@@ -73,7 +73,9 @@ FAST = rules(fast_reentry={})
         ({"state_counter": {}, "no_plan": {}}, False),  # not one of those it counts
         ({"cross_account": {}}, False),
         ({"cross_account": {}, "fast_reentry": {"severity": "info"}}, False),
-        ({"scheduled_break": {"severity": "info"}}, True),  # an entry in it is a break
+        ({"scheduled_break": {"severity": "info"}}, False),  # and so is an entry in it (D169)
+        ({"scheduled_break": {}}, True),  # an entry in it is a break
+        ({"risk_zone": {"severity": "violation"}}, False),  # a good day is no rule broken (D169)
         ({"stop": {"template": "stop_within", "seconds": 30}}, True),
     ],
 )

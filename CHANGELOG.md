@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — What counts as a rule break
+- Two trades are two rule breaks. The same rule broken within 5 s in two markets, or on two sides, on two accounts counted
+  as one; only copies of one entry, the same market and side, are one break now, and one line in the list (D169). A day
+  counted again can show more breaks than before.
+- "A good day" is a mark and never a rule break, also as an amber or a red alert. It could use up the limit on rule breaks.
+- A losing streak or a break on schedule that you made a quiet note stays a line in the list: no pause on the large signal,
+  no "I'm back", no "Pause kept". An entry during a quiet break is a quiet note too, as it was for the losing streak.
+- "Entry without a day plan" is a reminder and can be a quiet note or an amber alert. A red one you had saved is amber now.
+- A day with hundreds of alerts records as fast as a calm one: rule breaks are counted as they come.
+- The settings lock holds after an update also when the new version cannot read one of the day's earlier rules: every rule
+  it can read stays locked, and the morning keeps the rules it was judged by.
+- Every alert in `alerts_<day>.jsonl` names the side of its trade (`side`).
+
 ### 2026-12-26 — Program: the key is checked before recording starts
 - **Start recording** first asks the firm whether it accepts the key (D167). A refused key starts nothing and asks for no day
   plan: the Session tab says at once that the firm refused the key and that a new one goes into Settings. The plan came

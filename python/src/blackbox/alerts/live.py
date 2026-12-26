@@ -614,6 +614,7 @@ def feed(rows: Iterable[dict], everything: bool = False) -> list[dict[str, Any]]
                     "message": row.get("message"),
                     "trade_no": row.get("trade_no"),
                     "symbol": row.get("symbol"),
+                    "side": row.get("side"),  # None: recorded before D169
                     # numbers the rule measured (countdown, seconds, sizes); never an id
                     "data": row.get("data") if isinstance(row.get("data"), dict) else {},
                 }

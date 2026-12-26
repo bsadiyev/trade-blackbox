@@ -50,13 +50,13 @@ from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
 from ..alerts.params import SettingsError
 from ..alerts.settings import Settings
+from ..breaks import holds_pause
 from ..dashboard import report_html
 from ..days import trading_day_start_ms
 from ..files import write_whole
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
 from ..rebuild import read_log
 from ..reports import with_days
-from ..session import PAUSE_CODES
 from ..view import day_view
 from .limits import Limited, Limits
 from .store import digest
@@ -301,9 +301,7 @@ class Demo:
     def _presses(self, alerts: dict[str, Any] | None) -> list[dict[str, Any]] | None:
         path = press_path(self.data, self.day.day)
         presses = read_presses(path)
-        if presses is None and any(
-            a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])
-        ):
+        if presses is None and any(holds_pause(a) for a in (alerts or {}).get("feed", [])):
             return start_presses(path)  # as on the PC: "I'm back" needs the file
         return presses
 

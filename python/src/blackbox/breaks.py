@@ -11,8 +11,8 @@ COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s
 
 # signals that tell the state of the day, not something the trader did: a loss streak, the pause
 # after a trade above the usual risk (the risk itself was the break), a limit or the session's end
-# reached, profit given back, a break. An entry during one of them is a break. An entry without a
-# day plan is a reminder to plan, not a rule broken (D133).
+# reached, profit given back, a good day's mark, a break. An entry during one of them is a break. An
+# entry without a day plan is a reminder to plan, not a rule broken (D133).
 STATE_CODES = frozenset(
     {
         "loss_streak",
@@ -21,6 +21,7 @@ STATE_CODES = frozenset(
         "session_deadline",
         "state_limit",
         "peak_giveback",
+        "risk_zone",
         "scheduled_break",
         "no_plan",
     }
@@ -74,6 +75,12 @@ def is_break(a: dict) -> bool:
     of the day's state. A fast re-entry is one; the loss streak's pause itself is not, an entry
     during it is. The session screen, the check-out and the day report count with this."""
     return a.get("severity") in ("pause", "violation", "limit") and a.get("code") not in STATE_CODES
+
+
+def holds_pause(a: dict) -> bool:
+    """Whether an alert starts a pause with its countdown on the screen: one that the trader made a
+    quiet note stays a line in the list (D169)."""
+    return a.get("code") in PAUSE_CODES and a.get("severity") != "info"
 
 
 def works(template: str, p: dict) -> bool:
@@ -140,9 +147,9 @@ def can_break(on: Iterable[tuple[str, dict]], marked: bool = False) -> bool:
             return not follows(name, p)
         if name == "state_counter":
             return p.get("severity") == "limit"
-        if name in ("session_deadline", "scheduled_break"):
+        if name == "session_deadline":
             return True
-        return _loud(p) and name not in ("no_plan", "peak_giveback")
+        return _loud(p) and name not in ("no_plan", "peak_giveback", "risk_zone")
 
     return any(can(name, p) for name, p in speaking(on, marked))
 
@@ -167,38 +174,90 @@ def alert_label(a: dict) -> str:
     return f"{alert_word(a)} · {BROKEN_TEXT.get(code) or code.replace('_', ' ')}"
 
 
+def copy_of(a: dict, b: dict) -> bool:
+    """Whether two alerts can be about copies of one entry: one rule, one market, one side. A day
+    recorded before the alerts named their side (D169) goes by the market."""
+    sides = {a.get("side"), b.get("side")} - {None}
+    return (a.get("code"), a.get("symbol")) == (b.get("code"), b.get("symbol")) and len(sides) < 2
+
+
+class _Breaks:
+    """Rule breaks put together one after another, by the time of their first alert."""
+
+    def __init__(self) -> None:
+        self.out: list[dict[str, Any]] = []
+        self._recent: dict[tuple, list[tuple[dict, dict]]] = {}  # by rule and market: alert, break
+
+    def place(self, alerts: list[dict]) -> None:
+        """The alerts of one rule in one trade: a break, or a copy of one within `COPY_MS`."""
+        a, account = alerts[0], alerts[0].get("account")
+        t = a.get("time_ms") or 0
+        last = max(x.get("time_ms") or 0 for x in alerts)
+        where = (a.get("code"), a.get("symbol"))
+        near = [x for x in self._recent.get(where, ()) if t - x[1]["time_ms"] <= COPY_MS]
+        self._recent[where] = near
+        for first, b in near:
+            if copy_of(first, a) and all(x != account for x, _ in b["touched"]):
+                b["touched"].add((account, a.get("trade_no")))
+                b["times"] = max(b["times"], len(alerts))
+                b["last_ms"] = max(b["last_ms"], last)
+                return
+        b = {"code": a.get("code") or "", "time_ms": t, "last_ms": last}
+        b |= {"touched": {(account, a.get("trade_no"))}, "times": len(alerts)}
+        near.append((a, b))
+        self.out.append(b)
+
+
+class BreakCount:
+    """How many rule breaks the day has, counted while the alerts come: the number of `breaks`,
+    without going through the whole day at every alert (D169)."""
+
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+        self.count = 0
+        self._breaks = _Breaks()
+        self._first: dict[tuple, float] = {}  # rule and trade -> its first alert
+        self._latest = float("-inf")
+
+    def add(self, a: dict) -> None:
+        if not is_break(a):
+            return
+        self.rows.append(a)
+        t, no = a.get("time_ms") or 0, a.get("trade_no")
+        key = (a.get("account"), no, a.get("code")) if no is not None else (len(self.rows),)
+        if t >= self._first.get(key, self._latest):
+            if key in self._first:
+                return  # the same rule in the same trade again
+            self._breaks.place([a])
+        else:  # learned later than what came after it: the order of the day decides (D156)
+            self._breaks = _in_order(self.rows)
+        self._first[key] = min(t, self._first.get(key, t))
+        self._latest = max(self._latest, t)
+        self.count = len(self._breaks.out)
+
+
 def breaks(feed: list[dict] | None) -> list[dict[str, Any]]:
     """The day's rule breaks (D90), by the time of their first alert. One rule in one trade is one
     break however often it fires; outside a trade every alert is one. An alert of level pause,
-    violation or limit counts unless it is a state signal. Copies on several accounts within 5 s
-    are one break. Each is its `code`, `time_ms` (first alert), `last_ms`, `touched` (the set of
-    (account, trade)) and `times`: how often it fired, on the account where it fired most."""
+    violation or limit counts unless it is a state signal. Copies of one entry, the same market and
+    side on several accounts within 5 s, are one break (D169). Each is its `code`, `time_ms` (first
+    alert), `last_ms`, `touched` (the set of (account, trade)) and `times`: how often it fired, on
+    the account where it fired most."""
+    return _in_order(feed).out
+
+
+def _in_order(feed: list[dict] | None) -> _Breaks:
     fired: dict[tuple, list[dict]] = {}
     for i, a in enumerate(feed or []):
         if is_break(a):
             no = a.get("trade_no")
             key = (a.get("account"), no, a.get("code") if no is not None else i)
             fired.setdefault(key, []).append(a)
-    out: list[dict[str, Any]] = []
-    for (acc, no, _), alerts in sorted(fired.items(), key=lambda kv: kv[1][0].get("time_ms") or 0):
-        code, t = alerts[0].get("code") or "", alerts[0].get("time_ms") or 0
-        last = max(a.get("time_ms") or 0 for a in alerts)
-        for b in out:
-            if (
-                b["code"] == code
-                and t - b["time_ms"] <= COPY_MS
-                and all(x != acc for x, _ in b["touched"])
-            ):  # fmt: skip
-                b["touched"].add((acc, no))
-                b["times"] = max(b["times"], len(alerts))
-                b["last_ms"] = max(b["last_ms"], last)
-                break
-        else:
-            touched = {(acc, no)}
-            out.append(
-                {"code": code, "time_ms": t, "last_ms": last, "touched": touched}
-                | {"times": len(alerts)}
-            )
+    out = _Breaks()
+    for alerts in fired.values():
+        alerts.sort(key=lambda a: a.get("time_ms") or 0)
+    for alerts in sorted(fired.values(), key=lambda alerts: alerts[0].get("time_ms") or 0):
+        out.place(alerts)
     return out
 
 

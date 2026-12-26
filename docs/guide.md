@@ -109,8 +109,9 @@ To set the rules one by one:
 3. Under **Risk & stops**, open **Risk per trade** and set your **Usual risk** in USD; without it the rule stays silent.
    **Stop after the entry** and **Adding to a losing position** are there too.
 4. **Hours & plan** has your trading hours, by your own clock and not New York's. **Tilt** has what comes after a loss.
-   Every rule has its level: a quiet note, an amber alert or a red one. In the program a rule also says where its alerts
-   go: the screen, sound, Telegram.
+   Every rule has its level: a quiet note, an amber alert or a red one. A quiet pause is a line in the list: no countdown
+   on the screen, and an entry during it is no rule break. In the program a rule also says where its alerts go: the
+   screen, sound, Telegram.
 5. The bar at the bottom says how many changes there are and which wait for tomorrow. Press **Review & save**, read the
    list, then **Save**. **Undo** takes back everything not saved.
 

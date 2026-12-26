@@ -273,6 +273,7 @@ Then one line per alert, in time order:
 | `message` | one short English line |
 | `trade_no` | the trade's `trade_no` in `trades_<day>.csv`, or empty for day-level alerts |
 | `symbol` | market symbol of that trade |
+| `side` | `long` or `short`: the side of that trade (D169). Absent in older files |
 | `params_id` | 8-character id of the rule's effective settings; changes when they change |
 | `data` | numbers behind the alert (seconds, sizes, streak, limit value) |
 
@@ -282,8 +283,8 @@ entry or an add after a deadline or a limit, and for an entry during the pause o
 rule is set to `info`); `limit` for `state_counter`, `session_deadline` and `daily_limit` (the session is
 over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_base`, `peak_giveback`, `tilt_burst`,
 `same_side_chain`; `violation` for `cross_account`; `info` for `warmup` (off by default). Stage 10b (D55): `info` for
-`risk_zone`, `pause` for `scheduled_break` (both off by default) and for an entry during the break's countdown (D133).
-`pause` for `no_plan` (D133). A rule's `severity` in `alerts.toml` overrides its main level.
+`risk_zone`, `pause` for `scheduled_break` (both off by default) and for an entry during the break's countdown (D133;
+`info` when the rule is set to `info`, D169). `pause` for `no_plan` (D133), which takes only `info` and `pause` (D169). A rule's `severity` in `alerts.toml` overrides its main level.
 
 | Code | Rule | When |
 |---|---|---|
@@ -571,6 +572,5 @@ earlier than the day it was saved.
 | `note` | one line for the next session, at most 200 characters, or `null`. The next day plan shows it |
 
 The facts on the screen are not stored: they are computed from the raw log, the alerts and the presses each time.
-Copies of one entry on several accounts count once. "Rules broken" counts the `violation` alerts and entries during a
-pause (`entry_in_countdown`); the same rule and code on several accounts within 5 s is one. Readers skip lines that
-do not parse.
+"Rule breaks" is the count of the session screen (D100): one rule in one trade is one, and copies of one entry, the same
+market and side on several accounts within 5 s, are one (D169). Readers skip lines that do not parse.
