@@ -47,6 +47,7 @@ from .params import FREE, Param, SettingsError, compare
 from .settings import LOCK_PARAMS, TELEGRAM_PARAMS, Settings, parse
 
 LOCK_META = "alert_settings"
+_SECTIONS = ("outcome", "telegram", "lock")  # of `effective`, beside the rules
 OFF_META = "alerts_off"
 _DAY_FILE = re.compile(r"(?:events_(\d{4}-\d\d-\d\d)\.jsonl(?:\.gz)?|fills_(\d{4}-\d\d-\d\d)\.csv)")
 
@@ -201,7 +202,7 @@ def apply_lock(locked: Settings, new: Settings) -> tuple[Settings, list[dict[str
 
 def settings_from_record(effective: dict[str, Any]) -> Settings | None:
     """Settings from the `effective` part of an `alert_settings` record; None if they no longer
-    match the rules of this version (then nothing is locked)."""
+    match the rules of this version."""
     try:
         rules = {
             name: {"template": r["template"], **r["params"]}
@@ -212,19 +213,58 @@ def settings_from_record(effective: dict[str, Any]) -> Settings | None:
             data["telegram"] = effective["telegram"]
         if "lock" in effective:  # records before D105 have none: the lock was always on
             data["lock"] = effective["lock"]
-        return parse(data, "locked")
+        found = parse(data, "locked")
+        unread = effective.get("unread") or ()  # not the defaults in their place (`_mended`)
+        found.rules = [s for s in found.rules if s.name not in unread]
+        return found
     except (SettingsError, KeyError, TypeError, AttributeError):
         return None
 
 
 def last_lock(records: Iterable[dict]) -> dict[str, Any] | None:
-    """The last `alert_settings` record of a log, or None."""
-    found = None
-    for rec in records:
-        frame = rec.get("frame")
-        if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == LOCK_META:
-            found = frame
-    return found
+    """The last `alert_settings` record of a log, or None. One that this version cannot read whole
+    comes with what can be read of the day (`_mended`)."""
+    frames = [f for _, f in _lock_frames(records)]
+    if not frames:
+        return None
+    return frames[-1] | {"effective": _mended([f.get("effective") for f in frames])}
+
+
+def _lock_frames(records: Iterable[dict]) -> list[tuple[Any, dict[str, Any]]]:
+    return [
+        (rec.get("recv_ms"), rec["frame"]) for rec in records
+        if rec.get("src") == "meta" and isinstance(rec.get("frame"), dict)
+        and rec["frame"].get("type") == LOCK_META
+    ]  # fmt: skip
+
+
+def _mended(effective: list[Any]) -> dict[str, Any]:
+    """The last of the day's settings in force, as this version can read them (D169): a rule or a
+    section it cannot read is taken from the newest record before it where it can. A rule read in
+    none is named in `unread`, and nothing holds it; every other one stays locked."""
+    records = [e for e in effective if isinstance(e, dict)]
+    if not records:
+        return {}
+    last = records[-1]
+    if settings_from_record(last) is not None:
+        return last
+    out = {k: v for k, v in last.items() if k not in ("rules", *_SECTIONS)}
+    for section in _SECTIONS:
+        for e in reversed(records):
+            if section in e and settings_from_record({section: e[section]}) is not None:
+                out[section] = e[section]
+                break
+    rules, unread = {}, []
+    for name in last["rules"] if isinstance(last.get("rules"), dict) else ():
+        for e in reversed(records):
+            table = e.get("rules")
+            rule = table.get(name) if isinstance(table, dict) else None
+            if rule is not None and settings_from_record({"rules": {name: rule}}) is not None:
+                rules[name] = rule
+                break
+        else:
+            unread.append(name)
+    return out | {"rules": rules, "unread": unread}
 
 
 def _mark_lock(log_path: Path) -> Settings | None:
@@ -302,18 +342,25 @@ def day_versions(records: Iterable[dict]) -> list[tuple[int, Settings]]:
 
     A change during the day begins a version, whichever way it goes: a rule judges while it is on
     (D156). The settings of a new day, a change before the first trade ever (D140) and one that no
-    rule judges by, as where its alerts go, replace the version before them."""
+    rule judges by, as where its alerts go, replace the version before them. A record that this
+    version cannot read whole counts with what it can read; a rule it cannot is judged by its next
+    settings that can be read, so that its alerts of the morning stay (D169)."""
     out: list[tuple[int, Settings]] = []
-    for rec in records:
-        frame = rec.get("frame")
-        if rec.get("src") != "meta" or not isinstance(frame, dict):
+    seen: list[Any] = []
+    unread: dict[str, list[Settings]] = {}  # rule -> the versions that wait for it
+    for recv, frame in _lock_frames(records):
+        if not isinstance(frame.get("effective"), dict) or not isinstance(recv, int):
             continue
-        if frame.get("type") != LOCK_META:
+        seen.append(frame["effective"])
+        effective = _mended(seen)
+        settings = settings_from_record(effective)
+        if settings is None:
             continue
-        recv, effective = rec.get("recv_ms"), frame.get("effective")
-        settings = settings_from_record(effective) if isinstance(effective, dict) else None
-        if settings is None or not isinstance(recv, int):
-            continue
+        for spec in settings.rules:
+            for waiting in unread.pop(spec.name, ()):
+                waiting.rules.append(spec)
+        for name in effective.get("unread") or ():
+            unread.setdefault(name, []).append(settings)
         settings.source = str(effective.get("source") or settings.source)
         begins = any(
             c.get("applied") and c["direction"] != FREE and c.get("section") != "telegram"

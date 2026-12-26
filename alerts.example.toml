@@ -86,12 +86,12 @@ threshold = 300.0       # your good-day mark, USD per account
 [rules.scheduled_break] # a break on the pause screen, a set time after the session start
 enabled = false         # off by default: the break is your own schedule
 after_min = 60          # minutes from the session start
-minutes = 10            # length of the break, then "I'm back"
+minutes = 10            # length of the break, then "I'm back" (severity "info": a line in the list only)
 mode = "first_fill"     # session start: "first_fill" or "time" (the day plan's start time sets it)
 start = "09:30"         # used when mode = "time"
 timezone = "local"
 
-[rules.no_plan]         # the day's first entry without a day plan: a reminder, not a rule break
+[rules.no_plan]         # the day's first entry without a day plan: a reminder, not a rule break, so never red
                         # silent when the day plan is turned off in the screen settings
 
 [rules.day_closed]      # an entry, or an add to a position, after "End the day" on the session screen. Always on:

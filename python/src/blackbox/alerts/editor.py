@@ -255,7 +255,7 @@ def silent_sounds(saved: Settings, log_path: Path | None) -> dict[str, Any]:
         # what the rule reports at a level of its own
         if name == "no_stop":
             heard.add("info")  # a short time without a stop
-        elif name == "scheduled_break" or (name == "size_vs_base" and level != "info"):
+        elif name in ("scheduled_break", "size_vs_base") and level != "info":
             heard.add("pause")  # an entry in the break; the pause after the trade
         elif name == "loss_streak" and level != "info":
             heard.add("violation")  # an entry during the pause

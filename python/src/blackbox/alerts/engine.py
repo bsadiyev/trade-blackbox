@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..accounts import AccountNo, Accounts
-from ..breaks import COPY_MS, is_break, rule_breaks
+from ..breaks import COPY_MS, BreakCount
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent, _Builder
 from ..sessions import Session
@@ -103,6 +103,7 @@ class Alert:
     env: str = ""  # the environment of the account (D114); "" = not known
     # server time at which an entry nobody watched was found (D119): it is announced then
     seen: float | None = None
+    side: str | None = None  # "long" or "short", of its trade
 
     def as_dict(self) -> dict[str, Any]:
         stamp = datetime.fromtimestamp(self.time / 1000, UTC).isoformat(timespec="milliseconds")
@@ -119,6 +120,7 @@ class Alert:
             "message": self.message,
             "trade_no": self.trade_no,
             "symbol": self.symbol,
+            "side": self.side,
             "params_id": self.params_id,
             "data": self.data,
         }
@@ -178,23 +180,28 @@ class DayShared:
     marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
     plan_missing: bool = False  # the trader plans the day first, and has not yet (D133)
 
-    broken: list[dict[str, Any]] = field(default_factory=list)  # the alerts that are rule breaks
-    breaks: int = 0  # the day's rule breaks, the number the session screen shows
+    broken: BreakCount = field(default_factory=BreakCount)
     # rule -> (time, account, trade) of the break that reached the limit on rule breaks
     breaks_over: dict[str, tuple[float, int, int | None]] = field(default_factory=dict)
     entries: list[tuple[float, int, str, int]] = field(default_factory=list)  # ..., side
 
+    @property
+    def breaks(self) -> int:
+        """The day's rule breaks, the number the session screen shows."""
+        return self.broken.count
+
     def add_break(self, alert: Alert) -> None:
-        row = {
-            "time_ms": alert.time,
-            "account": alert.account,
-            "code": alert.code,
-            "severity": alert.severity,
-            "trade_no": alert.trade_no,
-        }
-        if is_break(row):
-            self.broken.append(row)
-            self.breaks = len(rule_breaks(self.broken))
+        self.broken.add(
+            {
+                "time_ms": alert.time,
+                "account": alert.account,
+                "code": alert.code,
+                "severity": alert.severity,
+                "trade_no": alert.trade_no,
+                "symbol": alert.symbol,
+                "side": alert.side,
+            }
+        )
 
     def copies_entry_before(self, limit: float, t: float, account: int, trade: Trade) -> bool:
         """Whether this entry copies one that another account made at or before `limit`."""
@@ -486,6 +493,7 @@ class Rule:
                 params_id=params_id or self.params_id,
                 trade_no=trade.no if trade is not None else None,
                 symbol=trade.symbol if trade is not None else None,
+                side=("long" if trade.direction > 0 else "short") if trade is not None else None,
                 data={k: _round(v) for k, v in data.items()},
             )
         )

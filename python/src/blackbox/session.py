@@ -44,6 +44,8 @@ from .breaks import (
     alert_word,
     breaks,
     by_rules,
+    copy_of,
+    holds_pause,
     is_break,
     rule_breaks,
 )
@@ -318,7 +320,7 @@ def pauses(
     started: dict[tuple, list[dict]] = {}  # alerts that started a pause, by the trade that did
     for i, a in enumerate(feed or []):
         sec = (a.get("data") or {}).get("countdown_sec")
-        if a.get("code") not in PAUSE_CODES or a.get("time_ms") is None or not sec:
+        if not holds_pause(a) or a.get("time_ms") is None or not sec:
             continue
         no = a.get("trade_no")
         key = (a.get("account"), no, a["time_ms"]) if no is not None else (i,)
@@ -738,7 +740,7 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
             continue
         for g in groups:
             if (
-                g[0]["code"] == a["code"]
+                copy_of(g[0], a)
                 and 0 <= a["time_ms"] - g[0]["time_ms"] <= COPY_MS
                 and all(x.get("account") != a.get("account") for x in g)
             ):
