@@ -20,7 +20,7 @@ from blackbox.alerts.live import plan_chips, read_alert_file
 from blackbox.alerts.plan import (
     check,
     day_plan_on,
-    first_fill_ms,
+    first_entry_ms,
     form,
     last_plan,
     merge,
@@ -310,15 +310,15 @@ def test_plan_file_round_trip_no_session_and_first_fill(tmp_path):
     assert last_plan(tmp_path, trading_day(at) + timedelta(days=30)) is None  # too far back
 
     log = tmp_path / "events.jsonl"
-    assert first_fill_ms(log) is None
+    assert first_entry_ms(log) is None
     log.write_text(json.dumps(heartbeat(0)) + "\n", encoding="utf-8")
-    assert first_fill_ms(log) is None
+    assert first_entry_ms(log) is None
     recs = [heartbeat(0), *long_trade(10 * S, "a", 5 * S)]
     log.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
-    assert first_fill_ms(log) is not None
+    assert first_entry_ms(log) is not None
     recs = [arrived(r, 0) for r in long_trade(10 * S, "a", 5 * S)[:1]]  # its batch is still open
     log.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
-    assert first_fill_ms(log) == recs[0]["recv_ms"]
+    assert first_entry_ms(log) == recs[0]["recv_ms"]
 
 
 def test_no_session_today_keeps_the_answers_only_when_there_are_any(tmp_path):
@@ -580,8 +580,8 @@ def test_a_compressed_log_is_read_as_well(tmp_path):
         *long_trade(10 * S, "a", 5 * S),
     ]
     log.write_text("".join(json.dumps(x, separators=(",", ":")) + "\n" for x in lines), "utf-8")
-    first, records = first_fill_ms(log), list(lock_records(log))
+    first, records = first_entry_ms(log), list(lock_records(log))
     assert first is not None and records == lines[:1]
     packed = compress_log(log)
     assert packed.suffix == ".gz" and not log.exists()
-    assert (first_fill_ms(packed), list(lock_records(packed))) == (first, records)
+    assert (first_entry_ms(packed), list(lock_records(packed))) == (first, records)

@@ -351,7 +351,7 @@ const line = (r) => `<div class="r" data-row="${esc(r.key)}"><div class="n"><b>$
 function says() {
   const mark = plan.marked, note = plan.last_note;
   return (mark && !entered() && !closed() ? `<section class="say is-limit">${LIMIT}<div><b>Yesterday ${esc(mark.reason)}</b><p>Today is marked: ${esc(mark.consequence)}.</p></div></section>` : "")
-    + (entered() && locked() && plan.rows.length && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>That holds to the end of the day.${demo() ? "" : timed(` The next plan opens at ${mine(plan.next_start_ms)} your time.`)}</p></div></section>` : "")
+    + (entered() && locked() && plan.rows.length && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>That holds to the end of the day.</p></div></section>` : "")
     + (note && !planned() && !entered() && !closed() ? `<section class="say is-note"><p>From your last check-out, ${esc(note.weekday)}</p><q>${esc(note.note)}</q></section>` : "");
 }
 
@@ -397,18 +397,30 @@ function drawMarkets() {
 }
 
 // ---- what the day is now, in one phrase under the title
+// the plan is saved once and may be changed: both moments, with the first entry in the order they came (D166)
+const savedAt = () => [[plan.first_saved_ms ?? plan.saved_ms, "plan saved"], ...((plan.first_saved_ms ?? plan.saved_ms) < plan.saved_ms ? [[plan.saved_ms, "last changed"]] : [])];
+function sentence(moments) {
+  const text = moments.sort((a, b) => a[0] - b[0]).map(([ms, what]) => `${what} at ${ny(ms)}`).join(", ");
+  return text[0].toUpperCase() + text.slice(1);
+}
+// a trading day ends at midnight in New York, which may be the trader's morning: the page says until when a plan holds
+function until() {
+  if (demo() || closed()) return "";
+  const day = new Date(plan.next_start_ms).toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"});
+  return ` <span class="until">${planned() ? "This plan ends" : "A plan saved now ends"} with the trading day, ${day} at ${mine(plan.next_start_ms)} your time.</span>`;
+}
+const toScreen = () => closed() || !(said ? live() : planned() && (entered() || (live() && !none()))) ? ""
+  : '<span class="to-screen"> <a href="../dashboard/">Open the session screen</a></span>';
 function phrase() {
-  const screen = '<span class="to-screen"> <a href="../dashboard/">Open the session screen</a></span>';
   if (over() && plan.closed_ms == null) return '<b>The recorded day is over.</b> Replay it from <a href="../">Overview</a> to set a plan.';
   if (closed()) return `<b>${plan.closed_by_limit ? "A limit ended the day" : "You ended the day"} at ${ny(plan.closed_ms)}.</b> `
     + (demo() ? 'Replay it from <a href="../">Overview</a> to plan it again.' : `The next plan opens with the new trading day, ${mine(plan.next_start_ms)} your time.`);
-  if (said) return said + (live() ? screen : "");
-  const saved = planned() && `lan saved at ${ny(plan.saved_ms)}`, entry = entered() && `irst entry at ${ny(plan.first_fill_ms)}`;
-  if (entered()) return !planned() ? `<b>F${entry}, without a plan.</b> You can still set one for the rest of the day.`
-    : `<b>${plan.first_fill_ms < plan.saved_ms ? `F${entry}, p${saved}` : `P${saved}, f${entry}`}.</b>${screen}`;
+  if (said) return said;
+  if (entered() && !planned()) return `<b>First entry at ${ny(plan.first_entry_ms)}, without a plan.</b> You can still set one for the rest of the day.`;
+  if (entered()) return `<b>${sentence([...savedAt(), [plan.first_entry_ms, "first entry"]])}.</b>`;
   if (none()) return `<b>No session today, noted at ${ny(plan.no_session_ms)}.</b> If you trade after all, start from here.`
     + (Object.values(draft.state).some(Boolean) ? " Your answers under State are kept." : "");
-  if (planned()) return `<b>P${saved}.</b> You can still change it until your first entry.${live() ? screen : ""}`;
+  if (planned()) return `<b>${sentence(savedAt())}.</b> You can still change it until your first entry.`;
   return `<b>No plan yet today.</b>${!plan.rows.length ? "" : ` The numbers are ${{yesterday: "from yesterday's plan", last: `from the plan of ${esc(plan.last_day)}`}[plan.source] || "those in your rules"}.`}`;
 }
 
@@ -437,7 +449,7 @@ function barText() {
 // ---- drawing. While the trader types, nodes are updated and never rebuilt, so the cursor and a press are not lost
 const put = (node, html) => { if (node.drawn !== html) node.innerHTML = node.drawn = html; };
 function update() {
-  put($("sub"), timed(phrase()));
+  put($("sub"), timed(phrase() + until() + toScreen()));
   if (at === "numbers") for (const r of plan.rows) {
     const row = document.querySelector(`[data-row="${CSS.escape(r.key)}"]`), s = status(r), small = row.querySelector("small");
     small.className = s.look || "";
@@ -627,7 +639,7 @@ async function save(start) {
   if (start) { location.href = "../dashboard/"; return; }
   if (r.applied === false) {  // it waits for the recorder: the server does not show it yet
     base = sent;
-    if (r.at_ms) plan.saved_ms = r.at_ms;
+    if (r.at_ms) { plan.saved_ms = r.at_ms; plan.first_saved_ms ??= r.at_ms; }
     if (record) plan.recording = true;
     said = `<b>${esc(r.message)}</b>`;
     return draw();

@@ -389,14 +389,25 @@ def alert_row(
     }
 
 
-def first_fill_ms(log_path: Path) -> int | None:
-    """PC time of the day's first fill in the raw log, or None: whether the plan is still free."""
+def first_entry_ms(log_path: Path) -> int | None:
+    """PC time of the fill that tells of the day's first entry in the raw log, or None: whether the
+    plan is still free. Closing a trade held over midnight, or adding to it, is no entry (D166)."""
     from ..rebuild import _Builder
 
     if not log_path.is_file():
         return None
     builder = _Builder()
+    goes_on = None  # the recorder ran through midnight: a trade of unknown entry is an older one
+    looked = 0  # trades looked at
     last = 0  # PC time of the last frame read: a fill still in the pending batch came by then
+
+    def entered() -> bool:
+        nonlocal looked
+        if not builder.fills or len(builder.trades) == looked:
+            return False
+        new, looked = builder.trades[looked:], len(builder.trades)
+        return any(not t.carried and (t.entry_known or not goes_on) for t in new)
+
     with open_log(log_path) as fh:
         for line in fh:
             if b'"src":"market"' in line:
@@ -407,12 +418,15 @@ def first_fill_ms(log_path: Path) -> int | None:
                 continue
             if not isinstance(rec, dict):
                 continue
+            if goes_on is None:
+                frame = rec.get("frame")
+                goes_on = isinstance(frame, dict) and frame.get("type") == "rotate"
             builder.feed(rec)
             last = int(rec.get("recv_ms") or last)
-            if builder.fills:
+            if entered():
                 return last
     builder.flush()
-    return last if builder.fills else None
+    return last if entered() else None
 
 
 # --------------------------------------------------------------------------- the form
@@ -542,7 +556,7 @@ def page_state(
 ) -> dict[str, Any]:
     """What the plan page shows of a trading day, the same in the program, on the website and in
     the demo. path: the day's plan file; last: the last earlier plan; first_ms: PC time of the
-    first fill; close: the press or the limit that ended the day (`presses.day_close`)."""
+    first entry; close: the press or the limit that ended the day (`presses.day_close`)."""
     versions, none = read_plans(path), no_session(path)
     today = versions[-1] if versions else None
     last = None if today is not None else last
@@ -564,8 +578,9 @@ def page_state(
         "source": source,
         "last_day": last["day"] if last else None,
         "saved_ms": today["recv_ms"] if today else None,
+        "first_saved_ms": versions[0]["recv_ms"] if versions else None,
         "entered": entered,
-        "first_fill_ms": first_ms or None,
+        "first_entry_ms": first_ms or None,
         "no_session_ms": none["recv_ms"] if none else None,
         "closed_ms": close["recv_ms"] if close else None,  # from then on the plan is read only
         "closed_by_limit": bool(close and close.get("by")),

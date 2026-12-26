@@ -867,6 +867,28 @@ def test_the_pc_pages_have_no_website_navigation():
     assert 'class="tb-sitenav"' not in session_page(None)
 
 
+def test_the_session_screen_knows_that_yesterdays_plan_has_ended(own):
+    """D166: a plan and a session belong to one trading day, which ends at midnight in New York."""
+    from blackbox.alerts.plan import save
+    from blackbox.inbox import VIEW_FILE
+
+    a, folder = recording(own, "a@example.com")
+    now = int(time.time() * 1000)
+    view = {"written_ms": now, "day": today(), "trades": [], "positions": [], "status": {}}
+    (folder / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
+    prices = lambda: a.get("/my/api/view").json()["prices"]  # noqa: E731
+    got = prices()
+    assert (got["planned"], got["entered"]) == (False, False)
+    assert got["before"] == {"plan": False, "session": False}
+    midnight = trading_day_start_ms(date.fromisoformat(today()))
+    assert got["day_start_ms"] == midnight
+    save(folder, {"rules": {}, "state": {}}, midnight - 1000)  # the evening before, for that day
+    got = prices()
+    assert got["planned"] is False and got["before"] == {"plan": True, "session": False}
+    assert mypost(a, "plan/save", {"rules": {}, "record": False}).json()["ok"]
+    assert prices()["planned"] is True
+
+
 def test_start_session_with_markets_is_the_traders_own(own):
     """Stage H4 part C3 (D76): "Start session" queues the day plan and the session's markets."""
     from blackbox.session_markets import session_now, write_markets
@@ -966,11 +988,13 @@ def test_the_day_plan_comes_first_until_the_day_has_one(own):
 
     # an entry today: the session screen is never kept waiting
     now = int(time.time() * 1000)
-    view = {"written_ms": now, "day": today(), "fills": 1, "positions": [], "status": {}}
+    view = {"written_ms": now, "day": today(), "positions": [], "status": {}}
+    view["trades"] = [{"carried": True}, {"carried": False}]
     (folder_a / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
     got = a.get("/my/api/view").json()
     assert got["plan_first"] is False and not first(a)
-    view["fills"] = 0
+    assert got["prices"]["entered"] is True
+    view["trades"] = [{"carried": True}]  # yesterday's trade closed after midnight is no entry
     (folder_a / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
     assert a.get("/my/api/view").json()["plan_first"] is True
 

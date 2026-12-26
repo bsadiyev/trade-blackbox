@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — The day plan says until when it holds
+- Plan: the line under the title says when the trading day ends, by the trader's own clock: "This plan ends with the trading
+  day, Sat, Dec 26 at 10:00 your time." (D166). It names the first time the plan was saved and the last change; it had only
+  the last one.
+- Closing a trade held over midnight in New York, or adding to it, no longer counts as the first entry of the new day. Until
+  an entry of its own the plan is free: its numbers can be changed both ways, the website offers "Start session" and opens
+  the plan first.
+- Website, session screen: in a new trading day without a plan the blue line says that yesterday's plan and session have
+  ended, and when the new day began.
+- Website, session screen: the advice to start a session names the button the plan page has, "Save the plan" after an entry
+  without a plan. Under "Trades today" it is not given while the session is on or after the day is ended.
+
 ### 2026-12-26 — A trade closed for a Trader Lockout says "lockout"
 - A trade the firm closed itself as the trader turned on a Trader Lockout has the exit reason "lockout" in the day report, on
   the session screen and in `trades_<day>.csv` (`LOCKOUT`). It said "manual, no stop", with a fraction of a second without a

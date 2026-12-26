@@ -167,7 +167,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   last plan within the ceiling, else the rules, each number with its unit and range as on the Rules page), the first
   fill, "No session today" and the end of the day. The website adds the markets. The page posts `/api/plan/save` (with
   `record` it also starts recording, on the website the session) and `/api/plan/no-session` with the state answers.
-  `plan.check` refuses a value looser than the ceiling, or after the first fill looser than the plan in force or a
+  `plan.check` refuses a value looser than the ceiling, or after the day's first entry looser than the plan in force or a
   moved start; `plan.save` appends the version to `plan_<day>.jsonl`. After the end of the day a save is refused (409). `/api/record/start` answers `need_plan` on
   the first start of a trading day while the switch is on, and the app page opens `/plan/`. The session screen
   links back to it (the link of "Plan" in the card "Today": "Set today's plan", "Change", after the first entry "Make

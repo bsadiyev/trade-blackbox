@@ -438,7 +438,7 @@ class Demo:
         """The rules the replay runs with: the plan may match them or be stricter."""
         return [s for s in self.alerts.settings.rules if s.settings["enabled"]]
 
-    def _first_fill_ms(self) -> int | None:
+    def _first_entry_ms(self) -> int | None:
         return next((r["recv_ms"] for r in self.day.records[: self.next] if _is_fill(r)), None)
 
     def plan_state(self, mono: float) -> dict[str, Any]:
@@ -447,7 +447,7 @@ class Demo:
         with self.lock:
             self._now(mono)
             day, path = date.fromisoformat(self.day.day), plan_path(self.data, self.day.day)
-            first_ms, locked = self._first_fill_ms(), self.alerts.settings.locked
+            first_ms, locked = self._first_entry_ms(), self.alerts.settings.locked
             return {
                 **page_state(self._ceiling(), locked, day, path, None, first_ms, self._close()),
                 "enabled": True,
@@ -472,7 +472,7 @@ class Demo:
                 return 409, {"ok": False, "message": "The day is ended."}
             versions = read_plans(plan_path(self.data, self.day.day))
             latest = versions[-1] if versions else None
-            entered = self._first_fill_ms() is not None
+            entered = self._first_entry_ms() is not None
             locked = self.alerts.settings.locked
             plan, errors = check(self._ceiling(), body, latest, entered, locked)
             if errors:
