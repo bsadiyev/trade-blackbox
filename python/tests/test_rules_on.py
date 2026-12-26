@@ -21,7 +21,7 @@ from blackbox.alerts import parse, replay, write_alerts
 from blackbox.alerts.editor import form_data, form_schema, silent_sounds
 from blackbox.alerts.engine import TEMPLATES
 from blackbox.alerts.live import read_alert_file, read_alert_rows, rules_view
-from blackbox.alerts.lock import lock_for_day
+from blackbox.alerts.lock import lock_for_day, settings_from_record
 from blackbox.alerts.signals import KINDS, kind_of
 from blackbox.breaks import can_break, is_break
 from blackbox.checkout import facts
@@ -340,7 +340,7 @@ def test_an_entry_after_the_day_is_a_rule_break_without_any_rule(tmp_path):
     view, report = shown(tmp_path, three(), NONE, until=12 * MIN + 30 * S, closed=CLOSED)
     sig, (tile,) = view["session"]["signal"], view["session"]["accounts"]
     assert sig["phrase"] == "Entry after you ended the day."
-    assert (sig["level"], tile["level"]) == ("pause", "pause")  # it was off: amber
+    assert (sig["level"], tile["level"]) == ("violation", "violation")  # off, and red
     assert figures(view) == [("Rule breaks today", "1", None)]
     assert report["accounts"][0]["breaks"] == 1
     red = rules(day_closed={})
@@ -440,10 +440,12 @@ def test_an_older_file_is_read_as_on_and_nothing_was_loosened(tmp_path, table, l
     """What the settings of the day said before the update is no change of the trader's."""
     new = parse({**OFF, "rules": {"day_closed": table}})
     (rule,) = [r for r in new.rules if r.name == "day_closed"]
-    assert rule.settings["enabled"] is True and rule.settings["severity"] == level
+    assert rule.settings["enabled"] is True and rule.settings["severity"] == "violation"
     before = parse(OFF)
     old = record(T0, before, first=True)  # as the version before this one wrote it
     old["frame"]["effective"]["rules"]["day_closed"]["params"] |= table
+    then = settings_from_record(old["frame"]["effective"])  # the recorded day stays as it was
+    assert [r.settings["severity"] for r in then.rules if r.name == "day_closed"] == [level]
     log = tmp_path / f"events_{DAY}.jsonl"
     log.write_text(json.dumps(old) + "\n", encoding="utf-8")
     effective, change = lock_for_day(new, log)
@@ -461,7 +463,7 @@ def test_live_the_rule_reports_with_every_rule_off(tmp_path):
     run_live(live, clock, day(long_trade(30 * S, "a", 5 * S), end=60 * S))
     live.close()
     assert [(a["code"], a["severity"]) for a in file_alerts(tmp_path)] == [
-        ("entry_after_close", "pause")
+        ("entry_after_close", "violation")
     ]
 
 

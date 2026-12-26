@@ -230,7 +230,8 @@ def test_day_without_a_frame_since_midnight_leaves_the_old_file(tmp_path):
     assert "no trades" in box.sent[0][1]  # the summary comes on a day without trades too
     old = [r["frame"]["type"] for r in read_log(log_file(tmp_path, DAY1))]
     new = [r["frame"]["type"] for r in read_log(log_file(tmp_path, DAY2))]
-    assert (old, new) == (["unattended", "rotate"], ["rotate", "unattended", "later"])
+    assert old == ["unattended", "rotate"]
+    assert new == ["rotate", "unattended", "midnight", "later"]
 
 
 # --------------------------------------------------------------------------- trouble
@@ -342,9 +343,10 @@ def test_one_recipient_that_fails_does_not_hold_the_other(tmp_path):
 # --------------------------------------------------------------------------- inside `record`
 
 
-def test_record_runs_through_midnight_unattended(tmp_path):
+def test_record_runs_through_midnight_unattended(tmp_path, monkeypatch):
     """The whole of it: a day ends while recording, the rules of the new day come into force, the
-    old day is closed, recording goes on, and no risk snapshot is read."""
+    old day is closed, recording goes on. The account that holds a position is read once (D168)."""
+    monkeypatch.setattr("blackbox.risk_poll.AFTER_MIDNIGHT_S", 0.05)
     toml = tmp_path / "alerts.toml"
     toml.write_text("[rules.no_stop]\nalert_sec = 60\n", encoding="utf-8")
     data = tmp_path / "data"
@@ -395,7 +397,7 @@ def test_record_runs_through_midnight_unattended(tmp_path):
         return [r["path"] for r in rest.requests]
 
     paths = asyncio.run(go())
-    assert "/v1/accounts/acc_1" not in paths and "/v1/accounts" in paths
+    assert paths.count("/v1/accounts/acc_1") == 1 and "/v1/accounts" in paths
     assert "1 still open" in box.sent[0][1]
 
     old, new = (list(read_log(log_file(data, d))) for d in (DAY1, DAY2))

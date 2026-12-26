@@ -132,7 +132,8 @@ python -m blackbox record --market binance:BTCUSDT
   a `rotate` line closes the old file and opens the new one. Restarting on the same day appends to the same file.
 - The console shows one line per connect, disconnect and start-up REST call. It never shows frame contents,
   account ids or the key.
-- Account risk snapshots (`GET /v1/accounts/{id}`) are read after start-up and after each position change. They
+- Account risk snapshots (`GET /v1/accounts/{id}`) are read after start-up, after each position change and, for an account
+  with a position, half a minute after midnight in New York. They
   print nothing while they succeed; a failure prints `REST GET /accounts/{id}: HTTP …`.
 - The firm limits `GET` requests per hour (60 sandbox, 120 live, all your default keys together). The recorder keeps
   its snapshots below it: `risk snapshots: hourly request limit, next in N min` means only the snapshots wait.
@@ -154,7 +155,7 @@ python -m blackbox rebuild --day 2026-12-02
   also while `record` is running (it reads what is written so far). Rerunning overwrites these files.
 - `--file PATH` rebuilds any log, also a `.jsonl.gz` one; `--out DIR` writes elsewhere.
 - A trade held across New York midnight is whole on the day it closed, if recording ran through midnight. Keep the log
-  of the day before in the same folder.
+  of the day before in the same folder. The screens add the part made since midnight, which the day's money limit counts.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
 - Then it prints the day summary, from the same rows as the CSV. Example:
   ```text
@@ -196,7 +197,8 @@ or the app. On a Linux server it runs as a service: [server.md](server.md).
   could not be closed. With the whole connection down one message comes afterwards, with the time it lasted.
 - When the key is refused, recording stops with exit code 3. Whatever starts the program must not restart it then.
 - `alerts.toml` is read again at New York midnight, so a looser rule applies from the new day without a restart.
-- Stopping does not close the day: start it again and it goes on. No account risk snapshots are read.
+- Stopping does not close the day: start it again and it goes on. An account risk
+  snapshot is read only after midnight in New York, one for each account with a position.
 - Not together with `--dashboard` or `--no-rebuild`.
 
 ### Alerts over a recorded day
@@ -368,7 +370,7 @@ python -m blackbox app
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "End the day" once more. There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
-  is reported as a rule break (`[rules.day_closed]`: always on, `severity` is `pause` or `violation`, D161). It is a note on
+  is reported as a rule break (`[rules.day_closed]`: always on and red, D161 and D168). It is a note on
   this PC: nothing is sent to the firm, and the terminal still lets you trade. After a rule break the ended day is not green: the signal says how many rule breaks
   the day had (D97).
 - Check-out: the button on the ended day, or "check-out" beside a day report on the app page. It shows the facts of

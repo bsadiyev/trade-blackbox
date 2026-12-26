@@ -151,9 +151,10 @@ def test_a_position_without_a_known_field_is_not_guessed(name):
 
 
 def test_a_position_of_an_earlier_day_is_not_judged():
-    """As one held over midnight (D62): in the day's table from its first fill of the day."""
+    """In the day's table while it is open (D168), and by the same number once it is closed."""
     records = back(held(-24 * 3600 * S))
-    assert rebuild(records).trades == []
+    (trade,) = rebuild(records).trades
+    assert (trade.no, trade.carried, trade.over_midnight) == (1, True, False)
     assert replay([*records, heartbeat(400 * S)], parse({})) == []
     (row,) = rows([*records, fill(5, 90 * S, "o2", "sell", 1.0, 104.0, "flat", 0.0, pnl=4.0)])
     assert row["trade_no"] == "1" and row["trading_day"] != DAY

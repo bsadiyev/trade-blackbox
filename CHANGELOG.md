@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — A position held over midnight in New York is watched on
+- A position that is open at midnight in New York stays on the session screen from the first second of the new day. It came
+  back only with its next fill, and until then the screen was calm, also without a stop (D168).
+- Its stop, its size and its adds are judged by the rules and the plan of the day it was opened on, until it is closed. Every
+  new entry, in any market and on any account, goes by the new day. Adding to it after a day you had ended is a rule break.
+- The new day's limits in dollars and R count only what the held trade made or lost since midnight, as the firm's daily loss
+  does. The trade stays whole in the lists, with that part beside it: "−$5.47 since midnight NY". When there is no price of
+  midnight the part is not counted, and the screens say so.
+- The session screen, the check-out and the day report count the same trades: a held one is named apart, "1 held over
+  midnight".
+- When recording began only after midnight, no rule can watch a position from before: without a stop the screen says so in
+  amber and no longer "In order".
+- After a restart the alerts of a day with a held trade, and a session that began two days before, are what they were live.
+- "Entry after you ended the day" is always red. The choice of amber is gone from Rules; recorded days keep their color.
+- Plan says that a position held past the end of the day stays under the plan of the day it was opened on.
+- The log has a `midnight` line with the open positions and the last prices, and an account with a position is read once, half
+  a minute after midnight, also on the website: to compare with the firm's daily loss floor.
+
 ### 2026-12-26 — Program: the key is checked before recording starts
 - **Start recording** first asks the firm whether it accepts the key (D167). A refused key starts nothing and asks for no day
   plan: the Session tab says at once that the firm refused the key and that a new one goes into Settings. The plan came

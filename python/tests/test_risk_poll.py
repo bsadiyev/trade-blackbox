@@ -89,6 +89,23 @@ def test_one_read_per_account_after_snapshot_end_then_quiet_without_positions():
     assert poller.next_read() == (None, None)
 
 
+def test_after_midnight_only_the_accounts_with_a_position_are_read():
+    """D168: once each, in turn. Fed by the log alone, as `record --unattended` does."""
+    poller, rest, clock, _ = make()
+    line = {
+        "type": "midnight",
+        "prices": {},
+        "open": [["acc_1", "a"], ["acc_1", "b"], ["acc_2", "a"]],
+    }
+    poller.on_record({"src": "meta", "frame": {"type": "rotate"}})
+    assert poller.next_read() == (None, None)
+    poller.on_record({"src": "meta", "frame": line})
+    begun = clock.t
+    assert (step(poller, clock), step(poller, clock)) == ("acc_1", "acc_2")
+    assert clock.t == begun + 30.0
+    assert poller.next_read() == (None, None) and len(rest.paths) == 2
+
+
 def test_position_event_reads_after_one_second_and_an_open_position_is_not_polled():
     poller, rest, clock, _ = make()
     poller.handle_frame(snapshot("acc_1", positions=[{"id": "pos_9"}]))

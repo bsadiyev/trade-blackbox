@@ -154,7 +154,8 @@ def test_held_over_two_midnights_without_a_fill_in_between(tmp_path):
     assert [p.name for p in logs_before(log_file(tmp_path, DAY3))] == [
         f"events_{d}.jsonl" for d in (DAY1, DAY2)
     ]
-    assert rows(tmp_path, DAY2) == []  # nothing happened to it that day
+    (held,) = rows(tmp_path, DAY2)  # open all day: it is in the day's table (D168)
+    assert held["entry_order_id"] == "b1" and held["incomplete"] == "open"
     (trade,) = rows(tmp_path, DAY3)
     assert trade["entry_order_id"] == "b1" and float(trade["mae_usd"]) == pytest.approx(10.0)
 

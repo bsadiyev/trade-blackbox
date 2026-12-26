@@ -69,7 +69,8 @@ def _rotation(tmp_path, old: date, new: date, utc_hour: int):
     )
     rotate = {"type": "rotate", "from_day": old.isoformat(), "to_day": new.isoformat()}
     assert [ln["frame"] for ln in old_lines] == [{"n": 1}, rotate]
-    assert [ln["frame"] for ln in new_lines] == [rotate, {"n": 2}]
+    midnight = {"type": "midnight", "prices": {}, "open": []}
+    assert [ln["frame"] for ln in new_lines] == [rotate, midnight, {"n": 2}]
     assert new_lines[0]["src"] == "meta" and new_lines[0]["recv_ms"] == boundary
 
 

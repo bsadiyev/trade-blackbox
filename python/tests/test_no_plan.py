@@ -183,7 +183,7 @@ def test_the_setting_opens_every_new_day_file(tmp_path):
     path = log.path
     log.close()
     kinds = [r["frame"]["type"] for r in read_log(path)]
-    assert kinds == ["rotate", "day_plan", "heartbeat"]  # before anything of the new day
+    assert kinds == ["rotate", "day_plan", "midnight", "heartbeat"]  # before the first frame
 
 
 def test_what_the_file_says_wins_over_the_default(tmp_path):

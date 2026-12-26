@@ -637,7 +637,9 @@ const lateAdvice = p => !p || p.closed ? "" : p.on ? (p.markets || []).length ? 
 function trades() {
   const a = alone(), rows = (a || view.session).trades;
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}${lateAdvice(view.prices)}</p>` : "";
-  draw($("trades"), `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
+  const past = rows.filter(t => t.held).length, own = rows.length - past;  // opened before midnight: in the list, not in the count
+  const counted = (own ? ` · ${own}` : "") + (past ? ` · ${past} held over midnight` : "");
+  draw($("trades"), `<h2 class="tb-sec">Trades today${counted}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)
     const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");

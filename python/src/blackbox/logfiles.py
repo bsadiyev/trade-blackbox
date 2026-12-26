@@ -55,6 +55,15 @@ def log_file(data_dir: Path, day: date | str) -> Path:
     return packed if not plain.is_file() and packed.is_file() else plain
 
 
+def log_day(path: Path) -> str | None:
+    """The trading day in the name of a log, `events_<day>.jsonl`; None for another name."""
+    day = path.name.split(".")[0].removeprefix("events_")
+    try:
+        return date.fromisoformat(day).isoformat()
+    except ValueError:
+        return None
+
+
 def packed_path(plain: Path) -> Path:
     return plain.with_name(plain.name + ".gz")
 

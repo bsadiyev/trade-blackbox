@@ -285,6 +285,11 @@ Not a fixture yet: risk snapshots with an open position come from scenario 2.
 ## Rules and fees — doc, 2026-11-24
 
 - Daily loss: measured from start-of-day equity at **midnight America/New_York** (04:00 UTC in EDT, 05:00 UTC in EST).
+- Daily loss, read again 2026-12-26 (docs.myfundedperpetuals.com: challenges and rules, elite and direct accounts, trading
+  settings, payouts): 3% of the starting balance on Select, Prime, Signature and Elite 3% DLL; none on Elite No DLL and
+  Direct. The reference is the equity with open P&L at midnight New York, and reaching the floor fails the account. A swap
+  fee charged at that moment belongs to the day that ends; a withdrawal is no daily loss. The sandbox account of 2026-12-19
+  had 4%, so the percentage is read and never assumed.
 - Max drawdown: **static** floor (starting balance minus allowance), not trailing.
 - Loss rules use equity including open P&L, checked whenever the valuation price moves.
   Binance, Bybit, Hyperliquid positions valued at the **order book midpoint**.
@@ -533,7 +538,9 @@ Fixture `btc_2026-12-19.jsonl.gz`. The fixtures of 2026-12-02 and 2026-12-05 do 
 ## Open questions
 
 17. `risk_limits` (2026-12-24): does a stream that stays open get the new `daily_loss_floor` after midnight in New York,
-    and is the field there on live? Check on recorded days before anything relies on it.
+    and is the field there on live? Check on recorded days before anything relies on it. Since 2026-12-26 an account that
+    holds a position is read once after midnight (D168): compare `risk.daily_loss_floor` with the balance and the position
+    at the prices of the `midnight` line.
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
 2. ~~Stream fill id vs REST item id~~ — closed 2026-12-03: stream `fill.id` = `fill.order_id` = REST item `id`

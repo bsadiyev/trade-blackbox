@@ -68,7 +68,8 @@ async def record(
     clock: Callable[[], int] = now_ms,
 ) -> int:
     """Record until cancelled (Ctrl+C) or until the key is refused. Returns the exit code.
-    `unattended` (stage H2, D63): closes finished days and reports trouble; no risk snapshots.
+    `unattended` (stage H2, D63): closes finished days and reports trouble; risk snapshots only
+    after midnight.
     `companion` (stage H4 part C1, D75): the inputs and the day view of the website's screens.
     `prices` (stage H4 part C3, D76): the markets change while recording, by the session and the
     open positions (`prices.py`); `markets` is then ignored.
@@ -242,25 +243,24 @@ async def record(
         fills_task = asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills")
         for_a_while(fills_task)
 
-    # Unattended: no risk snapshots. Nothing reads them yet, and a server and a PC recording the
-    # same trader share the firm's hourly limit of GET requests (D60, D63).
-    risk = None
-    if unattended is None:
-        risk = RiskPoller(rest, hourly_cap=HOURLY_CAP[env], status=status)
+    # Unattended: one risk snapshot after midnight for an account with a position (D168) and no
+    # other. A server and a PC recording the same trader share the firm's hourly limit of GET
+    # requests (D60, D63).
+    risk = RiskPoller(rest, hourly_cap=HOURLY_CAP[env], status=status)
+    listeners.append(risk.on_record)
     account = AccountStream(
         endpoints.account_stream,
         api_key,
         log,
         on_snapshot_end=on_snapshot_end,
-        on_frame=risk.handle_frame if risk is not None else unattended.on_frame,
+        on_frame=risk.handle_frame if unattended is None else unattended.on_frame,
         status=status,
         sleep=sleep,
         heard=heard,
     )
     account_task = asyncio.create_task(account.run(), name="account-stream")
     tasks.append(account_task)
-    if risk is not None:
-        tasks.append(asyncio.create_task(risk.run(), name="risk-snapshots"))
+    tasks.append(asyncio.create_task(risk.run(), name="risk-snapshots"))
     if unattended is not None:
         tasks.append(asyncio.create_task(unattended.run(log), name="unattended"))
     if alerts is not None:

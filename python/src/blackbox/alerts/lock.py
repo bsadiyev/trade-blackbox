@@ -212,7 +212,7 @@ def settings_from_record(effective: dict[str, Any]) -> Settings | None:
             data["telegram"] = effective["telegram"]
         if "lock" in effective:  # records before D105 have none: the lock was always on
             data["lock"] = effective["lock"]
-        return parse(data, "locked")
+        return parse(data, "locked", recorded=True)
     except (SettingsError, KeyError, TypeError, AttributeError):
         return None
 

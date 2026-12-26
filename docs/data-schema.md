@@ -66,7 +66,7 @@ exact spelling; only line breaks are replaced by spaces. A frame that is not val
 string; a binary frame that is not UTF-8 as `{"binary_base64": "..."}`.
 
 REST frames: `path` is the request path with query (`/v1/fills?account_id=…&limit=100`,
-`/v1/accounts/<account id>` for risk snapshots, D25; `/v1/markets?venues=all` at start and after each New
+`/v1/accounts/<account id>` for risk snapshots, D25 and D168; `/v1/markets?venues=all` at start and after each New
 York midnight, the market list with size steps and minimums, D54), `body` is the
 response body's original text (a JSON string if it is not JSON). On a network error there is no response:
 `status` is `null` and `error` holds the error instead of `body`. Request headers are never logged.
@@ -89,6 +89,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `market_volume` | `markets` (how many volumes came), `error` (why the read ended early, or null) | After each such read |
 | `price_file` | `part` (the `<NN>` of the file) | A price file is opened, before its first price (D128). A reader that finds this line and no such file knows that the prices are gone |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
+| `midnight` | `prices` (by `provider\|stream name`: `price` and its server `time`, the last one before midnight and at most 60 s old), `open` (list of [account id, market id]) | At the top of a day file opened at New York midnight, after the `rotate` and the lines repeated there (D168): the positions held into the day and the prices they are counted from. Not there when the recorder started after midnight or was of an older version |
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
 | `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day, or no trade recorded so far, D140), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) and `new_day: true` (D156) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
@@ -199,13 +200,18 @@ Definitions:
   without partial exits).
 - **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with
   `rotate`): the day of the entry lists it as `open`. The day it closes lists it whole, entry, fees, MAE/MFE and risk
-  included, with `trading_day` of its entry; its result counts on that day. A day in between lists it only if it had a
-  fill then. `fills_<day>.csv` holds the fills of its own day only. `trade_no` starts from 1 every day, in the order of
-  the first fill of that day. `rebuild` needs the logs back to the entry (up to 14 days) in the same folder.
+  included, with `trading_day` of its entry; its result counts on that day. A day in between lists it as `open` too.
+  `fills_<day>.csv` holds the fills of its own day only. `trade_no` starts from 1 every day: first the trades held into
+  the day, in the order of their entries, then those of the day by their first fill. In a log without the `midnight` line
+  a held trade is numbered by its first fill of the day, or last when it had none. `rebuild` needs the logs back to the entry (up to 14 days) in the same folder.
 - Known limits: if the recorder was stopped at midnight, nothing is joined and the new day's part is flagged
-  `restart`. A position held through a whole day without a fill is not in that day's table. The live session screen
-  still shows only the new day's part; the report has the whole trade. Alert rules do not judge a trade opened on an
-  earlier trading day.
+  `restart`.
+- **The rules on such a trade** (D168): its stop, its size and its adds are judged by the rules and the plan of the day it
+  was opened on until it is closed, and an alert stands in the file of the day it happens. To the new day it brings no
+  trade, no loss and no entry, only money: the part of its result made since midnight, `net result − (net result of what
+  was closed before midnight + the open part at the price of midnight)`, counts towards the day's limits in USD and R when
+  the trade closes. Without a price in the `midnight` line, or with a part of the trade not recorded, that part is not
+  counted and the screens say that it is not known. A trade in a log without the line is not judged.
 
 ## Alerts: `alerts_<day>.jsonl`
 
@@ -340,7 +346,7 @@ state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`,
 `cross_account` — `other_account`, `state` (`pause` or `limit`), `other_rule`, `left_sec` (pause only).
 Stage 10b: `risk_zone` — `result`, `threshold`; `scheduled_break` — `countdown_sec`, `after_min`;
 `entry_in_break` — `left_sec`. A `scheduled_break` alert is a pause with a countdown, so it is noted in the day
-context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation` by default, or a `pause`; it is always
+context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation` (D168; a day recorded before may have a `pause`); it is always
 on (D161), and a file with `enabled = false` or `info` is read as `pause`. Both its codes carry `after_sec`, the time since the
 close. `after_violations` (D57) is a `violation`, off by default:
 `violations_before`, `after_limit`.

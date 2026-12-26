@@ -38,7 +38,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   Network errors retry within 5 s, so a short outage can still resume; server refusals back off up to 30 s.
 - At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.
 - Reads account risk snapshots, `GET /v1/accounts/{id}`, into the log (stage 3, `risk_poll.py`, D25):
-  after each `snapshot_end` and ~1 s after a `position` event, never periodically (D60);
+  after each `snapshot_end` and ~1 s after a `position` event, never periodically (D60), and half a minute after New York
+  midnight for each account with a position (D168), which is the only one `--unattended` reads;
   ≥ 6 s apart per account, ≤ 20 per minute. It watches account frames through a read-only callback and never
   parses the responses.
 - `GetBudget` (`rest.py`, D60) counts every `GET` of the run over the rolling hour and holds the pause after a `429`.
@@ -86,6 +87,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - Across New York midnight (D62) `rebuild_log` first feeds the builder the earlier logs back to the entry of a trade
   still open then. At the `rotate` marker the tables start empty and the open trades, their stops and prices go on.
   The live alert engine passes the same marker, so its trade and account numbers match the new day's table.
+- `RawLog` writes a `midnight` line at the top of the new file (`midnight.py`, D168): the open positions and the last
+  price of each market. The engine keeps the day a held trade was opened on (`Engine.earlier`) until its last trade is
+  closed, and that day's rules judge it. After a restart or in a replay `alerts/held.py` reads the days before again, with
+  their own settings, plans and presses, and hands the open trades over.
 - Frames with the same server `time` are one action (a batch: fill, order, brackets, position, balance).
   Stops and risk are evaluated at the end of each batch, so a stop resized after an add is never seen
   half-way. All times are the server's (D24).
