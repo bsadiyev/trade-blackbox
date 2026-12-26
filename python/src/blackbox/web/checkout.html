@@ -100,6 +100,7 @@
 <footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
+<script src="__BLACKBOX_ASSETS__wire.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -197,18 +198,10 @@ async function save() {
   if (busy || !out) return;
   busy = true;
   const sent = {irritation, note: $("note").value};
-  let r;
-  try {
-    const res = await fetch("../api/checkout/save", {method: "POST", cache: "no-store",
-      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
-      body: JSON.stringify({day: out.day, irritation: sent.irritation, note: sent.note || null})});
-    r = await res.json();
-  } catch (e) {
-    r = {ok: false, message: out.site ? "The website does not answer. Your answers are still on this page: try again." : "The program does not answer: is its window still open?"};
-  }
+  const r = await TbWire.post("../api/checkout/save", {day: out.day, irritation: sent.irritation, note: sent.note || null});
   busy = false;
   if (r.ok) saved(r.at_ms, sent);
-  $("msg").textContent = r.ok ? "" : r.message;
+  $("msg").textContent = r.ok ? "" : `${r.message} Your answers are still on this page.`;
 }
 
 // beside the button, where the eye is after the press; gone again when an answer changes
@@ -238,7 +231,7 @@ async function load() {
   try {
     const r = await fetch("../api/checkout" + (day ? "?day=" + encodeURIComponent(day) : ""), {cache: "no-store"});
     const data = await r.json();
-    if (!r.ok) { $("noneText").textContent = data.message; $("none").hidden = false; return; }
+    if (!r.ok) { $("noneText").textContent = data.message || data.error || TbWire.NO_ANSWER; $("none").hidden = false; return; }
     out = data;
   } catch (e) {
     $("noneText").textContent = document.querySelector(".tb-sitenav") ? "The check-out did not load. Reload the page." : "The check-out did not load: open this page from the app page.";
@@ -247,8 +240,7 @@ async function load() {
   } finally {
     $("stripes").classList.remove("is-loading");
   }
-  $("rec").classList.toggle("is-off", !out.recording);
-  $("rec").querySelector(".rec-label").textContent = location.pathname.startsWith("/demo/") ? "DEMO" : out.recording ? "REC" : "OFF";
+  TbWire.light($("rec"), out.recording ? "on" : "off");
   if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
   if (out.site) $("stored").textContent = out.stored || "Kept with this demo replay.";
   kept.line = esc($("stored").textContent);
@@ -279,6 +271,7 @@ let skew = 0;
 setInterval(() => { $("clock").textContent = `${clockAt(Date.now() + skew)} NY`; }, 1000);
 $("clock").textContent = `${clockAt(Date.now())} NY`;
 load();
+TbWire.lamp($("rec"), "../api/state");
 </script>
 </body>
 </html>

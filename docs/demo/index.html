@@ -165,6 +165,38 @@ function noSession(p) {
     : "<b>No session started</b><span>") + `${start}${p.entered ? "" : " Without it they start a few seconds after your first entry."}</span>`;
 }
 
+// ---- the figures on the screen are old (D170). lost: "" or why: "link", no answer; "late", the recorder runs and
+// writes the screen nothing new; "off", it does not run. One missed answer moves nothing: the lamp says it at once, the
+// strip and the large signal once the figures are as old as the website lets them be
+let lost = "";
+const OLD_SEC = 10, own = location.pathname.startsWith("/my/");
+const old = () => !!lost && (lost !== "link" || !view || elapsed() >= OLD_SEC);
+const BEHIND = {
+  link: ["No connection", own ? "The page tries again by itself. Whether the recording runs is not known here."
+    : location.pathname.startsWith("/demo/") ? "The page tries again by itself." : "The program does not answer: is its window still open?"],
+  late: ["The screen is behind", "The recorder runs, but the page gets nothing new from it. It tries again by itself."],
+  off: ["Not recording", 'The recorder on the server is not running. <a href="../">Overview</a> says why.'],
+};
+function behind() {
+  const rec = $("rec"), strip = $("strip"), look = lost === "late" ? "is-gap" : "is-off", [title, text] = BEHIND[lost];
+  rec.classList.remove("is-gap", "is-off");
+  rec.classList.add(look);
+  rec.querySelector(".rec-label").textContent = lost === "link" ? "NO LINK" : lost === "late" ? "REC" : "OFF";
+  strip.className = `tb-strip ${look}`;
+  strip.hidden = !old();
+  const at = view ? ` · the figures are from <span class="m">${clockAt(view.now_ms)}</span> NY` : "";
+  if (!strip.hidden) put(strip, `<b>${title}${at}</b><span>${text}</span>`); else strip.was = null;
+}
+// no fresh view: what stands on the screen stays, but nothing of it says that all is well
+function lose(why) {
+  lost = why;
+  behind();
+  if (view && view.session) signal();
+}
+// nothing wrong was seen up to the last figures: that is not "In order" now. An alert, a pause or a limit stays
+const unsure = sig => !old() || sig.day_closed || !["ok", "rec"].includes(sig.level) ? sig
+  : {...sig, level: "rec", label: view.session.process_mode ? "Process mode · not up to date" : "Not up to date", phrase: "Your day so far", sub: []};
+
 // ---- casing: REC and the strip that says what is wrong with the recording
 function casing() {
   const st = view.status, rec = $("rec"), strip = $("strip");
@@ -173,6 +205,8 @@ function casing() {
   rec.querySelector(".rec-label").textContent = "REC";
   strip.hidden = true;
   strip.className = "tb-strip";
+  if (lost) return behind();
+  strip.was = null;
   if (embedded) return;  // the demo shows a moment, not a recorder
   if (view.demo && view.demo.ended) return;  // the site's demo: its banner says the day is over
   const age = st.account_age_sec == null ? null : st.account_age_sec + elapsed();
@@ -240,7 +274,7 @@ $("signal").addEventListener("click", (e) => { if (e.target.closest("#mute")) mu
 
 function signal() {
   if (holding) return;
-  const sig = view.session.signal, el = $("signal");
+  const sig = unsure(view.session.signal), el = $("signal");
   const focused = el.contains(document.activeElement) ? document.activeElement.id : "";
   // a closed day with rule breaks (D97): the calm layout in the colours of a pause
   const closedBroken = sig.day_closed && sig.level === "pause";
@@ -741,6 +775,7 @@ function render() {
 function busy(text) {
   const strip = $("strip");
   strip.className = "tb-strip is-off";
+  strip.was = null;
   strip.replaceChildren();
   const b = document.createElement("b");
   b.textContent = location.pathname.startsWith("/my/") ? "Not ready" : "Demo not started";
@@ -755,6 +790,7 @@ function busy(text) {
 function tick() {
   clock();
   if (!view || !view.session) return;
+  if (lost && $("strip").hidden && old()) { behind(); signal(); }
   const sig = view.session.signal;
   if (sig.level === "pause" && sig.pause) {
     const left = (sig.pause.end_ms - nowMs()) / 1000;
@@ -843,7 +879,7 @@ async function poll(again = true) {
   try {
     const r = await fetch("api/view", {cache: "no-store"});
     if (r.ok) {
-      view = await r.json(); received = Date.now();
+      view = await r.json(); received = Date.now(); lost = "";
       keepMute();
       // the website's own recording: a trading day with no plan, no session and no entry opens the plan first
       if (view.own && view.plan_first && !planOffered(view.day)) { location.replace("../plan/"); return; }
@@ -853,14 +889,16 @@ async function poll(again = true) {
       if (sounds && view.sound && view.sound.repeat) wait = 1000;  // a repeat ends soon after its cause
     }
     else if (r.status === 429 || r.status === 503) {
-      busy((await r.json()).error || "Try again in a minute.");
+      const said = await r.json();
+      if (own && (view || said.recording === false)) lose(said.recording === false ? "off" : "late");
+      else busy(said.error || "Try again in a minute.");
+      if (view || said.recording === false) $("stripes").classList.remove("is-loading");
       wait = location.pathname.startsWith("/my/") ? 3000 : 30000;  // the own recorder writes its view in seconds
     }
     else if (r.status === 401) { location.assign("/signin"); return; }  // the session has ended, as on a reload
     else throw new Error(String(r.status));  // no view: the old numbers must not stand under "REC"
   } catch (e) {
-    $("rec").classList.add("is-off");
-    $("rec").querySelector(".rec-label").textContent = "NO CONNECTION";
+    lose("link");
     $("stripes").classList.remove("is-loading");
   }
   // a hidden tab gets a timer of its own once a minute: with sounds the page asks a worker for the time

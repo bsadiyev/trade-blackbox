@@ -50,6 +50,7 @@ class _Status:
         self.running = False  # a `start` without a later `stop`
         self.last_recv: int | None = None
         self.last_account_recv: int | None = None
+        self.replay = False
         self.last_tick_recv: int | None = None
         self.market_down = False
         self.markets: list[str] = []
@@ -170,6 +171,7 @@ class _Status:
             "market_down": self.market_down,
             "markets": self.markets,
             "clock_offset_ms": self.offset(),
+            **({"replay": True} if self.replay else {}),
         }
 
 
@@ -363,12 +365,15 @@ def day_view(
     process_mode: bool = True,
     builder: _Builder | None = None,
     hide_accounts: bool = False,
+    replay: bool = False,
 ) -> dict[str, Any]:
     """Build the day view. `pc_now_ms` set = live dashboard; None = a report of a finished log.
     `alerts`: `read_alert_file` of `alerts_<day>.jsonl` (stage 7); None = no alert file that day.
     `presses`: `read_presses` of `presses_<day>.jsonl` (stage 10a); None = no presses file.
-    `builder`: `builder_for` the day's log, with the trades open across midnight (D62)."""
+    `builder`: `builder_for` the day's log, with the trades open across midnight (D62).
+    `replay`: the website's demo, where the end of the log is no recorder that stopped."""
     builder, status = _read(records, builder)
+    status.replay = replay
     return view_of(builder, status, day, pc_now_ms, alerts, presses, process_mode, hide_accounts)
 
 

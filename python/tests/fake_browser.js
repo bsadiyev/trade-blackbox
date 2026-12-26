@@ -26,6 +26,7 @@ class El {
   get lastElementChild() { return this.children.at(-1); }
   get lastChild() { return this.kids.at(-1); }
   append(...nodes) { for (const x of nodes) { if (x instanceof El) x.parent = this; this.kids.push(x); } }
+  prepend(...nodes) { for (const x of nodes) if (x instanceof El) x.parent = this; this.kids.unshift(...nodes); }
   replaceChildren(...nodes) { this.kids = []; this.append(...nodes); }
   replaceWith(node) { const at = this.parent.kids.indexOf(this); node.parent = this.parent; this.parent.kids[at] = node; }
   after(node) { node.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this) + 1, 0, node); }
@@ -51,6 +52,7 @@ const document = {
   createTextNode: (data) => ({data}),
   querySelector: () => null,
   querySelectorAll: () => [],
+  hidden: false,
   addEventListener() {},
   body: new El("body"),
   head: new El("head"),

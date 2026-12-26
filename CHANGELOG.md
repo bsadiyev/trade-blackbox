@@ -6,6 +6,29 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — A page says so when recording, the connection or a save has failed
+- Session screen: "In order" is said only while the day is recorded and the figures are fresh (D170). When recording has
+  stopped, the firm sends nothing for 45 s, or the page has had nothing new for 10 s, the large signal says "Your day so
+  far". A rule break, a pause, a limit and the end of the day stay as they were.
+- The lamp in the header: an amber `REC` when the recorder runs and the page gets nothing new from it, `OFF` when it does not
+  run, `NO LINK` when the page gets no answer (it was `NO CONNECTION`). The strip under the header says which of them it is and
+  what time the figures are from.
+- Plan, Check-out, Settings and the day report ask for the state of the recorder every 10 s. The lamp showed what was true
+  when the page was opened.
+- A save that did not work always says why, and its button can be pressed again. A trader who was signed out in the
+  meantime is told so.
+- Rules: when the rules do not load, the page says so, tries again by itself and has a "Try again" button. It was empty.
+- Rules: "1,000" is a thousand and "1,5" is one and a half. "1,000" was read as 1.
+- Rules: a double click on "Review & save" opens the review and saves nothing until the next press.
+- Rules, on the website: the time zone of the server is called "Server time", no longer "Your time". The time left until the
+  next trading day goes by the server's clock.
+- The Rules page opens in older versions of Safari too.
+- Settings on the website: the state of the recording is kept up to date, and a failure to read it is said.
+- Sounds: a repeated sound keeps its 5 or 15 s in every browser, and an alert sounds also after the recorder's clock was set
+  back.
+- Program: a second copy started on Windows takes the next free port. `dashboard` on a port in use says that it did not
+  start. Both answered on one port before.
+
 ### 2026-12-26 — What counts as a rule break
 - Two trades are two rule breaks. The same rule broken within 5 s in two markets, or on two sides, on two accounts counted
   as one; only copies of one entry, the same market and side, are one break now, and one line in the list (D169). A day

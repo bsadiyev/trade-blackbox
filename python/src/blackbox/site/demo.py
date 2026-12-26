@@ -86,11 +86,18 @@ MARK = (
 
 
 class DemoError(Exception):
-    def __init__(self, message: str, status: int, retry_after: float | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        status: int,
+        retry_after: float | None = None,
+        recording: bool | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status = status
         self.retry_after = retry_after
+        self.recording = recording  # said with the answer when it is known (D170)
 
 
 @dataclass(frozen=True)
@@ -284,7 +291,7 @@ class Demo:
         alerts = read_alert_file(self.data / f"alerts_{day}.jsonl")
         view = day_view(
             self.day.records[: self.next], day, pc_now_ms=self.vnow, alerts=alerts,
-            presses=self._presses(alerts), process_mode=self.display()["process_mode"],
+            presses=self._presses(alerts), process_mode=self.display()["process_mode"], replay=True,
         )  # fmt: skip
         return {
             **view,

@@ -43,6 +43,18 @@ def function(head: str) -> str:
     return text[start : text.index("\n}\n", start) + 3]
 
 
+def piece(name: str, start: str, end: str) -> str:
+    """The lines of a page's script from `start` up to `end`."""
+    text = (WEB / name).read_text("utf-8")
+    at = text.index(start)
+    return text[at : text.index(end, at)]
+
+
+WIRE = (WEB / "wire.js").read_text("utf-8")
+BEHIND = piece("session.html", 'let lost = "";', "// ---- casing: REC") + piece(
+    "session.html", "const put =", "const block ="
+)
+
 SESSION = """
 const $ = document.getElementById, ASSETS = "/a/", embedded = null;
 const day = {day: "2026-12-02", sound: {page: true}};
@@ -70,9 +82,10 @@ def test_the_session_screen_never_shows_old_numbers_as_live():
     return [out, location.went, timers.length];
     """
     seen, went, more = ran(
-        SESSION + function("function sound(") + function("async function poll(") + test
-    )
-    lost = "NO CONNECTION"
+        SESSION + "const elapsed = () => 0, clockAt = String, signal = () => {};\n" + BEHIND
+        + function("function sound(") + function("async function poll(") + test
+    )  # fmt: skip
+    lost = "NO LINK"
     assert seen == [
         *([200, "REC", 1], [502, lost, 1], [200, "REC", 1]),
         *([404, lost, 1], [200, "REC", 1], [500, lost, 1]),
@@ -83,11 +96,53 @@ def test_the_session_screen_never_shows_old_numbers_as_live():
     )  # the session has ended: as on a reload, and no more questions
 
 
-def piece(name: str, start: str, end: str) -> str:
-    """The lines of a page's script from `start` up to `end`."""
-    text = (WEB / name).read_text("utf-8")
-    at = text.index(start)
-    return text[at : text.index(end, at)]
+def test_old_figures_say_how_old_they_are_and_never_in_order():
+    """The recorder writes nothing new, does not run, or the page gets no answer (D170)."""
+    test = """
+    const calm = {level: "ok", label: "Process mode · calm", phrase: "In order",
+      sub: ["No alert is active."]};
+    const naked = {level: "violation", label: "Rule break · no stop",
+      phrase: "No stop. Set it now.", sub: []};
+    const out = [];
+    const seen = () => {
+      const rec = $("rec"), strip = $("strip"), text = strip.hidden ? "" : strip.innerHTML;
+      out.push([label().textContent, rec.classList.contains("is-gap"),
+        rec.classList.contains("is-off"),
+        /<b>([^<]*)/.exec(text)?.[1] ?? "", unsure(view.session.signal).phrase]);
+    };
+    for (const [status, body, age] of [[503, {recording: true}, 0], [503, {recording: false}, 0],
+      [502, "<html>", 0], [502, "<html>", 11]]) {
+      answer = answered(200, {...day, now_ms: 0, session: {signal: calm, process_mode: true}});
+        await poll();
+      received -= age * 1000;
+      answer = answered(status, body); await poll();
+      seen();
+    }
+    view.session.signal = naked; seen();
+    view.session.signal = {...calm, day_closed: true, phrase: "Day ended"}; seen();
+    answer = answered(200, {...day, now_ms: 0, session: {signal: calm}}); await poll();
+    out.push(unsure(view.session.signal).phrase);
+    return out;
+    """
+    start = 'location.pathname = "/my/dashboard/";\n'
+    start += 'const clockAt = () => "14:32:10", signal = () => {};\n'
+    # the strip keeps its markup, which the shared stand-in throws away
+    start += 'Object.defineProperty($("strip"), "innerHTML", {writable: true, value: ""});\n'
+    parts = function("function sound(") + function("async function poll(")
+    elapsed = "const elapsed = () => (Date.now() - received) / 1000;\n"
+    got = ran(
+        SESSION.replace("const fetch", elapsed + "const fetch") + start + BEHIND + parts + test
+    )
+    since, so_far = " · the figures are from ", "Your day so far"
+    assert got == [
+        ["REC", True, False, "The screen is behind" + since, so_far],
+        ["OFF", False, True, "Not recording" + since, so_far],
+        ["NO LINK", False, True, "", "In order"],  # one missed answer: the lamp only
+        ["NO LINK", False, True, "No connection" + since, so_far],
+        ["NO LINK", False, True, "No connection" + since, "No stop. Set it now."],
+        ["NO LINK", False, True, "No connection" + since, "Day ended"],
+        "In order",
+    ]
 
 
 NO_SESSION = piece("session.html", "const toStart", "// ---- casing: REC") + piece(
@@ -301,6 +356,90 @@ def test_an_old_state_of_the_key_does_not_replace_a_newer_one():
     assert ran(test, KEY, (WEB / "site/site.js").read_text("utf-8")) == [4, True, True, False]
 
 
+def test_the_lamp_of_the_settings_stays_true():
+    """It was read once: REC stood there for hours after the recording had stopped (D170)."""
+    test = """
+    const key = (rec) => answered(200, {...state(true), key: {env: "live", masked: "x",
+      added_ms: 0, recording: rec}});
+    const seen = () => [$("rec").querySelector(".rec-label").textContent,
+      $("keyRec").textContent.slice(0, 24)];
+    keys[0].come(answered(502, "<html>", "text/html")); await wait(20);
+    const out = [[$("keyFail").hidden, ...seen()]];
+    for (const a of [key({state: "running"}), key({state: "failed"}), answered(502, "<html>",
+      "text/html"), key(null)]) {
+      every(); await wait(5); keys.at(-1).come(a); await wait(20);
+      out.push([$("keyFail").hidden, ...seen()]);
+    }
+    return out;
+    """
+    clock = (
+        "let every = null; const setInterval = (work, ms) => { if (ms === 10000) every = work; };\n"
+    )
+    sounds = '$("soundCard");\ndocument.querySelector = () => ({src: "/site.js"});\n'
+    got = ran(test, clock + KEY + sounds, (WEB / "site/site.js").read_text("utf-8"))
+    assert got == [
+        [False, "NO LINK", "Recording: no connection"],
+        [True, "REC", "Recording: on, around th"],
+        [True, "OFF", "Recording stopped: the k"],
+        [True, "NO LINK", "Recording: no connection"],
+        [True, "OFF", "Recording: its state is "],
+    ]
+
+
+# ---- what the pages ask their server (D170)
+
+
+def test_a_save_that_failed_always_has_words():
+    test = """
+    const out = [];
+    for (const a of [answered(200, {ok: true, at_ms: 5}), answered(200, {ok: false,
+      message: "Refused."}),
+      answered(400, {ok: false, message: "Too loose.", key_refused: true}), answered(503,
+        {error: "Busy."}),
+      answered(401, {error: "Sign in first."}), answered(502, "<html>"), null]) {
+      globalThis.fetch = async () => { if (!a) throw new Error("gone"); return a; };
+      out.push(await TbWire.post("x", {}));
+    }
+    return out;
+    """
+    got = ran(test, 'location.pathname = "/my/plan/";', WIRE)
+    lost = {"ok": False, "message": "The website does not answer. Try again."}
+    assert got[0] == {"ok": True, "at_ms": 5}
+    assert got[1]["message"] == "Refused." and not got[1]["ok"]
+    assert got[2] == {"ok": False, "message": "Too loose.", "key_refused": True}
+    assert got[3]["message"] == "Busy." and "signed out" in got[4]["message"]
+    assert got[5:] == [lost, lost]
+    assert "window still open" in ran("return TbWire.NO_ANSWER;", WIRE)
+
+
+def test_the_lamp_of_a_page_is_asked_again():
+    test = """
+    const rec = new El(), seen = () => [rec.querySelector(".rec-label").textContent,
+      rec.classList.contains("is-off")];
+    const out = [];
+    TbWire.lamp(rec, "../api/state");
+    for (const a of [answered(200, {recording: {state: "recording"}}), answered(200,
+      {recording: {state: "idle"}}),
+      answered(401, {error: "x"}), null]) {
+      globalThis.fetch = async () => { if (!a) throw new Error("gone"); return a; };
+      const work = timers.pop(); work(); await wait(5);
+      out.push(seen());
+    }
+    return out;
+    """
+    clock = "const timers = []; const clearTimeout = () => {};\n"
+    script = WIRE.replace("setTimeout(ask, 10000)", "timers.push(ask)")
+    assert ran(test, clock, script) == [
+        ["REC", False],
+        ["OFF", True],
+        ["NO LINK", True],
+        ["NO LINK", True],
+    ]
+    demo = """const rec = new El(); TbWire.light(rec, "lost");
+    return rec.querySelector(".rec-label").textContent;"""
+    assert ran(demo, 'location.pathname = "/demo/plan/";', WIRE) == "DEMO"
+
+
 # ---- the card "Sounds"
 
 SOUNDS = """
@@ -385,6 +524,63 @@ def test_the_card_of_the_sounds_stops_a_sound_and_says_a_broken_file():
     assert said.endswith("nothing can be saved: line 3") and closed
 
 
+PLAYER = """
+document.currentScript = {src: "/sounds.js"};
+let started = 0;
+const file = {ok: true, arrayBuffer: async () => 1};
+globalThis.addEventListener = () => {};
+Object.defineProperty(globalThis, "navigator", {value: {}, configurable: true});
+globalThis.AudioContext = class {
+  constructor() { this.state = "running"; }
+  async resume() {}
+  async decodeAudioData() { return {duration: 0.001}; }
+  createBufferSource() { return {connect: (x) => x, start() { started++; }, stop() {}}; }
+  createGain() { return {gain: {}, connect() {}}; }
+};
+"""
+
+
+def test_a_repeat_keeps_its_gap_without_a_worker_and_mute_holds_while_a_file_loads():
+    sounds = (WEB / "sounds.js").read_text("utf-8")
+    test = """
+    let worker; globalThis.Worker = class { constructor() { worker = this; } postMessage() {} };
+    const out = [];
+    TbSounds.after(150, () => out.push("150")); TbSounds.after(5000, () => out.push("5000"));
+    worker.onerror();
+    await wait(80); const early = out.length;
+    await wait(1200);
+    return [early, out];
+    """
+    assert ran(test, PLAYER, sounds) == [0, ["150"]]
+    test = """
+    const load = later(); globalThis.fetch = () => load;
+    const p = TbSounds.player(() => {}), told = (id) => [{id, rank: 0, sound: "pause"}];
+    const now = {on: true, volume: 50}, r = {id: "a", sound: "pause", gap_sec: 60, muted: false};
+    await p.update({...now, told: []});
+    const going = p.update({...now, told: told(1), repeat: r}); await wait(5);
+    r.muted = true; p.mute(true); load.come(file); await going; await wait(5);
+    return started;
+    """
+    assert ran(test, PLAYER, sounds) == 0
+
+
+def test_an_alert_sounds_after_the_recorders_clock_was_set_back():
+    test = """
+    globalThis.fetch = async () => file;
+    const p = TbSounds.player(() => {}), T = 1.8e12, out = [];
+    const tell = async (...ids) => {
+      await p.update({on: true, volume: 50, told: ids.map((id) =>
+        ({id, rank: 0, sound: "pause"}))});
+      out.push(started);
+    };
+    await tell(); await tell(T); await tell(T); await tell(T - 5000);  // an answer that came late
+    await tell(T - 3600000); await tell(T - 3600000); await tell(T - 3600000, T - 3590000);
+    return out;
+    """
+    got = ran(test, PLAYER, (WEB / "sounds.js").read_text("utf-8"))
+    assert got == [0, 1, 1, 1, 2, 2, 3]
+
+
 # ---- the rules
 
 RULES = """
@@ -464,6 +660,128 @@ def test_the_first_rules_leave_no_dead_button(tmp_path, press):
     return [both.map((x) => !!x.disabled), !!under && under.textContent.startsWith(SAVED)];
     """
     assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [[False, False], True]
+
+
+def test_the_rules_say_when_they_did_not_load_and_come_by_themselves(tmp_path):
+    test = f"""
+    const p = page(); next = null; const got = await p.load();
+    const lost = () => root.all().find((x) =>
+      x.className === "note bad" && x.children.length === 2);
+    const first = [got, lost().hidden, lock().hidden, bar().hidden];
+    next = Promise.resolve({rules_state(tmp_path)}); comeBack(); await wait(5);
+    return [first, [lost().hidden, lock().hidden]];
+    """
+    script = (
+        (WEB / "rules.js").read_text("utf-8").replace("setTimeout(load, 5000)", "(comeBack = load)")
+    )
+    got = ran(test, "let comeBack = null;", script, RULES)
+    assert got == [[False, False, True, True], [True, False]]
+
+
+REVIEW = """
+const same = {changes: [], edits: [], first: true, traded: false};
+const click = (b, detail) => Promise.all(b.on.click.map((work) => work({detail})));
+"""
+
+
+def test_a_failed_save_is_said_and_can_be_pressed_again(tmp_path):
+    """Refused without words, or broken on the way: a reason, and a button that works."""
+    test = f"""
+    const out = [];
+    const p = page(); next.come({rules_state(tmp_path)}); await p.load();
+    await turn(false); previews[0].come({{ok: true, preview: same}}); await wait(5);
+    const go = bar().named("Review & save"); await go.click();
+    for (const answer of [Promise.resolve({{ok: false}}), Promise.reject(new Error("x"))]) {{
+      saving = answer; await go.click();
+      out.push([bar().textContent.includes("It did not work. Try again."), go.textContent,
+        !!go.disabled]);
+    }}
+    return out;
+    """
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES + REVIEW)
+    assert got == [[True, "Try again", False]] * 2
+
+
+def test_a_double_click_does_not_save_what_nobody_has_read(tmp_path):
+    test = f"""
+    let saves = 0;
+    const p = TbRules.page(root, {{load: () => next, save: () => {{ saves++; return saving; }},
+      preview: async () => ({{ok: true, preview: same}}), changed() {{}}, loaded() {{}}}});
+    next.come({rules_state(tmp_path)}); await p.load(); await turn(false);
+    const go = bar().named("Review & save");
+    await click(go, 1); click(go, 2); const twice = [go.textContent, saves];
+    click(go, 1); await wait(5);
+    return [twice, saves];
+    """
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES + REVIEW)
+    assert got == [["Save", 0], 1]
+
+
+def test_numbers_with_a_comma():
+    test = """
+    return ["1,000", "12,500.50", "1,000,000", "1,5", "0,125", "0,5", "12,34", "1000", "7.25"]
+      .map((x) => TbRules.clean(x)).concat([1000, 1234567.125, 0.1234].map(TbRules.number));"""
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"))
+    assert got[:9] == [
+        "1000",
+        "12500.50",
+        "1000000",
+        "1.5",
+        "0.125",
+        "0.5",
+        "12.34",
+        "1000",
+        "7.25",
+    ]
+    assert got[9:] == ["1\u00a0000", "1\u00a0234\u00a0567.125", "0.1234"]
+    # an older Safari reads no script with a lookbehind in it
+    assert all(
+        "(?<" not in (WEB / x).read_text("utf-8") for x in ("rules.js", "sounds.js", "wire.js")
+    )
+
+
+def test_the_website_does_not_call_the_servers_clock_yours(tmp_path):
+    """And the time to the next trading day goes by the server's clock (D170)."""
+    test = f"""
+    const state = {rules_state(tmp_path)}; Object.assign(state, EXTRA);
+    for (const s of [state.current, state.in_force]) Object.assign(s.rules.trading_hours,
+      {{enabled: true, timezone: "local"}});
+    state.traded = true; state.first = false; state.now_ms = Date.now() - 3600000;
+      state.next_start_ms = state.now_ms + 600000;
+    const p = page(); next.come(state); p.load(); await wait(5);
+    previews[0]?.come({{ok: true, preview: {{changes: [{{applied: false,
+      rule: "trading_hours"}}], edits: [], first: false, traded: true}}}});
+    await wait(5);
+    const nav = root.all().find((x) => x.tag === "nav");
+    for (const b of nav.children) {{ await b.click(); if (row("trading_hours")) break; }}
+    const value = row("trading_hours").all().find((x) => x.className === "v");
+    return [value.textContent, lock().children[2].textContent];
+    """
+    script = (WEB / "rules.js").read_text("utf-8")
+    own, left = ran(test, "const EXTRA = {};", script, RULES + ROWS)
+    assert "Your time" in own and "Server time" in own and left.startswith("10\u00a0min")
+    pc = "const EXTRA = {own: undefined, site: undefined};"
+    program, _ = ran(test, pc, script, RULES + ROWS)
+    assert "Your time" in program and "Server time" not in program
+
+
+def test_an_unknown_level_or_alert_is_no_markup_and_no_crash(tmp_path):
+    test = f"""
+    const state = {rules_state(tmp_path)};
+    for (const s of [state.current, state.in_force]) {{
+      s.rules.no_stop.severity = "<img>";
+      s.rules.tilt_burst.counts = ["new_code"];
+    }}
+    const p = page(); next.come(state); await p.load();
+    const seen = [];
+    for (const b of root.all().find((x) => x.tag === "nav").children) {{
+      await b.click();
+      for (const x of root.all()) if (x.dataset.level) seen.push(x.dataset.level);
+    }}
+    return [...new Set(seen)].sort();
+    """
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
+    assert set(got) <= {"info", "pause", "violation", "limit"}
 
 
 ROWS = """
@@ -605,7 +923,7 @@ def test_the_rule_without_a_switch_on_the_rules_page(tmp_path):
 
 CHECKOUT = (WEB / "checkout.html").read_text("utf-8").rpartition("<script>\n")[2]
 CHECKOUT = CHECKOUT.partition("</script>")[0].replace('"use strict";', "")
-CHECKOUT = "const setInterval = () => {};\n" + CHECKOUT.replace("\nload();\n", "\n")
+CHECKOUT = f"const setInterval = () => {{}};\n{WIRE}\n" + CHECKOUT.replace("\nload();\n", "\n")
 FACTS = """
 const facts0 = {alerts_known: true, watch: null, broken: {count: 0, text: []}, kept: [], trades: 9,
   trades_on: "", pause_entries: [], break_entries: [], urges: [], urges_over: 0, urges_calm: 0,

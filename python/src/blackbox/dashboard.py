@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -309,7 +310,15 @@ def press_body(raw: bytes) -> str | None:
     return kind if kind in KINDS else None
 
 
-def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
+class LocalServer(ThreadingHTTPServer):
+    """A page server of this PC. On Windows the address option the library sets lets a second
+    program take a port that is in use, and nobody knows which of the two answers; without it that
+    program is refused. Elsewhere the option only lets a port be used again after a restart."""
+
+    allow_reuse_address = sys.platform != "win32"
+
+
+def make_server(live: LiveView, port: int) -> LocalServer:
     class Handler(BaseHTTPRequestHandler):
         def _host_ok(self) -> bool:
             """A `Host` of this server only: a page on another site whose name was made to point at
@@ -391,4 +400,4 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             pass  # no request log in the console
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return LocalServer(("127.0.0.1", port), Handler)

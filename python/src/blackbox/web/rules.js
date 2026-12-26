@@ -19,7 +19,11 @@ const TbRules = (() => {
   const NB = "\u00a0";
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const clean = (raw) => String(raw ?? "").trim().replace(",", ".");
+  // "1,5" is one and a half, "1,000" and "12,500.50" are thousands; "0,125" is no group of thousands
+  function clean(raw) {
+    const s = String(raw ?? "").trim();
+    return /^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s) ? s.replaceAll(",", "") : s.replace(",", ".");
+  }
   const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
   const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const plural = (n, word) => n + NB + (n === 1 ? ONE[word] : word);
@@ -31,6 +35,7 @@ const TbRules = (() => {
   }
   function drawn(markup) { const box = document.createElement("template"); box.innerHTML = markup; return box.content.firstElementChild; }
   function shape(level) {
+    if (!Object.keys(SHAPES).includes(level)) level = "info";  // it goes into markup
     const s = drawn(`<svg class="tb-shape is-${level}" viewBox="0 0 12 12" role="img"><title>${LEVEL_NAME[level]}</title>${SHAPES[level]}</svg>`);
     s.dataset.level = level;
     return s;
@@ -38,11 +43,18 @@ const TbRules = (() => {
   const chevron = () => drawn('<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>');
 
   // ---- values in words, as `layout.value_text` on the server
-  const number = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))(?<!\..*)/g, NB);
+  function number(x) {
+    const [whole, part] = String(x).split(".");
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, NB) + (part === undefined ? "" : "." + part);
+  }
   const duration = (sec) => sec >= 60 && sec % 60 === 0 ? sec / 60 + NB + "min" : sec + NB + "s";
-  const city = (zone) => zone === "local" || zone === ZONE ? "Your time" : zone.split("/").pop().replaceAll("_", " ");
+  // "local" is the clock of the computer that checks the rules: on the website the server's, for a rule that is on. One
+  // that is off gets the browser's zone when it is turned on (D137)
+  let onSite = false;
+  const city = (zone, on) => zone === "local" && onSite && on ? "Server time"
+    : zone === "local" || zone === ZONE ? "Your time" : zone.split("/").pop().replaceAll("_", " ");
   function text(f, v, beside) {
-    if (typeof v !== "number") return f.kind === "timezone" ? city(v) : (f.choices.find(([c]) => c === v) || [v, String(v)])[1];
+    if (typeof v !== "number") return f.kind === "timezone" ? city(v, beside?.enabled) : (f.choices.find(([c]) => c === v) || [v, String(v)])[1];
     if (f.seconds) return duration(v);
     let unit = f.unit, prefix = f.prefix;
     if (f.units) { unit = f.units[1][beside[f.units[0]]]; if (unit === "USD") [unit, prefix] = ["", "$"]; }
@@ -132,6 +144,14 @@ const TbRules = (() => {
     const pressed = new Set();  // questions answered by a press, not left as they were offered
     const opened = new Set(), tuned = new Set(), units = new Map();
     let rows = [];       // what is on the screen: {update}
+    let skew = 0;        // ms to add to this device's clock: the next trading day comes by the server's
+    const now = () => Date.now() + skew;
+    // a request that did not go through is said, whatever went wrong, and leaves no dead button
+    async function sent(request) {
+      let r = null;
+      try { r = await request(); } catch (e) { /* said below */ }
+      return r?.ok ? r : {...r, ok: false, message: r?.message || "It did not work. Try again."};
+    }
 
     const own = () => !!data.own, demo = () => !!data.site, program = () => !data.own && !data.site;
     const saved = (name) => name ? data.current.rules[name] : data.current.outcome;
@@ -198,7 +218,7 @@ const TbRules = (() => {
       o.changed();
     }
     async function ask() {
-      const n = ++asked, r = await o.preview(payload());
+      const n = ++asked, r = await sent(() => o.preview(payload()));
       if (n !== asked) return;
       fresh = !!r.ok;
       failed = r.ok ? "" : r.message;
@@ -309,7 +329,7 @@ const TbRules = (() => {
       const box = el("div", "chips");
       box.setAttribute("role", "group");
       box.setAttribute("aria-label", f.label);
-      const words = (c) => upper(f.choices.find(([x]) => x === c)[1]);
+      const words = (c) => upper((f.choices.find(([x]) => x === c) || [c, c.replaceAll("_", " ")])[1]);
       function draw(focus) {
         const list = values(name)[f.param], rest = f.choices.filter(([c]) => !list.includes(c)).map(([c]) => [c, words(c)]);
         const put = (next, at) => { values(name)[f.param] = next; draw(at); touched(); };
@@ -604,7 +624,7 @@ const TbRules = (() => {
         if (firstWrong()) return;
         const n = count(), numbers = names.some((name) => used(name, draft.rules[name]));
         start.disabled = mine.disabled = true;
-        const r = await o.save({...payload(), answers: answers()});
+        const r = await sent(() => o.save({...payload(), answers: answers()}));
         if (!r.ok) { mine.disabled = false; failed = r.message; return update(); }
         chosen = true;
         if (led !== null) return o.started({count: n, numbers, applied: r.applied !== false});
@@ -617,7 +637,7 @@ const TbRules = (() => {
       });
       mine.addEventListener("click", async () => {
         start.disabled = mine.disabled = true;
-        const r = await o.own();
+        const r = await sent(() => o.own());
         if (!r.ok) { mine.disabled = false; failed = r.message; return update(); }
         chosen = true;
         if (!await reread()) { mine.disabled = false; return; }
@@ -658,6 +678,13 @@ const TbRules = (() => {
     const toCurrent = menu(nav);
     stack.append(note, told, lockCard, el("div", "stack part", setup, card, others, foot), bar);
     root.append(heading, nav, stack);
+    const lost = el("div", "note bad"), again = el("button", "b line", "Try again");
+    lost.setAttribute("role", "alert");
+    lost.hidden = true;
+    again.type = "button";
+    again.addEventListener("click", () => load());
+    lost.append(el("p", "", "The rules did not load, so nothing is shown here. The page tries again by itself."), again);
+    stack.prepend(lost);
 
     const lockTitle = el("b"), lockText = el("p"), lockTime = el("div", "t"), lockSwitch = el("wa-switch", "", el("span", "sr", "Settings lock"));
     lockCard.append(drawn('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path/></svg>'),
@@ -671,7 +698,8 @@ const TbRules = (() => {
     line.setAttribute("role", "status");
     bar.append(list, el("div", "top", line, undo, go));
     undo.addEventListener("click", () => { reset(); draw(); touched(); });
-    go.addEventListener("click", async () => {
+    go.addEventListener("click", async (e) => {
+      if (e?.detail > 1) return;  // the second click of a double click: the changes are not read yet
       if (!reviewing) {
         if (dirty() && !fresh) { clearTimeout(timer); await ask(); }  // the list is of this draft, not of the one before
         if (!dirty() && !data.error) return update();  // undone meanwhile
@@ -681,7 +709,7 @@ const TbRules = (() => {
       if (firstWrong()) return;
       if (dirty() && !fresh) return ask();  // the answer did not come: once more
       go.disabled = true;
-      const r = await o.save({...payload(), ...(pressed.size ? {answers: answers()} : {})});
+      const r = await sent(() => o.save({...payload(), ...(pressed.size ? {answers: answers()} : {})}));
       if (!r.ok) { failed = r.message; return update(); }
       if (!await reread()) return;
       said = r.message + (program() ? ". It applies at the next start." : "");
@@ -794,7 +822,7 @@ const TbRules = (() => {
     }
 
     function untilNextDay() {
-      const min = Math.max(0, Math.ceil((data.next_start_ms - Date.now()) / 60000)), h = Math.floor(min / 60);
+      const min = Math.max(0, Math.ceil((data.next_start_ms - now()) / 60000)), h = Math.floor(min / 60);
       const at = new Date(data.next_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
       return [el("b", "", [h && h + NB + "h", (min % 60 || !h) && min % 60 + NB + "min"].filter(Boolean).join(NB)), ` to the next day, `, el("span", "at", el("span", "m", at), " your time")];
     }
@@ -819,12 +847,12 @@ const TbRules = (() => {
     function drawBar() {
       if (choosing) { bar.hidden = true; return; }  // the first rules have buttons of their own
       const stop = firstWrong(), open = !!stop || dirty() || !!data.error, edits = answer ? answer.edits : [];
-      const now = demo() ? "when the day is replayed" : program() ? "at the next start" : "now";
+      const when = demo() ? "when the day is replayed" : program() ? "at the next start" : "now";
       bar.hidden = !(open || said || failed);
       if (bar.hidden) return;
       const later = edits.filter((e) => e.waits).length, soon = edits.length - later;
       list.hidden = !(reviewing && open && edits.length);
-      if (!list.hidden) list.replaceChildren(...edits.map((e) => el("li", "", el("span", "", e.text), el("em", "", e.waits ? "from tomorrow" : demo() ? "" : now))));
+      if (!list.hidden) list.replaceChildren(...edits.map((e) => el("li", "", el("span", "", e.text), el("em", "", e.waits ? "from tomorrow" : demo() ? "" : when))));
       undo.hidden = go.hidden = !open;
       undo.disabled = !dirty() && !stop;
       go.disabled = !!stop || (reviewing && dirty() && !fresh && !failed);
@@ -838,8 +866,8 @@ const TbRules = (() => {
         line.replaceChildren(el("b", "err", `${title}: ${lower(wrong(stop.f, values(stop.name)[stop.f.param], saved(stop.name)[stop.f.param]))}`), " ", b);
       } else if (!open) line.replaceChildren(said);
       else if (!edits.length) line.replaceChildren(el("b", "", data.error ? "The file is replaced when you save" : "Unsaved changes"));
-      else line.replaceChildren(el("b", "", plural(edits.length, "changes")), " · " + (!later ? `${soon === 1 ? "applies" : "apply"} ${now}`
-        : !soon ? `${later === 1 ? "applies" : "apply"} tomorrow` : `${soon} ${now}, ${later} from tomorrow`));
+      else line.replaceChildren(el("b", "", plural(edits.length, "changes")), " · " + (!later ? `${soon === 1 ? "applies" : "apply"} ${when}`
+        : !soon ? `${later === 1 ? "applies" : "apply"} tomorrow` : `${soon} ${when}, ${later} from tomorrow`));
     }
 
     function update() {
@@ -852,10 +880,23 @@ const TbRules = (() => {
     }
 
     // ---- loading. keep: the draft stays, only what the server says of the day and the notifications is new
+    let retry = 0;
     async function load(keep) {
       const next = await o.load();
-      if (!next) return false;
+      if (!next) {
+        if (!data) {  // the empty frame would pass for a page without rules
+          lost.hidden = false;
+          nav.hidden = lockCard.hidden = bar.hidden = true;
+          clearTimeout(retry);
+          retry = setTimeout(load, 5000);
+        }
+        return false;
+      }
+      clearTimeout(retry);
+      lost.hidden = true;
       data = next;
+      onSite = !program();
+      skew = data.now_ms ? data.now_ms - Date.now() : 0;
       const known = draft && Object.keys(draft.rules).every((name) => next.current.rules[name]), before = choosing;
       choosing = !!data.first_rules && !chosen;
       if (!keep || !known || choosing !== before) { reset(); draw(); } else fresh = false;
@@ -874,7 +915,7 @@ const TbRules = (() => {
     // once a minute: the time to the next trading day; after midnight in New York what waited is in force
     async function tick() {
       if (!data || demo()) return;  // the demo replays a day that is long over
-      if (Date.now() < data.next_start_ms) return drawLock();
+      if (now() < data.next_start_ms) return drawLock();
       await load(true);
     }
     // the home page led here before the first plan; words: what to say above, "" for nothing

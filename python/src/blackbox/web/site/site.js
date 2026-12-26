@@ -400,8 +400,8 @@
         waiting: "Recording: interrupted, starting again in a moment.",
         refused: "Recording stopped: the firm refused the key. It may have been revoked or have expired: disconnect it and connect a new one.",
         failed: "Recording stopped: the key could not be used. Disconnect it and connect it again.",
-        none: "Recording: not running yet. Reload the page in a minute.",
-        unknown: "Recording: its state is not known right now. Reload the page in a minute.",
+        none: "Recording: not running yet. The page asks again by itself.",
+        unknown: "Recording: its state is not known right now. The page asks again by itself.",
       };
       const keyReady = () => {
         if (!keyState) return false;
@@ -450,11 +450,35 @@
         };
         document.head.append(s);
       };
+      // the lamp, and the line about the recording under the key; `recording`: null when it is not known
+      const lamp = (on, word) => {
+        $("rec").classList.toggle("is-off", !on);
+        $("rec").querySelector(".rec-label").textContent = word;
+      };
+      const showRecording = (rec) => {
+        const state = rec ? rec.state : "unknown", running = state === "running";
+        lamp(running, running ? "REC" : "OFF");
+        if (running) {
+          const on = document.createElement("span");
+          on.className = "is-on";
+          on.textContent = "on";
+          $("keyRec").replaceChildren("Recording: ", on, ", around the clock.");
+        } else $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
+        $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
+      };
+      const keyLost = () => {
+        lamp(false, "NO LINK");
+        $("keyRec").textContent = "Recording: no connection to the site, its state is not known. The page asks again by itself.";
+        $("keyRec").className = "";
+        $("keyFail").hidden = keyed !== null;
+      };
       let keyAsked = 0, keyShown = 0;
       const showKey = async () => {
         const mine = ++keyAsked, k = await call("key", null, "GET");
-        if (k.status === 401 || !Array.isArray(k.allowed) || mine < keyShown) return;  // a later answer is shown
+        if (mine < keyShown) return;  // a later answer is shown
+        if (!Array.isArray(k.allowed)) return keyLost();
         keyShown = mine;
+        $("keyFail").hidden = true;
         keyState = k;
         keyed = !!k.key;
         $("navSounds").hidden = !keyed;
@@ -466,10 +490,8 @@
         $("demoCard").hidden = keyed;
         if ($("siteNav")) $("siteNav").hidden = !keyed;
         // the casing, as on the pages under /my/ (D86): REC, home; the environment in the account menu
-        const env = $("acctEnv"), recording = keyed && k.key.recording && k.key.recording.state === "running";
+        const env = $("acctEnv");
         $("rec").hidden = !keyed;
-        $("rec").classList.toggle("is-off", !recording);
-        $("rec").querySelector(".rec-label").textContent = recording ? "REC" : "OFF";
         if (env) {
           const kind = keyed ? `${k.key.env === "live" ? "Live" : "Sandbox"} key · ` : "";
           env.textContent = `${kind}v${env.dataset.version}`;
@@ -481,16 +503,7 @@
           $("keyMask").textContent = k.key.masked;
           $("keyAdded").textContent = day(k.key.added_ms);
           // The worker of part B: what the recording with this key is doing now; its screens under /my/ (D75).
-          const rec = k.key.recording;
-          const state = rec ? rec.state : "unknown";
-          if (recording) {
-            const on = document.createElement("span");
-            on.className = "is-on";
-            on.textContent = "on";
-            $("keyRec").replaceChildren("Recording: ", on, ", around the clock.");
-          } else $("keyRec").textContent = RECORDING[state] || RECORDING.unknown;
-          $("keyRec").className = state === "refused" || state === "failed" ? "msg bad" : "";
-          return;
+          return showRecording(k.key.recording);
         }
         // the waiting list of the small beta (D112): the place, or the invitation
         const w = k.waiting;
@@ -518,6 +531,17 @@
         group.value = k.allowed.includes(was) ? was : k.allowed[0];
         keyLook();
       };
+      // the lamp stays true while the page is open; the forms under it are left alone
+      const askAgain = async () => {
+        if (document.hidden || keyed === false) return;
+        if (keyed === null) { await showKey(); return go(); }
+        const mine = ++keyAsked, k = await call("key", null, "GET");
+        if (mine < keyShown || !keyed) return;
+        if (!Array.isArray(k.allowed)) return keyLost();
+        if (k.key) { keyShown = mine; showRecording(k.key.recording); } else await showKey();  // disconnected in another tab
+      };
+      setInterval(askAgain, 10000);
+      document.addEventListener("visibilitychange", askAgain);
       const dropBack = askTwice("keyDrop", "keyDropSure", "keyDropNo", "dropMsg",
         "Recording stops and the key is removed from this site; your recorded data stays.");
       $("keyDropSure").addEventListener("click", async () => {

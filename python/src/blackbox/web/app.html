@@ -716,6 +716,7 @@
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script src="__BLACKBOX_ASSETS__rules.js"></script>
+<script src="__BLACKBOX_ASSETS__wire.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -723,19 +724,7 @@ const typed = (id) => ($(id).value || "").trim();  // an empty field of the kit 
 let state = null;
 let clockSkew = 0;  // ms to add to this PC's clock; null: no clock (the demo before its day)
 
-async function post(path, body) {
-  try {
-    const r = await fetch(path, {
-      method: "POST", cache: "no-store",
-      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
-      body: JSON.stringify(body || {}),
-    });
-    const data = await r.json();
-    return data;
-  } catch (e) {
-    return {ok: false, message: "the program does not answer: is its window still open?"};
-  }
-}
+const post = TbWire.post;
 
 // the card "Sounds" (D134): the program plays them, also for "Listen"
 let soundCardAsked = false, soundNotes = () => {};  // what it says of the rules that are off (D161)
@@ -1010,7 +999,9 @@ async function refresh() {
     render(await r.json());
   } catch (e) {
     $("rec").classList.add("is-off");
-    $("recText").textContent = "NO CONNECTION";
+    $("recText").textContent = TbWire.LOST;
+    // "Recording your account" would stand here as if it were known
+    $("recInfo").textContent = "No connection: this page may be out of date. It tries again by itself.";
   } finally {
     loaded = !leaving;  // on its way to the plan the page shows nothing of its own
     runTape();

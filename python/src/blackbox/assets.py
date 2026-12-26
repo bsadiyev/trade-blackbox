@@ -25,7 +25,8 @@ CSP = (
 VENDOR = "web/vendor/webawesome"
 THEME = "web/theme.css"
 THEME_JS = "web/theme.js"  # the light / dark switch (D59)
-SCRIPTS = ("rules.js", "sounds.js", "ticker.js")  # the Rules page (D139), the sounds (D134)
+# the Rules page (D139), the sounds (D134), requests and the lamp REC (D170)
+SCRIPTS = ("rules.js", "sounds.js", "ticker.js", "wire.js")
 TYPES = {
     "js": "text/javascript; charset=utf-8",
     "css": "text/css; charset=utf-8",
