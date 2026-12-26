@@ -113,7 +113,7 @@ def _pages() -> str:
     sizes = []
     for page in ("app.html", "dashboard.html", "session.html", "plan.html", "checkout.html"):
         text = resources.files("blackbox").joinpath(f"web/{page}").read_text("utf-8")
-        if "<title>Trade Blackbox</title>" not in text:
+        if "Trade Blackbox</title>" not in text:
             raise RuntimeError(f"{page} is not the expected page")
         sizes.append(f"{page} {len(text) // 1024} KB")
     return ", ".join(sizes)

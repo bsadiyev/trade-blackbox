@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
@@ -51,14 +52,13 @@ from ..inbox import (
 )
 from ..logfiles import log_file
 from ..presses import KINDS, press_path, read_presses
-from ..reports import REPORT_NAME, report_names, with_days
+from ..reports import REPORT_NAME, REPORTS_SHOWN, report_names, with_days
 from .demo import DemoError
 
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 VIEW_FRESH_MS = 10_000  # an older view means the worker is not writing it
 APPLY_WAIT_S = 3.0  # an answer waits this long for the worker to apply an input
 QUEUE_MAX = 100  # inputs waiting for a worker that is down
-REPORTS_SHOWN = 14
 REPORT_LATE_MS = 3_600_000  # the last of a full server is written about 20 minutes after midnight
 NO_KEY = "Connect a read-only API key in Settings: recording starts with it."
 
@@ -272,7 +272,7 @@ class Own:
         return True
 
     def reports(self) -> list[str]:
-        return report_names(self.folder)[:REPORTS_SHOWN]
+        return report_names(self.folder)
 
     def report_due(self, found: dict[str, Any] | None) -> dict[str, Any] | None:
         """The last finished day whose report the worker still has to write: its log is plain until
@@ -298,6 +298,7 @@ class Own:
 
     def state(self) -> dict[str, Any]:
         """The app page's state, in the shape the PC sends, with `site` for what differs."""
+        reports = self.reports()
         found = self.recording()
         env = self.key_env()
         key = env is not None
@@ -331,7 +332,8 @@ class Own:
                 "markets": [],
                 "last_exit": None,
             },
-            "reports": self.reports(),
+            "reports": reports[:REPORTS_SHOWN],
+            "reports_all": len(reports),
             "console": [],
             "site": {
                 "own": True,
@@ -395,10 +397,12 @@ class Own:
         from ..session import alert_rows
 
         mine = [r for r in rows if r.get("type") != "alert" or r.get("env", env) == env]
+        shown = alert_rows(feed(mine))
         close = day_close(presses_in(presses, env))
         return {
             "env": ENV_NAMES.get(env, env.capitalize()),
-            "alerts": len(alert_rows(feed(mine))) + (close is not None),
+            "alerts": len(shown) + (close is not None),
+            "levels": dict(Counter(a["level"] for a in shown)),
             "closed_ms": close["recv_ms"] if close else None,
         }
 
@@ -652,7 +656,7 @@ class Own:
     def checkout_state(self, raw_day: Any) -> tuple[int, dict[str, Any]]:
         from ..accounts import accounts_hidden
         from ..alerts.live import read_alert_file
-        from ..checkout import checkout_path, day_facts, read_checkout
+        from ..checkout import checkout_path, day_facts, read_checkout, report_of
         from ..rebuild import builder_for, read_log
         from ..view import day_views
 
@@ -674,9 +678,11 @@ class Own:
             "day": day,
             "weekday": date.fromisoformat(day).strftime("%a"),
             "today": day == today,
+            "today_open": self._log(today).is_file(),  # an earlier day leads to it
             "recording": self._running(),
             **day_facts(views),
             "saved": read_checkout(checkout_path(self.folder, day)),
+            "report": report_of(self.folder, day),
             "site": True,
             "stored": "Kept in your account, beside the recording.",
         }

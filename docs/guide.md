@@ -62,7 +62,7 @@ look for **REC** in the header before you trade.
 When every place is taken, you join a waiting list: the page shows your number, and an email tells you when a place is
 ready. **Disconnect the key** in **Settings** stops the recording and removes the key from the website; your recorded
 days and your rules stay. To go from a sandbox key to a live one, disconnect the first key, then connect the other, and
-check the four numbers in **Rules → Quick setup** if the new account has another size. To end a key
+check the four numbers in **Rules → Quick setup** if the new account is a different size. To end a key
 itself, revoke it at the firm.
 
 ### The Windows program
@@ -97,7 +97,7 @@ All times are New York time. The trading day changes at midnight in New York, wh
 With a new account **Your first rules** comes first, on the website right after the key, in the program on the tab
 **Rules**. It asks for four numbers you know already, your usual risk, the most you want to lose in a day, the most trades
 and the length of a session, and three questions about your habits. A number left empty is no limit. "It happens" lets the
-rule warn you, "Rarely" makes it a quiet note. The list at the bottom shows what you start with. Press **Start with these
+rule warn you, "Rarely" makes it a quiet note. The list beside or under them shows what you start with. Press **Start with these
 rules**, or **I'll set them myself** to go through all of them. Later the same four numbers and three questions are in
 **Rules → Quick setup**.
 
@@ -118,7 +118,7 @@ Your rules are protected by the **Settings lock**. It starts with your first tra
 once. From then on a stricter rule applies at once: in the program at the next
 **Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
 lifted in the middle of a bad session. While a looser value waits, its rule shows the one that holds today: "from
-tomorrow, today: 5 trades". The switch at the top of **Rules** turns the lock off, from the next trading day. Without
+tomorrow, today: 5 trades". The switch in **Rules** turns the lock off, from the next trading day. Without
 the lock a looser rule applies at once.
 
 With the lock or without it, a rule judges while it is on:
@@ -173,7 +173,7 @@ limit. It does not come when the switch **Show the day plan …** in the screen 
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](images/session-violation.png)
 
-Open it with **Open the live dashboard** in the program, or **Session screen** on the website. Trade as usual in the
+Open it with **Open the session screen** in the program, or **Session screen** on the website. Trade as usual in the
 firm's terminal.
 
 - **The signal on top:** what is happening now, why, and what to do: calm, a pause after two losses in a row or after
@@ -269,7 +269,7 @@ password: **Forgot password?** on the sign-in page. A new password signs out eve
 address and have not opened its link yet, ask for that change again.
 
 **Why can't I loosen a rule right now?** That is the settings lock: a looser rule applies from the next trading day.
-You can turn the lock off at the top of **Rules**. The report lists every change of the day under **Settings changed**,
+You can turn the lock off in **Rules**. The report lists every change of the day under **Settings changed**,
 and a limit that was made looser during the day under **Limits loosened** as well.
 
 **Which market code do I enter?** Pick it from the list with **Pick from the MyFundedPerps list**. The code is the

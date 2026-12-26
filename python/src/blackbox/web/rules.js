@@ -56,13 +56,13 @@ const TbRules = (() => {
     session_deadline: (t) => t("minutes"),
     state_counter: (t, v) => t("threshold") + (v.severity === "limit" ? "" : " · " + lower(LEVEL_NAME[v.severity])),
     day_closed: () => "",  // always on: said in place of the switch (D161)
-    cross_account: () => "always",
+    cross_account: () => "during a pause or limit",
     after_violations: (t, v) => `${t("violations")} · ${v.action === "reminder" ? "reminder" : "every entry is reported"}`,
     size_vs_base: (t, v) => v.base_usd > 0 ? `${t("base_usd")} · alert above ${t("k")}` : "",
     stop_within: (t) => `within ${t("seconds")}`,
     no_stop: (t) => `alert after ${t("alert_sec")}`,
     stop_widened: () => "once per trade",
-    no_add_to_loser: () => "always",
+    no_add_to_loser: () => "every add",
     size_increase: (t) => `after ${t("entry_window_sec")}`,
     trading_hours: (t, v) => `${v.start}–${v.end} · ${t("timezone")}`,
     warmup: (t) => `first ${t("minutes")}`,
@@ -159,7 +159,7 @@ const TbRules = (() => {
     const wrongIn = (name) => fieldsOf(name).find((f) => shown(f, values(name)) && wrong(f, values(name)[f.param], saved(name)[f.param]));
     function firstWrong() {
       for (const name of Object.keys(draft.rules)) {
-        const f = draft.rules[name].enabled && wrongIn(name);
+        const f = wrongIn(name);  // also in a rule that is off: saving would drop the value without a word
         if (f) return {name, f};
       }
       const f = wrongIn("");
@@ -172,7 +172,7 @@ const TbRules = (() => {
     }
     const dirty = () => !!data && choosing ? pressed.size > 0 || quick().numbers.some((n) => used(n.rule, draft.rules[n.rule]))
       : !!data && (Object.keys(data.current.rules).some((n) => !draft.rules[n] || differs(n)) || differs("") ||
-      draft.lock.enabled !== data.current.lock.enabled);
+      draft.lock.enabled !== data.current.lock.enabled || !!firstWrong());
 
     // the draft as the server takes it: a value it would refuse goes as it is saved
     function payload() {
@@ -395,7 +395,15 @@ const TbRules = (() => {
       if (r.name !== name) label.append(" ", el("span", "own", lower(r.title)));
       head.append(shape("info"), label, value, chevron());
       sw.checked = !!v.enabled;
-      sw.addEventListener("change", () => { v.enabled = sw.checked; touched(); });
+      sw.addEventListener("change", () => {
+        v.enabled = sw.checked;
+        if (!v.enabled && wrongIn(name)) {  // turned off, it does not hold up the saving
+          for (const f of fieldsOf(name)) if (wrong(f, v[f.param], saved(name)[f.param])) { v[f.param] = structuredClone(saved(name)[f.param]); units.delete(`${name}|${f.param}`); }
+          body.replaceChildren();
+          fields = null;
+        }
+        touched();
+      });
       head.addEventListener("click", () => {
         if (opened.has(name)) opened.delete(name); else opened.add(name);
         me.update();
@@ -433,8 +441,8 @@ const TbRules = (() => {
         head.setAttribute("aria-expanded", open);
         body.hidden = !open;
         const now = wrongIn(name) ? "—" : valueText(name, v);
-        said.data = now || (r.always ? "" : "Set your risk");
-        value.classList.toggle("need", !now && !r.always);
+        said.data = now || (r.always ? "" : v.enabled ? "Set your usual risk" : "not set");
+        value.classList.toggle("need", !now && !r.always && v.enabled);
         wait.textContent = waiting(name);
         const level = v.template === "after_violations" && v.action === "reminder" ? "info" : v.severity, sign = head.firstElementChild;
         if (sign.dataset.level !== level) sign.replaceWith(shape(level));
@@ -520,7 +528,7 @@ const TbRules = (() => {
         }});
       }
       return el("section", "card", el("h2", "", "Four numbers"), el("p", "lead", !choosing ? "As they are in your rules now. Empty one and its rule turns off."
-        : `You know them already. ${own() ? "For this account, not for the demo. " : ""}Leave one empty and there is no such rule.`), el("div", "four-in", four));
+        : `You know them already. ${own() ? "They are for the account you connected. " : ""}Leave one empty and there is no such rule.`), el("div", "four-in", four));
     }
     function hintFor(n, v) {
       if (n.rule === "session_deadline" && v.mode === "time") return `from ${v.start} every day`;
@@ -577,7 +585,7 @@ const TbRules = (() => {
       const names = quick().numbers.map((n) => n.rule), asked = quick().questions.flatMap((q) => q.rules);
       const nodes = Object.fromEntries([...names, ...asked, ...(choosing ? quick().baseline : [])].map((name) => [name, listed(name)]));
       const flash = (rules) => { for (const name of rules) { nodes[name].classList.remove("hot"); void nodes[name].offsetWidth; nodes[name].classList.add("hot"); } };
-      const title = el("h2"), lead = el("p", "lead"), none = el("p", "none", "None yet: fill in a number above.");
+      const title = el("h2"), lead = el("p", "lead"), none = el("p", "none", "None yet: fill in a number.");
       const node = el("section", "card", title, lead, el("h3", "gr", "From your numbers"), ...names.map((x) => nodes[x]), none,
         el("h3", "gr", "From your answers"), ...asked.map((x) => nodes[x]));
       if (!choosing) {
@@ -588,10 +596,10 @@ const TbRules = (() => {
         }});
         return {node, flash};
       }
-      const start = el("button", "b go", "Start with these rules"), mine = el("button", "b plain", "I'll set them myself"), under = el("p", "under");
+      const start = el("button", "b go", "Start with these rules"), mine = el("button", "b line", "I'll set them myself"), under = el("p", "under"), other = el("p", "under");
       start.type = mine.type = "button";
       const count = () => Object.keys(nodes).filter((name) => used(name, draft.rules[name])).length;
-      node.append(el("h3", "gr", "Safety baseline"), ...quick().baseline.map((x) => nodes[x]), el("div", "acts", start, mine), under);
+      node.append(el("h3", "gr", "Safety baseline"), ...quick().baseline.map((x) => nodes[x]), el("div", "first-foot", el("div", "acts", start, mine), under, other));
       start.addEventListener("click", async () => {
         if (firstWrong()) return;
         const n = count(), numbers = names.some((name) => used(name, draft.rules[name]));
@@ -621,6 +629,8 @@ const TbRules = (() => {
         lead.textContent = `The other ${every().filter((r) => !r.always).length - n} are in Rules: turn them on when you need them.`;
         none.hidden = names.some((name) => used(name, draft.rules[name]));
         start.disabled = !!firstWrong();
+        const already = Object.entries(data.current.rules).filter(([name, v]) => used(name, v) && !described(name, v)?.always).length;
+        other.textContent = `“I'll set them myself” opens the whole list${already ? `, where ${already} ${already === 1 ? "rule is" : "rules are"} already on` : ""}.`;
         under.className = failed ? "under err" : "under";
         under.textContent = failed || (data.traded ? `What is new applies ${soon}. A rule that turns off waits for the next trading day: the settings lock holds since your first trade.`
           : `The rules apply ${soon}. The settings lock starts with your first trade.`);
@@ -646,7 +656,7 @@ const TbRules = (() => {
     const others = el("section", "card list"), foot = el("div", "foot-line"), note = el("p", "note bad"), bar = el("div", "bar");
     nav.setAttribute("aria-label", "Sections of the rules");
     const toCurrent = menu(nav);
-    stack.append(note, told, lockCard, setup, card, others, foot, bar);
+    stack.append(note, told, lockCard, el("div", "stack part", setup, card, others, foot), bar);
     root.append(heading, nav, stack);
 
     const lockTitle = el("b"), lockText = el("p"), lockTime = el("div", "t"), lockSwitch = el("wa-switch", "", el("span", "sr", "Settings lock"));
@@ -662,7 +672,12 @@ const TbRules = (() => {
     bar.append(list, el("div", "top", line, undo, go));
     undo.addEventListener("click", () => { reset(); draw(); touched(); });
     go.addEventListener("click", async () => {
-      if (!reviewing) { reviewing = true; return update(); }
+      if (!reviewing) {
+        if (dirty() && !fresh) { clearTimeout(timer); await ask(); }  // the list is of this draft, not of the one before
+        if (!dirty() && !data.error) return update();  // undone meanwhile
+        reviewing = true;
+        return update();
+      }
       if (firstWrong()) return;
       if (dirty() && !fresh) return ask();  // the answer did not come: once more
       go.disabled = true;
@@ -682,7 +697,8 @@ const TbRules = (() => {
         return input.focus({preventScroll: true});
       }
       const at = data.schema.sections.find((s) => s.rules.some((r) => r.name === name));
-      section = name ? (at ? at.id : section) : "bands";
+      // a rule of the file only stands under every section, not beside "Quick setup"
+      section = !name ? "bands" : at ? at.id : section === "quick" ? data.schema.sections[0].id : section;
       opened.add(name);
       if (f.fine) tuned.add(name);
       draw();
@@ -751,7 +767,7 @@ const TbRules = (() => {
       others.hidden = !mine.length;
       others.replaceChildren(el("h2", "", "Other rules from your file"));
       for (const name of mine) { const x = row(name, true); rows.push(x); others.append(x.node); }
-      const defaults = el("button", "b plain", "Defaults");
+      const defaults = el("button", "b line", "Reset all rules");
       defaults.type = "button";
       defaults.addEventListener("click", () => {
         const telegram = draft.telegram;
@@ -761,7 +777,7 @@ const TbRules = (() => {
         draw();
         touched();
       });
-      foot.replaceChildren(defaults, el("span", "", "Every rule back to its default. Nothing is saved until you press Save."));
+      foot.replaceChildren(defaults, el("span", "", "In every section, back to the defaults. Nothing is saved until you press Save."));
       if (program()) foot.append(el("span", "file", "File: ", el("code", "", data.file), data.exists ? "" : " (not created yet: the defaults apply)"));
     }
 
@@ -780,7 +796,7 @@ const TbRules = (() => {
     function untilNextDay() {
       const min = Math.max(0, Math.ceil((data.next_start_ms - Date.now()) / 60000)), h = Math.floor(min / 60);
       const at = new Date(data.next_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
-      return [el("b", "", `${h ? h + NB + "h" + NB : ""}${min % 60}${NB}min`), ` to the next day, ${at} your time`];
+      return [el("b", "", [h && h + NB + "h", (min % 60 || !h) && min % 60 + NB + "min"].filter(Boolean).join(NB)), ` to the next day, `, el("span", "at", el("span", "m", at), " your time")];
     }
 
     function drawLock() {
@@ -812,7 +828,7 @@ const TbRules = (() => {
       undo.hidden = go.hidden = !open;
       undo.disabled = !dirty() && !stop;
       go.disabled = !!stop || (reviewing && dirty() && !fresh && !failed);
-      go.textContent = reviewing ? "Save" : "Review & save";
+      go.textContent = failed ? "Try again" : reviewing ? "Save" : "Review & save";
       if (failed) line.replaceChildren(el("b", "err", failed));
       else if (stop) {
         const b = el("button", "ln", "Show");

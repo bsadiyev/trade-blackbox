@@ -515,6 +515,7 @@ class Demo:
                 "recording": not self.ended,
                 **day_facts([view]),
                 "saved": read_checkout(checkout_path(self.data, day)),
+                "report": self.report_name if self.ended else None,  # of this replay
                 "now_ms": self.vnow,
                 "site": True,
             }

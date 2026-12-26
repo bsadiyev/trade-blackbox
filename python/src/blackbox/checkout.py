@@ -169,6 +169,12 @@ def check(body: Any) -> tuple[dict[str, Any], list[str]]:
     return {"irritation": irritation, "note": note}, errors
 
 
+def report_of(data_dir: Path, day: str) -> str | None:
+    """The name of the day's report once it is written."""
+    name = f"report_{day}.html"
+    return name if (Path(data_dir) / name).is_file() else None
+
+
 def checkout_path(data_dir: Path, day: str) -> Path:
     return Path(data_dir) / f"checkout_{day}.jsonl"
 

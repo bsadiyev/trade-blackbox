@@ -154,6 +154,25 @@ def test_signing_a_device_out_says_when_it_did_not_work():
     assert (said, after) == ("", ["PC (this device)", "Tablet"])
 
 
+def test_what_cannot_be_taken_back_can_be_cancelled():
+    test = """
+    await wait(20);
+    const out = [];
+    for (const [ask, sure, no, said] of [["keyDrop", "keyDropSure", "keyDropNo", "dropMsg"],
+                                         ["delAsk", "delSure", "delNo", "delMsg"]]) {
+      $(sure).hidden = $(no).hidden = true;  // as in the page
+      await $(ask).click();
+      out.push([$(ask).hidden, $(sure).hidden, $(no).hidden, !!$(said).textContent]);
+      await $(no).click();
+      out.push([$(ask).hidden, $(sure).hidden, $(no).hidden, !!$(said).textContent]);
+    }
+    return [out, posts.length];
+    """
+    out, sent = ran(test, SITE, (WEB / "site/site.js").read_text("utf-8"))
+    assert out == [[True, False, False, True], [False, True, True, False]] * 2
+    assert sent == 0
+
+
 def test_an_old_list_of_devices_does_not_replace_a_newer_one():
     test = """
     await wait(20);
@@ -246,6 +265,41 @@ def test_the_card_of_the_sounds_shows_what_was_saved(steps, order, ok, volume, s
     assert ran(test, here, script, SOUNDS) == [volume, volume, len(steps), sent]
 
 
+def test_the_card_of_the_sounds_stops_a_sound_and_says_a_broken_file():
+    """A second press on "Listen" cuts the sound, a press on another one goes on with that; with a
+    settings file that cannot be read nothing can be chosen, and the reason stays."""
+    test = """
+    const heard = []; let cut = 0, error = "";
+    const open = async () => {
+      const root = new El();
+      await TbSounds.card(root, {
+        load: async () => ({values: {on: true, volume: 40}, available: true, error}),
+        save: async () => ({ok: true}), hush: () => cut++,
+        listen: (kind) => { const a = later(); heard.push([kind, a]); return a; },
+      });
+      return root;
+    };
+    const root = await open(), ears = root.all().filter((x) => x.className === "tb-sounds-ear");
+    const lit = () => ears.map((x) => x.classList.contains("on")).indexOf(true);
+    const out = [];
+    ears[0].onclick(); out.push(lit());
+    ears[1].onclick(); out.push(lit());
+    heard[0][1].come({ok: true}); await wait(1); out.push(lit());  // the end of the first
+    ears[1].onclick(); out.push(lit(), cut, heard.length);
+    error = "line 3";
+    const broken = await open(), all = (cls) => broken.all().filter((x) => x.className === cls);
+    await all("tb-sounds-ear")[0].onclick();
+    return [out, all("tb-sounds-msg is-fault")[0].textContent,
+      all("tb-sounds-modes").every((x) => x.disabled)];
+    """
+    here = 'document.currentScript = {src: "/sounds.js"};'
+    script = (WEB / "sounds.js").read_text("utf-8")
+    test = test.replace("await all(", "all(")  # that sound does not end here
+    out, said, closed = ran(test, here, script)
+    assert out == [0, 1, 1, -1, 1, 2]
+    assert said.endswith("nothing can be saved: line 3") and closed
+
+
 # ---- the rules
 
 RULES = """
@@ -327,6 +381,77 @@ def test_the_first_rules_leave_no_dead_button(tmp_path, press):
     assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [[False, False], True]
 
 
+ROWS = """
+const row = (name) => root.all().find((x) => x.dataset.rule === name);
+const flip = (name, on) => {
+  const s = row(name).children[0].children[1];
+  s.checked = on;
+  return s.fire("change");
+};
+const type = async (name, param, text) => {
+  const field = row(name).all().find((x) => x.dataset.param === param);
+  const input = field.all().find((x) => x.tag === "input");
+  input.value = text;
+  await input.fire("input");
+};
+"""
+
+
+def test_a_wrong_number_is_an_unsaved_change_also_in_a_rule_that_is_off(tmp_path):
+    """The page asks before it is left, offers Undo and keeps it from being saved without a word;
+    turning the rule off takes the wrong number back."""
+    test = f"""
+    const p = page(); next.come({rules_state(tmp_path)}); await p.load();
+    const out = [];
+    for (const [name, param] of [["session_deadline", "minutes"], ["max_trades", "max"]]) {{
+      await row(name).children[0].children[0].click();
+      await type(name, param, "abc");
+      out.push([p.dirty(), !!bar().hidden, !!bar().named("Review & save").disabled]);
+      await flip(name, true); await flip(name, false);
+      out.push(!!bar().hidden || !bar().named("Review & save").disabled);
+      if (!bar().hidden) await bar().named("Undo").click();
+    }}
+    return [out, p.dirty()];
+    """
+    held = [True, False, True]
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES, ROWS)
+    assert got == [[held, True, held, True], False]
+
+
+def test_the_changes_shown_before_saving_are_those_of_the_draft(tmp_path):
+    """Pressed before the server answered, the button waits for the answer about this draft, and
+    says "Try again" when none came."""
+    test = f"""
+    const p = page(); next.come({rules_state(tmp_path)}); await p.load();
+    const edits = (text) => ({{ok: true, preview: {{changes: [], first: true, traded: false,
+      edits: [{{text, waits: false}}]}}}});
+    lock().children[3].checked = false; await lock().children[3].fire("change");
+    bar().named("Review & save").click(); await wait(5);
+    const early = bar().textContent.includes("Lock: off");
+    previews[0].come(edits("Lock: off")); await wait(5);
+    const shown = [bar().textContent.includes("Lock: off"), !!bar().named("Save"), previews.length];
+    await turn(true); await turn(false);
+    previews.at(-1).come({{ok: false, message: "No connection."}}); await wait(5);
+    const again = !!bar().named("Try again");
+    bar().named("Try again")?.click(); await wait(5);
+    previews.at(-1).come(edits("Lock: off")); await wait(5);
+    return [early, shown, again, !!bar().named("Save")];
+    """
+    got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
+    assert got == [False, [True, True, 1], True, True]
+
+
+def test_the_first_rules_say_what_the_other_button_leads_to(tmp_path):
+    """The rules of a new account are the defaults, some of them on: not an empty list."""
+    test = f"""
+    const p = page(); next.come({rules_state(tmp_path, first=True)}); await p.load();
+    return root.all().filter((x) => x.className === "under").at(-1).textContent;
+    """
+    on = [r for r in parse({}).rules if r.settings["enabled"] and works(r.template, r.settings)]
+    said = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
+    assert said.endswith(f"where {len(on) - 1} rules are already on.")  # without `day_closed`
+
+
 # ---- rules that are off (D161)
 
 
@@ -389,3 +514,44 @@ def test_the_rule_without_a_switch_on_the_rules_page(tmp_path):
     return Object.entries(sent.rules).filter(([, v]) => v.enabled).map(([name]) => name);
     """
     assert "day_closed" in ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
+
+
+# ---- the check-out
+
+CHECKOUT = (WEB / "checkout.html").read_text("utf-8").rpartition("<script>\n")[2]
+CHECKOUT = CHECKOUT.partition("</script>")[0].replace('"use strict";', "")
+CHECKOUT = "const setInterval = () => {};\n" + CHECKOUT.replace("\nload();\n", "\n")
+FACTS = """
+const facts0 = {alerts_known: true, watch: null, broken: {count: 0, text: []}, kept: [], trades: 9,
+  trades_on: "", pause_entries: [], break_entries: [], urges: [], urges_over: 0, urges_calm: 0,
+  loosened: [], no_stop_sec: 0, no_stop_on: "", late_entries: [], results: [], result: "+$1"};
+"""
+
+
+def test_the_check_out_counts_nothing_on_a_day_without_alerts():
+    test = """
+    const seen = (f) => ["during a pause</dt><dd>0", "during a break</dt><dd>0", "not checked"]
+      .map((x) => dayFacts({...facts0, ...f}).includes(x));
+    return [seen({}), seen({alerts_known: false})];
+    """
+    known, unknown = ran(CHECKOUT + FACTS + test)
+    assert known == [True, True, False]
+    assert unknown == [False, False, True]
+
+
+def test_the_check_out_says_saved_only_of_what_was_sent():
+    """Words written while the answers are saved are not saved; taken back, they are again."""
+    test = """
+    out = {day: "2026-12-02"}; $("note").value = "One";
+    let sent = null;
+    globalThis.fetch = async (url, o) => {
+      sent = JSON.parse(o.body); $("note").value = "One and more";
+      return answered(200, {ok: true, at_ms: Date.now()});
+    };
+    await save();
+    const said = [$("stored").textContent];
+    $("stored").textContent = ""; $("note").value = "One"; changed();
+    said.push($("stored").textContent !== "Not saved yet." && kept.line.includes("Saved"));
+    return [sent.note, said];
+    """
+    assert ran(CHECKOUT + test) == ["One", ["Not saved yet.", True]]

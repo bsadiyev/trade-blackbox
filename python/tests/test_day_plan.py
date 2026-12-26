@@ -525,7 +525,9 @@ def test_a_looser_value_is_offered_what_holds():
     to get round the lock, which only loosens from the next trading day (D38)."""
     page = resources.files("blackbox").joinpath("web/plan.html").read_text("utf-8")
     assert "Change it in settings" not in page
-    assert "data-use=" in page and "A looser one waits for the next trading day" in page
+    assert "data-use=" in page and "a number can only get stricter" in page
+    says = page.split("function says()")[1].split("const PANE")[0]  # what it says of the lock
+    assert "#rules" not in says and "<a " not in says
 
 
 def test_the_plan_page_counts_from_the_same_answer_as_its_rows():

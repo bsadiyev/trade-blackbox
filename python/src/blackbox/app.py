@@ -51,7 +51,7 @@ from .days import trading_day_start_ms
 from .logfiles import log_file
 from .market_stream import parse_market
 from .presses import KINDS
-from .reports import REPORT_NAME, report_names, with_days
+from .reports import REPORT_NAME, REPORTS_SHOWN, report_names, with_days
 
 APP_PORT = 8760
 PORT_TRIES = 10
@@ -380,7 +380,7 @@ class App:
         data_dir = s.data_path()
         reports = []
         if data_dir.is_dir():
-            reports = report_names(data_dir)[:14]
+            reports = report_names(data_dir)
         rec = self.recorder
         return {
             "version": __version__,
@@ -414,7 +414,8 @@ class App:
                 "markets": rec.markets,
                 "last_exit": rec.last_exit,
             },
-            "reports": reports,
+            "reports": reports[:REPORTS_SHOWN],
+            "reports_all": len(reports),
             "console": self.console.tail(),
         }
 
@@ -478,6 +479,8 @@ class App:
         self.store.save_settings(new)
         self.store.set_secret("FP_API_KEY", key)
         self.store.set_secret("TG_BOT_TOKEN", token)
+        if body.get("api_key") or env != old.env:
+            self.recorder.last_exit = None  # how the last run ended says nothing about another key
         return True, "saved"
 
     def import_dotenv(self) -> tuple[bool, str]:
@@ -761,7 +764,7 @@ class App:
         from datetime import date
 
         from .alerts.live import read_alert_file
-        from .checkout import checkout_path, day_facts, read_checkout
+        from .checkout import checkout_path, day_facts, read_checkout, report_of
         from .presses import press_path, read_presses
         from .rebuild import builder_for, read_log
         from .view import day_views
@@ -786,9 +789,11 @@ class App:
             "day": day,
             "weekday": date.fromisoformat(day).strftime("%a"),
             "today": day == today,
+            "today_open": log_file(data, today).is_file(),  # an earlier day leads to it
             "recording": self.recorder.state != "idle",
             **day_facts(views),
             "saved": read_checkout(checkout_path(data, day)),
+            "report": report_of(data, day),
         }
 
     def checkout_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -963,6 +968,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
             if route == "/api/state":
                 return self._json(200, app.state())
+            if route == "/api/reports":  # all of them; the state has the last ones
+                return self._json(200, {"reports": report_names(app.store.settings().data_path())})
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
             if route == "/api/sounds":

@@ -363,7 +363,13 @@ def test_the_overview_counts_the_key_in_use(tmp_path):
     screen = LiveView(tmp_path, clock=lambda: BASE + 61 * M).current()
     assert (screen["env"], screen["session"]["alerts"]) == ("Sandbox", [])
     assert (after["env"], after["alerts"], after["session"]["closed"]) == ("Sandbox", 0, False)
-    assert after["others"] == [{"env": "Live", "alerts": alone["alerts"], "closed_ms": closed}]
+    (other,) = after["others"]
+    assert other == {k: alone[k] for k in ("alerts", "levels")} | {
+        "env": "Live",
+        "closed_ms": closed,
+    }
+    assert sum(other["levels"].values()) == other["alerts"] - 1  # the close is a line, not an alert
+    assert after["levels"] == {}
 
 
 def test_the_overview_without_an_environment_counts_everything(tmp_path):

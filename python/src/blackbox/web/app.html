@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trade Blackbox</title>
+<title>Overview · Trade Blackbox</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
 <!-- The app page (stage 9, D43): setup on the first start, then start / stop recording, the live dashboard,
      the day reports and the alert rules, in tabs by how often they are needed (stage 10e, D59): Session, Rules,
@@ -17,7 +17,18 @@
   /* every label, value and hint of the kit in the text colours of the theme */
   .app { --wa-form-control-label-color: var(--text); --wa-form-control-value-color: var(--text);
          --wa-form-control-hint-color: var(--text-2); max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
+  .app { padding-top: 32px; }
   .app .tb-card { gap: var(--space-m); }
+  .app h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; }
+  /* a switch at the right edge, as on the Rules page; its hint under the name */
+  .app .sw { display: grid; }
+  .app .sw wa-switch { --width: 44px; --height: 26px; --thumb-size: 20px; display: block; padding: 12px 0; border-top: 1px solid var(--divider); }
+  .app .sw wa-switch:nth-child(1 of :not([hidden])) { border-top: 0; padding-top: 0; }
+  .app .sw wa-switch:nth-last-child(1 of :not([hidden])) { padding-bottom: 0; }
+  .app .sw wa-switch::part(base) { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 16px; }
+  .app .sw wa-switch::part(label) { margin: 0; font-weight: 600; }
+  .app .sw wa-switch:not(:state(checked))::part(label) { color: var(--text-2); }  /* off is quiet, and still a name over its hint */
+  .app .sw wa-switch::part(hint) { margin: 0; padding-right: 60px; }
   .app h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; }
   .app h3 { margin: 12px 0 0; font-size: 15px; color: var(--text); }
   .app p { margin: 0; }
@@ -41,10 +52,30 @@
   #picker { display: flex; flex-direction: column; gap: var(--space-s); }
   .chats { display: flex; flex-direction: column; gap: var(--space-s); }
   .chats:empty { display: none; }
-  .reports { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  #reportsCard { max-width: 760px; }  /* as the column of Plan and Rules */
+  .reports { display: flex; flex-direction: column; margin-top: -10px; }
+  /* the day being prepared: as wide as a row under the pointer, its text on the line of the dates */
+  #reportDue:has(.m) { margin: 0 -12px; padding: 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+  #reportDue:has(.m) + .reports { margin-top: 0; }
   .reports:empty { display: none; }
-  .reports .day { display: inline-flex; align-items: baseline; gap: 10px; font: 15px/1.4 var(--font-mono); }
-  .reports .day .out { font: 13px/1.4 var(--font-sans); }
+  .reports .day { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 48px; border-top: 1px solid var(--divider); }
+  .reports .day:first-child { border-top: 0; }
+  .reports .day a { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; font-size: 15px; }
+  .reports .day .out { position: relative; z-index: 1; padding: 0 8px; margin: 0 -8px; border-radius: 8px; color: var(--text-2); }
+  /* the whole row opens the report; the check-out lies over it */
+  .reports .day .m::after { content: ""; position: absolute; inset: 0 -12px; border-radius: 12px; }
+  .reports .day .m:focus-visible { outline: none; }
+  .reports .day .m:focus-visible::after { outline: 2px solid var(--value); outline-offset: -2px; }
+  .reports .day::before { content: ""; position: absolute; inset: 0 -12px; z-index: -1; border-radius: 12px; }
+  @media (hover: hover) {  /* what a click opens: the report, or the check-out alone */
+    .reports .day:not(:has(.out:hover)):hover::before { background: var(--surface-2); }
+    .reports .day .out:hover { color: var(--text); background: var(--surface-2); }
+  }
+  .reports .day .m { font: 600 15px/1.4 var(--font-mono); color: var(--text); text-decoration: none; }
+  .reports .go { margin-left: 8px; color: var(--text-2); }
+  .reports .none { font-weight: 600; margin-top: 10px; }
+  .reports:has(.none) ~ #reportsNote { margin-top: -10px; }
+  .reports .day .out { font-size: 14px; }
   /* plain lines: the kit's own box around <details> is too heavy here */
   .app details { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
   .app summary { margin: 0; padding: 0; background: none; font-size: 15px; font-weight: 600; justify-content: flex-start;
@@ -54,12 +85,11 @@
   .tb-dp-banner > svg { margin-top: 4px; }
   #notifyRules .tb-pt { --pt-cols: 170px 60px minmax(0, 1fr); }
   .app ul { margin: 6px 0 0; padding-left: 20px; }
-  .foot { font-size: 13px; color: var(--text-2); }
   .kv { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; gap: 8px 16px; margin: 0; }
   @media (max-width: 640px) { .kv { grid-template-columns: 88px 1fr; gap: 8px 12px; } }
   .kv dt { color: var(--text-2); } .kv dd { margin: 0; }
-  .kv .m { font-family: var(--font-mono); font-size: 14px; }
-  #envText:not(:empty)::before { content: " · "; }
+  #recInfo .m, #keyLine .m { white-space: nowrap; }  /* a date stays on one line */
+  .kv .m { white-space: nowrap; font-family: var(--font-mono); font-size: 14px; }
   /* tabs by how often they are needed: every day, regularly, after the session, once */
   #tabs { --indicator-color: var(--text); --track-color: var(--line); }
   #tabs.is-setup::part(nav) { display: none; }
@@ -69,8 +99,22 @@
   #importFirst:empty, #dataFirst:empty { display: none; }
   #tabs wa-tab-panel::part(base) { padding: var(--space-l) 0 0; }
   .stack { display: flex; flex-direction: column; gap: var(--space-l); }
+  #settingsStack { max-width: 760px; }  /* as the column of Plan and Rules */
+  /* the day on the left, its switches on the right: a name stays near its switch */
+  .ov { display: grid; grid-template-columns: minmax(0, 13fr) minmax(340px, 7fr); gap: var(--space-l); align-items: start; }
+  @media (max-width: 1000px) { .ov { grid-template-columns: minmax(0, 1fr); } }
+  .kv .lv + .lv { margin-left: 14px; }
+  @media (max-width: 640px) { .kv .lv { display: block; } .kv .lv + .lv { margin-left: 0; } .kv .lv + .dot { display: none; } }
+  @media (max-width: 1023px) {  /* for a finger; the rows do not reach into each other */
+    .kv { row-gap: 12px; }
+    .kv dd a { position: relative; }
+    .kv dd a::after { content: ""; position: absolute; inset: -6px -8px; }
+  }
+  @media (max-width: 430px) { :is(#todayTitle, #earlierTitle) .first { display: block; } :is(#todayTitle, #earlierTitle) .first .dot { display: none; } }
+  .kv .lv { white-space: nowrap; }
+  .kv .lv .tb-shape { margin-right: 6px; vertical-align: -1px; }
   .app form { display: flex; flex-direction: column; gap: var(--space-m); }
-  #rulesDirty { width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
+  .unsaved { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
   /* Rules (D139) and Guide (D141): what they share with the day plan is in theme.css, "A page in sections" */
   #rulesPage button { font: inherit; }
   :is(#rulesPage, #guidePage) .lock { display: grid; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
@@ -84,6 +128,7 @@
   #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   #rulesPage .lock :is(p, .t) { color: var(--text-2); font-size: 13px; }
   #rulesPage .lock .t { text-align: right; }
+  #rulesPage .lock .at { white-space: nowrap; }
   #rulesPage .lock .t:empty { display: none; }
   #rulesPage .lock .t b { display: block; font: 600 14px var(--font-mono); color: var(--text); }
   #rulesPage .list > p { color: var(--text-2); font-size: 13px; margin-top: 2px; }
@@ -91,8 +136,8 @@
   #rulesPage .r { border-top: 1px solid var(--divider); }
   #rulesPage .list :is(h2, h3, p) + .r { border-top: 0; }
   #rulesPage .always { font-size: 13px; color: var(--text-2); white-space: nowrap; }
-  #rulesPage .rh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
-  #rulesPage .ro { all: unset; cursor: pointer; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 16px; gap: 14px; align-items: center;
+  #rulesPage .rh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(58px, auto); justify-items: end; align-items: center; gap: 14px; }  /* "Always on" is as wide as a switch: the arrows stand in one line */
+  #rulesPage .ro { all: unset; cursor: pointer; justify-self: stretch; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 16px; gap: 14px; align-items: center;
     min-height: 52px; border-radius: 8px; }
   #rulesPage .ro .n { font-weight: 600; }
   #rulesPage .ro .own { font-weight: 400; color: var(--text-2); }
@@ -101,13 +146,14 @@
   #rulesPage .ro .v small { display: block; font: 12px var(--font-sans); color: var(--text-2); }
   #rulesPage .ro .v small:empty { display: none; }
   #rulesPage .open .ch { transform: rotate(180deg); }
-  #rulesPage .ro:hover .ch { stroke: var(--text); }
+  @media (hover: hover) { #rulesPage .ro:hover .ch { stroke: var(--text); } }
   #rulesPage .off :is(.n, .v) { color: var(--text-2); font-weight: 400; }
   #rulesPage .off .tb-shape { opacity: .45; }
   #rulesPage .f { padding: 0 0 18px 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
   #rulesPage .f p { color: var(--text-2); font-size: 14px; max-width: 72ch; }
   #rulesPage .f .file, #rulesPage .foot-line { font-size: 13px; }
   #rulesPage .card.list > .f { padding: 14px 0 12px; }
+  @supports (field-sizing: content) { #rulesPage .card.list > .f .in input { field-sizing: content; width: auto; min-width: 2ch; max-width: 8ch; } }  /* "± 1 × fees" reads as one */
   #rulesPage .fs { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: flex-start; }
   #rulesPage .fl { display: flex; flex-direction: column; gap: 6px; }
   #rulesPage .fl.wide { flex-basis: 100%; }
@@ -117,7 +163,8 @@
   #rulesPage .fl small { font-size: 12px; color: var(--text-2); }
   #rulesPage .fl small:empty { display: none; }
   #rulesPage .fl small.err, #rulesPage .err { color: var(--violation-ink); font-size: 13px; }
-  #rulesPage wa-select { width: calc(var(--chars) * 1ch + 62px); font-size: 15px; }
+  #rulesPage .fl { min-width: 0; max-width: 100%; }
+  #rulesPage wa-select { width: calc(var(--chars) * 1ch + 62px); max-width: 100%; font-size: 15px; }
   #rulesPage wa-select:has(> .tb-shape) { width: calc(var(--chars) * 1ch + 74px); }
   #rulesPage wa-select::part(combobox) { padding: 0 12px; }
   #rulesPage wa-select > .tb-shape { margin-right: 8px; }
@@ -141,8 +188,16 @@
   #rulesPage .b { cursor: pointer; font: 600 15px var(--font-sans); height: 44px; padding: 0 20px; border-radius: 99px; border: 0; background: var(--surface-3);
     color: var(--text); }
   #rulesPage .b.go { background: var(--text); color: var(--bg); }
+  #rulesPage .b.line { background: none; border: 1px solid var(--control-border); }
+  @media (hover: hover) {
+    #rulesPage .b:not(:disabled):hover { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }
+    #rulesPage .b.go:not(:disabled):hover { background: var(--text); opacity: .88; }
+    #rulesPage .b.line:not(:disabled):hover { background: var(--surface-2); }
+  }
   #rulesPage .b.plain { background: none; color: var(--text-2); padding: 0 10px; }
-  #rulesPage .b:disabled { opacity: .45; cursor: default; }
+  @media (hover: hover) { #rulesPage .b.plain:not(:disabled):hover { background: none; color: var(--text); } }
+  #rulesPage .b:disabled { background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); cursor: default; }
+  #rulesPage .b.plain:disabled { background: none; border: 0; }
   #rulesPage .ln { all: unset; cursor: pointer; text-decoration: underline; }
   #rulesPage .bar .top { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
   #rulesPage .bar .top > span { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
@@ -162,9 +217,11 @@
   #rulesPage .four .in { align-self: stretch; }
   #rulesPage .four .in input { flex: 1; width: auto; }
   #rulesPage .four .in input::placeholder { font: 15px var(--font-sans); }
-  @container (max-width: 640px) { #rulesPage .four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  #rulesPage .qs { margin-top: 8px; }
-  #rulesPage .q { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 8px 18px; align-items: center; padding: 10px 0; font-size: 15px; }
+  #rulesPage .four .in:not(:focus-within):has(input:placeholder-shown) em { display: none; }  /* "no limit", not "$ no limit" */
+  @container (max-width: 680px) { #rulesPage .four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #rulesPage .qs { margin-top: 8px; container-type: inline-size; }
+  #rulesPage .q { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 8px 18px; align-items: center; padding: 10px 0; font-size: 15px; }
+  @container (max-width: 480px) { #rulesPage .q { grid-template-columns: minmax(0, 1fr); } }
   #rulesPage .q + .q { border-top: 1px solid var(--divider); }
   #rulesPage :is(.q, .pre) small { display: block; font-size: 12px; color: var(--text-2); }
   #rulesPage .pre small:empty { display: none; }
@@ -180,9 +237,39 @@
   #rulesPage .pre.chg small { color: var(--value-ink); }
   #rulesPage .hot { animation: rules-hot 1.2s ease-out; }
   @keyframes rules-hot { from { background: var(--value-chip); } }
+  @media (min-width: 1280px) {  /* as on the day plan: the rules, and beside them the lock and what is saved */
+    #rulesPage:not(.is-first) > .stack { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: repeat(3, auto) 1fr; gap: 0 20px; align-items: start; }
+    #rulesPage > .stack > .note { grid-column: 1 / -1; margin-bottom: 18px; }
+    #rulesPage > .stack > .part { grid-column: 1; grid-row: 3 / -1; }
+    #rulesPage .lock { grid-column: 2; grid-row: 3; grid-template-columns: auto minmax(0, 1fr) auto; }
+    #rulesPage .lock > svg { grid-area: 1 / 1; align-self: start; margin-top: 2px; }
+    #rulesPage .lock wa-switch { grid-area: 1 / 3; align-self: start; margin-top: -10px; }
+    #rulesPage .lock .t { grid-area: 2 / 2 / 3 / -1; text-align: left; margin-top: 6px; }
+    #rulesPage .lock .t b { display: inline; }
+    #rulesPage > .stack > .bar { grid-column: 2; grid-row: 4; margin-top: 18px; position: sticky; top: 24px; bottom: auto; background: var(--surface); border-color: transparent; box-shadow: none; }
+    .wa-light #rulesPage > .stack > .bar { border-color: var(--line); box-shadow: none; }
+    #rulesPage .bar .top > span { flex-basis: 100%; }
+    #rulesPage .bar .b { flex: 1 1 auto; }
+    #rulesPage.is-first .fr { --list: 460px; }
+  }
+  @media (min-width: 1024px) {  /* the first rules: the questions, and beside them what they turn on and its button */
+    #rulesPage.is-first .fr { display: grid; grid-template-columns: minmax(0, 1fr) var(--list, 420px); grid-template-rows: repeat(2, auto) 1fr; gap: 0 20px; align-items: start; }
+    #rulesPage.is-first .fr > .note { grid-area: 1 / 1 / 2 / -1; margin-bottom: 18px; }
+    #rulesPage.is-first .fr > .card:nth-last-child(3) { grid-area: 2 / 1; margin-bottom: 18px; }
+    #rulesPage.is-first .fr > .card:nth-last-child(2) { grid-area: 3 / 1; }
+    #rulesPage.is-first .fr > .card:last-child { grid-area: 2 / 2 / -1 / 3; overflow: clip; }  /* not hidden: the foot would not stick */
+    /* the button stays on the screen while the list grows */
+    #rulesPage .first-foot { position: sticky; bottom: 0; margin: 14px calc(-1 * var(--space-card)) calc(-1 * var(--space-card)); padding: 14px var(--space-card) var(--space-card);
+      background: var(--surface); border-top: 1px solid var(--line); }
+    #rulesPage .first-foot .acts { margin-top: 0; }
+  }
+  @media (max-width: 1279px) { #rulesPage:not(.is-first) > .stack { max-width: 760px; } }
+  @media (max-width: 1023px) { #rulesPage > .stack { max-width: 760px; } }
   @media (prefers-reduced-motion: reduce) { #rulesPage .hot { animation: none; } }
   #rulesPage .acts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 22px; }
+  #rulesPage .acts .b { flex: 1 1 auto; padding: 0 14px; }
   #rulesPage .under { color: var(--text-2); font-size: 13px; margin-top: 10px; }
+  #rulesPage .under + .under { margin-top: 4px; }
   @media (max-width: 700px) {
     :is(#rulesPage, #guidePage) .lock { padding: 14px 16px; }
     #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -196,7 +283,6 @@
     #rulesPage .ro .ch { grid-column: 3; grid-row: 1 / span 2; }
     #rulesPage .f { padding-left: 0; }
     #rulesPage .fs { gap: 12px; }
-    #rulesPage .q { grid-template-columns: minmax(0, 1fr); }
     #rulesPage .bar .top > span { min-width: 0; }
     #rulesPage .add { --wa-form-control-height: 44px; }
   }
@@ -222,19 +308,19 @@
   #guidePage :is(.done, .off) p em { color: inherit; }
   #guidePage .b { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 44px; padding: 0 18px; border-radius: 99px;
     border: 1px solid var(--control-border); color: var(--text); font: 600 14px/1 var(--font-sans); text-decoration: none; white-space: nowrap; }
-  #guidePage .b:hover { background: var(--surface-2); }
+  @media (hover: hover) { #guidePage .b:hover { background: var(--surface-2); } }
   #guidePage .next-step .b { background: var(--text); border-color: var(--text); color: var(--bg); }
-  #guidePage .next-step .b:hover { opacity: .88; }
+  @media (hover: hover) { #guidePage .next-step .b:hover { opacity: .88; } }
   #guidePage .b:active { transform: translateY(1px); }
   #guidePage .next { align-self: start; display: inline-flex; align-items: center; min-height: 44px; border-radius: 6px; color: var(--value-ink); font-weight: 600;
     text-decoration: none; }
-  #guidePage .next:hover { text-decoration: underline; }
+  @media (hover: hover) { #guidePage .next:hover { text-decoration: underline; } }
   #guidePage .lock { grid-template-columns: auto minmax(0, 1fr); }
   #guidePage .lock p { color: var(--text-2); font-size: 13px; }
   #guidePage .lock a { color: var(--value-ink); border-radius: 4px; }
   #guidePage .signs { display: block; margin: 12px 0 0; line-height: 1.5; }
   #guidePage .signs :is(thead, tbody) { display: block; }
-  #guidePage .signs tr { display: grid; grid-template-columns: 136px minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 13px 0; border: 0;
+  #guidePage .signs tr { display: grid; grid-template-columns: 184px minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 13px 0; border: 0;
     border-top: 1px solid var(--divider); background: none; }
   #guidePage .signs :is(th, td) { padding: 0; border: 0; text-align: left; vertical-align: baseline; font-size: 15px; font-weight: 400; }
   #guidePage .signs thead tr { border-top: 0; padding: 0 0 8px; }
@@ -242,6 +328,7 @@
   #guidePage .signs tbody tr:last-child { padding-bottom: 0; }
   #guidePage .signs tbody th { display: flex; gap: 16px; font-weight: 600; }
   #guidePage .signs i { flex: none; display: grid; place-items: center; width: 14px; height: 1.5em; }
+  #guidePage .signs .bare { font-style: normal; color: var(--text-2); }  /* the screen has no shape then (D161) */
   #guidePage .signs td { color: var(--text-2); }
   #guidePage .signs td:last-child { color: var(--text); }
   #guidePage .qa { margin: 6px 0 -14px; }
@@ -250,7 +337,7 @@
   #guidePage .qa summary { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 14px; align-items: center; min-height: 52px; padding: 12px 0;
     box-sizing: border-box; border-radius: 8px; line-height: 1.5; }
   #guidePage .qa summary::after { display: none; }
-  #guidePage .qa summary:hover .ch { stroke: var(--text); }
+  @media (hover: hover) { #guidePage .qa summary:hover .ch { stroke: var(--text); } }
   #guidePage .qa [open] .ch { transform: rotate(180deg); }
   #guidePage .qa details::details-content { padding: 0; }
   #guidePage .qa p { color: var(--text-soft); max-width: 72ch; padding: 0 0 16px; line-height: 1.5; }
@@ -269,23 +356,24 @@
   body[data-where="demo"] .not-demo, body[data-where="pc"] .not-pc { display: none !important; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
-    .app { padding: 16px 12px 32px; }
+    .app { padding-block: 16px 32px; }
     .app .tb-card { padding: 18px 16px; }
     #tabs wa-tab { font-size: 15px; }
     #tabs wa-tab::part(base) { padding-inline: 12px; }
     #notifyRules .tb-pt { --pt-cols: minmax(0, 1fr); }
     #notifyRules .tb-pr { row-gap: 6px; padding: 12px 0; }
   }
+  @media (max-width: 640px) { .app { padding-inline: 16px; } }  /* as the casing */
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="./" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label" id="recText">…</span></span><span class="tb-casing-end"><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></span></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <main class="tb-dayplan app">
 
   <section class="tb-card" id="welcome" hidden>
     <h2>Welcome</h2>
-    <p>Trade Blackbox records your account stream into files on this PC and warns you while a habit repeats.
+    <p>Trade Blackbox records your account stream into files on this PC and warns you when a habit repeats.
        It is read-only: it never places, changes or cancels orders. A read-only API key is enough.</p>
     <p class="tb-s">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
        and never shown again in full.</p>
@@ -294,20 +382,22 @@
 
   <wa-tab-group id="tabs" active="session">
     <wa-tab panel="session">Session</wa-tab>
-    <wa-tab panel="rules">Rules<span id="rulesDirty" role="img" aria-label="unsaved changes" hidden></span></wa-tab>
+    <wa-tab panel="rules">Rules<span class="unsaved" id="rulesDirty" role="img" aria-label="unsaved changes" hidden></span></wa-tab>
     <wa-tab panel="reports">Reports</wa-tab>
     <wa-tab panel="settings">Settings</wa-tab>
     <wa-tab panel="guide">Guide</wa-tab>
 
     <wa-tab-panel name="session"><div class="stack">
+  <h1><span class="not-pc">Overview</span><span class="for-pc">Session</span></h1>
+  <div class="ov"><div class="stack">
   <section class="tb-card">
     <h2 id="recTitle">Recording</h2>
     <div class="row">
-      <wa-button id="startBtn" variant="neutral" appearance="accent" pill>Start recording</wa-button>
-      <wa-button id="stopBtn" variant="neutral" appearance="filled" pill>Stop</wa-button>
-      <wa-button variant="brand" appearance="plain" pill id="openScreen" href="dashboard/" target="_blank" rel="noopener">Open the live dashboard</wa-button>
+      <wa-button id="startBtn" variant="neutral" appearance="accent" pill hidden>Start recording</wa-button>
+      <wa-button id="stopBtn" variant="neutral" appearance="filled" pill hidden>Stop</wa-button>
+      <wa-button variant="brand" appearance="plain" pill id="openScreen" href="dashboard/" target="_blank" rel="noopener">Open the session screen</wa-button>
       <wa-button id="replayBtn" variant="neutral" appearance="filled" pill hidden>Replay the day</wa-button>
-      <wa-button id="planBtn" href="plan/" variant="neutral" appearance="outlined" pill hidden>Plan today</wa-button>
+      <wa-button id="planBtn" href="plan/" variant="neutral" appearance="accent" pill hidden>Plan today</wa-button>
     </div>
     <p class="tb-s" id="recInfo"></p>
     <p class="tb-s" id="keyLine" hidden></p>
@@ -319,15 +409,20 @@
   </section>
   <section class="tb-card" id="earlierCard" hidden aria-labelledby="earlierTitle">
     <h2 id="earlierTitle"></h2>
-    <p>Its check-out is not filled in yet. <a id="earlierLink">Fill in</a></p>
+    <p>The check-out is not filled in yet.</p>
+    <div class="row"><wa-button id="earlierLink" variant="neutral" appearance="outlined" pill>Fill in the check-out</wa-button></div>
   </section>
+  </div><div class="stack">
   <section class="tb-card">
     <h2>Day plan and session screen</h2>
     <p id="planLine"></p>
+    <div class="sw">
     <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen.">Show the day plan at the first Start</wa-switch>
     <wa-switch id="processMode" hint="Process over profit: big focus on your state, small day result.">Process mode on the session screen</wa-switch>
     <wa-switch id="hideAccounts" hint="Without the last digits of the account number, for a screenshot. Reports made before keep them.">Hide account numbers</wa-switch>
+    </div>
   </section>
+  </div></div>
   <p class="tb-s" id="demoLine" hidden>Demo: a recorded sandbox day on the same screens · <a href="/demo/">Open the demo</a></p>
     </div></wa-tab-panel>
 
@@ -335,16 +430,18 @@
   <div id="rulesPage"></div>
     </wa-tab-panel>
 
-    <wa-tab-panel name="reports">
-  <section class="tb-card">
-    <h2>Day reports</h2>
-    <p id="reportDue" role="status">Loading the reports…</p>
+    <wa-tab-panel name="reports"><div class="stack">
+  <h1>Reports</h1>
+  <section class="tb-card" id="reportsCard" aria-label="Day reports">
+    <p id="reportDue" role="status">Loading reports…</p>
     <div class="reports" id="reports"></div>
+    <div class="row" id="reportsMore" hidden><wa-button variant="neutral" appearance="outlined" pill id="reportsAll"></wa-button><span class="tb-s" id="reportsSaid" role="status"></span></div>
     <p class="tb-s" id="reportsNote" hidden>A report is written when recording stops. Files are in <code id="dataDirText"></code>.</p>
   </section>
-    </wa-tab-panel>
+    </div></wa-tab-panel>
 
-    <wa-tab-panel name="settings"><div class="stack">
+    <wa-tab-panel name="settings"><div class="stack" id="settingsStack">
+  <h1 id="settingsTitle">Settings</h1>
   <section class="tb-card" id="siteCard" hidden>
     <h2>Account</h2>
     <p id="siteText"></p>
@@ -391,7 +488,7 @@
     <form id="tgForm" autocomplete="off">
       <p class="tb-s">Use a bot you already have, or create one with @BotFather (/newbot). Paste its token,
          save, send /start to the bot, then press "Find chats". Keep the token to yourself: anyone with it can
-         write as your bot.</p>
+         send messages as your bot.</p>
       <wa-input type="password" id="tgToken" class="narrow mono" label="Bot token" autocomplete="off" spellcheck="false"></wa-input>
       <div class="tb-s" id="tgHint"></div>
       <wa-input id="tgChat" class="narrow mono" label="Your chat id" autocomplete="off" spellcheck="false"></wa-input>
@@ -432,7 +529,7 @@
       <div class="row"><wa-button id="savePc" type="submit" variant="neutral" appearance="accent" pill>Save folder</wa-button></div>
       <div id="importBox">
       <div id="dotenvBox" class="tb-dp-banner" style="flex-wrap:wrap" hidden>
-        <p class="tb-s">Found <code id="dotenvPath"></code>: the settings the commands use. Take the key, the data
+        <p class="tb-s">Found <code id="dotenvPath"></code>: the settings of the command line. Take the key, the data
            folder and Telegram from it, without typing them again (markets stay as set here). The alert rules
            (<code>alerts.toml</code> in the same folder) are copied too, unless the app already has its own.</p>
         <wa-button id="importEnv" variant="neutral" appearance="filled" pill>Import from .env</wa-button>
@@ -475,13 +572,13 @@
         <a class="b for-pc" href="#settings">Open Settings</a></li>
       <li class="st" data-step="rules"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Choose your first rules</b>
-          <p data-if="!rules">Four numbers you know already and three questions about your habits. It takes half a minute.</p>
+          <p data-if="!rules">Four numbers you already know and three questions about your habits. It takes half a minute.</p>
           <p data-if="rules"><span id="guideRules"></span> Every rule is in its section on <em>Rules</em>. The four numbers and three questions are there too, under <em>Quick setup</em>.</p></div>
         <a class="b" href="#rules" data-if="!rules">Choose the rules</a>
         <a class="b" href="#rules" data-if="rules">Open Rules</a></li>
       <li class="st" data-step="sounds"><span class="no"><i>3</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Hear the sounds</b>
-          <p class="for-own">Every alert has its own sound: listen to them once. The session screen plays them, so keep it open. A browser allows no sound before your first click on that page.</p>
+          <p class="for-own">Every alert has its own sound: listen to them once. The session screen plays them, so keep it open. Browsers block sound until your first click on that page.</p>
           <p class="for-pc">Every alert has its own sound: listen to them once. They play while recording runs, even when the browser is closed.</p></div>
         <a class="b for-own" href="/app#sounds">Open Sounds</a>
         <a class="b for-pc" href="#settings/sounds">Open Sounds</a></li>
@@ -497,7 +594,7 @@
         <a class="b" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>2</i></span>
         <div><b>Read the report</b>
-          <p>The report of the same day is open from the start, complete. When the replay is over, it is the report of your own replay.</p></div>
+          <p>The full report of that day is open from the start. When the replay is over, it is the report of your own replay.</p></div>
         <a class="b" href="#reports">Open Reports</a></li>
       <li class="st"><span class="no"><i>3</i></span>
         <div><b>Change a rule</b>
@@ -523,14 +620,14 @@
         <span data-if="lock traded">A stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. A looser one waits for the next trading day.</span>
         <span data-if="open today">Today it still holds: a looser rule waits for the next trading day.</span>
         <span data-if="open !today">Every change applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>, a looser one too. It goes on the day's record.</span>
-        <span data-if="key">The switch is at the top of <a href="#rules">Rules</a>.</span></p></div>
+        <span data-if="key">The switch is in <a href="#rules">Rules</a>.</span></p></div>
   </section>
   <a class="next" href="#guide/day">Next: the trading day →</a>
   </div>
   <div class="stack" data-part="day" hidden>
   <section class="card">
     <h2 tabindex="-1">Trading day</h2>
-    <p class="lead">The same four steps every day<span data-if="!key">, once your key is connected</span>.<span class="not-demo"> A trading day starts at midnight in New York<span data-if="time">, <span class="guide-midnight"></span> your time</span>.</span></p>
+    <p class="lead">The same four steps every day<span data-if="!key">, once your key is connected</span>.<span class="not-demo"> A trading day starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>.</span></p>
     <ol class="steps">
       <li class="st" data-step="plan"><span class="no"><i>1</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Plan the day</b>
@@ -541,7 +638,7 @@
         <a class="b not-pc" href="plan/">Open Plan</a></li>
       <li class="st" data-step="screen"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Keep the session screen open</b>
-          <p>Trade as usual in the firm's terminal, with this screen beside it. It shows what is happening now, your risk in R and how much of each limit is used. 1 R is the risk of a trade at its first stop.<span class="for-own"> It also plays the sounds.</span><span class="for-pc"> It is a page of its own: <em>Open the live dashboard</em> on the <em>Session</em> tab.</span></p></div>
+          <p>Trade as usual in the firm's terminal, with this screen beside it. It shows what is happening now, your risk in R and how much of each limit is used. 1 R is the risk of a trade at its first stop.<span class="for-own"> It also plays the sounds.</span><span class="for-pc"> It is a page of its own: <em>Open the session screen</em> on the <em>Session</em> tab.</span></p></div>
         <a class="b for-pc" href="dashboard/" target="_blank" rel="noopener">Session screen</a>
         <a class="b not-pc" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>3</i></span>
@@ -550,8 +647,8 @@
         <a class="b" href="#guide/signals">See the signals</a></li>
       <li class="st" data-step="close"><span class="no"><i>4</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>End the day</b>
-          <p class="for-own">Press <em>End the day</em> and fill in the check-out. What you note for the next session shows in the next plan. The report is ready a few minutes after midnight in New York.</p>
-          <p class="for-pc">Press <em>End the day</em> on the session screen, then <em>Stop</em> on the <em>Session</em> tab. The check-out and the report are on <em>Reports</em>. What you note for the next session shows in the next plan.</p>
+          <p class="for-own">Press <em>End the day</em> on the session screen and fill in the check-out that opens. What you note for the next session appears in the next plan. The report is ready a few minutes after midnight in New York.</p>
+          <p class="for-pc">Press <em>End the day</em> on the session screen, then <em>Stop</em> on the <em>Session</em> tab. The check-out and the report are on <em>Reports</em>. What you note for the next session appears in the next plan.</p>
           <p class="for-demo">When the recorded day is over, the check-out and the report of your replay are on <em>Reports</em>. Until then the report there shows the same day, complete.</p></div>
         <a class="b" href="#reports">Open Reports</a></li>
     </ol>
@@ -567,10 +664,10 @@
       <tbody role="rowgroup">
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-ok" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg></i>In order</th>
           <td role="cell">No signal is waiting for you.</td><td role="cell">Nothing to do.</td></tr>
-        <tr role="row"><th role="rowheader"><i></i>Recording your day</th>
+        <tr role="row"><th role="rowheader"><i class="bare" aria-hidden="true">–</i>Recording your day</th>
           <td role="cell">No rule is on, or only notes and reminders. Only an entry after you end the day counts as a rule break.</td><td role="cell">Nothing to do. You can turn rules on in <em>Rules</em>.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true"><circle class="o" cx="6" cy="6" r="4.5"/></svg></i>Quiet note</th>
-          <td role="cell">Nothing is broken. Silent by default.</td><td role="cell">Read it when you have time.</td></tr>
+          <td role="cell">No rule is broken. Silent by default.</td><td role="cell">Read it when you have time.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg></i>Amber alert</th>
           <td role="cell">A pause or a rule break.</td><td role="cell">On a pause step away until the countdown is over, then press <em>I'm back</em>. A rule break is counted; there is nothing to press.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg></i>Red alert</th>
@@ -595,18 +692,18 @@
       <details name="guide" class="for-demo"><summary>What do I need for my own trades?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
         <p>A MyFundedPerps account and its read-only key. Then either an account on this website or the program for Windows.</p></details>
       <details name="guide" class="not-demo"><summary>Why can't I loosen a rule now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>That is the settings lock. It starts with your first trade. From then on a stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span> and a looser one waits for the next trading day, so that a limit cannot be lifted in the middle of a bad session. The switch is at the top of <em>Rules</em>.</p></details>
+        <p>That is the settings lock. It starts with your first trade. From then on a stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span> and a looser one waits for the next trading day, so that a limit cannot be lifted in the middle of a bad session. The switch is in <em>Rules</em>.</p></details>
       <details name="guide" class="not-demo"><summary>Why did I hear nothing?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p class="for-own">The session screen has to be open, and a browser allows no sound before your first click on it. A phone stops the sounds when its screen is off. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p>
+        <p class="for-own">The session screen has to be open, and browsers block sound until your first click on it. A phone stops the sounds when its screen is off. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p>
         <p class="for-pc">Sounds play only while recording runs. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p></details>
       <details name="guide" class="not-demo"><summary>When is the report ready?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p class="for-own">A few minutes after midnight in New York<span data-if="time">, <span class="guide-midnight"></span> your time</span>. That is when the firm resets its daily loss and a new trading day starts. The check-out opens at once with <em>End the day</em>.</p>
-        <p class="for-pc">When you press <em>Stop</em> on the <em>Session</em> tab. A new trading day starts at midnight in New York<span data-if="time">, <span class="guide-midnight"></span> your time</span>, when the firm resets its daily loss.</p></details>
+        <p class="for-own">A few minutes after midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>. That is when the firm resets its daily loss and a new trading day starts. The check-out opens at once with <em>End the day</em>.</p>
+        <p class="for-pc">When you press <em>Stop</em> on the <em>Session</em> tab. A new trading day starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>, when the firm resets its daily loss.</p></details>
       <details name="guide" class="not-demo"><summary>The recording has stopped. What now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p class="for-own"><em>OFF</em> stands at the top instead of <em>REC</em>, and <em>Overview</em> says why. Usually it starts again by itself. After 5 min without recording you get an email. If the firm refused the key, connect a new one in <em>Settings</em>. A trade that fell into the gap is marked, not guessed.</p>
+        <p class="for-own">The top bar shows <em>OFF</em> instead of <em>REC</em>, and <em>Overview</em> says why. Usually it starts again by itself. After 5 min without recording you get an email. If the firm refused the key, connect a new one in <em>Settings</em>. A trade that fell into the gap is marked, not guessed.</p>
         <p class="for-pc">Keep the console window open while you trade: closing it stops the recording. Press <em>Start recording</em> again. A trade that fell into the gap is marked, not guessed.</p></details>
       <details name="guide" class="for-own"><summary>Can I change to another account?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, the lock and your recorded days stay. If the new account has another size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
+        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, the lock and your recorded days stay. If the new account is a different size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
     </div>
   </section>
   <a class="next" href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">More answers in the full guide ↗</a>
@@ -614,8 +711,8 @@
     </div></wa-tab-panel>
   </wa-tab-group>
 
-  <p class="foot">Read-only: never places, changes or cancels orders<span id="envText"></span></p>
 </main>
+<footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script src="__BLACKBOX_ASSETS__rules.js"></script>
@@ -678,6 +775,14 @@ const FILL = {
   pc(s) { $("dataDir").value = s.settings.data_dir; },
 };
 let toFill = new Set(Object.keys(FILL));
+// a block's Save is filled once there is something to save, and at the first start
+const SAVE = {connection: ["setup", "saveBtn"], telegram: ["tgForm", "saveTg"], pc: ["pcForm", "savePc"]};
+const lit = (block, on) => $(SAVE[block][1]).setAttribute("appearance", on ? "accent" : "outlined");
+for (const [block, [form]] of Object.entries(SAVE)) {
+  for (const type of ["input", "change"]) $(form).addEventListener(type, (e) => {
+    if (!["marketSearch", "allVenues"].includes(e.target.id)) lit(block, true);
+  });
+}
 
 // ---------------------------------------------------------------- tabs: each has its own address (#rules)
 // and so has a part of a tab: a section of the Guide (#guide/signals), a card of Settings (#settings/sounds)
@@ -695,7 +800,7 @@ function layout(ready) {
   if (ready === configured) return;
   configured = ready;
   $("welcome").hidden = ready;
-  $("notifyCard").hidden = $("pcCard").hidden = !ready;
+  $("notifyCard").hidden = $("pcCard").hidden = $("settingsTitle").hidden = !ready;
   $("tabs").classList.toggle("is-setup", !ready);
   if (ready) { $("savePc").parentElement.before($("dataBox")); $("savePc").parentElement.after($("importBox")); }
   else { $("importFirst").append($("importBox")); $("dataFirst").append($("dataBox")); }
@@ -704,9 +809,17 @@ function layout(ready) {
   showTab();
 }
 
+// the browser's tab names the page shown; the first one is the session on the PC and the overview on the website
+const TITLES = {rules: "Rules", reports: "Reports", settings: "Settings", guide: "Guide"};
+function titled(name) {
+  document.title = `${TITLES[name] || (document.querySelector(".tb-sitenav") ? "Overview" : "Session")} · Trade Blackbox`;
+}
+titled(place()[0]);
+
 $("tabs").addEventListener("wa-tab-show", (e) => {
   scrollTo(0, 0);
   runTape(e.detail.name);
+  titled(e.detail.name);
   if (configured && place()[0] !== e.detail.name && (location.hash || e.detail.name !== "session"))
     location.hash = e.detail.name;
   requestAnimationFrame(toCard);  // the tab is drawn by then
@@ -715,8 +828,7 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
     const tab = a.hash ? a.hash.slice(1) : a.pathname === location.pathname ? "session" : "";
     if (tab === e.detail.name) {
       a.setAttribute("aria-current", "page");
-      const bar = a.parentElement;  // on a phone the bar scrolls: the open page's link is brought into it
-      bar.scrollLeft += a.getBoundingClientRect().right - bar.getBoundingClientRect().right + 16;
+      TbNav.toCurrent();  // nav.js, which stands right after the bar
     }
     else a.removeAttribute("aria-current");
   }
@@ -731,6 +843,12 @@ function toCard() {
 // the website needs no setup, so its reports are open while the list is still loading
 if (document.querySelector(".tb-sitenav") && location.hash === "#reports") $("tabs").setAttribute("active", "reports");
 
+// the program: the last run ended because the firm refused the key (exit code 3)
+const KEY_REFUSED = "Recording is off: the firm refused the key. It may be revoked, expired or not of this environment. " +
+                    "Put a new read-only key in Settings.";
+const keyRefused = (s) => !s.site && s.recording.state === "idle" && s.recording.last_exit === 3;
+let runSaid = false;  // what is said about a run goes when the run is over
+
 function render(s) {
   show(s);
   drawGuide();
@@ -739,12 +857,13 @@ function show(s) {
   $("hideAccounts").hidden = s.settings.hide_accounts == null;  // the demo has a made-up account
   $("hideAccounts").checked = s.settings.hide_accounts === true;
   if (s.site) return renderSite(s);
+  $("startBtn").hidden = $("stopBtn").hidden = false;  // the program's own: the website never shows them, not even while it loads
   $("processMode").checked = s.settings.process_mode !== false;
   $("dayPlanOn").checked = s.settings.day_plan !== false;
   state = s;
   layout(s.configured);
   document.body.dataset.where = "pc";
-  for (const block of toFill) FILL[block](s);
+  for (const block of toFill) { FILL[block](s); lit(block, !configured); }
   toFill.clear();
   const rec = s.recording.state;
   $("rec").classList.toggle("is-off", rec !== "recording");
@@ -755,23 +874,30 @@ function show(s) {
   $("stopBtn").disabled = rec !== "recording";
   for (const id of ["saveBtn", "saveTg", "savePc"]) $(id).disabled = rec !== "idle";
   let info = "";
+  const refused = keyRefused(s);
   if (rec !== "idle" && s.recording.since_ms) {
     info = "Since " + new Date(s.recording.since_ms).toLocaleTimeString() + ". Markets: " +
            (s.recording.markets.join(", ") || "none") + ".";
     if (rec === "stopping") info += " Stopping: rebuilding the day and sending the summary.";
   } else if (s.recording.last_exit !== null) {
-    info = s.recording.last_exit === 0 ? "Last run ended normally." :
+    info = s.recording.last_exit === 0 ? "Last run ended normally." : refused ? KEY_REFUSED :
            "Last run ended with code " + s.recording.last_exit + ": see Program messages in Settings, This PC.";
   }
   $("recInfo").textContent = info;
+  $("recInfo").className = refused ? "msg bad" : "tb-s";
+  if (runSaid && rec === "idle" && s.recording.last_exit !== null) {  // "Recording started." is over with the run
+    say($("recMsg"), true, "");
+    runSaid = false;
+  }
   const con = $("console");
   const atBottom = con.scrollTop + con.clientHeight >= con.scrollHeight - 4;
   con.textContent = s.console.join("\n");
   if (atBottom) con.scrollTop = con.scrollHeight;
 
   $("keyHint").textContent = s.key.error ? "Saved key cannot be read: " + s.key.error :
+    refused ? "The firm refused the saved key " + s.key.masked + ". Put a new one here." :
     s.key.saved ? "Saved: " + s.key.masked + ". Leave empty to keep it." : "No key saved yet.";
-  $("keyHint").className = "tb-s" + (s.key.error ? " bad" : "");
+  $("keyHint").className = "tb-s" + (s.key.error || refused ? " bad" : "");
   $("tgHint").textContent = s.telegram.error ? "Saved token cannot be read: " + s.telegram.error :
     s.telegram.saved ? "Saved: " + s.telegram.masked + ". Leave empty to keep it." : "Telegram is off.";
   $("dotenvBox").hidden = !s.dotenv || s.recording.state !== "idle";
@@ -791,37 +917,70 @@ function runTape(tab = $("tabs").active) {
   $("stripes").classList.toggle("is-waiting", reportComing && tab === "reports");
 }
 
-function reportNote(text) {
-  if ($("reportDue").textContent !== text) $("reportDue").textContent = text;
+function reportNote(...parts) {
+  const line = el("p", "", "");
+  line.append(...parts);
+  if ($("reportDue").innerHTML !== line.innerHTML) $("reportDue").replaceChildren(...line.childNodes);
 }
+// midnight in New York by the trader's clock, once the rules are read
+function midnight() {
+  const next = rulesPage.data()?.next_start_ms;
+  if (!next) return [];
+  return [", ", el("span", "m", new Date(next).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})), " your time"];
+}
+let everyReport = [];  // asked for once, by the button under the list
+$("reportsAll").addEventListener("click", async () => {
+  $("reportsAll").disabled = true;
+  try {
+    const r = await fetch("api/reports", {cache: "no-store"});
+    everyReport = r.ok ? (await r.json()).reports : [];
+  } catch (e) { everyReport = []; }
+  $("reportsAll").disabled = false;
+  $("reportsSaid").textContent = everyReport.length ? "" : "The list could not be read. Try again.";
+  const at = $("reports").querySelectorAll(".day").length;
+  await refresh();
+  if (everyReport.length) $("reports").querySelectorAll(".day .m")[at]?.focus();  // the button is gone
+});
 
-function drawReports(list, due, checkout = true) {
+function drawReports(recent, due, checkout = true) {
+  const list = [...new Set([...recent, ...everyReport])].sort().reverse();
   reportsShown = true;
   $("reportsNote").hidden = false;
   reportComing = !!due && !due.late;
-  const day = due ? `${due.weekday}, ${dayMonth(due.day)}` : "";
-  reportNote(!due ? "" : due.late
-    ? `The report of ${day} is not ready yet. The server tries again after the next midnight in New York.`
-    : `The report of ${day} is being prepared. It appears here by itself, usually within 10 minutes after midnight in New York.`);
-  const reports = $("reports");
+  if (!due) reportNote();
+  else {
+    const day = el("span", "m", `${due.weekday} ${due.day}`);
+    reportNote("The report of ", day, ...(due.late ? [" is not ready yet. The server tries again after the next midnight in New York"]
+      : [" is being prepared. It appears here by itself, usually within 10 minutes after midnight in New York"]), ...midnight(), ".");
+  }
+  if (state?.site?.own) $("reportsNote").replaceChildren("A report is written for each day a few minutes after midnight in New York", ...midnight(), ".");
+  const all = state?.reports_all || 0;  // the demo has one
+  $("reportsMore").hidden = all <= list.length;
+  $("reportsAll").textContent = `Show all ${all} days`;
+  const reports = $("reports"), key = JSON.stringify([list, due, checkout]);
+  if (reports.drawn === key) return;  // asked every 2 s: a link keeps the keyboard's place
+  reports.drawn = key;
   reports.replaceChildren();
   if (!list.length && !due) {
     const span = document.createElement("span");
-    span.className = "tb-s";
+    span.className = "none";
     span.textContent = "No reports yet.";
     reports.append(span);
   }
   for (const name of list) {
     const a = document.createElement("a");
     a.href = "reports/" + encodeURIComponent(name);
-    a.target = "_blank"; a.rel = "noopener";
+    if (!state?.site) { a.target = "_blank"; a.rel = "noopener"; }  // on the website the report has the bar of the pages
     const day = name.slice(7, 17);
-    a.textContent = day;
+    a.className = "m";
+    a.textContent = `${new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", {weekday: "short", timeZone: "UTC"})} ${day}`;
     const out = document.createElement("a");  // the check-out of that day (stage 10c)
     out.href = "checkout/?day=" + day;
     out.className = "out";
-    out.textContent = "check-out";
+    out.textContent = "Check-out";
     out.setAttribute("aria-label", "Check-out of " + day);
+    a.setAttribute("aria-label", "Report of " + a.textContent);
+    a.append(el("span", "go", "›"));  // the row opens it, also where there is no pointer to show that
     const box = document.createElement("span");
     box.className = "day";
     box.append(a, ...(checkout ? [out] : []));
@@ -998,6 +1157,7 @@ $("startBtn").addEventListener("click", async () => {
     return;
   }
   say($("recMsg"), r.ok, r.ok ? "Recording started." : r.message);
+  runSaid = r.ok;
   refresh();
 });
 
@@ -1042,7 +1202,7 @@ function renderSite(s) {
     $("dayPlanOn").hidden = !d.own;
     document.body.dataset.where = d.own ? "own" : "demo";
     if (d.own) {
-      $("dayPlanOn").textContent = "Show the day plan first each trading day";
+      $("dayPlanOn").textContent = "Show the day plan first";
       $("dayPlanOn").setAttribute("hint", "Until the day has a plan, a session or an entry, the session screen and this page open the plan first, once per browser tab.");
     }
     $("siteCard").hidden = false;
@@ -1055,7 +1215,6 @@ function renderSite(s) {
     $("openScreen").removeAttribute("target");
     $("openScreen").setAttribute("variant", "neutral");
     $("openScreen").setAttribute("appearance", "accent");
-    if (d.own) $("reportsNote").textContent = "A report is written for each day a few minutes after midnight in New York.";
     $("siteText").textContent = d.own
       ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are in Settings."
       : d.signed_in
@@ -1097,7 +1256,7 @@ function renderSite(s) {
 
 // the trader's own recording: what the worker on the server is doing
 const OWN_STATE = {
-  running: "Recording: the account stream is followed, alerts and the day plan apply as on the PC.",
+  running: "Recording your account, even when this page is closed.",
   starting: "The recorder is starting.",
   waiting: "The recorder stopped and starts again in a moment.",
   refused: "The firm refused the key: connect a new read-only key in Settings.",
@@ -1112,9 +1271,12 @@ function renderOwn(s) {
   $("recText").textContent = on ? "REC" : "OFF";
   $("envText").textContent = (s.settings.env === "live" ? "Live · " : s.settings.env ? "Sandbox · " : "") + "v" + s.version;
   $("recInfo").textContent = OWN_STATE[d.worker] || OWN_STATE.unknown;
+  // one main action: the plan until the day has one, a session or an entry; then the session screen
   $("planBtn").hidden = !d.plan_first;
+  $("openScreen").setAttribute("appearance", d.plan_first ? "outlined" : "accent");
+  if (d.plan_first) $("openScreen").before($("planBtn"));
   showKeyLine(d.key_info);
-  drawToday(d.today);
+  drawToday(d.today, d.plan_first);
   drawReports(s.reports, d.report_due);
 }
 
@@ -1122,21 +1284,39 @@ function renderOwn(s) {
 function showKeyLine(k) {
   $("keyLine").hidden = !k;
   if (!k) return;
-  const since = new Date(k.added_ms).toLocaleDateString("en-GB", {year: "numeric", month: "short", day: "numeric"});
-  $("keyLine").textContent = `${k.env === "live" ? "Live" : "Sandbox"} key ${k.masked}, connected ${since}.`;
+  $("keyLine").replaceChildren(`${k.env === "live" ? "Live" : "Sandbox"} key ${k.masked}, connected `, el("span", "m", isoDay(k.added_ms)), ".");
 }
 
 // the trading day at a glance (D88): it runs to midnight in New York, so the check-out of today is still today's
-const dayMonth = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});  // 17 Dec
-function drawToday(t) {
-  $("todayCard").hidden = !t;
-  if (!t) { $("earlierCard").hidden = true; return; }
-  const parts = ["Today", `${t.weekday} ${t.day}`, t.env].filter(Boolean);
-  $("todayTitle").replaceChildren(...parts.flatMap((part, i) => {  // on a phone it wraps between the parts
-    const last = i === parts.length - 1, span = el("span", "", last ? part : part + " ·");
+const isoDay = ms => new Date(ms).toLocaleDateString("en-CA");  // 2026-12-26, in the time of this browser
+const LEVELS = [["limit", "limit", "limits"], ["violation", "red alert", "red alerts"], ["pause", "amber alert", "amber alerts"], ["info", "quiet note", "quiet notes"]];
+// the alerts of the day by how serious they are, with the shapes of the Guide
+function drawLevels(levels) {
+  return LEVELS.filter(([lv]) => levels[lv]).map(([lv, one, many]) => {
+    const item = el("span", "lv");
+    item.append(document.querySelector(`#guidePage .signs .is-${lv}`).cloneNode(true), el("span", "m", String(levels[lv])), `\u00a0${levels[lv] === 1 ? one : many}`);
+    return item;
+  });
+}
+// "Today · Sat 2026-12-26 · Sandbox"; on a phone the date has a line of its own, and it wraps between the parts only
+function dayTitle(title, name, weekday, day, env) {
+  const date = el("span", "", `${weekday} `);
+  date.append(el("span", "m", day));
+  const parts = [name, date, env].filter(Boolean);
+  title.replaceChildren(...parts.flatMap((part, i) => {
+    const last = i === parts.length - 1, span = el("span", i ? "" : "first");
+    span.append(part, last ? "" : el("span", "dot", " ·"));
     span.style.whiteSpace = "nowrap";
     return last ? [span] : [span, " "];
   }));
+}
+function drawToday(t, planFirst) {
+  $("todayCard").hidden = !t;
+  if (!t) { $("earlierCard").hidden = true; return; }
+  const key = JSON.stringify([t, planFirst, !!rulesPage.data() && rulesPage.count()]);
+  if ($("todayList").drawn === key) return;  // asked every 2 s: a link keeps the keyboard's place
+  $("todayList").drawn = key;
+  dayTitle($("todayTitle"), "Today", t.weekday, t.day, t.env);
   const list = $("todayList");
   list.replaceChildren();
   const line = (name, ...parts) => {
@@ -1145,30 +1325,33 @@ function drawToday(t) {
     list.append(dt, dd);
   };
   const link = (text, href) => { const a = el("a", "", text); a.href = href; return a; };
-  const at = (ms) => el("span", "m", NY_HM.format(new Date(ms)));
+  const at = (ms) => el("span", "m", `${NY_HM.format(new Date(ms))} NY`);  // the clock of the header
   if (t.plan_ms != null) line("Day plan", "Saved at ", at(t.plan_ms), " · ", link("change", "plan/"));
   else if (t.no_session_ms != null) line("Day plan", "No session today, noted at ", at(t.no_session_ms));
+  else if (planFirst) line("Day plan", "Not set yet");  // its button is above
   else line("Day plan", "Not set yet · ", link("set it", "plan/"));
   const ss = t.session, where = (ss.markets || []).map(m => String(m).split(":").pop()).join(", ");
   if (ss.closed) line("Session", "Ended at ", at(ss.closed_ms));
   else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : " · no markets · ", where ? "" : link("pick them", "plan/"));
-  else line("Session", "Not started · ", link("start the day with it", "plan/"),
-    t.no_session_ms != null ? "" : ": the prices of your markets are then on before the first entry");  // D125
-  line("Alerts", String(t.alerts));
+  else if (planFirst) line("Session", "Starts when you save the plan. Prices are then recorded before your first entry.");  // D125
+  else line("Session", "Not started · ", link("start it with a plan", "plan/"));
+  const found = drawLevels(t.levels);
+  if (found.length) line("Alerts", ...found, el("span", "dot", " · "), link(t.alerts === 1 ? "see it" : "see\u00a0all", "dashboard/"));
+  else if (rulesPage.data() && rulesPage.count()) line("Alerts", "None");  // with no rule on it would read as praise (D161)
   const others = t.others || [];  // the other environment of the day, when both keys were used (D117)
   for (const o of others) {
-    const count = `${o.alerts} alert${o.alerts === 1 ? "" : "s"}`;
-    if (o.closed_ms != null) line(`${o.env} today`, "Ended at ", at(o.closed_ms), ` · ${count}`);
-    else line(`${o.env} today`, count);
+    const count = drawLevels(o.levels);
+    if (o.closed_ms != null) line(`${o.env} today`, "Ended at ", at(o.closed_ms), count.length ? " · " : "", ...count);
+    else line(`${o.env} today`, ...count);
   }
   if (t.checkout_ms != null) line("Check-out", "Saved at ", at(t.checkout_ms), " · ", link("open", "checkout/"));
   else if (ss.closed || others.some(o => o.closed_ms != null)) line("Check-out", link("Fill in", "checkout/"));
-  else line("Check-out", "Opens with “End the day”; the trading day runs to 00:00 New York");
+  else line("Check-out", "Opens with “End the day”; the trading day runs to ", el("span", "m", "00:00 NY"));
   const o = t.open_checkout;  // in a card of its own: it is not about today (D102)
   $("earlierCard").hidden = !o;
   if (o) {
-    $("earlierTitle").textContent = `Earlier day · ${o.weekday.slice(0, 3)} ${dayMonth(o.day)}`;
-    $("earlierLink").href = `checkout/?day=${o.day}`;
+    dayTitle($("earlierTitle"), "Earlier day", o.weekday, o.day);
+    $("earlierLink").setAttribute("href", `checkout/?day=${o.day}`);
   }
 }
 
@@ -1212,6 +1395,7 @@ $("dayPlanOn").addEventListener("change", async (e) => {
 $("stopBtn").addEventListener("click", async () => {
   const r = await post("api/record/stop");
   say($("recMsg"), r.ok, r.ok ? "Stopping..." : r.message);
+  runSaid = r.ok;
   refresh();
 });
 
@@ -1243,7 +1427,7 @@ let noPlan = false;      // the PC program: today has no plan yet
 function drawGuide() {
   if (!state || !rulesAsked) return;
   const d = state.site, own = !!d && d.own, demo = !!d && !d.own, rules = rulesPage.data();
-  const key = demo || (own ? d.key : state.configured), recorder = key && !(own && ["refused", "failed"].includes(d.worker));
+  const key = demo || (own ? d.key : state.configured), recorder = key && !keyRefused(state) && !(own && ["refused", "failed"].includes(d.worker));
   // without a key the website does not offer the first rules: a saved file says that they were chosen
   const chosen = !!rules && (own && !key ? rules.exists : !rules.first_rules);
   const lock = !!rules && rules.current.lock.enabled;
@@ -1310,8 +1494,17 @@ const rulesPage = TbRules.page($("rulesPage"), {
     try { sessionStorage.setItem("tb-first-rules", JSON.stringify({...done, at: Date.now()})); } catch (e) { /* a plan without the line */ }
     location.assign("dashboard/");
   },
-  changed: () => { $("rulesDirty").hidden = !rulesPage.dirty(); },
-  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); drawGuide(); soundNotes(); },
+  changed: () => {
+    $("rulesDirty").hidden = !rulesPage.dirty();
+    // the website hides these tabs: the same mark stands in its bar
+    const link = document.querySelector('.tb-sitenav a[href$="#rules"]');
+    if (!link) return;
+    link.querySelector(".unsaved")?.remove();
+    const mark = $("rulesDirty").cloneNode();
+    mark.removeAttribute("id");
+    link.append(mark);
+  },
+  loaded: () => { if (!notifyDirty()) drawNotify(); else drawPending(); drawGuide(); soundNotes(); if (state?.site?.today) drawToday(state.site.today, state.site.plan_first); },
 });
 const loadRules = () => rulesPage.load();
 const rulesDirty = () => rulesPage.dirty();

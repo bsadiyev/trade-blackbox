@@ -257,6 +257,23 @@ def test_record_start_and_stop(served):
     assert state["recording"]["state"] == "idle" and state["recording"]["last_exit"] == 0
 
 
+def test_a_run_the_firm_refused_is_said_until_another_key_is_saved(served):
+    app, client, _, tmp_path = served
+    app.recorder._run = lambda *_: 3  # what `record` returns when the firm refuses the key
+    _setup(app, client, tmp_path)
+    assert _post(app, client, "/api/plan/save", {"rules": {}, "record": True}).json()["ok"] is True
+    app.recorder.thread.join(5)
+
+    def ended():
+        return client.get("/api/state", headers=_cookie(app)).json()["recording"]["last_exit"]
+
+    assert ended() == 3
+    assert _post(app, client, "/api/setup", {"markets": ["binance:ETHUSDT"]}).json()["ok"] is True
+    assert ended() == 3  # the key is the same
+    assert _post(app, client, "/api/setup", {"api_key": TEST_KEY}).json()["ok"] is True
+    assert ended() is None
+
+
 def test_reports_route_serves_only_report_files(served):
     app, client, _, tmp_path = served
     _setup(app, client, tmp_path)
@@ -268,6 +285,8 @@ def test_reports_route_serves_only_report_files(served):
     assert client.get("/reports/events_2026-12-09.jsonl", headers=h).status_code == 404
     assert client.get("/reports/..%2Fhome%2Fsecrets.json", headers=h).status_code == 404
     assert client.get("/api/state", headers=h).json()["reports"] == ["report_2026-12-09.html"]
+    assert client.get("/api/reports", headers=h).json() == {"reports": ["report_2026-12-09.html"]}
+    assert client.get("/api/reports").status_code == 403
 
 
 def test_quit_sets_the_quit_event(served):

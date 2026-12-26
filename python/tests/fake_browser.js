@@ -28,6 +28,7 @@ class El {
   append(...nodes) { for (const x of nodes) { if (x instanceof El) x.parent = this; this.kids.push(x); } }
   replaceChildren(...nodes) { this.kids = []; this.append(...nodes); }
   replaceWith(node) { const at = this.parent.kids.indexOf(this); node.parent = this.parent; this.parent.kids[at] = node; }
+  after(node) { node.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this) + 1, 0, node); }
   remove() { this.removed = true; }
   setAttribute(name, value) { this.attrs[name] = String(value); }
   removeAttribute(name) { delete this.attrs[name]; }

@@ -18,13 +18,17 @@ const TbSounds = (() => {
     }
     return files.get(name);
   }
+  let asked = 0;  // the last sound asked for: one that was still being read does not start after it
   function stop() {
+    asked++;
     if (playing) try { playing.stop(); } catch (e) { /* it has ended */ }
     playing = null;
   }
   // plays `name` in place of the one that plays now; gives its length in ms
   async function play(name, volume) {
-    const data = await read(name), source = context().createBufferSource(), gain = context().createGain();
+    const mine = ++asked, data = await read(name);
+    if (mine !== asked) return 0;
+    const source = context().createBufferSource(), gain = context().createGain();
     gain.gain.value = volume / 100;
     source.buffer = data;
     source.connect(gain).connect(context().destination);
@@ -164,7 +168,7 @@ const TbSounds = (() => {
     ]],
   ];
   const FILES = [
-    ["pause", "No stop, and other amber alerts"], ["violation", "Stop moved away, and other red alerts"], ["after_limit", "Entry after the limit"],
+    ["pause", "No stop, and amber alerts"], ["violation", "Stop moved away, and other red alerts"], ["after_limit", "Entry after the limit"],
     ["no_plan", "Entry without a plan"], ["limit", "Limit reached"], ["info", "Quiet notes"],
   ];
   const make = (tag, cls, text) => {
@@ -175,14 +179,14 @@ const TbSounds = (() => {
   };
 
   // `el`: an empty section. `load()` gives {values, available, error, off, top}, `save(changes)` {ok, message, values},
-  // `listen(kind, volume)` plays one sound and ends with it. A choice is saved at once: the settings lock has nothing to
+  // `listen(kind, volume)` plays one sound and ends with it, `hush()`, where there is one, cuts it. A choice is saved at once: the settings lock has nothing to
   // say here. `off` and `top` say which sounds have no rule that is on (D161). Gives a function that reads them again.
-  async function card(el, {load, save, listen}) {
+  async function card(el, {load, save, listen, hush = null}) {
     const got = await load();
     if (!got || !got.values) return;
     let values = got.values, saved = got.values;  // as shown, and as the file has them
     const head = make("div", "tb-sounds-h"), lead = make("p", "tb-sounds-lead"), silent = make("p", "tb-sounds-lead"),
-      rows = make("div"), message = make("p", "tb-sounds-msg"), why = make("a", "", "Why an airplane? →");
+      rows = make("div"), message = make("p", "tb-sounds-msg"), why = make("a", "", "Why an airplane? ↗");
     el.classList.add("tb-sounds");
     message.setAttribute("role", "status");
     const draws = [];
@@ -219,22 +223,23 @@ const TbSounds = (() => {
       return ok;
     }
 
-    // the head: volume and the master switch
+    // the title and what the sounds are; under them, in one line, the volume and the master switch
     const volume = make("div", "tb-sounds-vol"), label = make("label", "", "Volume"), range = make("input"), out = make("output");
     range.type = "range"; range.id = "soundVolume"; range.min = 10; range.max = 100; range.step = 5;
     label.htmlFor = range.id; out.htmlFor = range.id;
-    range.oninput = () => { out.textContent = `${range.value}%`; };
-    range.onchange = () => set({volume: Number(range.value)});
+    let sliding = false;  // under the finger: an answer about another choice does not move it
+    range.oninput = () => { sliding = true; out.textContent = `${range.value}%`; };
+    range.onchange = () => { sliding = false; return set({volume: Number(range.value)}); };
     volume.append(label, range, out);
     const master = onOff("All sounds", () => values.on, (on) => set({on}));
-    master.append(make("span"));
+    master.append(make("span", "", "All sounds"));
     draws.push(() => {
-      range.value = values.volume; out.textContent = `${values.volume}%`;
-      master.lastChild.textContent = values.on ? "On" : "Off";
+      if (!sliding) { range.value = values.volume; out.textContent = `${values.volume}%`; }
       el.classList.toggle("is-silent", !values.on);
       lead.hidden = !values.on; silent.hidden = values.on;
     });
-    head.append(make("h2", "", "Sounds"), volume, master);
+    const title = make("h2", "", "Sounds");
+    head.append(volume, master);
     why.href = WHY; why.target = "_blank"; why.rel = "noopener";
     lead.append(got.available ? "Modeled on airplane signals: clear at once, even under pressure. "
       : "The program plays sounds on Windows only. On this computer the alerts show on the screen. ", why);
@@ -289,17 +294,19 @@ const TbSounds = (() => {
         text.append(top, told);
         const pick = badge ? choice(`Sound: ${name}`, key)
           : onOff(`Sound: ${name}`, () => values[key] !== "off", (on) => set({[key]: on ? "once" : "off"}));
-        draws.push(() => { line.classList.toggle("is-off", values[key] === "off"); pick.disabled = !values.on; });
+        draws.push(() => { line.classList.toggle("is-off", values[key] === "off"); pick.disabled = !values.on || !!got.error; });
         ear.type = "button"; ear.innerHTML = SPEAKER; ear.title = "Listen";
         ear.setAttribute("aria-label", `Listen: ${name}`);
         ear.disabled = !got.available;
         ear.onclick = async () => {  // always heard, also with this sound or all of them off
-          if (now) now.classList.remove("on");
-          now = ear; ear.classList.add("on");
+          if (now) now.ear.classList.remove("on");
+          if (now && now.ear === ear && hush) { now = null; hush(); return; }  // a second press stops it
+          const run = now = {ear};
+          ear.classList.add("on");
           message.textContent = "";
           const r = await Promise.resolve(listen(kind, Number(range.value))).catch(() => ({ok: false}));
-          if (r && r.ok === false) message.textContent = r.message || "The sound could not be played.";
-          if (now === ear) { ear.classList.remove("on"); now = null; }
+          if (now === run && r && r.ok === false) message.textContent = r.message || "The sound could not be played.";
+          if (now === run) { ear.classList.remove("on"); now = null; }
         };
         line.append(text, pick, ear);
         group.append(line);
@@ -324,8 +331,12 @@ const TbSounds = (() => {
       }
     }
     notes.forEach((f) => f());
-    el.replaceChildren(head, lead, silent, ruleless, rows, ...("pause" in values ? [own] : []), message);
-    if (got.error) message.textContent = `The settings file has an error, and nothing can be saved: ${got.error}`;
+    el.replaceChildren(title, lead, silent, head, ruleless, rows, ...("pause" in values ? [own] : []), message);
+    if (got.error) {  // said at the top: nothing below can be changed
+      title.after(make("p", "tb-sounds-msg is-fault", `The settings file has an error, and nothing can be saved: ${got.error}`));
+      range.disabled = master.disabled = true;
+      for (const input of own.querySelectorAll("input")) input.disabled = true;
+    }
     draw();
     return async () => {
       const next = await load().catch(() => null);
@@ -343,5 +354,5 @@ const TbSounds = (() => {
     await new Promise((done) => setTimeout(done, ms));
   }
 
-  return {card, player, after, listen};
+  return {card, player, after, listen, hush: stop};
 })();

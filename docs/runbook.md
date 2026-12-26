@@ -348,7 +348,7 @@ python -m blackbox app
 - Telegram (Settings, Notifications): use the bot you already have (or create one with @BotFather) and paste its token, save, send `/start` to the bot, press "Find chats",
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
 - Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
-  "Open the live dashboard", day reports on the Reports tab. The settings cards cannot change while recording.
+  "Open the session screen", day reports on the Reports tab. The settings cards cannot change while recording.
 - "Process mode" on the Session tab: on, the session screen puts a big focus on your state and shows the day result small;
   off, the day result large. It applies at once, also while recording.
 - "Hide account numbers" beside it: on, the screens, messages and new reports say `Account 1` instead of
@@ -399,7 +399,7 @@ python -m blackbox app
   apply when recording starts (again): a running recording keeps the rules it started with. A number the program would
   refuse is marked where it is typed, and stops the saving only in a rule that is on. The file is written with only the
   values that differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not
-  carried over). A dot on the tab marks unsaved edits. "Undo" takes them back; "Defaults" fills the page with the default
+  carried over). A dot on the tab marks unsaved edits. "Undo" takes them back; "Reset all rules" fills the page with the default
   rules, saved only on "Save". A file that does not read is named on top, and saving replaces it.
 - `--port N` tries another first port; `--no-browser` only prints the link. Close the app with "Close the app" in
   Settings, This PC, or Ctrl+C in its window; closing the window with X stops recording without the rebuild (run

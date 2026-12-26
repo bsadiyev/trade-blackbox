@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trade Blackbox</title>
+<title>Day plan · Trade Blackbox</title>
 <!-- The day plan (D55), in sections as Rules and the Guide (D145, after an approved mock-up): the trader's numbers for one
      trading day, equal to the rules or stricter, three answers about the trader's state and, on the website, the markets of
      the session. The server describes the numbers; nothing of a rule is written here. It writes only the plan, "No session
      today" and the markets. No outside requests. -->
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
 <script src="__BLACKBOX_ASSETS__theme.js"></script>
@@ -18,9 +18,9 @@
   main { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; padding: 32px var(--space-page) 40px; }
   main :is(h2, p) { margin: 0; }
   main a { color: var(--value-ink); }
-  .back { padding: 10px var(--space-page) 0; font-size: 14px; font-weight: 600; }
+  .back { padding: 10px var(--space-casing) 0; font-size: 14px; font-weight: 600; }
   .back a { color: var(--text-2); text-decoration: none; }
-  .back a:hover { color: var(--text); }
+  @media (hover: hover) { .back a:hover { color: var(--text); } }
   #planPage .hd { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; margin-bottom: -10px; }
   #planPage h1 { grid-column: auto; margin: 0; }
   .day { font: 13px var(--font-mono); color: var(--text-2); }
@@ -37,7 +37,7 @@
   .note { padding: 12px 18px; border-radius: 14px; background: var(--value-chip); font-size: 14px; }
   .note.is-bad { background: var(--violation-wash); overflow-wrap: anywhere; }
   /* what the trader reads before the numbers */
-  .say { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 14px; align-items: center; padding: 14px var(--space-card);
+  .say { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 14px var(--space-card);
     border-radius: var(--radius-card); background: var(--surface); }
   .wa-light .say { box-shadow: 0 0 0 1px var(--line); }
   .say svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
@@ -63,12 +63,12 @@
   #planPage .in { position: relative; align-self: center; width: 124px; }
   #planPage .in input { flex: 1; width: 100%; }
   #planPage .in.is-time { width: 92px; }
-  #planPage .in.typed wa-select { position: absolute; opacity: 0; pointer-events: none; }  /* the unit is typed with the number */
+  #planPage .in.typed wa-select { position: absolute; visibility: hidden; }  /* the unit is typed with the number: the keyboard passes it too */
   #planPage .seg { grid-auto-columns: auto; }
   #planPage .seg button { padding: 0 14px; font-size: 14px; }
-  #planPage .seg button:not([aria-pressed="true"]):hover { color: var(--text); }
+  @media (hover: hover) { #planPage .seg button:not([aria-pressed="true"]):hover { color: var(--text); } }
   .ln { all: unset; cursor: pointer; text-decoration: underline; color: var(--text); font-weight: 600; border-radius: 4px; }
-  :is(.sub, .bar, .lead) a { color: var(--text); font-weight: 600; border-radius: 4px; }
+  :is(.sub, .bar, .lead) a { font-weight: 600; border-radius: 4px; }
   :is(.oh, .op, .mo, .sub a, .bar a, .lead a, .note a, .back a):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   /* the state: one question open at a time */
   .o { border-top: 1px solid var(--divider); }
@@ -76,7 +76,7 @@
     gap: 14px; align-items: center; min-height: 58px; padding: 8px; border-radius: 12px; }
   button.oh { cursor: pointer; }
   div.oh { grid-template-columns: minmax(0, 1fr) auto; }
-  button.oh:hover .ch { stroke: var(--text); }
+  @media (hover: hover) { button.oh:hover .ch { stroke: var(--text); } }
   .oh b { display: block; font-weight: 600; }
   .oh small { display: block; font-size: 13px; color: var(--text-2); }
   .oh .v { font: 600 15px var(--font-mono); color: var(--value-ink); }
@@ -85,27 +85,27 @@
   .os { display: grid; gap: 2px; padding: 0 0 14px; }
   .op { all: unset; cursor: pointer; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 44px;
     padding: 4px 10px 4px 6px; box-sizing: border-box; border-radius: 12px; font-size: 14px; color: var(--text-soft); }
-  .op:hover { background: var(--surface-2); }
+  @media (hover: hover) { .op:hover { background: var(--surface-2); } }
   .op i { font: 600 14px/32px var(--font-mono); text-align: center; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
   .wa-light .op i { box-shadow: inset 0 0 0 1px var(--line); }
-  .op:hover i { background: var(--surface-3); }
+  @media (hover: hover) { .op:hover i { background: var(--surface-3); } }
   .op[aria-pressed="true"] { background: var(--value-chip); color: var(--text); }
   .op[aria-pressed="true"] i { background: none; box-shadow: none; color: var(--value-ink); }
   /* the markets of the session, on the website */
   .cs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; min-height: 36px; }
   #planPage .chip { font: 600 14px var(--font-mono); }
   #planPage .chip button { display: grid; place-items: center; line-height: 1; }
-  #planPage .chip button:hover { background: color-mix(in srgb, var(--value-ink) 16%, transparent); }
+  @media (hover: hover) { #planPage .chip button:hover { background: color-mix(in srgb, var(--value-ink) 16%, transparent); } }
   .none { color: var(--text-2); font-size: 14px; }
   #planPage .in.fd { width: 100%; margin-top: 12px; }
   #planPage .fd input { font: 15px var(--font-sans); color: var(--text); }
   .ms { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .mo { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 6px; min-height: 36px; max-width: 100%;
     box-sizing: border-box; padding: 4px 14px; border-radius: 99px; background: var(--surface-2); font: 14px/1.25 var(--font-mono); }
-  .wa-light .mo { box-shadow: inset 0 0 0 1px var(--line); }
+  .mo { box-shadow: inset 0 0 0 1px var(--line); }
   .mo small { font: 12px var(--font-sans); color: var(--text-2); }
-  .mo:not(:disabled):hover { background: var(--surface-3); }
-  .mo:disabled { opacity: .45; cursor: default; }
+  @media (hover: hover) { .mo:not(:disabled):hover { background: var(--surface-3); } }
+  .mo:disabled { color: var(--text-2); cursor: default; }
   .mt { font-size: 13px; color: var(--text-2); padding: 8px 0 10px; }
   /* the bar: always at the lower edge, so the start is one press away in every section */
   #planPage .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
@@ -114,36 +114,61 @@
   .bs { display: flex; gap: 10px; }
   .b { font: 600 15px/1 var(--font-sans); display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; box-sizing: border-box;
     border-radius: 99px; cursor: pointer; white-space: nowrap; border: 1px solid var(--control-border); background: none; color: var(--text); }
+  #planPage a.b { color: var(--text); border-radius: 99px; text-decoration: none; }
+  #planPage a.b::after { content: none; }
+  #planPage a.b.main { color: var(--bg); }
   .b.main { background: var(--text); color: var(--bg); border-color: var(--text); }
-  .b:not(.main, :disabled):hover { background: var(--surface-3); }
-  .b.main:not(:disabled):hover { opacity: .88; }
+  @media (hover: hover) { .b:not(.main, :disabled):hover { background: var(--surface-3); } }
+  @media (hover: hover) { .b.main:not(:disabled):hover { opacity: .88; } }
   .b:not(:disabled):active { transform: translateY(1px); }
-  .b:disabled { background: var(--surface-2); border-color: var(--line); color: color-mix(in srgb, var(--text-2) 72%, var(--surface-3)); cursor: default; }
+  .b:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text-2); cursor: default; }
   @media (max-width: 1023px) {
     #planPage .hd { margin-bottom: 4px; }
     .cs, .mo { min-height: 44px; }
     #planPage .chip, #planPage .chip button { height: 44px; }
     #planPage .chip button { width: 44px; }
   }
+  /* a wide screen: the numbers on the left, on the right what to read before them and the start; a name stays near its field */
+  @media (min-width: 1280px) {
+    #planPage > .stack { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: repeat(6, auto) 1fr; gap: 18px 20px; align-items: start; }
+    #pane, #says { display: contents !important; }
+    #planPage .card { grid-column: 1; grid-row: 1 / -1; }
+    .note, .say, #planPage .bar { grid-column: 2; }
+    #planPage .bar { position: static; display: grid; gap: 14px; background: var(--surface); border-color: transparent; box-shadow: none; }  /* a card as the others */
+    .wa-light #planPage .bar { border-color: var(--line); box-shadow: none; }
+    #planPage .bs { display: flex; width: 100%; }
+    #planPage .bs > * { flex: 1 1 auto; padding: 0 10px; }
+    #planPage:has(.bar.is-idle) .to-screen { display: none; }  /* its button is in the bar */
+  }
+  @media (max-width: 1279px) {
+    #planPage .bar.is-idle, #planPage:not([data-at="numbers"]) #says, #says:empty { display: none; }
+    #planPage > .stack { max-width: 760px; }
+  }
+  @media (max-width: 1023px) {  /* for a finger */
+    :is(.sub, .bar) a { position: relative; }
+    :is(.sub, .bar) a::after { content: ""; position: absolute; inset: -10px -8px; }
+  }
   @media (max-width: 700px) {
-    main { padding: 18px 12px 20px; }
-    .back { padding-inline: 16px; }
+    main { padding-block: 18px 20px; }
     #planPage .card.list { padding-block: 16px 4px; }
     .say { padding: 12px 16px; }
     #planPage .in { width: 118px; }
     #planPage .bar { padding: 12px 14px; }
     .bar > p { flex-basis: 100%; min-width: 0; }
     .bs { width: 100%; }
-    .bs .b { flex: 1; padding: 0 10px; }
+    .bs .b { flex: 1 1 auto; padding: 0 10px; }
     .r .f:is(.two, .time) { flex-basis: 100%; }
-    .two .pr { flex: 1 1 132px; }
+    .two .pr { flex: 1 1 170px; }
+    .two .pr:has(.has-unit) { flex-basis: 210px; }  /* a line of its own where its number would be cut */
+    .two .pr > span:first-child { min-width: 40px; }
     #planPage .two .in { flex: 1; width: auto; min-width: 0; }
   }
+  @media (max-width: 640px) { main, .back { padding-inline: 16px; } }  /* as the casing */
   @media (max-width: 360px) { .bs .b { font-size: 14px; padding: 0 8px; } }
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-casing-end"><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></span></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <div class="back" id="back" hidden><a href="../">← Session</a></div>
 
@@ -154,11 +179,13 @@
     <div class="stack">
       <p class="note is-bad" id="error" hidden></p>
       <p class="note" id="news" role="status" hidden></p>
+      <div class="stack" id="says"></div>
       <div class="stack" id="pane"></div>
       <div class="bar" id="bar" role="region" aria-label="Start or save" hidden></div>
     </div>
   </div>
 </main>
+<footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script src="__BLACKBOX_ASSETS__rules.js"></script>
@@ -218,6 +245,7 @@ const whose = () => who() === "your rule" ? "your rules" : who();
 const clock = (ms, zone, second) => new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second, hourCycle: "h23", timeZone: zone}).format(new Date(ms));
 const ny = (ms) => `${clock(ms, NEW_YORK)} NY`;
 const mine = (ms) => clock(ms);
+const timed = (html) => html.replace(/\b\d\d:\d\d\b/g, '<span class="m">$&</span>');  // a time inside a sentence
 const isTime = (s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(s);
 const minutes = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 const later = (hhmm, add) => { const t = ((minutes(hhmm) + add) % 1440 + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
@@ -319,22 +347,27 @@ const line = (r) => `<div class="r" data-row="${esc(r.key)}"><div class="n"><b>$
   + `<div class="f${r.key === "start" ? " time" : r.words.length ? " two" : ""}">${r.key === "start" ? startField()
     : r.inputs.map((i, n) => r.words.length ? `<span class="pr"><span>${esc(r.words[n])}</span>${field(r, i, r.words[n])}</span>` : field(r, i)).join("")}</div></div>`;
 
+// what the trader reads before the numbers; beside every section on a wide screen, over the numbers on a narrow one
+function says() {
+  const mark = plan.marked, note = plan.last_note;
+  return (mark && !entered() && !closed() ? `<section class="say is-limit">${LIMIT}<div><b>Yesterday ${esc(mark.reason)}</b><p>Today is marked: ${esc(mark.consequence)}.</p></div></section>` : "")
+    + (entered() && locked() && plan.rows.length && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>That holds to the end of the day.${demo() ? "" : timed(` The next plan opens at ${mine(plan.next_start_ms)} your time.`)}</p></div></section>` : "")
+    + (note && !planned() && !entered() && !closed() ? `<section class="say is-note"><p>From your last check-out, ${esc(note.weekday)}</p><q>${esc(note.note)}</q></section>` : "");
+}
+
 const PANE = {
   numbers() {
-    const mark = plan.marked, note = plan.last_note, any = plan.rows.length;
+    const any = plan.rows.length;
     const lead = !any ? 'None of your rules has a number yet. <a href="../#rules">Set them in Rules</a>' : closed() ? "What held today."
       : `For today only. ${locked() ? `Each can equal ${who()} or be stricter.` : `The settings lock is off: a number may also be looser than ${who()}.`}`;
-    return (mark && !entered() && !closed() ? `<section class="say is-limit">${LIMIT}<div><b>Yesterday ${esc(mark.reason)}</b><p>Today is marked: ${esc(mark.consequence)}.</p></div></section>` : "")
-      + (entered() && locked() && any && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>A looser one waits for the next trading day${demo() ? "" : `, ${mine(plan.next_start_ms)} your time`}.</p></div></section>` : "")
-      + (note && !planned() && !entered() && !closed() ? `<section class="say is-note"><p>From your last check-out, ${esc(note.weekday)}</p><q>${esc(note.note)}</q></section>` : "")
-      + `<section class="card list"><h2 tabindex="-1">Numbers</h2><p class="lead">${lead}</p>${plan.rows.map(line).join("")}</section>`;
+    return `<section class="card list"><h2 tabindex="-1">Numbers</h2><p class="lead">${lead}</p>${plan.rows.map(line).join("")}</section>`;
   },
   state() {
     const fast = entered() || closed();
     return `<section class="card list"><h2 tabindex="-1">State</h2><p class="lead">${fast ? "Your answers before the first entry." : "Optional, one tap each. Between two lines take the lower one."} No answer changes a number.</p>${
       QUESTIONS.map(([key, name, when, lines]) => {
         const v = draft.state[key], is = !fast && open === key;
-        const head = `<span><b>${name}</b><small>${v ? lines[5 - v] : when}</small></span><span class="v${v ? "" : " no"}">${v || (fast ? "not answered" : "")}</span>`;
+        const head = `<span><b>${name}</b><small>${v && !is ? lines[5 - v] : when}</small></span><span class="v${v ? "" : " no"}">${v || (fast ? "not answered" : "")}</span>`;
         return `<div class="o${is ? " open" : ""}">${fast ? `<div class="oh">${head}</div>` : `<button type="button" class="oh" data-open="${key}" aria-expanded="${is}">${head}${CHEVRON}</button>`}${
           is ? `<div class="os" role="group" aria-label="${name}">${lines.map((text, n) => `<button type="button" class="op" data-q="${key}" data-v="${5 - n}" aria-pressed="${v === 5 - n}"><i>${5 - n}</i><span>${text}</span></button>`).join("")}</div>` : ""}</div>`;
       }).join("")}</section>`;
@@ -365,7 +398,7 @@ function drawMarkets() {
 
 // ---- what the day is now, in one phrase under the title
 function phrase() {
-  const screen = ' <a href="../dashboard/">Open the session screen</a>';
+  const screen = '<span class="to-screen"> <a href="../dashboard/">Open the session screen</a></span>';
   if (over() && plan.closed_ms == null) return '<b>The recorded day is over.</b> Replay it from <a href="../">Overview</a> to set a plan.';
   if (closed()) return `<b>${plan.closed_by_limit ? "A limit ended the day" : "You ended the day"} at ${ny(plan.closed_ms)}.</b> `
     + (demo() ? 'Replay it from <a href="../">Overview</a> to plan it again.' : `The next plan opens with the new trading day, ${mine(plan.next_start_ms)} your time.`);
@@ -390,7 +423,7 @@ function barText() {
     const tight = count("stricter"), loose = count("looser"), start = program() ? "Start recording" : "Start session", rest = !!plan.marked && !entered();
     const about = !numbers().length ? "No numbers for today" : loose ? `${some(loose)} looser than ${whose()}${tight ? `, ${tight} stricter` : ""}`
       : tight ? `${some(tight)} stricter than ${whose()}` : `Numbers as in ${whose()}`;
-    const then = !own() ? "Recording starts with this plan." : prices || 'No market chosen: prices start with your first entry. <a href="#markets">Choose markets</a>';
+    const then = !own() ? "Recording starts with this plan." : prices || 'No market chosen: prices start with your first entry.' + (at === "markets" ? "" : ' <a href="#markets">Choose markets</a>');
     const no = none() || entered() ? "" : button("No session today", "none", rest);
     return `<p>${stop || `<b>${about}</b>${then}`}</p><div class="bs">${rest ? button(start, "start", !no, !!wrong) + no : no + button(start, "start", true, !!wrong)}</div>`;
   }
@@ -404,11 +437,11 @@ function barText() {
 // ---- drawing. While the trader types, nodes are updated and never rebuilt, so the cursor and a press are not lost
 const put = (node, html) => { if (node.drawn !== html) node.innerHTML = node.drawn = html; };
 function update() {
-  put($("sub"), phrase());
+  put($("sub"), timed(phrase()));
   if (at === "numbers") for (const r of plan.rows) {
     const row = document.querySelector(`[data-row="${CSS.escape(r.key)}"]`), s = status(r), small = row.querySelector("small");
     small.className = s.look || "";
-    put(small, esc(s.text) + (s.use ? ` <button type="button" class="ln" data-use="${esc(r.key)}">Use ${r.inputs.length > 1 ? "them" : esc(show(r.inputs[0], against(r.inputs[0])))}</button>` : ""));
+    put(small, timed(esc(s.text)) + (s.use ? ` <button type="button" class="ln" data-use="${esc(r.key)}">Use ${r.inputs.length > 1 ? "them" : esc(show(r.inputs[0], against(r.inputs[0])))}</button>` : ""));
     row.querySelectorAll(".in").forEach((box, n) => {
       const i = r.inputs[n], v = i && draft.v[i.id];
       const wrong = !!s.bad && (!i || (direction(i, against(i), v) !== "same" && !!badNumber(i, v)) || (s.use && direction(i, against(i), v) === "looser"));
@@ -429,13 +462,19 @@ function update() {
     a.lastElementChild.textContent = text;
     a.lastElementChild.className = look;
   });
-  const bar = barText();
+  let bar = barText();
+  // no unsaved changes: on a wide screen the bar keeps its place, so the page does not move at the first change
+  const idle = !bar && !closed();
+  if (idle) bar = '<p><b>No unsaved changes</b>Changes you make are saved here.</p><div class="bs"><a class="b main" href="../dashboard/">Open the session screen</a></div>';
+  $("bar").classList.toggle("is-idle", idle);
   $("bar").hidden = !bar;
   put($("bar"), bar);
 }
 const toCurrent = TbRules.menu($("nav"));
 function draw() {
   if (!sections().some(([k]) => k === at)) at = "numbers";
+  $("planPage").dataset.at = at;
+  put($("says"), says());
   $("pane").innerHTML = PANE[at]();
   for (const spot of $("pane").querySelectorAll("[data-unit]")) {
     const i = inputs().find((x) => x.id === spot.dataset.unit), list = choice([["s", "s"], ["min", "min"]], unit(i));

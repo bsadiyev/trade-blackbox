@@ -23,11 +23,14 @@ SECTIONS = re.findall(r'"(\w+)"', re.search(r"const SECTIONS = \[(.*?)\];", SCRI
 def test_every_section_has_its_link_and_its_pane(env):
     page = trader(env, "a@example.com").get("/app").text
     menu = page.split('id="setNav"')[1].split("</nav>")[0]
-    assert re.findall(r'href="#(\w+)"', menu) == SECTIONS
+    # the feedback has its link at the foot of every page, not in the menu
+    listed = [name for name in SECTIONS if name != "feedback"]
+    assert re.findall(r'href="#(\w+)"', menu) == listed
+    assert re.search(r'href="(/app)?#feedback"', page)
     panes = re.findall(r'class="set-pane" id="pane(\w+)" hidden', page)
     assert [name.lower() for name in panes] == SECTIONS
     # a link inside the text of a section leads to a section too
-    assert set(re.findall(r'href="#(\w+)"', page.split("<main")[1])) == set(SECTIONS)
+    assert set(re.findall(r'href="#(\w+)"', page.split("<main")[1])) <= set(SECTIONS)
 
 
 def test_the_script_finds_everything_it_asks_for(env):

@@ -29,6 +29,9 @@ CASING = (
 )
 
 
+REPORTS_SHOWN = 14  # in the state of the page, asked every 2 s; the page asks for the others once
+
+
 def report_names(folder: Path) -> list[str]:
     """The reports of `folder`, the newest first."""
     try:

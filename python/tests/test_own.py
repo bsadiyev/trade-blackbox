@@ -504,6 +504,10 @@ def test_plan_rules_display_and_checkout_of_each_trader_stay_apart(own):
     (folder_a / f"events_{today()}.jsonl").write_text("", encoding="utf-8")
     got = a.get("/my/api/checkout").json()
     assert got["ok"] and got["day"] == today() and got["stored"].startswith("Kept in your account")
+    assert got["today_open"]
+    assert got["report"] is None  # the link to the day's report comes with the report
+    (folder_a / f"report_{today()}.html").write_text("", encoding="utf-8")
+    assert a.get("/my/api/checkout").json()["report"] == f"report_{today()}.html"
     assert b.get("/my/api/checkout").status_code == 404
     r = mypost(a, "checkout/save", {"day": today(), "irritation": 2, "note": "fine"})
     assert r.json()["ok"]
@@ -557,6 +561,18 @@ def test_the_check_out_is_limited_per_trader(own):
     assert r.json()["message"] == "Too many requests. Try again in a minute."
     assert b.get("/my/api/checkout").status_code == 200  # the other trader has a limit of their own
     assert a.get("/my/api/state").status_code == 200
+
+
+def test_the_list_of_reports_says_how_many_days_there_are(own):
+    """The last ones are listed; the page says so when there are more."""
+    a, folder = recording(own, "a@example.com")
+    for day in range(1, 21):
+        (folder / f"report_2026-11-{day:02}.html").write_text("<p></p>", encoding="utf-8")
+    state = a.get("/my/api/state").json()
+    assert state["reports_all"] == 20 and len(state["reports"]) == 14
+    assert state["reports"][0] == "report_2026-11-20.html"
+    every = a.get("/my/api/reports").json()["reports"]
+    assert len(every) == 20 and every[:14] == state["reports"]
 
 
 def test_reports_of_each_trader_stay_apart(own):
