@@ -654,6 +654,26 @@ def test_no_own_route_takes_a_trader_from_the_request(own):
 # ---- navigation of the website over the pages of the app
 
 
+def test_every_own_page_ends_with_the_same_line(own):
+    a, _ = recording(own, "a@example.com")
+    forms = {
+        "/app": "#feedback",
+        "/my/": "/app#feedback",
+        "/my/plan/": "/app#feedback",
+        "/my/checkout/": "/app#feedback/checkout",
+    }
+    for path, form in forms.items():
+        html = a.get(path).text
+        foot = html.split('<footer class="tb-foot">')[1].split("</footer>")[0]
+        assert "never places, changes or cancels orders" in foot, path
+        assert f"Sandbox · v{__version__}" in foot and foot.count('href="/privacy"') == 1, path
+        assert foot.count(f'href="{form}') == 1 == html.count("Send feedback</a>"), path
+        assert " · Trade Blackbox</title>" in html, path
+        # the clock and the account stand together at the end of the header
+        end = html.split('class="tb-casing-end"')[1].split("</header>")[0]
+        assert 'id="clock"' in end and 'id="acctBtn"' in end, path
+
+
 def test_every_own_page_carries_the_navigation(own):
     a, folder = recording(own, "a@example.com")
     current = {

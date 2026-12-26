@@ -233,7 +233,7 @@ FOOT = '<span id="envText"></span></footer>'
 
 
 def with_foot(html: str, env: str | None, about: str = "", *, account: bool = False) -> str:
-    """`html` with the rest of the line at its foot (D162): the environment, the version and the two
+    """`html` with the rest of the line at its foot (D163): the environment, the version and the two
     links. `about`: what the message is about, "/checkout/<day>". A new tab, as above, but on the
     account page, where the form is a section of the page itself."""
     said = (f"{env.capitalize()} · " if env else "") + f"v{__version__}"
