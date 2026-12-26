@@ -32,7 +32,7 @@ CHUNK = 1 << 20
 BLOCK = 1 << 17  # prices read at a time; a damaged file loses at most this before the damage
 MARKET = b'"src":"market"'
 PRICE = re.compile(rb'(\{"recv_ms":(\d+),"src":"market"),"at":(\d+)')
-PART = re.compile(r"(\d\d)\.jsonl(\.gz)?")
+PART = re.compile(r"(\d{2,})\.jsonl(\.gz)?")
 # written into the events file when a price file is opened: a missing file is noticed by it
 PART_META = "price_file"
 _PART_LINE = re.compile(

@@ -24,7 +24,15 @@ from pathlib import Path
 from typing import IO, Any
 
 from .days import trading_day, trading_day_start_ms
-from .logfiles import PART_META, PRICE, copy_path, next_part, part_path, price_parts
+from .logfiles import (
+    PART_META,
+    PRICE,
+    copy_path,
+    next_part,
+    packed_path,
+    part_path,
+    price_parts,
+)
 
 SOURCES = ("account", "market", "rest", "meta")
 HEARD_MAX_MS = 300_000  # `last_heard`: the firm replays about 100 s, older times are of no use
@@ -170,22 +178,25 @@ class RawLog:
     def path_for(self, day: date) -> Path:
         return self.data_dir / f"events_{day.isoformat()}.jsonl"
 
-    def write_text(self, src: str, frame_text: str, recv_ms: int | None = None) -> None:
-        """Write one line whose ``frame`` is already valid JSON text without line breaks."""
+    def write_text(
+        self, src: str, frame_text: str, recv_ms: int | None = None, parsed: Any = None
+    ) -> None:
+        """Write one line whose ``frame`` is already valid JSON text without line breaks.
+        `parsed`: the same frame when the caller has read it already, for the listener."""
         if src not in SOURCES:
             raise ValueError(f"unknown source {src!r}")
         if recv_ms is None:
             recv_ms = self.clock()
         self._ensure_file(recv_ms)
         if src == "market":
-            self._price(frame_text, recv_ms)
+            self._price(frame_text, recv_ms, parsed)
         else:
-            self._line(src, frame_text, recv_ms)
+            self._line(src, frame_text, recv_ms, parsed=parsed)
 
     def write_frame(self, src: str, raw: str | bytes, recv_ms: int | None = None) -> Any:
         """Write a frame as received; return its parsed JSON (None if not JSON)."""
         text, parsed = embed(raw)
-        self.write_text(src, text, recv_ms)
+        self.write_text(src, text, recv_ms, parsed)
         return parsed
 
     def write_obj(self, src: str, obj: Any, recv_ms: int | None = None) -> None:
@@ -223,19 +234,22 @@ class RawLog:
                 fh.close()
         self._file = self._copy = None
 
-    def _line(self, src: str, frame_text: str, recv_ms: int, copied: bool = True) -> None:
+    def _line(
+        self, src: str, frame_text: str, recv_ms: int, copied: bool = True, parsed: Any = None
+    ) -> None:
         assert self._file is not None
         line = f'{{"recv_ms":{recv_ms},"src":"{src}","frame":{frame_text}}}\n'
         _put(self._file, line)
         if copied and self._copy is not None:
             _put(self._copy, line)
-        self._tell(src, frame_text, recv_ms)
+        self._tell(src, frame_text, recv_ms, parsed)
 
-    def _tell(self, src: str, frame_text: str, recv_ms: int) -> None:
+    def _tell(self, src: str, frame_text: str, recv_ms: int, parsed: Any) -> None:
         if self.listener is not None:
-            self.listener({"recv_ms": recv_ms, "src": src, "frame": json.loads(frame_text)})
+            frame = json.loads(frame_text) if parsed is None else parsed
+            self.listener({"recv_ms": recv_ms, "src": src, "frame": frame})
 
-    def _price(self, frame_text: str, recv_ms: int) -> None:
+    def _price(self, frame_text: str, recv_ms: int, parsed: Any) -> None:
         assert self._file is not None
         hour = self._hour(recv_ms)
         if self._prices is None or hour > self._part:
@@ -246,7 +260,7 @@ class RawLog:
         _put(self._prices, f'{head},"at":{place}{rest}')
         if self._copy is not None:
             _put(self._copy, head + rest)
-        self._tell("market", frame_text, recv_ms)
+        self._tell("market", frame_text, recv_ms, parsed)
 
     def _hour(self, recv_ms: int) -> int:
         return (recv_ms - self._day_start) // HOUR_MS
@@ -269,8 +283,11 @@ class RawLog:
 
     def _ensure_file(self, recv_ms: int) -> None:
         day = trading_day(recv_ms)
-        if day == self._day and self._file is not None:
-            return
+        if self._file is not None and self._day is not None:
+            if day < self._day and packed_path(self.path_for(day)).exists():
+                return  # the clock was set back: a closed day stays closed, its file is whole
+            if day == self._day:
+                return
         old_day = self._day
         rotate = None
         if self._file is not None and old_day is not None:

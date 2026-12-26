@@ -152,7 +152,7 @@
   --space-card: 22px;
   --space-signal: 32px;
   --space-page: 56px;
-  /* the sides of the header on every page: over the edge of the session screen's cards, 1440px wide (D162) */
+  /* the sides of the header on every page: over the edge of the session screen's cards, 1440px wide (D163) */
   --space-casing: max(var(--space-page), calc((100% - 1440px) / 2 + var(--space-page)));
   --wa-link-decoration-default: underline;  /* a dotted line reads as a hint, not as a link */
   --page-max: 1440px;  /* the content of every page, as wide as the header over it (D162) */

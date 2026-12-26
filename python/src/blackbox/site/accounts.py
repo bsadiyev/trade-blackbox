@@ -251,7 +251,13 @@ class Accounts:
             raise AccountError("This link does not work any more. Ask for a new one.", 410)
         if row["expires_ms"] < self.now():
             raise AccountError("This link has expired. Ask for a new one.", 410)
+        self._not_blocked(db, row["user_id"])
         return row
+
+    def _not_blocked(self, db: Any, user_id: int) -> None:
+        row = db.execute("SELECT blocked_ms FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is not None and row["blocked_ms"] is not None:
+            raise AccountError(BLOCKED, 403)
 
     def _peek_link(self, token: str, kinds: tuple[str, ...]) -> Any:
         """The link's row, left unused."""
@@ -288,11 +294,11 @@ class Accounts:
                 again = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
                 if again is not None:
                     return
-                cur = db.execute(
-                    "INSERT INTO users (email, pw_hash, created_ms) VALUES (?,?,?)",
-                    (email, pw_hash, self.now()),
+                user_id = self._next_id(db)
+                db.execute(
+                    "INSERT INTO users (id, email, pw_hash, created_ms) VALUES (?,?,?,?)",
+                    (user_id, email, pw_hash, self.now()),
                 )
-                user_id = int(cur.lastrowid)
             self._send_confirm(user_id, email)
             return
         try:  # the same check as for a new one, so the answer does not differ
@@ -320,6 +326,19 @@ class Accounts:
                 f"Forgot the password? {self.site_url}/reset\n\n"
                 "If it was not you, nothing has changed and you need not do anything.",
             )
+
+    def _next_id(self, db: Any) -> int:
+        """An account number that no account ever had: the trader's folders are named by it."""
+        last = db.execute(
+            "SELECT MAX((SELECT last FROM ids), COALESCE((SELECT MAX(id) FROM users), 0))"
+        ).fetchone()[0]
+        db.execute("UPDATE ids SET last = ?", (last + 1,))
+        return last + 1
+
+    def skip_ids(self, highest: int) -> None:
+        """New accounts get numbers above `highest`: the highest a folder on the disk has."""
+        with self.store.tx() as db:
+            db.execute("UPDATE ids SET last = MAX(last, ?)", (highest,))
 
     def resend(self, email_text: str, ip: str) -> None:
         email = normal_email(email_text)
@@ -455,7 +474,8 @@ class Accounts:
         self.limits.clear(f"signin:{email}:{ip}")
         return "session", self._new_session(user, keep, device)
 
-    def second_step(self, ticket: str, code: str, ip: str) -> tuple[str, Session]:
+    def second_step(self, ticket: str, code: str, ip: str) -> tuple[str, Session, bool]:
+        """The session's token, the session, and whether it is kept after the browser closes."""
         self._limit(f"code-ip:{ip}", 30, 900)
         with self.store.tx() as db:
             row = db.execute(
@@ -466,7 +486,11 @@ class Accounts:
             db.execute(
                 "UPDATE tickets SET tries = tries + 1 WHERE token_hash = ?", (row["token_hash"],)
             )
+        # over all visitors: who knows the password gets no new tries with each new sign-in
+        self._limit(f"code:{row['user_id']}", 20, 900)
         user = self.store.one("SELECT * FROM users WHERE id = ?", row["user_id"])
+        if user is None:
+            raise AccountError(EXPIRED, 410)
         if not self._second_factor_ok(user, code):
             raise AccountError("That code does not work. Try the next one from the app.", 401)
         with self.store.tx() as db:
@@ -475,7 +499,9 @@ class Accounts:
             if cur.rowcount == 0:
                 raise AccountError(EXPIRED, 410)
         self.limits.clear(f"signin:{user['email']}:{ip}")
-        return self._new_session(user, bool(row["keep"]), row["device"])
+        self.limits.clear(f"code:{user['id']}")
+        keep = bool(row["keep"])
+        return (*self._new_session(user, keep, row["device"]), keep)
 
     def _second_factor_ok(self, user: Any, code: str) -> bool:
         code = (code or "").strip()
@@ -515,6 +541,7 @@ class Accounts:
             raise AccountError(wrong, 401)
         if row["totp_secret"] is not None and user["totp_secret"] is None:
             raise AccountError("The second step was turned on a moment ago. Sign in again.", 409)
+        self._not_blocked(db, user["id"])
 
     def _drop_begun(self, db: Any, user_id: int) -> None:
         """A new password or a second step ends what was begun before it: a sign-in that waits for
@@ -637,7 +664,7 @@ class Accounts:
         self._limit(f"reset-ip:{ip}", 10, 3600)
         self._limit(f"reset:{email}", 3, 3600)
         user = self.store.one("SELECT * FROM users WHERE email = ?", email)
-        if user is None:
+        if user is None or user["blocked_ms"] is not None:
             return
         token = self._link(user["id"], "reset", RESET_MS)
         self.mail.send(
@@ -732,14 +759,14 @@ class Accounts:
     # ---- second step
 
     def totp_start(self, s: Session) -> dict[str, str]:
-        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
-        if user["totp_secret"] is not None:
-            raise AccountError("The second step is on already.", 409)
         secret = totp.new_secret()
         with self.store.tx() as db:
-            db.execute(
-                "UPDATE users SET totp_pending = ? WHERE id = ?", (self.box.seal(secret), s.user_id)
+            done = db.execute(
+                "UPDATE users SET totp_pending = ? WHERE id = ? AND totp_secret IS NULL",
+                (self.box.seal(secret), s.user_id),
             )
+        if done.rowcount == 0:
+            raise AccountError("The second step is on already.", 409)
         return {"secret": totp.grouped(secret)}
 
     def totp_uri(self, s: Session) -> str | None:
@@ -760,11 +787,14 @@ class Accounts:
             )
         codes = [secrets.token_hex(5) for _ in range(RECOVERY_CODES)]
         with self.store.tx() as db:
-            db.execute(
+            # only the key this code was for, and only once: another tab may have begun again
+            done = db.execute(
                 "UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last = ? "
-                "WHERE id = ?",
-                (step, s.user_id),
+                "WHERE id = ? AND totp_secret IS NULL AND totp_pending = ?",
+                (step, s.user_id, user["totp_pending"]),
             )
+            if done.rowcount == 0:
+                raise AccountError("The second step changed a moment ago. Reload the page.", 409)
             db.execute("DELETE FROM recovery WHERE user_id = ?", (s.user_id,))
             db.executemany(
                 "INSERT INTO recovery (user_id, code_hash) VALUES (?,?)",

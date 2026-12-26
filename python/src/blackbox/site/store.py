@@ -115,6 +115,12 @@ STEPS = [
     );
     CREATE INDEX interruptions_user ON interruptions(user_id);
     """,
+    # the highest account number ever given: SQLite gives the number of a deleted last account
+    # again, and folders are named by it
+    """
+    CREATE TABLE ids (last INTEGER NOT NULL);
+    INSERT INTO ids SELECT COALESCE(MAX(id), 0) FROM users;
+    """,
 ]
 
 
@@ -151,10 +157,11 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 yield self.db
+                self.db.execute("COMMIT")
             except BaseException:
-                self.db.execute("ROLLBACK")
+                if self.db.in_transaction:  # a full disk may have ended it already
+                    self.db.execute("ROLLBACK")
                 raise
-            self.db.execute("COMMIT")
 
     def one(self, sql: str, *args) -> sqlite3.Row | None:
         with self.lock:

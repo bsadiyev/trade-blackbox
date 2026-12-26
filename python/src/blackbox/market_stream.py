@@ -29,7 +29,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 from .rawlog import RawLog
-from .reconnect import NETWORK_CAP_S, Backoff, Sleep
+from .reconnect import NETWORK_CAP_S, Backoff, Sleep, scrub
 
 CHANNEL = "ticks"
 MAX_SYMBOLS = 32  # in one `sub` (the firm's docs)
@@ -217,6 +217,7 @@ class MarketStream:
                 reason = f"{type(exc).__name__}: {exc}"
 
             self.active = {}
+            reason = scrub(reason, self._headers)
             label = f"code {code}" if code is not None else reason
             if code in (CLOSE_INVALID_KEY, CLOSE_KEY_REQUIRED) or http in FATAL_HTTP:
                 self.log.meta(

@@ -59,7 +59,7 @@ Telegram ── webhook ──────── web
   touch another, and the Windows program shares the code.
 - Data: one folder per trader with the files of [data-schema.md](data-schema.md), unchanged. `app.db` (SQLite) holds
   only what is about the service: users (email, password hash, encrypted second-factor secret), web sessions,
-  one-time mail links, confirmations of the key notice, the environment and mask of a connected key, Telegram links (H4 part D).
+  one-time mail links, the highest account number given (D162), confirmations of the key notice, the environment and mask of a connected key, Telegram links (H4 part D).
   The sealed keys themselves are kept by `supervisor` in a folder of its own (D70).
 - One Linux server, systemd units, Caddy for HTTPS. No queue or separate database server until a measurement asks
   for them. Where the system has no Python 3.12, the same parts run in Docker instead ([docker.md](docker.md), D71).
@@ -170,7 +170,7 @@ browser ── web ──reads──────────── traders/<id>/
 - Every page has one casing (D86): the name links home, REC or OFF shows whether the recorder runs (D122), then the
   New York clock; on the website an account menu (the address, the key's environment and the version, Settings, the theme,
   "Sign out"), on the PC the theme button (D88). The casing, the menu and the strip under them have the same left edge on
-  every page (D162).
+  every page (D163).
 
 ## Threats
 

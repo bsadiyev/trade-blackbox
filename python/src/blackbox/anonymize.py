@@ -106,27 +106,40 @@ def _collect(records: list[dict]) -> _Ids:
 
 
 def _zero_object(text: str, key: str) -> str:
-    out, pos, needle = [], 0, f'"{key}":'
-    while (i := text.find(needle, pos)) != -1:
-        j = text.index("{", i)
-        depth, k = 0, j
-        while True:
-            depth += {"{": 1, "}": -1}.get(text[k], 0)
-            if depth == 0:
-                break
-            k += 1
-        out += [text[pos:j], _NUM.sub("0", text[j : k + 1])]
-        pos = k + 1
+    out, pos = [], 0
+    for m in re.finditer(rf'"{key}":\s*(?=\{{)', text):  # null and the like have nothing to hide
+        if m.end() < pos:
+            continue  # inside the object before
+        _, end = json.JSONDecoder().raw_decode(text, m.end())
+        out += [text[pos : m.end()], _NUM.sub("0", text[m.end() : end])]
+        pos = end
     out.append(text[pos:])
     return "".join(out)
+
+
+def _environments(records: list[dict]) -> set[str]:
+    """What the log says of itself: `env` of the recorder's lines, `environment` of each stream."""
+    found = set()
+    for rec in records:
+        frame = rec["frame"]
+        if not isinstance(frame, dict):
+            continue
+        if rec["src"] == "meta" and "env" in frame:
+            found.add(str(frame["env"]))
+        elif rec["src"] == "account" and frame.get("type") == "hello" and "environment" in frame:
+            found.add(str(frame["environment"]))
+    return found
 
 
 def anonymize_lines(lines: Iterable[str]) -> tuple[list[str], dict[str, int]]:
     """Return the anonymized lines and the count of fakes per kind. Raises if anything is left."""
     lines = [ln for ln in lines if ln.strip()]
     records = [json.loads(ln) for ln in lines]
-    if any(r["src"] == "meta" and r["frame"].get("env") == "live" for r in records):
+    seen = _environments(records)
+    if seen - {"sandbox", "test"}:
         raise AnonymizeError("live-account logs never become fixtures")
+    if not seen:
+        raise AnonymizeError("the log does not say that it is from the sandbox")
     ids = _collect(records)
     pairs = list(ids.fakes.items()) + [(f'"{k}"', f'"{v}"') for k, v in ids.texts.items()]
     pairs.sort(key=lambda kv: -len(kv[0]))

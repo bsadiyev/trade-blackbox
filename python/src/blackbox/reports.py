@@ -20,7 +20,7 @@ STYLE = (
     "padding:10px max(clamp(14px,4vw,56px),calc((100% - 1440px) / 2 + clamp(14px,4vw,56px)));"
     "background:var(--panel);border-bottom:1px solid var(--line)"
 )
-# a report written before D162 has its header at the edge of the window: served, it stands where the
+# a report written before D163 has its header at the edge of the window: served, it stands where the
 # header of the other pages does. On a phone nothing changes
 CASING = (
     "<style>@media (min-width:761px){"

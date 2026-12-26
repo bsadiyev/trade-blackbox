@@ -36,6 +36,7 @@ from typing import Any
 
 from .accounts import DISPLAY_FILE, read_accounts
 from .days import trading_day
+from .files import write_whole
 from .logfiles import log_file
 from .presses import KINDS as PRESS_KINDS
 from .presses import day_close, press_path, read_presses, record_press
@@ -242,7 +243,7 @@ def apply(data_dir: Path, item: Any, *, today: str, mute: Mute | None = None) ->
             saved = {}
         saved = saved if isinstance(saved, dict) else {}
         kept = {k: v for k, v in saved.items() if k in DISPLAY_KEYS}
-        _write(data_dir / DISPLAY_FILE, json.dumps({**kept, **given}))
+        write_whole(data_dir / DISPLAY_FILE, json.dumps({**kept, **given}))
         return kind
     if kind == "mute":
         from .dashboard import mute_body
@@ -315,12 +316,6 @@ def drain(
     return changed
 
 
-def _write(path: Path, text: str) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
-
-
 def write_view(data_dir: Path, view: dict[str, Any]) -> None:
     """The day view for the website, replaced whole so a reader never sees half of it."""
-    _write(Path(data_dir) / VIEW_FILE, json.dumps(view, allow_nan=False))
+    write_whole(Path(data_dir) / VIEW_FILE, json.dumps(view, allow_nan=False))

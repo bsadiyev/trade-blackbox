@@ -29,6 +29,7 @@ the day before apply if they mark the day and the new ones are looser.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections.abc import Iterable
@@ -232,11 +233,16 @@ def _mark_lock(log_path: Path) -> Settings | None:
     if m is None:
         return None
     day = date.fromisoformat(m.group(1)).isoformat()
+    rows = []
     try:
-        with open(alerts_before(log_path.parent, day), encoding="utf-8") as fh:
-            rows = [json.loads(line) for line in fh if '"rules"' in line]
-    except (OSError, ValueError):
+        with open(alerts_before(log_path.parent, day), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"rules"' in line:
+                    with contextlib.suppress(ValueError):  # a line cut by a crash
+                        rows.append(json.loads(line))
+    except OSError:
         return None
+    rows = [r for r in rows if isinstance(r, dict)]
     # what the alerts were made with: the config line, or the last change during the day (D105)
     config = next((r for r in reversed(rows) if r.get("type") in ("settings", "config")), None)
     before = settings_from_record(config) if config else None

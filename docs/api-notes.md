@@ -201,7 +201,8 @@ Sources: the firm's Terms (`https://myfundedperpetuals.com/terms`, last updated 
 
 ## Trader Lockout — doc, 2026-12-24
 
-From `/openapi.yaml`, `settings/trading.md` and `account-streaming.md`. Nothing of it is in recorded frames yet.
+From `/openapi.yaml`, `settings/trading.md` and `account-streaming.md`. What recorded frames show of it is in the next
+section.
 
 - `GET /v1/trader-lockout` → `data[]`: `account_id`, `name`, `trader_lockout` (`id`, `started_at`, `expires_at` in
   epoch ms, or null). Read scope is enough.
@@ -223,6 +224,40 @@ From `/openapi.yaml`, `settings/trading.md` and `account-streaming.md`. Nothing 
   `trader_lockout.expires_at` (null when unlocked). `trader_lockout_until` may stay after the end: `locked_out` is the
   current state.
 - It is no breach and changes neither the status of an evaluation nor payouts; the inactivity clocks keep running.
+
+## Seen in sandbox — Trader Lockout, 2026-12-26
+
+Six lockouts of 15 minutes, turned on by hand on the firm's website for one evaluation account and recorded with a
+read-only key between 08:05 and 10:06 UTC. No fixture. Where these differ from the doc section above, these win.
+
+- **Start**: `account` / `updated`, `changes` = `locked_out`, `trader_lockout`, `trader_lockout_until`. `locked_out` is
+  `true`, `trader_lockout` is `{"expires_at": …}` with no other field, and `trader_lockout_until` holds the same time
+  (floats, epoch ms). So the end is known from the first frame.
+- **End**: the same event comes by itself 10 to 11 ms after `expires_at`, six times of six, with `changes` =
+  `locked_out`, `trader_lockout`. `locked_out` is `false`, the whole `trader_lockout` is `null`, not only its
+  `expires_at`, and `trader_lockout_until` keeps the past time, also in later frames. An account that was never locked
+  has `trader_lockout: null` and no `trader_lockout_until`.
+- **REST**: `GET /v1/accounts/{id}`, read three times during a lockout, has none of the three fields, and `status`
+  stays `active`.
+- **A position left open** (`Keep Trades Open` ticked on the website): its stop filled 48 s after the start, and the
+  take profit was canceled with `oco`, as on an open account.
+- **An entry order left working**: a limit order filled 4 min after the start. The stop and the take profit attached to
+  it were created with the fill, and the position stayed open until after the lockout. Two other limit orders whose
+  price was not reached kept working through a whole lockout and after it.
+- **The firm closes first** (`Keep Trades Open` not ticked), one position with a stop and a take profit, by the times
+  in the frames: take profit canceled, stop canceled 0.13 s later, position closed by a reduce-only market order 0.24 s
+  after that, `locked_out: true` 0.39 s after the close. So the position is without a stop for about a quarter of a
+  second.
+  - Both cancels carry `cancel_reason = user` and the position `close_reason = user`, as when the trader does it. No
+    field names the lockout; the only sign is the `locked_out: true` right after.
+  - After a close by hand on the same day the stop and the take profit were canceled by the fill, with `reduce_only`.
+- **A refused action** (a new order, moving a stop, closing a position, canceling an order) shows "Trading Locked" on
+  the firm's website and leaves no frame on the account stream.
+- **Length**: from `locked_out: true` to `expires_at` it was 14:41 to 14:50, not 15:00. The website names the end
+  before the lockout is confirmed. Its countdown follows the PC's clock, which was about 7.6 s behind the server, and
+  most likely the end is counted by that clock too, from the moment the confirmation opens.
+- **Not seen**: a working entry order when the firm closes first (the website says it cancels it); the snapshot of an
+  account that is locked at connect; `GET /v1/trader-lockout`; other lengths; a close that fails.
 
 ## Seen in sandbox — account risk read, 2026-12-06
 
@@ -538,9 +573,10 @@ Fixture `btc_2026-12-19.jsonl.gz`. The fixtures of 2026-12-02 and 2026-12-05 do 
 15. Answered 2026-12-19 (sandbox): on a market whose `symbol` differs from its `coin`, the fill carries both, `symbol`
     `BTC` and `coin` `BTCUSDT`, with `market_id` `binance|BTCUSDT`; orders and positions too. Ticks carry `BTCUSDT` as
     `symbol`. Prices are matched by `market_id` (D95). Fixture: `btc_2026-12-19.jsonl.gz`.
-16. Trader Lockout (doc, 2026-12-24): what the account stream sends at its start and its end, and what becomes of an
-    open position and a working order meanwhile. Record it on the sandbox with a lockout turned on by hand (roadmap,
-    "Account lockout").
+16. Trader Lockout: ~~what the account stream sends at its start and its end, and what becomes of an open position and a
+    working order meanwhile~~ — answered 2026-12-26 (sandbox), see "Seen in sandbox — Trader Lockout". Still open: does
+    the firm cancel a working entry order when it closes the trades first, and does the snapshot at connect say that an
+    account is locked? One more lockout by hand shows both.
 14. Size units (2026-12-11): fills and positions carry `size` in the asset and `notional` in USD; markets list
     `size_step`, `size_decimals`, `min_size`, `min_notional` and `contract_size`. Not yet seen: the values of
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint

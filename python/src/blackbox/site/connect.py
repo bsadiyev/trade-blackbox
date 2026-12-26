@@ -8,13 +8,16 @@ The trader comes from the web session only, never from the request.
 from __future__ import annotations
 
 import base64
+import contextlib
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from nacl.public import PublicKey
 
 from ..inbox import RULES_FILE
-from .accounts import AccountError, Accounts, Session
+from .accounts import BLOCKED, AccountError, Accounts, Session
 from .disk import DiskGuard
 from .keys import NOTICE_VERSION, KeyFormError, check_key, masked, seal
 from .supervisor import BUSY, FULL, REFUSED, UNREACHABLE, SupervisorClient, SupervisorDown
@@ -60,6 +63,22 @@ class KeyService:
         self.traders = traders
         self.inputs = inputs
         self.disk = disk
+        self._changing: set[int] = set()  # traders whose key is being connected or removed now
+        self._change_lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def _change(self, user_id: int) -> Iterator[None]:
+        """One change of a trader's key at a time: two tabs must not leave the website and the
+        supervisor with two different keys."""
+        with self._change_lock:
+            if user_id in self._changing:
+                raise AccountError("Your key is being changed already. Wait a moment.", 409)
+            self._changing.add(user_id)
+        try:
+            yield
+        finally:
+            with self._change_lock:
+                self._changing.discard(user_id)
 
     def _row(self, user_id: int) -> Any:
         return self.store.one("SELECT * FROM api_keys WHERE user_id = ?", user_id)
@@ -180,7 +199,29 @@ class KeyService:
             ),
         }
 
+    def _kept_places(self) -> int:
+        """Traders who were invited and have not connected a key yet: their places are kept."""
+        return self.store.one("SELECT COUNT(*) AS n FROM waitlist WHERE invited_ms IS NOT NULL")[
+            "n"
+        ]
+
+    def _only_kept_left(self) -> bool:
+        """Whether every free place belongs to an invited trader."""
+        kept = self._kept_places()
+        if not kept or self.supervisor is None:
+            return False
+        try:
+            ping = self.supervisor.ask({"op": "ping"})
+        except SupervisorDown:
+            raise AccountError(DOWN, 503) from None
+        keys, most = ping.get("keys"), ping.get("max")
+        return isinstance(keys, int) and isinstance(most, int) and most - keys <= kept
+
     def connect(self, s: Session, env: str, text: str, notice: Any, read_only: Any) -> dict:
+        with self._change(s.user_id):
+            return self._connect(s, env, text, notice, read_only)
+
+    def _connect(self, s: Session, env: str, text: str, notice: Any, read_only: Any) -> dict:
         if not self.allowed:
             raise AccountError("Connecting keys is not open on this server yet.", 403)
         if env not in self.allowed:
@@ -199,8 +240,8 @@ class KeyService:
             raise AccountError(str(exc)) from None
         self.accounts._limit(f"key:{s.user_id}", 5, 3600)
         place = self.waiting(s.user_id)
-        ahead = not (place and place["invited"]) and self._ahead(
-            s.user_id, place["joined_ms"] if place else None
+        ahead = not (place and place["invited"]) and (
+            self._ahead(s.user_id, place["joined_ms"] if place else None) or self._only_kept_left()
         )
         if ahead or (self.disk is not None and self.disk.full()):
             del key, text
@@ -220,13 +261,20 @@ class KeyService:
                 {"op": "put", "uid": s.user_id, "env": env, "sealed": sealed}
             )
         except SupervisorDown:
+            # it may have taken the key and only the answer was lost: nobody would know of it
+            self._forget(s.user_id)
             raise AccountError(DOWN, 503) from None
         if not answer.get("ok"):
             reason = answer.get("reason")
             if reason == FULL:
                 raise self._join(s)
             raise AccountError(WHY.get(reason, "The key could not be connected."), 400)
-        if not self._keep(s, env, mask):
+        try:
+            kept = self._keep(s, env, mask)
+        except AccountError:
+            self._forget(s.user_id)
+            raise
+        if not kept:
             raise self._give_back(s, env, mask)
         self.accounts.mail.send(
             s.email,
@@ -240,14 +288,16 @@ class KeyService:
     def _keep(self, s: Session, env: str, mask: str, checked: bool = True) -> bool:
         """Write down the key the supervisor has taken. False, and nothing written, when it is a
         live one and the second step was turned off while the firm checked it: asked in the same
-        transaction, as `totp_disable` asks for the key."""
+        transaction, as `totp_disable` asks for the key. AccountError when the account was blocked
+        or deleted meanwhile."""
         with self.store.tx() as db:
-            if checked and env == "live":
-                row = db.execute(
-                    "SELECT totp_secret FROM users WHERE id = ?", (s.user_id,)
-                ).fetchone()
-                if row is None or row["totp_secret"] is None:
-                    return False
+            row = db.execute(
+                "SELECT totp_secret, blocked_ms FROM users WHERE id = ?", (s.user_id,)
+            ).fetchone()
+            if row is None or row["blocked_ms"] is not None:
+                raise AccountError(BLOCKED, 403)
+            if checked and env == "live" and row["totp_secret"] is None:
+                return False
             db.execute("DELETE FROM waitlist WHERE user_id = ?", (s.user_id,))
             db.execute(
                 "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
@@ -260,16 +310,24 @@ class KeyService:
         raise. One that cannot be removed now is shown as connected: the trader can disconnect
         it."""
         off = "The second step was turned off while the key was checked."
-        try:
-            gone = bool(self.supervisor.ask({"op": "drop", "uid": s.user_id}).get("ok"))
-        except SupervisorDown:
-            gone = False
-        if gone:
+        if self._forget(s.user_id):
             return AccountError(f"{off} Turn it on and connect the key again.", 409)
         self._keep(s, env, mask, checked=False)
         return AccountError(f"{off} Disconnect the key, or turn the second step on again.", 409)
 
+    def _forget(self, user_id: int) -> bool:
+        """Ask the supervisor to drop a key it should not have; False when it does not answer."""
+        assert self.supervisor is not None
+        try:
+            return bool(self.supervisor.ask({"op": "drop", "uid": user_id}).get("ok"))
+        except SupervisorDown:
+            return False
+
     def disconnect(self, s: Session) -> dict:
+        with self._change(s.user_id):
+            return self._disconnect(s)
+
+    def _disconnect(self, s: Session) -> dict:
         row = self._row(s.user_id)
         if row is None:
             return self.state(s)
