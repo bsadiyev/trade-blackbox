@@ -169,7 +169,8 @@ browser ── web ──reads──────────── traders/<id>/
   environment of the day has one line (D117).
 - Every page has one casing (D86): the name links home, REC or OFF shows whether the recorder runs (D122), then the
   New York clock; on the website an account menu (the address, the key's environment and the version, Settings, the theme,
-  "Sign out"), on the PC the theme button (D88).
+  "Sign out"), on the PC the theme button (D88). The casing, the menu and the strip under them have the same left edge on
+  every page (D162).
 
 ## Threats
 

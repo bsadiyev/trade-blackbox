@@ -138,6 +138,8 @@
   --space-card: 22px;
   --space-signal: 32px;
   --space-page: 56px;
+  /* the sides of the header on every page: over the edge of the session screen's cards, 1440px wide (D162) */
+  --space-casing: max(var(--space-page), calc((100% - 1440px) / 2 + var(--space-page)));
   --page-max: 1100px;  /* the content of every page but the session screen (D88) */
   --radius-casing-chip: 3px;
   --radius-field: 12px;
@@ -285,7 +287,7 @@
 /* ---- Casing: the orange header, one for every page (D86) ----
    Left: the name, a link home, and REC. Right: chips of one height, one shape and one gap (environment and
    version, the New York clock, on the website the address and "Sign out", the theme). */
-.tb-casing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px var(--space-page);
+.tb-casing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px var(--space-casing);
              background: var(--casing); color: var(--casing-ink); }
 .tb-casing .grow { flex: 1; }
 .tb-name { text-transform: uppercase; color: var(--casing-ink); text-decoration: none; margin-right: 20px; }
@@ -361,7 +363,7 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-stripes:is(.is-loading, .is-waiting) { animation: tb-stripes-run 0.9s linear 0.5s infinite; }
 @keyframes tb-stripes-run { to { background-position: 28.2843px 0; } }
 @media (prefers-reduced-motion: reduce) { .tb-stripes:is(.is-loading, .is-waiting) { animation: none; } }
-.tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
+.tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-casing); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }
 @media (max-width: 640px) { .tb-strip { padding: 10px 16px; } }  /* as the header */
 .tb-strip.is-gap { background: var(--pause-wash); }

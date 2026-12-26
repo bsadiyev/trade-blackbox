@@ -77,7 +77,7 @@ REPORTS_KEPT = 32  # sets of rules whose report of the whole day is kept, about 
 # over the report of the whole day; `app.html` says the same under the list of reports
 MARK_AT = '<main class="wrap">'
 MARK = (
-    '<p id="whole-day" style="margin:0;padding:10px var(--space-page);font-size:14px;'
+    '<p id="whole-day" style="margin:0;padding:10px var(--space-casing);font-size:14px;'
     "line-height:1.5;color:var(--dim);background:var(--panel);border-bottom:1px solid var(--line)"
     '"><b style="color:var(--text)">The same recorded day, complete.</b> It goes by the rules as '
     "they are set now. When the replay is over, the report of your own replay is here.</p>"

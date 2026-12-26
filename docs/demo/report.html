@@ -23,8 +23,10 @@
     --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
     --sans: "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
     --mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
-    /* the left edge of the cards (.wrap), also for the website's tabs over the page */
+    /* the left edge of the cards (.wrap) */
     --space-page: max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px)));
+    /* the sides of the casing and of the website's menu under it, as in theme.css (D162) */
+    --space-casing: max(56px, calc((100% - 1440px) / 2 + 56px));
     color-scheme: dark;
   }
   :root[data-theme="light"] {
@@ -48,7 +50,7 @@
 
   /* the casing, the same as on the other screens (theme.css: .tb-casing, .tb-clock, .tb-theme-btn): the name, the
      state, the clock and the theme switch; the day and the account are in the line under it */
-  .casing { background: var(--brand); color: #111111; display: flex; align-items: center; gap: 28px; padding: 11px 56px; }
+  .casing { background: var(--brand); color: #111111; display: flex; align-items: center; gap: 28px; padding: 11px var(--space-casing); }
   .brand { font: 700 22px/1 var(--casing); letter-spacing: .08em; text-transform: uppercase; }
   .rec { display: inline-flex; align-items: center; gap: 7px; background: #111111; color: #e9edf1; border-radius: 3px;
          padding: 7px 10px; font: 700 12px/1 var(--casing); letter-spacing: .16em; }
@@ -355,6 +357,7 @@
            border-top: 1px solid var(--line); padding-top: 16px; }
 
   @media (max-width: 760px) {
+    :root { --space-casing: var(--space-page); }
     .casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
     #theme { margin-left: 0; }
     /* the day scrolls away, the switch stays */

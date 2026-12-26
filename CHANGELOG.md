@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — The header stands over the cards on a wide screen
+- On every page of the website and of the Windows program, in a window wider than 1440 px, the name, the menu, the strip under
+  them and the clock stand over the edges of the session screen's cards, no longer at the edges of the window (D162). They
+  keep their place from page to page; on the pages with a narrower column the header is wider than the cards.
+- The menu over the day report has the same left edge as on the other pages in every window from 761 px on. A report written
+  before gets the header in this place when the website or the program shows it; the file on the disk stays as it is.
+- In a narrower window and on a phone the header is as before.
+
 ### 2026-12-26 — A day is judged only by the rules that are on
 - With no rule on, the session screen says "Recording your day" in place of "In order", and there is no "Trades within your
   rules", "Rule breaks today" or "First rule break" (D161). The check-out and the day report say "No rule was on this day".

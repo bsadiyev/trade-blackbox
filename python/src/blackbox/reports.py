@@ -20,6 +20,13 @@ STYLE = (
     "padding:10px max(clamp(14px,4vw,56px),calc((100% - 1440px) / 2 + clamp(14px,4vw,56px)));"
     "background:var(--panel);border-bottom:1px solid var(--line)"
 )
+# a report written before D162 has its header at the edge of the window: served, it stands where the
+# header of the other pages does. On a phone nothing changes
+CASING = (
+    "<style>@media (min-width:761px){"
+    ":root{--space-casing:max(56px,calc((100% - 1440px) / 2 + 56px))}"
+    ".casing{padding-inline:var(--space-casing)}}</style></head>"
+)
 
 
 def report_names(folder: Path) -> list[str]:
@@ -44,6 +51,8 @@ def with_days(html: str, name: str, names: list[str], *, all_reports: bool = Tru
     """`html` of the report `name` with links to the report before it and the one after it.
     `data-served` tells the page that the app's or the website's `../api/state` can say whether the
     recorder runs. `all_reports=False`: the website's tabs over the page lead to the list."""
+    if "--space-casing" not in html:
+        html = html.replace("</head>", CASING, 1)
     new = f"{DAYS}{DATE}" in html
 
     def link(to: str, text: str, kind: str = "") -> str:
