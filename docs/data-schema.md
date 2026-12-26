@@ -141,7 +141,7 @@ One row per round trip: flat → flat. A reduction keeps the trade open; a rever
 | Result | `result_usd_gross`, `fees_usd`, `swap_usd`, `result_usd_net`, `firm_realized_pnl`, `result_bps` |
 | Excursions | `mae_usd`, `mae_bps`, `mae_time_utc`, `size_at_mae`, `mfe_usd`, `mfe_bps`, `mfe_time_utc`, `price_source` |
 | Risk | `stop_at_entry`, `initial_risk_usd`, `result_r`, `mae_r`, `mfe_r`, `risk_usd_max`, `size_at_max_risk`, `max_uncovered_size`, `no_stop_sec` |
-| Exit | `exit_reason` (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, `LIQUIDATION`, `REVERSAL`, `SYSTEM`), `close_reason` (as sent by the firm) |
+| Exit | `exit_reason` (`STOP`, `TAKE`, `MANUAL`, `MANUAL_NO_STOP`, `LOCKOUT`, `LIQUIDATION`, `REVERSAL`, `SYSTEM`), `close_reason` (as sent by the firm) |
 | Quality | `incomplete` (empty = trust the numbers; else a comma list), `sanity` (`ok` or a comma list of flags) |
 | Environment | `env` (`sandbox` or `live`, from the `start` record before the trade; empty = unknown), the last column (D114) |
 
@@ -172,6 +172,14 @@ Definitions:
 - `exit_reason`: from the firm's `close_reason` (`stop_loss` → `STOP`, `take_profit` → `TAKE`, `liquidation`,
   `reversal`, `system`); `user` → `MANUAL`, or `MANUAL_NO_STOP` if no stop was working at the exit.
   Without a `position/closed` frame: from the exit order type.
+- `LOCKOUT` (D165) = closed by the firm as the trader turned on a Trader Lockout. The firm sends `user` for it too, so
+  it is known only from what follows: back from the frame with `locked_out: true`, the closes at the market and the
+  cancels with `user` that are each at most 2 s apart are the firm's. A trade whose close canceled a stop or another
+  order itself (`reduce_only`) was closed by hand. A stop the firm canceled counts as working until the firm began:
+  `no_stop_sec` and `max_uncovered_size` leave out what came after; time without a stop before that stays. Until the
+  frame has come, a fraction of a second after the close, the trade reads `MANUAL_NO_STOP`, and it stays so when the
+  frame was not recorded. A close by hand with nothing left to cancel, less than 2 s before a lockout, cannot be told
+  from the firm's.
 - `incomplete` values: `restart` (the recorder restarted while the trade was open and the firm did not replay
   everything since the last time heard, D120, or the entry is not in the recorded logs), `no_entry` (D119: opened
   while nothing was recorded, during a restart or an outage; the trade starts from the firm's position in the next

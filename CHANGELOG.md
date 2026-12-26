@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — A trade closed for a Trader Lockout says "lockout"
+- A trade the firm closed itself as the trader turned on a Trader Lockout has the exit reason "lockout" in the day report, on
+  the session screen and in `trades_<day>.csv` (`LOCKOUT`). It said "manual, no stop", with a fraction of a second without a
+  stop, as if the trader had taken the stop off. The time and the size without a stop that the firm causes are left out; time
+  without a stop before that stays (D165).
+- The trade of a day already recorded gets the new reason with `rebuild`. A close by hand before a lockout keeps its reason.
+  Money, R, alerts and rule breaks do not change.
+- `docs/api-notes.md`: the seventh lockout on the sandbox. The firm cancels a working entry order too, and the snapshot at
+  connect says that an account is locked and until when.
+- `docs/roadmap.md`, "Account lockout": the screen can say "Locked until 19:26" also when the program is started later.
+
 ### 2026-12-26 — The header stands over the cards on a wide screen
 - On every page of the website and of the Windows program, in a window wider than 1440 px, the name, the menu, the strip under
   them and the clock stand over the edges of the session screen's cards, no longer at the edges of the window (D163). They
