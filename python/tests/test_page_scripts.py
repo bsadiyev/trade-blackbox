@@ -174,6 +174,51 @@ def test_the_advice_names_the_button_the_plan_page_has():
     ]
 
 
+def test_the_plan_says_from_which_risk_the_alert_comes():
+    """TB-56, D171: the sum first, beside the number typed, and only where there is one."""
+    status = piece("plan.html", "const whose =", "// ---- the clock") + piece(
+        "plan.html", "const isOff", "const unit ="
+    )
+    status += piece("plan.html", "const against", "const startAt") + piece(
+        "plan.html", "function status(row)", "const wrongRow"
+    )
+    test = """
+    const {number, duration, badNumber, riskAlert} = TbRules, startAt = () => null;
+    let lock = true, ended = false, entered = false;
+    const locked = () => lock, closed = () => ended;
+    const who = () => entered ? "today's plan" : "your rule";
+    const draft = {v: {}};
+    const said = (v, more = {}, rule = 100) => {
+      draft.v.b = v;
+      const input = {id: "b", off: 0, prefix: "$", unit: "", tighter: "lower", min: 0, max: null,
+        ceiling: rule, setting: rule};
+      return status({key: "base", k: 1.5, quiet: false, inputs: [input], ...more}).text;
+    };
+    const out = [said(100), said(80), said(80, {quiet: true}), said(120), said("x"),
+      said(0, {}, 0), said(40, {}, 0), said(1000, {}, 1000), said(33.4, {}, 33.4)];
+    lock = false; out.push(said(120));
+    lock = true; entered = true; out.push(said(80));
+    ended = true; out.push(said(120));
+    return out;
+    """
+    got = ran(status + test, (WEB / "rules.js").read_text("utf-8"))
+    assert [x.replace("\u00a0", " ") for x in got] == [
+        "Alert above $150 · as in your rules",
+        "Alert above $120 · stricter than your rule, $100",
+        "Note above $120 · stricter than your rule, $100",
+        "Looser than your rule, $100.",  # refused: no alert would come from it
+        got[4],  # what is wrong with the number, in the words of the Rules page
+        "No number in your rules: you can set one for today",
+        "Alert above $60 · for today only: your rules have no number here",
+        "Alert above $1 500 · as in your rules",
+        "Alert above $50.1 · as in your rules",
+        "Alert above $180 · looser than your rule, $100. The day report will say so.",
+        "Alert above $120 · stricter than today's plan, $100",
+        "Alert above $180 · looser than today's plan, $100.",
+    ]
+    assert "above $" not in got[4]
+
+
 def test_yesterdays_plan_is_said_to_have_ended():
     """D166: a plan saved in the trader's evening is for the day that ends in their morning."""
     test = """
