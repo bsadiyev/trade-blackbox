@@ -689,7 +689,7 @@ def _turn_on(c, accounts, clock) -> tuple[str, list[str]]:
     qr = c.get("/api/second/qr")
     assert qr.headers["content-type"].startswith("image/svg+xml")
     assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text  # shown as an <img>: needs the namespace
-    r = post(c, "second/enable", {"code": totp.code_at(secret, int(clock.t // 30))})
+    r = post(c, "second/enable", {"password": PW, "code": totp.code_at(secret, int(clock.t // 30))})
     assert r.status_code == 200, r.text
     return secret, r.json()["recovery"]
 
@@ -748,6 +748,64 @@ def test_second_step_ticket_allows_five_tries(env):
     for _ in range(5):
         assert post(other, "signin/code", {"ticket": ticket, "code": "000000"}).status_code == 401
     assert post(other, "signin/code", {"ticket": ticket, "code": "000000"}).status_code == 410
+
+
+def _pending(c, clock) -> str:
+    """The code of a second step that was begun and not turned on yet."""
+    secret = post(c, "second/start").json()["secret"].replace(" ", "")
+    return totp.code_at(secret, int(clock.t // 30))
+
+
+@pytest.mark.parametrize("password", [None, "", "not the password"])
+def test_second_step_on_needs_the_password(env, capsys, password):
+    accounts, box, clock, app = env
+    pc, phone = client(app), client(app, UA_PHONE)
+    register_and_confirm(pc, box, "t@example.com")
+    post(phone, "signin", {"email": "t@example.com", "password": PW})
+    code, sent = _pending(pc, clock), len(box.sent)
+    body = {"code": code} if password is None else {"code": code, "password": password}
+    r = post(pc, "second/enable", body)
+    assert (r.status_code, r.json()) == (401, {"error": "The password is wrong."})
+    # nothing changed: it is off, no codes, no mail, and both devices are signed in
+    assert not pc.get("/api/me").json()["second_step"]
+    assert phone.get("/api/me").status_code == 200
+    assert accounts.store.one("SELECT COUNT(*) FROM recovery")[0] == 0
+    assert len(box.sent) == sent
+    # the key on the page still waits: the right password and the same code turn it on
+    ok = post(pc, "second/enable", {"password": PW, "code": code})
+    assert ok.status_code == 200 and len(ok.json()["recovery"]) == 10
+    assert phone.get("/api/me").status_code == 401
+    # the password is nowhere but in the request
+    out = capsys.readouterr()
+    assert PW not in ok.text + out.out + out.err + "".join(m[2] for m in box.sent)
+    assert PW not in "\n".join(accounts.store.db.iterdump())
+
+
+def test_second_step_on_takes_ten_tries(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    code = _pending(c, clock)
+    for _ in range(10):
+        r = post(c, "second/enable", {"password": "wrong", "code": code})
+        assert r.status_code == 401
+    r = post(c, "second/enable", {"password": PW, "code": code})
+    assert r.status_code == 429 and "Too many attempts" in r.json()["error"]
+    assert not c.get("/api/me").json()["second_step"]
+    clock.t += 901
+    code = _pending(c, clock)
+    assert post(c, "second/enable", {"password": PW, "code": code}).status_code == 200
+
+
+def test_second_step_stays_off_when_the_password_changes_meanwhile(env):
+    accounts, box, clock, app = env
+    pc, phone = client(app), client(app, UA_PHONE)
+    register_and_confirm(pc, box, "t@example.com")
+    post(phone, "signin", {"email": "t@example.com", "password": PW})
+    code = _pending(phone, clock)
+    accounts.hasher = After(_new_password(accounts, box, pc, "change"))
+    assert post(phone, "second/enable", {"password": PW, "code": code}).status_code == 409
+    assert not pc.get("/api/me").json()["second_step"]
 
 
 def test_second_step_off_needs_password_and_code(env):

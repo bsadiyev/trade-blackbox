@@ -146,11 +146,11 @@ def test_two_tabs_turn_the_second_step_on_once(env, monkeypatch):
         found = real(*args)
         if not second:
             second.append(None)
-            second.append(post(c, "second/enable", {"code": code}))
+            second.append(post(c, "second/enable", {"password": PW, "code": code}))
         return found
 
     monkeypatch.setattr(totp, "check", check)
-    first = post(c, "second/enable", {"code": code})
+    first = post(c, "second/enable", {"password": PW, "code": code})
     assert (first.status_code, second[1].status_code) == (409, 200)
     # the codes of the one that worked are the ones that count, and one mail tells of it
     ida = uid(env, "a@example.com")

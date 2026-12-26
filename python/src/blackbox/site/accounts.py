@@ -775,9 +775,11 @@ class Accounts:
             return None
         return totp.uri(self.box.open(user["totp_pending"]), user["email"])
 
-    def totp_enable(self, s: Session, code: str) -> list[str]:
+    def totp_enable(self, s: Session, password: str, code: str) -> list[str]:
         self._limit(f"totp:{s.user_id}", 10, 900)
         user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if not self.hasher.verify(user["pw_hash"], password):
+            raise AccountError("The password is wrong.", 401)
         if user["totp_pending"] is None:
             raise AccountError("Start again: no key is waiting for a code.", 409)
         step = totp.check(self.box.open(user["totp_pending"]), code, self.clock())
@@ -787,11 +789,12 @@ class Accounts:
             )
         codes = [secrets.token_hex(5) for _ in range(RECOVERY_CODES)]
         with self.store.tx() as db:
-            # only the key this code was for, and only once: another tab may have begun again
+            # only the key this code was for, and only once: another tab may have begun again; and
+            # only while the password is the one that was checked
             done = db.execute(
                 "UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last = ? "
-                "WHERE id = ? AND totp_secret IS NULL AND totp_pending = ?",
-                (step, s.user_id, user["totp_pending"]),
+                "WHERE id = ? AND totp_secret IS NULL AND totp_pending = ? AND pw_hash = ?",
+                (step, s.user_id, user["totp_pending"], user["pw_hash"]),
             )
             if done.rowcount == 0:
                 raise AccountError("The second step changed a moment ago. Reload the page.", 409)
@@ -883,11 +886,16 @@ class Accounts:
             f"Account {s.user_id} ({s.email}) wrote:\n\n{words}",
         )
 
-    def request_deletion(self, s: Session) -> int:
+    def request_deletion(self, s: Session, password: str) -> int:
         """Ask the operator to delete the account and all its data; the time of the request.
         Nothing is deleted here. Asked again, the first request stands."""
-        self._limit(f"deletion:{s.user_id}", 5, 3600)
+        self._limit(f"deletion-password:{s.user_id}", 10, 900)
+        user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        if not self.hasher.verify(user["pw_hash"], password):
+            raise AccountError("The password is wrong.", 401)
+        self._limit(f"deletion:{s.user_id}", 5, 3600)  # each one sends two mails
         with self.store.tx() as db:
+            self._unchanged(db, user, "The password is wrong.")
             asked = db.execute(
                 "SELECT deletion_ms FROM users WHERE id = ?", (s.user_id,)
             ).fetchone()[0]

@@ -202,7 +202,10 @@ browser ── web ──reads──────────── traders/<id>/
   A new password, and turning on the second factor, also end what was begun before: a sign-in that waits for its code and
   a change of the address that was not confirmed yet.
 - **Second factor, optional and recommended**: a code from an authenticator app (TOTP, RFC 6238), with ten one-time
-  recovery codes. Required before a live key can be connected.
+  recovery codes. Required before a live key can be connected. Turning it on takes the password and a code, turning it
+  off as well (D174).
+- **The password is asked for again** by what changes the account: a new password, a new address, the second step and the
+  request to delete everything (D174). Attempts are limited per account, and a refusal changes nothing.
 - **Mail** goes through a transactional mail service over SMTP, from the site's own domain with SPF and DKIM. The
   service is a setting of the server. Mail carries links and notices only, never a key or trade data.
 - **Telegram is optional** (H4 part D): linked from the settings with a one-time link to the bot, for alerts and the day summary.
@@ -296,7 +299,7 @@ notice. On several machines the same rule holds per worker: the launcher starts 
 ## Data and deletion
 
 Disconnecting a key works now. During the small beta (H5a, D111) a trader asks for the deletion of everything on the
-website ("Request deletion" in Settings, D113) and the operator carries it out within 7 days with `blackbox users delete`;
+website ("Request deletion" in Settings, D113, with the password, D174) and the operator carries it out within 7 days with `blackbox users delete`;
 until then the trader can cancel. The download, a "Delete everything" button and
 the backups come with H4 part E, before the beta with a wide circle of traders (H5b).
 

@@ -169,7 +169,9 @@ def connect(c: TestClient, key: str = GOOD, env: str = "sandbox", **extra):
 
 def second_step_on(e, c: TestClient) -> None:
     secret = post(c, "second/start").json()["secret"].replace(" ", "")
-    r = post(c, "second/enable", {"code": totp.code_at(secret, int(e["clock"].t // 30))})
+    r = post(
+        c, "second/enable", {"password": PW, "code": totp.code_at(secret, int(e["clock"].t // 30))}
+    )
     assert r.status_code == 200, r.text
     e["clock"].t += 30
 
@@ -422,7 +424,7 @@ def test_a_recovery_code_is_not_spent_while_a_live_key_is_connected(env):
     c = trader(env, "a@example.com")
     secret = post(c, "second/start").json()["secret"].replace(" ", "")
     code = totp.code_at(secret, int(env["clock"].t // 30))
-    recovery = post(c, "second/enable", {"code": code}).json()["recovery"]
+    recovery = post(c, "second/enable", {"password": PW, "code": code}).json()["recovery"]
     assert connect(c, LIVE, "live").status_code == 200
     left = c.get("/api/me").json()["recovery_left"]
     r = post(c, "second/disable", {"password": PW, "code": recovery[0]})

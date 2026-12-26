@@ -38,7 +38,7 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
 3. Enter the same password and press **Confirm and sign in**.
 4. In **Settings** press **Open the session screen**: the demo day, with your rules kept in your account.
 5. Optional, and needed for a live key: under **Settings → Account & Security** turn on **Second step**, a code from an
-   authenticator app. Save the recovery codes; they are shown once.
+   authenticator app. It asks for your password and the first code. Save the recovery codes; they are shown once.
 
 #### Record your own account on the website
 
@@ -317,6 +317,6 @@ token to yourself. A second recipient, such as a mentor, gets only limit alerts 
 - On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
   terms](https://traderbox.norm.kz/privacy). "Send feedback" is at the bottom of every page, also of the session
   screen, the day report and the check-out; from there the message says which page and day it is about. "Request
-  deletion" is under Settings → Account & Security. Telegram and a download of your data come with a later stage.
+  deletion" is under Settings → Account & Security and asks for your password. Telegram and a download of your data come with a later stage.
 - No trading advice and no promise of results. Check the numbers against the firm's statements.
 - The recording files (`events_*.jsonl`, `trades_*.csv`) contain your account ids. Do not share them as they are.
