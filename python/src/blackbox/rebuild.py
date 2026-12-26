@@ -228,6 +228,7 @@ class Trade:
     close_reason: str | None = None
     firm_realized_pnl: float | None = None
     # stops and risk
+    waiting: bool = False  # carried over midnight, without a fill in the new day yet
     initial_pending: bool = True
     stop_at_entry: float | None = None
     # the first stop, at the entry or later: (price, average entry then, time)
@@ -505,7 +506,6 @@ class _Builder:
         self.day = ""  # the day begun with the last `rotate`
         self.days = 0  # how many times a new day began
         self.accounts = Accounts()  # the environment and the number of each account (D114)
-        self.waiting: set[int] = set()  # ids of carried trades without a fill in the new day yet
 
     # ---- input
 
@@ -581,18 +581,17 @@ class _Builder:
         self.skipped_replays = 0
         first: dict[tuple[str, str], float] = {}  # earliest entry still open, by market
         for trade in self.open.values():
-            trade.carried = True
+            trade.carried = trade.waiting = True
             key = trade.price_key
             first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
-        self.waiting = {id(t) for t in self.open.values()}
         self.ticks = {k: v.since(first[k]) for k, v in self.ticks.items() if k in first}
         # the numbers start again, and so do the places of the prices
         self.excursions, self.price_ranges = {}, {}
 
     def _into_day(self, trade: Trade) -> None:
         """A trade open since an earlier day enters this day's table with its first change."""
-        if id(trade) in self.waiting:
-            self.waiting.discard(id(trade))
+        if trade.waiting:
+            trade.waiting = False
             trade.no = len(self.trades) + 1
             self.trades.append(trade)
 
@@ -715,7 +714,8 @@ class _Builder:
 
     def _rest(self, frame: dict) -> None:
         path, body = frame.get("path"), frame.get("body")
-        if not str(path).startswith("/v1/fills") or not isinstance(body, dict):
+        # the firm may serve it with or without `/v1` (`RestReader.startup_accounts`)
+        if not str(path).partition("?")[0].endswith("/fills") or not isinstance(body, dict):
             return
         for item in body.get("data") or []:
             if isinstance(item, dict) and isinstance(item.get("id"), str):
@@ -777,7 +777,7 @@ class _Builder:
 
     def _rest_row(self, item: dict, t: float) -> FillRow | None:
         size, price = _num(item.get("size")), _num(item.get("fill_price"))
-        if size is None or price is None:
+        if size is None or price is None or size <= EPS:
             return None
         return FillRow(
             time_ms=t,
@@ -901,8 +901,8 @@ class _Builder:
             return
         self.fill_ids.add(fill_id)
         size, price, t = _num(f.get("size")), _num(f.get("price")), _num(f.get("time"))
-        if size is None or price is None or t is None:
-            return
+        if size is None or price is None or t is None or size <= EPS:
+            return  # a fill of nothing changes no position
         row = FillRow(
             time_ms=t,
             account_id=f.get("account_id") or frame.get("account_id"),
@@ -1228,7 +1228,7 @@ class _Builder:
             )
             self.open[key] = trade
             if carried:  # enters this day's table with its first fill, as one held over midnight
-                self.waiting.add(id(trade))
+                trade.waiting = True
             else:
                 self.trades.append(trade)
         trade.from_position, trade.carried = True, carried
@@ -1347,7 +1347,7 @@ def _excursions(trade: Trade, ticks: Ticks | None, known: dict[int, _Excursions]
 
     for t, price, size, avg in points():
         usd = (price - avg) * trade.direction * size
-        bps = (price - avg) / avg * 1e4 * trade.direction
+        bps = (price - avg) / avg * 1e4 * trade.direction if avg else 0.0
         if trade.mae is None or usd < trade.mae[0] - EPS:
             trade.mae = (usd, bps, t, size)
         if trade.mfe is None or usd > trade.mfe[0] + EPS:

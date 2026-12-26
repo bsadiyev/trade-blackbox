@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
@@ -66,20 +70,40 @@ def check_new(password: str, email: str) -> None:
         raise PasswordError("Do not use your email address in the password.")
 
 
+class Busy(Exception):
+    """Too many passwords are being checked at this moment."""
+
+
 class Hasher:
-    """Argon2id with the library's defaults (64 MiB, 3 passes). Tests pass cheaper settings."""
+    """Argon2id with the library's defaults (64 MiB, 3 passes). Tests pass cheaper settings.
+    At most `AT_ONCE` at the same time, whoever asks: each takes 64 MiB of the server's memory."""
+
+    AT_ONCE = 4
+    WAIT_S = 10.0
 
     def __init__(self, **params) -> None:
+        self._turns = threading.BoundedSemaphore(self.AT_ONCE)
         self.ph = PasswordHasher(**params)
         self._dummy = self.ph.hash("not a password of anyone")
 
+    @contextmanager
+    def _turn(self) -> Iterator[None]:
+        if not self._turns.acquire(timeout=self.WAIT_S):
+            raise Busy
+        try:
+            yield
+        finally:
+            self._turns.release()
+
     def hash(self, password: str) -> str:
-        return self.ph.hash(password)
+        with self._turn():
+            return self.ph.hash(password)
 
     def verify(self, pw_hash: str | None, password: str) -> bool:
         """Takes as long for an unknown address as for a known one: the dummy hash is checked."""
         try:
-            return self.ph.verify(pw_hash or self._dummy, password) and pw_hash is not None
+            with self._turn():
+                return self.ph.verify(pw_hash or self._dummy, password) and pw_hash is not None
         except (VerificationError, InvalidHashError):
             return False
 

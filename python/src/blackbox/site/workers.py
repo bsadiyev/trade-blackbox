@@ -48,6 +48,7 @@ STABLE_S = 600.0  # a worker that ran this long starts again after the first pau
 STOP_TIMEOUT_S = 15.0
 MEMORY_CHECK_S = 30.0
 END_CHECK_S = 0.5  # how often an adopted worker is asked whether it has ended
+LINE_MAX = 16_384  # of a worker's output; the rest of a longer line is left out
 MOVE_CHECK_S = 5.0  # how often workers on an older release are looked at (D82)
 POSITIONS = re.compile(r"(?:^|\s)open positions: (\d+)$")  # the worker's line (`prices.py`)
 # whether the firm's account stream reaches the worker (`unattended.py`)
@@ -96,7 +97,22 @@ def worker_input(env: str, key: str, place: int = 0) -> bytes:
 
 
 async def _reader(stream: asyncio.StreamReader, output: Status) -> None:
-    while line := await stream.readline():
+    """Every line of a worker, a very long one cut: the reading must go on, or the worker would
+    stand still once its pipe is full."""
+    line, cut = b"", False
+    while data := await stream.read(LINE_MAX):
+        *whole, rest = data.split(b"\n")
+        for part in whole:
+            if not cut:
+                output((line + part)[:LINE_MAX].decode("utf-8", "replace").rstrip())
+            line, cut = b"", False
+        if cut:
+            continue
+        line += rest
+        if len(line) > LINE_MAX:
+            output(line[:LINE_MAX].decode("utf-8", "replace").rstrip())
+            line, cut = b"", True
+    if line:
         output(line.decode("utf-8", "replace").rstrip())
 
 
@@ -263,7 +279,15 @@ class LocalLauncher:
         finally:
             proc.stdin.close()
         if own_pipe:
-            reader, pipe = await _read_fd(read_fd, output)
+            try:
+                reader, pipe = await _read_fd(read_fd, output)
+            except BaseException:  # nobody would read or stop it
+                with contextlib.suppress(OSError):
+                    os.close(read_fd)
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                await proc.wait()
+                raise
             return _Process(proc, reader, pipe)
         assert proc.stdout is not None
         return _Process(proc, asyncio.create_task(_reader(proc.stdout, output)))
@@ -300,6 +324,7 @@ class Worker:
     # does not say
     recording: bool | None = False
     changed_ms: int = 0
+    told_to_stop: Handle | None = None  # over its memory: asked to end at the look before
 
 
 class Workers:
@@ -334,6 +359,8 @@ class Workers:
         self.target: str | None = None
         self.deadline_ms: int | None = None  # moved even with an open position from then on
         self.urgent = False  # moved at once, whatever their positions
+        # what a change of a trader's key or worker waits for: the supervisor's lock of the trader
+        self.lock_of: Callable[[int], Any] = lambda _user_id: contextlib.nullcontext()
 
     def __repr__(self) -> str:
         return f"Workers(traders_dir={str(self.traders_dir)!r}, running={self.running()})"
@@ -485,13 +512,13 @@ class Workers:
                 self.status(f"trader {uid}: the key does not open ({type(exc).__name__})")
                 return
             folder = self.folder(uid)
-            folder.mkdir(parents=True, exist_ok=True)
-            if os.name == "posix":
-                os.chmod(folder, 0o750)
             self._set(w, STARTING)
             w.starts += 1
             started = self.clock()
             try:
+                folder.mkdir(parents=True, exist_ok=True)
+                if os.name == "posix":
+                    os.chmod(folder, 0o750)
                 inputs = self.inputs_dir / str(uid) if self.inputs_dir is not None else None
                 release = self.target
                 w.release, w.positions = release, None
@@ -581,8 +608,11 @@ class Workers:
                     if late and w.positions != 0
                     else "no open position"
                 )
-                self.status(f"trader {w.user_id}: moves to release {self.target} ({why})")
-                await self.restart(w.user_id)
+                async with self.lock_of(w.user_id):
+                    if self.workers.get(w.user_id) is not w or w.stopping:
+                        continue  # its key was removed or changed while this waited
+                    self.status(f"trader {w.user_id}: moves to release {self.target} ({why})")
+                    await self.restart(w.user_id)
                 return w.user_id
         if not self.behind():
             self.urgent = False
@@ -603,10 +633,15 @@ class Workers:
                 continue
             w.memory_mb = self.memory_of(w.handle.pid())
             if self.memory_mb and w.memory_mb is not None and w.memory_mb > self.memory_mb:
+                if w.told_to_stop is w.handle:  # half a minute later it still runs
+                    self.status(f"trader {w.user_id}: the worker did not stop, killed")
+                    w.handle.kill()
+                    continue
                 self.status(
                     f"trader {w.user_id}: the worker uses {w.memory_mb:.0f} MB, over "
                     f"{self.memory_mb} MB; restarted"
                 )
+                w.told_to_stop = w.handle
                 w.handle.terminate()
 
     async def watch_memory(self) -> None:

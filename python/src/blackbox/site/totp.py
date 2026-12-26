@@ -32,7 +32,7 @@ def code_at(secret: str, counter: int) -> str:
 def check(secret: str, code: str, now_s: float, last_step: int = 0) -> int | None:
     """The step the code belongs to, or None. A step at or before `last_step` is refused: a code
     works once."""
-    code = "".join(ch for ch in code if ch.isdigit())
+    code = "".join(ch for ch in code if ch in "0123456789")
     if len(code) != DIGITS:
         return None
     now = int(now_s // STEP)

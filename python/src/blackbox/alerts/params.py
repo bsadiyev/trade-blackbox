@@ -3,6 +3,7 @@ the settings form. Standard library only."""
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,6 +50,12 @@ class Param:
         if self.kind in ("int", "float"):
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise SettingsError(bad)
+            try:
+                finite = math.isfinite(value)
+            except OverflowError:  # a whole number too large for a float
+                finite = False
+            if not finite:  # NaN is neither below the least value nor above the largest
+                raise SettingsError(bad)
             if self.kind == "int" and not float(value).is_integer():
                 raise SettingsError(bad)
             if (self.min is not None and value < self.min) or (
@@ -75,7 +82,11 @@ class Param:
         if self.kind == "wav":
             if not isinstance(value, str):
                 raise SettingsError(bad)
-            if value and (not value.lower().endswith(".wav") or not Path(value).is_file()):
+            try:
+                found = not value or (value.lower().endswith(".wav") and Path(value).is_file())
+            except (OSError, ValueError):  # no path at all, or far too long
+                found = False
+            if not found:
                 raise SettingsError(f"{bad}: not an existing .wav file")
             return value
         if self.kind == "timezone":

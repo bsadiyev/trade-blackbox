@@ -213,6 +213,9 @@ class Notices:
                     sent = await asyncio.to_thread(
                         self.telegram.outbox.deliver, notice.chat_id, notice.text
                     )
+                except Exception as exc:  # the next messages must go out; its text is not shown
+                    sent = False
+                    self.status(f"telegram: message not sent ({type(exc).__name__})")
                 finally:
                     notice.sending = False
                 if sent or self.clock() - notice.since > KEEP_TRYING_SEC:
@@ -365,7 +368,7 @@ class Unattended:
             while True:
                 self.check_stream()
                 if closing is not None and closing.done():
-                    if closing.exception() is not None:
+                    if not closing.cancelled() and closing.exception() is not None:
                         name = type(closing.exception()).__name__
                         self.notices.tell(f"Closing finished days failed ({name}).")
                     closing = None
@@ -374,7 +377,7 @@ class Unattended:
                     self.close_at = self._night(now)
                     closing = asyncio.create_task(self.close_days(log), name="close-days")
                 if packing is not None and packing.done():
-                    if packing.exception() is not None:
+                    if not packing.cancelled() and packing.exception() is not None:
                         self.status(f"prices: {type(packing.exception()).__name__} at the hour")
                     packing = None
                 if packing is None and now >= self.pack_at:

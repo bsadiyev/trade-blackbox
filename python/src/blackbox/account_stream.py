@@ -20,7 +20,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 from .rawlog import RawLog
-from .reconnect import NETWORK_CAP_S, Backoff, Sleep
+from .reconnect import NETWORK_CAP_S, Backoff, Sleep, scrub
 
 CLOSE_SNAPSHOT_FAILED = 1011
 CLOSE_RESTART = 1012
@@ -136,6 +136,7 @@ class AccountStream:
             except (OSError, TimeoutError, InvalidHandshake) as exc:
                 reason = f"{type(exc).__name__}: {exc}"
 
+            reason = scrub(reason, self._headers)
             action, delay = self._decide(code, http)
             if action == "new":
                 self.state = StreamState(heard=self.state.heard)
@@ -164,9 +165,12 @@ class AccountStream:
         if code == CLOSE_KEY_REVOKED or http in FATAL_HTTP:
             return "stop", 0.0
         if code in (CLOSE_TOO_SLOW, CLOSE_RESTART):
-            # Reconnect at once, but only if this connection got as far as hello;
-            # otherwise back off so a server repeating the code is not hammered.
-            delay = 0.0 if self._got_hello else self.backoff.next_delay()
+            # Reconnect at once, but only if this connection got as far as hello and it is the
+            # first time since the stream last worked: a server repeating the code is not hammered.
+            again = self.backoff.attempt > 0
+            delay = self.backoff.next_delay()
+            if self._got_hello and not again:
+                delay = 0.0
             return ("new" if code == CLOSE_TOO_SLOW else "resume"), delay
         if code is None and http is None:
             # Network error, ping timeout or watchdog: retry soon, while a resume may still work.
@@ -190,13 +194,21 @@ class AccountStream:
                 self.state.stream_id = stream_id
             self._got_hello = True
             self._snapshot_accounts = []
-            self.backoff.reset()
+            if frame.get("resumed") is True:
+                self.backoff.reset()  # no snapshots follow
         elif kind == "snapshot":
             account_id = frame.get("account_id")
             if isinstance(account_id, str):
                 self._snapshot_accounts.append(account_id)
-        elif kind == "snapshot_end" and self.on_snapshot_end is not None:
-            self.on_snapshot_end(list(self._snapshot_accounts))
+        elif kind == "snapshot_end":
+            # Only now the stream works: with 1011 the server closes after hello, before this.
+            self.backoff.reset()
+            if self.on_snapshot_end is not None:
+                self.on_snapshot_end(list(self._snapshot_accounts))
         if self.on_frame is not None:
-            # After the frame is logged and the stream state updated; the observer only reads.
-            self.on_frame(frame)
+            # After the frame is logged and the stream state updated; the observer only reads, and
+            # its failure must not end the recording.
+            try:
+                self.on_frame(frame)
+            except Exception as exc:
+                self.status(f"account stream: an observer failed ({type(exc).__name__})")

@@ -23,6 +23,7 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from .market_stream import Market, subscribe_messages
 from .rawlog import RawLog, embed
+from .reconnect import scrub
 
 CHANNEL = "marketStats"
 FIELD = "dayNtlVlm"
@@ -83,5 +84,5 @@ async def read_volumes(
     except TimeoutError:
         error = f"not complete after {wait_s:g} s"
     except (OSError, InvalidHandshake, ConnectionClosed) as exc:
-        error = f"{type(exc).__name__}: {exc}"
+        error = scrub(f"{type(exc).__name__}: {exc}", headers)
     return volumes, error

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from ..breaks import speaking, works
+from ..files import write_whole
 from . import first
 from .engine import OUTCOME_PARAMS, TEMPLATES
 from .layout import BANDS, LINES, Line, fields, line_for, page, shown
@@ -290,9 +291,7 @@ def write(s: Settings, path: Path, written: str) -> str | None:
             bak.write_bytes(old)
             backup = bak.name
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    tmp.replace(path)
+    write_whole(path, text)
     return backup
 
 

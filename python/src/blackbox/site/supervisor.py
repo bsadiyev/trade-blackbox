@@ -51,7 +51,8 @@ if TYPE_CHECKING:
 
 LINE_MAX = 16_384
 CHECK_PATH = "/accounts"
-CHECK_TIMEOUT_S = 15.0
+CHECK_TIMEOUT_S = 15.0  # for each step of the request
+CHECK_WHOLE_S = 20.0  # and for all of them: the website waits CLIENT_TIMEOUT_S for the answer
 CLIENT_TIMEOUT_S = 30.0
 DEFAULT_POSIX = "/run/blackbox-keys/supervisor.sock"
 DEFAULT_LOCAL = "127.0.0.1:8779"
@@ -219,7 +220,10 @@ class Supervisor:
         except (ValueError, SealError):
             self.status(f"key of trader {user_id}: does not open")
             return {"ok": False, "reason": "bad"}
-        result = await self.check(env, key)
+        try:
+            result = await asyncio.wait_for(self.check(env, key), CHECK_WHOLE_S)
+        except TimeoutError:
+            result = UNREACHABLE
         del key
         self.status(f"key of trader {user_id} ({env}) checked with the firm: {result}")
         if result != OK:
@@ -429,6 +433,7 @@ class Supervisor:
         self.status(f"supervisor: {self.count()} keys, listening on {address}")
         helpers: list[asyncio.Task] = []
         if self.workers is not None:
+            self.workers.lock_of = self._lock
             if handoff is not None:
                 await self._adopt(handoff)
             helpers.append(asyncio.create_task(self.workers.start_all(self.stored())))
