@@ -16,7 +16,7 @@ pytest.importorskip("starlette")
 pytest.importorskip("argon2")
 pytest.importorskip("nacl")
 
-from test_site_keys import connect, env, post, trader, uid  # noqa: E402, F401
+from test_site_keys import PW, connect, env, post, trader, uid  # noqa: E402, F401
 from test_site_users import OWNER, fresh, mails_to, users  # noqa: E402
 
 from blackbox.site.accounts import (  # noqa: E402
@@ -157,7 +157,7 @@ def test_a_deletion_request_reaches_the_owner_and_can_be_cancelled(env):
     assert connect(a).status_code == 200
     ida = uid(env, "a@example.com")
     assert a.get("/api/me").json()["deletion_ms"] is None
-    asked = post(a, "deletion/request").json()["deletion_ms"]
+    asked = post(a, "deletion/request", {"password": PW}).json()["deletion_ms"]
     assert a.get("/api/me").json()["deletion_ms"] == asked
     assert "asks to be deleted" in mails_to(env, OWNER)[-1][1]
     assert f"delete {ida} a@example.com" in mails_to(env, OWNER)[-1][2]
@@ -165,7 +165,7 @@ def test_a_deletion_request_reaches_the_owner_and_can_be_cancelled(env):
     assert "within 7 days" in told and told.endswith("/app#account")
     # asked again: the first request stands, nobody is told twice
     sent = len(env["box"].sent)
-    assert post(a, "deletion/request").json()["deletion_ms"] == asked
+    assert post(a, "deletion/request", {"password": PW}).json()["deletion_ms"] == asked
     assert len(env["box"].sent) == sent
     # nothing is deleted by the website, and the other account is untouched
     assert env["supervisor"].has(ida)
@@ -178,14 +178,56 @@ def test_a_deletion_request_reaches_the_owner_and_can_be_cancelled(env):
     assert post(a, "deletion/cancel").status_code == 200
     assert a.get("/api/me").json()["deletion_ms"] is None
     assert "stays" in mails_to(env, OWNER)[-1][1]
-    assert post(fresh(env), "deletion/request").status_code == 401
+    assert post(fresh(env), "deletion/request", {"password": PW}).status_code == 401
+
+
+@pytest.mark.parametrize("body", [{}, {"password": ""}, {"password": "not the password"}])
+def test_a_deletion_request_needs_the_password(env, body):
+    env["accounts"].owner_email = OWNER
+    a = trader(env, "a@example.com")
+    sent = len(env["box"].sent)
+    r = post(a, "deletion/request", body)
+    assert (r.status_code, r.json()["error"]) == (401, "The password is wrong.")
+    me = a.get("/api/me")  # still signed in, nothing asked for, nobody told
+    assert me.status_code == 200 and me.json()["deletion_ms"] is None
+    assert len(env["box"].sent) == sent
+    # cancelling stays open without it
+    post(a, "deletion/request", {"password": PW})
+    assert post(a, "deletion/cancel").status_code == 200
+    assert a.get("/api/me").json()["deletion_ms"] is None
+
+
+def test_wrong_passwords_of_a_deletion_request_are_limited(env):
+    a, b = trader(env, "a@example.com"), trader(env, "b@example.com")
+    for _ in range(10):
+        assert post(a, "deletion/request", {"password": "wrong"}).status_code == 401
+    r = post(a, "deletion/request", {"password": PW})
+    assert r.status_code == 429 and "Try again in 15 min" in r.json()["error"]
+    assert a.get("/api/me").json()["deletion_ms"] is None
+    assert post(b, "deletion/request", {"password": PW}).status_code == 200
+
+
+def test_a_deletion_request_checked_against_an_old_password_does_nothing(env, monkeypatch):
+    a = trader(env, "a@example.com")
+    accounts = env["accounts"]
+    real, other = accounts.hasher.verify, accounts.hasher.hash("another long password")
+
+    def verify(pw_hash, password):  # the password changes right after it was looked at
+        ok = real(pw_hash, password)
+        with accounts.store.tx() as db:
+            db.execute("UPDATE users SET pw_hash = ?", (other,))
+        return ok
+
+    monkeypatch.setattr(accounts.hasher, "verify", verify)
+    assert post(a, "deletion/request", {"password": PW}).status_code == 401
+    assert a.get("/api/me").json()["deletion_ms"] is None
 
 
 def test_the_address_in_the_owners_command_is_quoted(env):
     """An address may hold characters a shell acts on: the command in the mail is safe to paste."""
     env["accounts"].owner_email = OWNER
     a = trader(env, "a&b`c`@example.com")
-    post(a, "deletion/request")
+    post(a, "deletion/request", {"password": PW})
     assert "'a&b`c`@example.com'" in mails_to(env, OWNER)[-1][2].split("On the server:")[1]
 
 

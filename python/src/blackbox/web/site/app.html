@@ -107,7 +107,9 @@
 <p>1. Scan this code with an authenticator app, or type the key by hand.</p>
 <div class="qr" id="qr"></div>
 <p class="secret" id="secret"></p>
-<p>2. Type the 6-digit code the app shows.</p>
+<p>2. Type the password of your account here.</p>
+<wa-input id="setupPw" type="password" label="Your password" autocomplete="current-password" password-toggle></wa-input>
+<p>3. Type the 6-digit code the app shows.</p>
 <wa-input class="mono" id="setupCode" label="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></wa-input>
 <p class="msg" id="setupMsg"></p>
 <div class="row"><wa-button id="secondEnable" variant="neutral" appearance="accent" pill disabled>Turn on</wa-button><wa-button data-cancel appearance="plain" pill>Cancel</wa-button></div>
@@ -137,6 +139,10 @@
 <div class="col" id="delOff">
 <p>Ask for the deletion of your account, your key and all your recorded data. It is done within 7 days, and you get an email when it is done. Until then you can cancel.</p>
 <p class="msg" id="delMsg"></p>
+<div class="narrow" id="delPwRow" hidden>
+<wa-input id="delPw" type="password" label="Your password" autocomplete="current-password" password-toggle></wa-input>
+<p class="msg" id="delWrong" role="status"></p>
+</div>
 <div class="row"><wa-button id="delAsk" variant="danger" appearance="outlined" pill>Request deletion</wa-button><wa-button id="delSure" variant="danger" pill hidden>Yes, delete everything</wa-button><wa-button id="delNo" appearance="plain" pill hidden>Cancel</wa-button></div>
 </div>
 <div class="col" id="delOn" hidden>

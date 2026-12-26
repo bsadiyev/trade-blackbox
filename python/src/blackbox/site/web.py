@@ -862,9 +862,8 @@ class Site:
         return self._secure(response)
 
     def api_second_enable(self, request, data, s) -> Response:
-        return self._json(
-            {"ok": True, "recovery": self.accounts.totp_enable(s, self._str(data, "code"))}
-        )
+        codes = self.accounts.totp_enable(s, self._str(data, "password"), self._str(data, "code"))
+        return self._json({"ok": True, "recovery": codes})
 
     def api_second_disable(self, request, data, s) -> Response:
         self.accounts.totp_disable(s, self._str(data, "password"), self._str(data, "code"))
@@ -877,7 +876,8 @@ class Site:
         return self._json({"ok": True})
 
     def api_deletion_request(self, request, data, s) -> Response:
-        return self._json({"ok": True, "deletion_ms": self.accounts.request_deletion(s)})
+        asked = self.accounts.request_deletion(s, self._str(data, "password"))
+        return self._json({"ok": True, "deletion_ms": asked})
 
     def api_deletion_cancel(self, request, data, s) -> Response:
         self.accounts.cancel_deletion(s)

@@ -183,17 +183,23 @@
     async app() {
       // ---- what cannot be taken back asks once more; Cancel, Escape and another section put it back
       const armed = [];
-      const askTwice = (ask, sure, no, msg, text) => {
+      // `field`: what has to be filled in first; it has the focus then, and is emptied with the way back
+      const askTwice = (ask, sure, no, msg, text, field = null) => {
         const arm = (on) => {
           if (on === !$(sure).hidden) return;
           $(ask).hidden = on;
           $(sure).hidden = $(no).hidden = !on;
           say(msg, !on, on ? text : "");
+          if (field) field.show(on);
         };
-        $(ask).addEventListener("click", () => { arm(true); $(no).focus(); });
+        $(ask).addEventListener("click", async () => {
+          arm(true);
+          if (field) await $(field.input).updateComplete;
+          $(field ? field.input : no).focus();
+        });
         const back = () => { arm(false); $(ask).focus(); };
         $(no).addEventListener("click", back);
-        for (const id of [sure, no]) $(id).addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(sure).loading) back(); });
+        for (const id of [sure, no, ...(field ? [field.input] : [])]) $(id).addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(sure).loading) back(); });
         armed.push(() => arm(false));
         return () => arm(false);
       };
@@ -321,7 +327,7 @@
       }, () => filled("pwCur", "pwNew", "pwNew2"))});
       fold("secondSetup", "secondStart", {
         look: onSubmit("secondSetup", "secondEnable", async () => {
-          const r = await call("second/enable", {code: val("setupCode")});
+          const r = await call("second/enable", {password: raw("setupPw"), code: val("setupCode")});
           if (!r.ok) return say("setupMsg", false, r.error);
           $("codes").replaceChildren(...r.recovery.map((c) => {
             const d = document.createElement("div");
@@ -331,7 +337,7 @@
           unfold(null);
           $("secondCodes").hidden = false;
           show(); showKey();
-        }, () => /^\d{6}$/.test(val("setupCode"))),
+        }, () => filled("setupPw") && /^\d{6}$/.test(val("setupCode"))),
         async open() {
           const r = await call("second/start", {});
           if (!r.secret) { say("secondMsg", false, r.error || "It did not work. Try again."); return false; }
@@ -373,13 +379,18 @@
         go();
         $("fbText").focus();
       });
+      // the password first; no Enter to send: this one takes a click on the button that names it
+      const delLook = waits($("delPwRow"), $("delSure"), () => filled("delPw"));
       const delBack = askTwice("delAsk", "delSure", "delNo", "delMsg",
-        "The account, the key and every recorded day. After it is done, nothing can be restored.");
+        "The account, the key and every recorded day. After it is done, nothing can be restored.",
+        {input: "delPw", show(on) { $("delPwRow").hidden = !on; $("delPw").value = ""; say("delWrong", true, ""); delLook(); }});
       $("delSure").addEventListener("click", async () => {
         busy($("delSure"), true);
-        const r = await call("deletion/request", {});
+        say("delWrong", true, "");
+        const r = await call("deletion/request", {password: raw("delPw")});
         busy($("delSure"), false);
-        if (!r.ok) return say("delMsg", false, r.error);
+        delLook();
+        if (!r.ok) return say("delWrong", false, r.error);
         delBack();
         say("delCancelMsg", true, "");
         show();

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The second step and the deletion ask for the password
+- Website, Settings, Account & Security: turning on the second step takes the password of the account and the code from the
+  app (D174). Turning it off, a new password and a new address ask for the password as before.
+- "Request deletion" asks for the password before "Yes, delete everything". Cancelling the request takes one click, as before.
+- A wrong password changes nothing and sends no mail. Each of the two takes 10 tries in 15 minutes.
+
 ### 2026-12-27 — Reports show which days had rule breaks and an empty check-out
 - Reports: each day has its number of rule breaks, with the shape and the color of the gravest one, or says why there is
   none: "No rule breaks", "No trades", "No rule was on", "Only notes and reminders", "Usual risk was not set", "Alerts did
