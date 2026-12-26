@@ -153,7 +153,8 @@ in the program and, once a key is connected, on the website.
 ![Today's plan: risk per trade, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](images/screen-day-plan.png)
 
 1. In the program, press **Start recording** on **Session**: the first start of a trading day opens **Today's plan**.
-   On the website recording runs by itself; open **Plan**.
+   If the firm refuses your key, the program says so and starts nothing. On the website recording runs by itself; open
+   **Plan**.
 2. Check today's **Numbers**. With the settings lock on, each one can equal your rule or be stricter, not looser. The
    line under a number says which it is. **Session start** is by your own clock, with the time in New York beside it.
 3. If you like, answer the three questions under **State**, before you open the chart.
