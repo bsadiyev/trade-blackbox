@@ -510,6 +510,9 @@ def form(
 
     for spec in by_template.get("size_vs_base", [])[:1]:
         row("base", spec, [number(spec, "base_usd")])
+        # the row is named after its number, not the rule; an alert comes above `k` times it
+        quiet = spec.settings.get("severity") == "info"
+        rows[-1] |= {"name": "Usual risk", "k": spec.settings["k"], "quiet": quiet}
     limits = sorted(
         by_template.get("daily_limit", []),
         key=lambda s: (

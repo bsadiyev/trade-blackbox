@@ -153,6 +153,8 @@ def test_plan_form_rows_in_the_order_of_the_page():
             "value": 100.0, "ceiling": 100.0, "setting": 100.0,
         }
     ]  # fmt: skip
+    base = got["base"]
+    assert (base["name"], base["k"], base["quiet"]) == ("Usual risk", 1.5, False)
     # two numbers of one rule stand in one row, each with its word
     assert got["break"]["words"] == ["after", "for"] and got["pause"]["words"] == ["after", "pause"]
     assert [(i["param"], i["value"], i["seconds"]) for i in got["pause"]["inputs"]] == [

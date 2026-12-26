@@ -107,6 +107,7 @@ To set the rules one by one:
 2. Under **Daily limits**, switch on the ones you want: trades, losing trades, the loss in USD or R, rule breaks. A limit
    does nothing until it is switched on. A click on a rule opens its numbers.
 3. Under **Risk & stops**, open **Risk per trade** and set your **Usual risk** in USD; without it the rule stays silent.
+   Alerts start above 1.5× that: for $100, above $150. You can change the multiplier in **Alert above**.
    **Stop after the entry** and **Adding to a losing position** are there too.
 4. **Hours & plan** has your trading hours, by your own clock and not New York's. **Tilt** has what comes after a loss.
    Every rule has its level: a quiet note, an amber alert or a red one. A quiet pause is a line in the list: no countdown
@@ -220,6 +221,7 @@ firm's terminal.
 At a daily limit, at the end of the session and at the number of rule breaks you chose, the screen says **Day over**. The
 program cannot block an order: every new entry that day is reported as a rule break, and so is every order that adds to a
 position. Only the last trade that your limit on trades allows may still be added to.
+If your session ran past midnight, the screen says **Session over** until 4 hours after your last trade closed.
 
 ### 3. After: end the day and the check-out
 

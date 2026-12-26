@@ -451,7 +451,8 @@ class SessionDeadline(Rule):
     description = (
         "A deadline counted from the session start: the first fill of the trading day or a "
         "fixed time of day. Counted from the first fill, a session that runs past midnight "
-        "NY keeps its deadline; a new session starts 4 hours after your last trade closes. "
+        "in New York keeps its deadline; there is one session a day, and the next one starts "
+        "after midnight in New York, at least 4 hours after your last trade closes. "
         "Every entry and every add after the deadline is reported."
     )
     codes = ("session_deadline", "entry_after_deadline", "add_after_deadline")

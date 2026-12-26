@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — Risk per trade and Session length say what they do
+- Plan: the first number is called "Usual risk", as in Rules, and the line under it says from which risk the alert comes:
+  "Alert above $150 · as in your rules" (D171). It follows the number while you type.
+- Rules: "Risk per trade" shows "alert above $150" in place of "1.5×". Its text says that the alert comes above the
+  threshold and not above the usual risk, and that a quiet note starts no pause.
+- Rules: "Session length" says that there is one session a day, and that the next one starts after midnight in New York, at
+  least 4 hours after your last trade closes. It sounded as if 4 hours of rest opened a second one on the same day.
+- No rule works differently.
+
 ### 2026-12-26 — A page says so when recording, the connection or a save has failed
 - Session screen: "In order" is said only while the day is recorded and the figures are fresh (D170). When recording has
   stopped, the firm sends nothing for 45 s, or the page has had nothing new for 10 s, the large signal says "Your day so

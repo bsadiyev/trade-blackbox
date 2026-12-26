@@ -62,6 +62,9 @@ const TbRules = (() => {
     return prefix + number(v) + (/^[%×]?$/.test(unit) ? "" : NB) + unit;
   }
 
+  // from which risk the rule about the usual risk speaks, in USD; also under that number on the day plan
+  const riskAlert = (base, k, quiet) => `${quiet ? "note" : "alert"} above $${number(+(base * k).toFixed(2))}`;
+
   // the value of a rule in its line; t: a setting in words, v: the settings. "" is a number the trader has not set yet
   const VALUE = {
     daily_limit: (t) => t("max"),
@@ -70,7 +73,7 @@ const TbRules = (() => {
     day_closed: () => "",  // always on: said in place of the switch (D161)
     cross_account: () => "during a pause or limit",
     after_violations: (t, v) => `${t("violations")} · ${v.action === "reminder" ? "reminder" : "every entry is reported"}`,
-    size_vs_base: (t, v) => v.base_usd > 0 ? `${t("base_usd")} · alert above ${t("k")}` : "",
+    size_vs_base: (t, v) => v.base_usd > 0 ? `${t("base_usd")} · ${riskAlert(v.base_usd, v.k, v.severity === "info")}` : "",
     stop_within: (t) => `within ${t("seconds")}`,
     no_stop: (t) => `alert after ${t("alert_sec")}`,
     stop_widened: () => "once per trade",
@@ -927,5 +930,5 @@ const TbRules = (() => {
     const count = () => Object.entries(data.in_force.rules).filter(([name, v]) => used(name, v) && !described(name, v)?.always).length;
     return {load, tick, dirty, lead, count, data: () => data};
   }
-  return {page, menu, choice, badNumber, clean, number, duration};
+  return {page, menu, choice, badNumber, clean, number, duration, riskAlert};
 })();
