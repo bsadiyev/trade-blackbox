@@ -1,7 +1,7 @@
 /* Trade Blackbox theme over Web Awesome (decision D52): near-black page, soft raised cards, rounded fields,
    pill buttons, a white pill for the main action, blue for a value the trader set. Alert levels: amber pause,
    red violation, magenta limit; violation and limit are never solid fills on large areas. Loss is grey.
-   Put .tb-theme on the same element as .wa-dark (live screen) or .wa-light (report, settings). These rules sit
+   Put .tb-theme on the same element as .wa-dark (every page, until the trader chooses) or .wa-light. These rules sit
    outside Web Awesome's cascade layers, so they win over its defaults and its derived tokens follow them.
    System fonts only; numbers in the monospaced stack (.m). Contrast of every text pair is at least 4.5:1. */
 

@@ -660,7 +660,8 @@ class Site:
             elif name == "sounds":
                 data = own.sounds_state()
             elif name == "reports":
-                data = {"reports": own.reports()}
+                names = own.reports()
+                data = {"reports": names, "report_days": own.report_days(names)}
             else:
                 status, data = own.checkout_state(request.query_params.get("day"))
             return self._json(data, status)

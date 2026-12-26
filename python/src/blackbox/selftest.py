@@ -55,6 +55,7 @@ MODULES = (
     "blackbox.rawlog",
     "blackbox.rebuild",
     "blackbox.report_view",
+    "blackbox.report_days",
     "blackbox.reports",
     "blackbox.reconnect",
     "blackbox.record",

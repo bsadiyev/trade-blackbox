@@ -419,8 +419,17 @@ class App:
             },
             "reports": reports[:REPORTS_SHOWN],
             "reports_all": len(reports),
+            "report_days": self.report_days(reports[:REPORTS_SHOWN]),
             "console": self.console.tail(),
         }
+
+    def report_days(self, names: list[str]) -> dict[str, Any]:
+        """What each of these days had, for the list of the reports (D173)."""
+        from .days import trading_day
+        from .report_days import report_days
+
+        today = trading_day(int(time.time() * 1000)).isoformat()
+        return report_days(self.store.settings().data_path(), names, today)
 
     def save_setup(self, body: dict[str, Any]) -> tuple[bool, str]:
         """Validate the whole form first; write nothing unless all of it is valid."""
@@ -992,7 +1001,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if route == "/api/state":
                 return self._json(200, app.state())
             if route == "/api/reports":  # all of them; the state has the last ones
-                return self._json(200, {"reports": report_names(app.store.settings().data_path())})
+                names = report_names(app.store.settings().data_path())
+                return self._json(200, {"reports": names, "report_days": app.report_days(names)})
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
             if route == "/api/sounds":

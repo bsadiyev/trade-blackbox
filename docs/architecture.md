@@ -224,8 +224,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   stylesheet, the system icons as files, `LICENSES.md` and `manifest.json` (versions, SHA-256 of every file). The
   recipe is `python/packaging/webawesome` (pinned versions, `entry.js`, `build.mjs`); nothing is installed or
   downloaded at runtime.
-- `web/theme.css` is our base style over the kit's tokens (`.wa-dark.tb-theme` live, `.wa-light.tb-theme` for
-  light pages); `.tb-limit` re-colours a component to the limit level; `.m` sets numbers in the monospaced stack.
+- `web/theme.css` is our base style over the kit's tokens (`.wa-dark.tb-theme` on every page until the trader
+  chooses, `.wa-light.tb-theme` for the light theme); `.tb-limit` re-colours a component to the limit level; `.m` sets numbers in the monospaced stack.
 - `assets.asset(route)` maps `/assets/theme.css` and `/assets/webawesome/<file>` to package resources through a
   fixed table built from the manifest; any other path is not served. The app page server (behind its cookie) and
   `blackbox dashboard` both use it. `assets.verify()` checks the files against the manifest for the self-test.
@@ -245,9 +245,13 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - Reports on the website: `site.report_due` of the state names the last finished day whose log is still plain and that has
   no report. The tape of the casing runs for it while Reports is open; an hour after midnight, or after the worker's
   start, it is `late`.
+- `report_days` of the state, and of `api/reports` for all days, says what each day of the list had (`report_days.py`,
+  D173): for each environment the trades, the rule breaks with the gravest level and what the rules could tell
+  (`watch.kind`), and whether the check-out is saved. It reads `alerts_<day>.jsonl`, `trades_<day>.csv` and
+  `checkout_<day>.jsonl`, and a day again only when one of them has another time or size.
 - `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is
-  in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup. The day report cannot load
-  it, so `web/dashboard.html` holds a copy of the header's styles and of the switch: change both together.
+  in `localStorage` (`bb-theme`), and without one every page is dark (D172). A report written before gets the same when it
+  is served (`reports.with_days`), and a report is printed light. The day report cannot load it, so `web/dashboard.html` holds a copy of the header's styles and of the switch: change both together.
 - The sides of the header are one value, `--space-casing` (D163): the edges of the session screen's cards in a window wider
   than 1440 px, 56 px below that. `.tb-casing`, `.tb-strip`, the website's menu and the demo's line over the report use it;
   the content of a page uses `--space-page` and `--page-max`, the same on every page (D164). `reports.py` adds it to a report written before, when it is served.

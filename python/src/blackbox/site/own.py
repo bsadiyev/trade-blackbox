@@ -52,6 +52,7 @@ from ..inbox import (
 )
 from ..logfiles import log_file
 from ..presses import KINDS, press_path, read_presses
+from ..report_days import day_marks, idle, report_days
 from ..reports import REPORT_NAME, REPORTS_SHOWN, report_names, with_days
 from .demo import DemoError
 
@@ -300,6 +301,10 @@ class Own:
     def reports(self) -> list[str]:
         return report_names(self.folder)
 
+    def report_days(self, names: list[str]) -> dict[str, Any]:
+        """What each of these days had, for the list of the reports (D173)."""
+        return report_days(self.folder, names, self._today().isoformat())
+
     def report_due(self, found: dict[str, Any] | None) -> dict[str, Any] | None:
         """The last finished day whose report the worker still has to write: its log is plain until
         the day is closed. `late`: it should be there by now; a day that could not be closed is
@@ -360,6 +365,7 @@ class Own:
             },
             "reports": reports[:REPORTS_SHOWN],
             "reports_all": len(reports),
+            "report_days": self.report_days(reports[:REPORTS_SHOWN]),
             "console": [],
             "site": {
                 "own": True,
@@ -377,7 +383,7 @@ class Own:
 
     def today_state(self) -> dict[str, Any]:
         """The overview's card of the trading day (D88): the plan, the session, the alerts and the
-        check-out, and the last earlier day with a recording whose check-out is still empty. The
+        check-out, and the last earlier day with a trade when its check-out is still empty. The
         session and the alerts are those of the key in use; `others` has the other environment of
         the day (D117), once it has an alert or was closed."""
         from ..alerts.live import read_alert_rows
@@ -395,10 +401,13 @@ class Own:
         others = sorted((found | {p.get("env") for p in presses}) - {env, "", None})
         saved = read_checkout(checkout_path(self.folder, name))
         open_day = None
-        for back in range(1, 8):  # a weekend or a holiday between: the last day with a recording
+        for back in range(1, 8):  # a weekend or a holiday between: the last day with a trade
             prior = (day - timedelta(days=back)).isoformat()
             if self._log(prior).is_file():
-                if read_checkout(checkout_path(self.folder, prior)) is None:
+                marks = day_marks(self.folder, prior)
+                if not marks["checkout"] and idle(marks):
+                    continue  # nothing to check out (D173)
+                if not marks["checkout"]:
                     open_day = {"day": prior, "weekday": date.fromisoformat(prior).strftime("%a")}
                 break
         return {

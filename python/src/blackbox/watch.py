@@ -132,6 +132,17 @@ def _reason(on: dict[str, bool], since: float | None) -> str:
     return f"{who} on, so nothing counts as a rule break."
 
 
+def kind(w: dict[str, Any] | None) -> str | None:
+    """`watched` in one word, for a list of days: "day" and "part" had something to break; "none",
+    "unset", "waits" and "notes" had not, for the reasons `_day_words` tells. None: not known."""
+    if w is None:
+        return None
+    if w["spans"]:
+        return "day" if w["spans"] == [[None, None]] else "part"
+    words = {"none": "none", "only_risk": "unset", "waits": "waits"}
+    return next((word for why, word in words.items() if w["day"][why]), "notes")
+
+
 def ever(w: dict[str, Any] | None) -> bool:
     """Whether the day had anything to break."""
     return w is None or w["ever"]

@@ -56,6 +56,7 @@ from ..days import trading_day_start_ms
 from ..files import write_whole
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
 from ..rebuild import read_log
+from ..report_days import report_days
 from ..reports import with_days
 from ..view import day_view
 from .limits import Limited, Limits
@@ -394,6 +395,8 @@ class Demo:
                 "last_exit": None,
             },
             "reports": [self.report_name],
+            # until the replay is over the report is the one of the whole day, not of this replay
+            "report_days": report_days(self.data, [self.report_name]) if ended else {},
             "console": [],
             "site": {
                 "demo": True,
