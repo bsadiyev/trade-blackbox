@@ -382,6 +382,26 @@ def test_report_shares_the_theme_choice_and_the_header_colours():
     assert "--casing: #ff5f15" in theme and "--brand: #ff5f15" in report
 
 
+def test_every_page_is_dark_until_a_theme_is_chosen():
+    """D172, with the reports written before: one with the shared choice, one with its own."""
+    web = Path(str(resources.files("blackbox"))) / "web"
+    pages = {p.name: p.read_text("utf-8") for p in [*web.glob("*.html"), *web.glob("site/*.html")]}
+    report = pages.pop("dashboard.html")
+    assert len(pages) >= 9
+    for name, html in pages.items():
+        assert '<html lang="en" class="wa-dark tb-theme">' in html, name
+    assert 'isTheme(savedTheme) ? savedTheme : "dark";' in report
+    light = 'mode === "report" ? "light" : "dark"'
+    name = "report_2026-12-11.html"
+    shared = f"let theme = isTheme(savedTheme) ? savedTheme : {light};"
+    served = with_days(shared, name, [name])
+    assert served == 'let theme = isTheme(savedTheme) ? savedTheme : "dark";'
+    key = "`bb-theme-${mode}`"
+    own = f"let theme = store.get({key}) || ({light}); store.set({key}, theme);"
+    served = with_days(own, name, [name])
+    assert served == 'let theme = store.get("bb-theme") || ("dark"); store.set("bb-theme", theme);'
+
+
 def _late_stop(*stops):
     """A long from 100 at T0 with stops `(second, trigger)` placed after the entry."""
     moves = [

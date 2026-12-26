@@ -446,7 +446,6 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* not remembered */ } },
 };
 const embedded = JSON.parse($("data").textContent);
-// an embedded live view (the demo snapshot of a session) looks like the live page: dark by default
 const mode = embedded && embedded.status?.mode !== "live" ? "report" : "live";
 let day = null, view = null, env = store.get("bb-env");
 let one = null;  // the account the page is about, null = all of them (D150)
@@ -455,10 +454,11 @@ const FIRST = 8;
 let chosen = null, back = 0;
 const more = {rows: false, hits: false, days: false}, opened = new Set();
 let tz = store.get("bb-tz") || "NY";
-// one choice with the other screens (theme.js) when the app serves the report; a file on disk keeps its own
+// one choice with the other screens (theme.js) when the app serves the report; a file on disk keeps its own.
+// Dark until a choice is made, as every page (D172)
 const isTheme = t => t === "light" || t === "dark";
 const savedTheme = store.get("bb-theme");
-let theme = isTheme(savedTheme) ? savedTheme : mode === "report" ? "light" : "dark";
+let theme = isTheme(savedTheme) ? savedTheme : "dark";
 
 // ---- formatting: real minus, explicit plus, thousands split by a space
 const grew = x => `risk grew ×${x.toFixed(1).replace(/\.0$/, "")}`;  // after the entry (D103)
@@ -1417,6 +1417,9 @@ function legendCard() {
 // ---- controls
 $("tz").addEventListener("click", () => { tz = tz === "NY" ? "LOCAL" : "NY"; store.set("bb-tz", tz); render(); });
 $("theme").addEventListener("click", () => { theme = theme === "light" ? "dark" : "light"; store.set("bb-theme", theme); setTheme(); });
+// on paper a page has no dark ground, so its text must not be light
+addEventListener("beforeprint", () => { document.documentElement.dataset.theme = "light"; });
+addEventListener("afterprint", setTheme);
 addEventListener("storage", e => { if (e.key === "bb-theme" && isTheme(e.newValue)) { theme = e.newValue; setTheme(); } });
 $("envs").addEventListener("click", e => {
   const b = e.target.closest("button[data-env]");

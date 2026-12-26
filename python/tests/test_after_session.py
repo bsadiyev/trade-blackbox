@@ -298,7 +298,7 @@ def test_app_close_the_day_and_check_out(served):  # noqa: F811 (pytest fixture)
     h = _cookie(app)
     page = client.get("/checkout/", headers=h)
     assert page.status_code == 200 and "Check-out" in page.text
-    assert "__BLACKBOX_ASSETS__" not in page.text and 'class="wa-light tb-theme"' in page.text
+    assert "__BLACKBOX_ASSETS__" not in page.text and 'class="wa-dark tb-theme"' in page.text
     assert client.get("/checkout/").status_code == 403  # no cookie
     assert client.get("/api/checkout", headers=h).status_code == 404  # nothing recorded today
 

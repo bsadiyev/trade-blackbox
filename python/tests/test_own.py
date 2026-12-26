@@ -14,7 +14,7 @@ import os
 import re
 import threading
 import time
-from datetime import date
+from datetime import date, timedelta
 from importlib import resources
 from pathlib import Path
 
@@ -577,6 +577,26 @@ def test_the_list_of_reports_says_how_many_days_there_are(own):
     assert state["reports"][0] == "report_2026-11-20.html"
     every = a.get("/my/api/reports").json()["reports"]
     assert len(every) == 20 and every[:14] == state["reports"]
+
+
+def test_the_list_says_what_each_day_had(own):
+    """The marks come with both lists; only a day with trades is asked for its check-out (D173)."""
+    from blackbox.checkout import save
+
+    a, folder = recording(own, "a@example.com")
+    today = trading_day(int(time.time() * 1000))
+    days = [(today - timedelta(days=back)).isoformat() for back in (1, 2, 3)]
+    for day, trades in zip(days, ("", "1,sandbox\n", "1,sandbox\n"), strict=True):
+        (folder / f"trades_{day}.csv").write_text("trade_no,env\n" + trades, encoding="utf-8")
+        (folder / f"events_{day}.jsonl").write_text("", encoding="utf-8")
+        (folder / f"report_{day}.html").write_text("<p></p>", encoding="utf-8")
+    state = a.get("/my/api/state").json()
+    assert state["site"]["today"]["open_checkout"]["day"] == days[1]
+    marks = [state["report_days"][name] for name in state["reports"]]
+    assert [m["envs"][0]["trades"] for m in marks] == [0, 1, 1]
+    assert a.get("/my/api/reports").json()["report_days"] == state["report_days"]
+    save(folder, days[1], {"irritation": None, "note": None}, 1)
+    assert a.get("/my/api/state").json()["site"]["today"]["open_checkout"] is None
 
 
 def test_reports_of_each_trader_stay_apart(own):

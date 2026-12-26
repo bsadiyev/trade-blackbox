@@ -6,6 +6,23 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — Reports show which days had rule breaks and an empty check-out
+- Reports: each day has its number of rule breaks, with the shape and the color of the gravest one, or says why there is
+  none: "No rule breaks", "No trades", "No rule was on", "Only notes and reminders", "Usual risk was not set", "Alerts did
+  not run" (D173). A day traded in Live and in Sandbox has a line for each.
+- The number is the one of the day's check-out. The report of an older day is a file written once, and can show the count of
+  its time.
+- Beside "Check-out" it says "Not filled in" or "✓ Saved". A day without trades does not ask for a check-out; its link stays.
+- Overview: "Earlier day" asks for the check-out of the last day with a trade, and leaves days without trades out.
+- "Show all" has the same marks for every day, and reads the older days again when you come back to the page.
+
+### 2026-12-27 — Every page is dark until a theme is chosen
+- Overview, Rules, Reports, Check-out, Settings, Guide and the day report open in the dark theme, as the session screen, the
+  day plan and the sign-in did already (D172). Moving between the pages no longer goes from dark to light and back.
+- A theme chosen with the button in the header stays as it is, on every page.
+- Reports written before open dark as well when the program or the website shows them; their files are not changed.
+- A day report is printed with dark text on white, whichever theme it is shown in.
+
 ### 2026-12-26 — Risk per trade and Session length say what they do
 - Plan: the first number is called "Usual risk", as in Rules, and the line under it says from which risk the alert comes:
   "Alert above $150 · as in your rules" (D171). It follows the number while you type.
