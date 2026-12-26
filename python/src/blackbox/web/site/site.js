@@ -86,10 +86,10 @@
     const d = new Date(ms), mins = Math.round((Date.now() - ms) / 60000);
     if (mins < 2) return "active now";
     if (mins < 60) return `${mins} min ago`;
-    return d.toLocaleString("en-GB", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+    return `${day(ms)} ${d.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})}`;
   };
 
-  const day = (ms) => new Date(ms).toLocaleDateString("en-GB", {year: "numeric", month: "short", day: "numeric"});
+  const day = (ms) => new Date(ms).toLocaleDateString("en-CA");  // 2026-12-26, in the time of this browser
 
   const pages = {
     create() {
@@ -181,6 +181,23 @@
     },
 
     async app() {
+      // ---- what cannot be taken back asks once more; Cancel, Escape and another section put it back
+      const armed = [];
+      const askTwice = (ask, sure, no, msg, text) => {
+        const arm = (on) => {
+          if (on === !$(sure).hidden) return;
+          $(ask).hidden = on;
+          $(sure).hidden = $(no).hidden = !on;
+          say(msg, !on, on ? text : "");
+        };
+        $(ask).addEventListener("click", () => { arm(true); $(no).focus(); });
+        const back = () => { arm(false); $(ask).focus(); };
+        $(no).addEventListener("click", back);
+        for (const id of [sure, no]) $(id).addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(sure).loading) back(); });
+        armed.push(() => arm(false));
+        return () => arm(false);
+      };
+
       // ---- the sections: the menu holds plain links, so "back" works and a section can be linked to
       let keyed = null;  // whether a key is connected; null: not known yet
       const go = () => {
@@ -201,7 +218,9 @@
           } else a.removeAttribute("aria-current");
         }
       };
-      window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
+      // after a mouse or a finger the section keeps no focus: a later key press would draw the ring around it
+      $("setNav").addEventListener("click", (e) => { if (e.detail && document.activeElement) document.activeElement.blur(); });
+      window.addEventListener("hashchange", () => { for (const f of armed) f(); go(); window.scrollTo(0, 0); });
       go();
 
       // ---- "Sign-in": a row opens its form under it, one at a time; Cancel and Escape close it and empty it
@@ -354,19 +373,14 @@
         go();
         $("fbText").focus();
       });
-      $("delAsk").addEventListener("click", () => {
-        $("delAsk").hidden = true;
-        $("delSure").hidden = false;
-        say("delMsg", false, "The account, the key and every recorded day. After it is done, nothing can be restored.");
-      });
+      const delBack = askTwice("delAsk", "delSure", "delNo", "delMsg",
+        "The account, the key and every recorded day. After it is done, nothing can be restored.");
       $("delSure").addEventListener("click", async () => {
         busy($("delSure"), true);
         const r = await call("deletion/request", {});
         busy($("delSure"), false);
         if (!r.ok) return say("delMsg", false, r.error);
-        $("delAsk").hidden = false;
-        $("delSure").hidden = true;
-        say("delMsg", true, "");
+        delBack();
         say("delCancelMsg", true, "");
         show();
       });
@@ -430,6 +444,7 @@
             load: () => call("/my/api/sounds", null, "GET"),
             save: (changes) => call("/my/api/sounds", changes),
             listen: TbSounds.listen,
+            hush: TbSounds.hush,
           });
           done();
         };
@@ -449,7 +464,6 @@
         // with a key this page is the trader's Settings tab (D88): the recording and the demo are on the
         // overview, the bar to the trader's own pages is shown
         $("demoCard").hidden = keyed;
-        $("pageLead").hidden = keyed;
         if ($("siteNav")) $("siteNav").hidden = !keyed;
         // the casing, as on the pages under /my/ (D86): REC, home; the environment in the account menu
         const env = $("acctEnv"), recording = keyed && k.key.recording && k.key.recording.state === "running";
@@ -463,7 +477,7 @@
         $("home").setAttribute("href", keyed ? "/my/" : "/app");
         $("keyForm").hidden = keyed || k.allowed.length === 0;
         if (keyed) {
-          $("keyEnv").textContent = k.key.env;
+          $("keyEnv").textContent = k.key.env === "live" ? "Live" : "Sandbox";
           $("keyMask").textContent = k.key.masked;
           $("keyAdded").textContent = day(k.key.added_ms);
           // The worker of part B: what the recording with this key is doing now; its screens under /my/ (D75).
@@ -504,19 +518,14 @@
         group.value = k.allowed.includes(was) ? was : k.allowed[0];
         keyLook();
       };
-      $("keyDrop").addEventListener("click", () => {
-        $("keyDrop").hidden = true;
-        $("keyDropSure").hidden = false;
-        say("dropMsg", false, "The key is removed from this site; your recorded data stays.");
-      });
+      const dropBack = askTwice("keyDrop", "keyDropSure", "keyDropNo", "dropMsg",
+        "Recording stops and the key is removed from this site; your recorded data stays.");
       $("keyDropSure").addEventListener("click", async () => {
         busy($("keyDropSure"), true);
         const r = await call("key/disconnect", {});
         busy($("keyDropSure"), false);
         if (!r.ok) return say("dropMsg", false, r.error);
-        $("keyDrop").hidden = false;
-        $("keyDropSure").hidden = true;
-        say("dropMsg", true, "");
+        dropBack();
         await showKey();
         go();
       });

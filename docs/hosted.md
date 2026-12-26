@@ -161,15 +161,16 @@ browser ── web ──reads──────────── traders/<id>/
   them. For a trader with a key the Settings tab is the account page `/app`, with the same bar (D88). Its
   sections have addresses of their own, `/app#connection`, `#sounds`, `#account` and `#feedback`, which the sign-in
   keeps; the emails link to them (D135).
-- The session screen, the day report and the check-out end with a link to the feedback form (D136). The website adds it
-  when it serves them, as it adds the bar. The address names the page and the day, `/app#feedback/report/2026-12-02`; the
+- Every page of the trader ends with a link to the feedback form (D164), in Settings a section without a place in the menu. The
+  website adds it when it serves the page, as it adds the bar. On the day report and the check-out the address names the page and the day, `/app#feedback/report/2026-12-02`; the
   server checks both and makes them the first line of the message.
 - With a key the overview `/my/` is home (D88): the recording, the trading day (plan, session, alerts, check-out),
   the display switches and a line to the demo. The session and the alerts are those of the key in use; the other
   environment of the day has one line (D117).
 - Every page has one casing (D86): the name links home, REC or OFF shows whether the recorder runs (D122), then the
   New York clock; on the website an account menu (the address, the key's environment and the version, Settings, the theme,
-  "Sign out"), on the PC the theme button (D88).
+  "Sign out"), on the PC the theme button (D88). The casing, the menu and the strip under them have the same left edge on
+  every page (D163).
 
 ## Threats
 

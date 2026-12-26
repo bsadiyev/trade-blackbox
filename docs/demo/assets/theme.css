@@ -28,7 +28,7 @@
   --wa-color-focus: #5b9dff;
   --wa-form-control-background-color: #1c1f24;
   --wa-form-control-border-color: #727a85;
-  --wa-form-control-placeholder-color: #6c737c;
+  --wa-form-control-placeholder-color: #878f99;
 
   /* brand = a value you set yourself (blue) */
   --wa-color-brand-fill-loud: #5b9dff;   --wa-color-brand-on-loud: #08090b;
@@ -83,7 +83,7 @@
   --wa-color-focus: #0b5fd6;
   --wa-form-control-background-color: #f4f5f7;
   --wa-form-control-border-color: #7a828c;
-  --wa-form-control-placeholder-color: #7a828c;
+  --wa-form-control-placeholder-color: #636b75;
   --wa-color-brand-fill-loud: #0b5fd6;   --wa-color-brand-on-loud: #ffffff;
   --wa-color-brand-fill-normal: #e6efff; --wa-color-brand-on-normal: #0b4fb3;
   --wa-color-brand-fill-quiet: #f0f5ff;  --wa-color-brand-on-quiet: #0b5fd6;
@@ -115,7 +115,21 @@
    from a grey button that can be pressed (D135) */
 .tb-theme wa-button[disabled][appearance~="accent"], .tb-theme wa-button[disabled][appearance~="accent"]::part(base) { opacity: 1; }
 .tb-theme wa-button[disabled][appearance~="accent"]::part(base) {
-  background: var(--surface-2); border-color: var(--line); color: color-mix(in srgb, var(--text-2) 72%, var(--surface-3));
+  background: var(--surface-2); border-color: var(--line); color: var(--text-2);
+}
+
+/* so are the other buttons that cannot be pressed: pale text is hard to read */
+.tb-theme wa-button[disabled]:is([appearance="outlined"], [appearance="filled"]), .tb-theme wa-button[disabled]:is([appearance="outlined"], [appearance="filled"])::part(base) { opacity: 1; }
+.tb-theme wa-button[disabled]:is([appearance="outlined"], [appearance="filled"])::part(base) {
+  background: transparent; border-color: var(--line); color: var(--text-2);
+}
+
+/* a switch that is off can still be pressed: its thumb stands out from the track */
+.tb-theme wa-switch:not(:state(checked))::part(thumb) { background: var(--text-2); }
+
+/* an outlined button of the pages can be pressed: its text is not grey, as on Rules, Plan and the Guide */
+.tb-theme :is(.app, .tb-dayplan, .page) wa-button[appearance="outlined"]:not([disabled], [variant="danger"])::part(base) {
+  color: var(--text); border-color: var(--control-border);
 }
 
 /* Numbers: monospaced, tabular */
@@ -138,7 +152,10 @@
   --space-card: 22px;
   --space-signal: 32px;
   --space-page: 56px;
-  --page-max: 1100px;  /* the content of every page but the session screen (D88) */
+  /* the sides of the header on every page: over the edge of the session screen's cards, 1440px wide (D163) */
+  --space-casing: max(var(--space-page), calc((100% - 1440px) / 2 + var(--space-page)));
+  --wa-link-decoration-default: underline;  /* a dotted line reads as a hint, not as a link */
+  --page-max: 1440px;  /* the content of every page, as wide as the header over it (D163) */
   --radius-casing-chip: 3px;
   --radius-field: 12px;
   --radius-tile: 16px;
@@ -146,6 +163,9 @@
   --radius-signal: 24px;
   --radius-pill: 999px;
 }
+/* the sides of the header and of every page under it, always the same */
+@media (max-width: 1180px) { .tb-theme { --space-page: 24px; } }
+@media (max-width: 640px) { .tb-theme { --space-page: 16px; } }
 
 .wa-dark.tb-theme {
   --bg: #08090b;
@@ -159,7 +179,7 @@
   --text: #f2f4f6;
   --text-soft: #d5dae0;
   --text-2: #a0a8b2;
-  --placeholder: #6c737c;
+  --placeholder: #878f99;
   --value: #5b9dff;
   --value-chip: #122a4d;
   --value-ink: #9cc3ff;
@@ -218,7 +238,7 @@
   --text: #111317;
   --text-soft: #2b3038;
   --text-2: #5f6873;
-  --placeholder: #7a828c;
+  --placeholder: #636b75;
   --value: #0b5fd6;
   --value-chip: #e6efff;
   --value-ink: #0b4fb3;
@@ -285,9 +305,11 @@
 /* ---- Casing: the orange header, one for every page (D86) ----
    Left: the name, a link home, and REC. Right: chips of one height, one shape and one gap (environment and
    version, the New York clock, on the website the address and "Sign out", the theme). */
-.tb-casing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px var(--space-page);
+.tb-casing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px var(--space-casing);
              background: var(--casing); color: var(--casing-ink); }
 .tb-casing .grow { flex: 1; }
+/* the clock and the button after it stay together at the right, on the second row too: the account menu opens to the left */
+.tb-casing-end { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
 .tb-name { text-transform: uppercase; color: var(--casing-ink); text-decoration: none; margin-right: 20px; }
 a.tb-name:hover { color: var(--casing-ink); }
 a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 3px; }
@@ -298,7 +320,7 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-rec.is-off i { background: var(--rec-off); }
 .tb-rec[hidden] { display: none; }
 .tb-rec .rec-label { min-width: 2.35em; }  /* "…" is as wide as "REC" */
-.tb-clock, .tb-casing > .tb-theme-btn, .tb-chip-btn { box-sizing: border-box; height: 28px; margin: 0; }
+.tb-clock, .tb-casing > .tb-theme-btn, .tb-casing-end > .tb-theme-btn, .tb-chip-btn { box-sizing: border-box; height: 28px; margin: 0; }
 .tb-clock { display: inline-block; margin-left: auto; padding: 6px 10px; border-radius: var(--radius-casing-chip);
             background: var(--casing-ink); color: var(--casing-chip-text); font: 14px/16px var(--font-mono);
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34ch; }
@@ -329,6 +351,7 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-acct-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; min-width: 240px; padding: 6px 0;
                 display: flex; flex-direction: column; background: var(--surface); color: var(--text);
                 border-radius: var(--radius-card); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); font: 14px/1.4 var(--font-sans); }
+.wa-light .tb-acct-menu { box-shadow: 0 8px 28px rgb(0 0 0 / 0.14), 0 0 0 1px var(--line); }
 .tb-acct-menu[hidden] { display: none; }
 .tb-acct-who { display: flex; flex-direction: column; gap: 2px; padding: 8px 16px 10px; margin-bottom: 4px;
                border-bottom: 1px solid var(--surface-3); color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
@@ -346,10 +369,15 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
   .tb-name { margin-right: 4px; }
   .tb-dp-actions { flex-wrap: wrap; }
 }
+
 /* the way back to the tab a page was opened from (D86) */
 .tb-crumb { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
 .tb-crumb a { color: var(--value); text-decoration: none; }
 .tb-crumb a:hover { text-decoration: underline; }
+@media (max-width: 1023px) {  /* for a finger, without moving the title */
+  .tb-crumb a { position: relative; }
+  .tb-crumb a::after { content: ""; position: absolute; inset: -12px -8px; }
+}
 /* A page opens in one step (D151): the casing and the menu stand still, and `main` shows itself with the first
    answer (`is-loading`), not as empty cards that jump. An answer that takes longer than half a second is waited for
    as it was: the page as it is, and the stripes under the casing run. `is-waiting`: they run for a part of the page. */
@@ -361,7 +389,7 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-stripes:is(.is-loading, .is-waiting) { animation: tb-stripes-run 0.9s linear 0.5s infinite; }
 @keyframes tb-stripes-run { to { background-position: 28.2843px 0; } }
 @media (prefers-reduced-motion: reduce) { .tb-stripes:is(.is-loading, .is-waiting) { animation: none; } }
-.tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-page); font-size: 13px; color: var(--text-2); }
+.tb-strip { display: flex; align-items: baseline; gap: 12px; padding: 10px var(--space-casing); font-size: 13px; color: var(--text-2); }
 .tb-strip b { font-weight: 600; }
 @media (max-width: 640px) { .tb-strip { padding: 10px 16px; } }  /* as the header */
 .tb-strip.is-gap { background: var(--pause-wash); }
@@ -494,6 +522,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 
 /* ---- Cards and list rows ---- */
 .tb-card { background: var(--surface); border-radius: var(--radius-card); padding: 20px var(--space-card); display: flex; flex-direction: column; }
+.wa-light :is(.app, .tb-dayplan, .wide) .tb-card { box-shadow: 0 0 0 1px var(--line); }  /* white on almost white, as the cards of Rules and Plan */
 .tb-sec { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .tb-text { font-size: 15px; color: var(--text-soft); margin-top: 6px; }
 .tb-row { display: flex; align-items: center; gap: var(--space-m); padding: 11px 0; border-top: 1px solid var(--divider); }
@@ -744,7 +773,7 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 .tb-scale.is-wide .tb-steps { gap: 4px; }
 .tb-anchors { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 6px 24px; margin-top: 6px; }
 .tb-anchor { display: flex; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
-.tb-anchor .m { flex: none; width: 18px; font-weight: 600; color: var(--text); }
+.tb-anchor .m { flex: none; width: 18px; text-align: right; font-weight: 600; color: var(--text); }
 /* ---- End the day: a quiet card under the urge card, two presses, no undo ---- */
 .tb-endday { gap: 12px; }
 .tb-endday .tb-act { display: flex; align-items: center; gap: 12px; }
@@ -776,23 +805,26 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 .tb-card.tb-sounds :is(h2, h3, p) { margin: 0; }
 .tb-card.tb-sounds h2 { font-size: 20px; line-height: 1.3; font-weight: 700; }
 .tb-card.tb-sounds h3 { font-size: 15px; font-weight: 700; color: var(--text); }
-.tb-card.tb-sounds a { color: var(--text); text-decoration: none; white-space: nowrap; }
-.tb-sounds a:hover { text-decoration: underline; }
+/* a link aside from the point: quiet, and still underlined */
+.tb-card.tb-sounds a { color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+@media (hover: hover) { .tb-card.tb-sounds a:hover { color: var(--text); } }
 .tb-sounds button { font: inherit; color: var(--text); background: none; border: 0; cursor: pointer; }
 .tb-sounds :is(button, a, summary, input):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
-.tb-sounds-h { display: grid; grid-template-columns: minmax(0, 1fr) 300px auto; gap: 4px 24px; align-items: center; }
+.tb-sounds-h { display: grid; grid-template-columns: minmax(0, 340px) auto; justify-content: space-between; gap: 0 24px; align-items: center; margin-top: 10px; }
 .tb-sounds .tb-sounds-lead { color: var(--text-2); }
 .tb-sounds .tb-sounds-sw { display: flex; align-items: center; height: 44px; padding: 0; font-weight: 600; }
-.tb-card.tb-sounds .tb-sounds-h :is(label, .tb-sounds-sw) { font-weight: 400; }
-.tb-sounds-sw i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--band); }
-.tb-sounds-sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: left 0.12s; }
-.tb-sounds-sw[aria-checked="true"] i { background: var(--value-chip); box-shadow: inset 0 0 0 1px var(--value-border); }
-.tb-sounds-sw[aria-checked="true"] i::after { left: 21px; background: var(--value); }
-.tb-sounds-sw span { width: 46px; text-align: right; }
+.tb-card.tb-sounds .tb-sounds-h :is(label, .tb-sounds-sw) { font-weight: 400; color: var(--text-soft); }
+/* as the switches of the kit on the other pages */
+.tb-sounds-sw i { position: relative; box-sizing: border-box; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--wa-form-control-border-color); background: var(--wa-form-control-background-color); }
+.tb-sounds-sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); transition: left 0.12s; }
+.tb-sounds-sw[aria-checked="true"] i { background: var(--wa-form-control-activated-color); border-color: var(--wa-form-control-activated-color); }
+.tb-sounds-sw[aria-checked="true"] i::after { left: 20px; background: var(--surface); }
+.tb-sounds-sw span { order: -1; margin-right: 12px; white-space: nowrap; }
+.tb-sounds-h .tb-sounds-sw { margin-right: 46px; }  /* over the switches of the rows, which have a speaker beside them */
 .tb-sounds-vol { display: flex; align-items: center; gap: 12px; height: 44px; }
 .tb-sounds-vol input { appearance: auto; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--value); }
-.tb-sounds-vol output { width: 5ch; font: 14px/1 var(--font-mono); color: var(--text-2); text-align: right; }
-.tb-sounds-g { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.tb-sounds-vol output { width: 5ch; font: 14px/1 var(--font-mono); color: var(--text); text-align: right; }
+.tb-sounds-g { margin-top: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
 .tb-card.tb-sounds .tb-sounds-g > p { color: var(--text-2); font-size: 13px; margin-bottom: 6px; }
 .tb-sounds-l { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 32px; gap: 0 14px; align-items: center; min-height: 48px; padding: 10px 0; }
 .tb-sounds-l + .tb-sounds-l { border-top: 1px solid var(--divider); }
@@ -802,35 +834,46 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 .tb-sounds-b[hidden] { display: none; }
 .tb-sounds .tb-sounds-ear { width: 44px; height: 44px; margin-right: -12px; padding: 0; justify-self: end; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
 .tb-sounds-ear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.tb-sounds .tb-sounds-ear:hover { color: var(--text); background: var(--surface-2); }
+@media (hover: hover) {
+  .tb-sounds .tb-sounds-ear:not(:disabled):hover { color: var(--text); background: var(--surface-2); }
+  .tb-sounds-modes:not(:disabled) label:hover { color: var(--text); }
+}
 .tb-sounds .tb-sounds-ear.on { color: var(--value); background: var(--value-chip); }
 .tb-sounds .tb-sounds-ear:disabled { opacity: 0.45; cursor: default; background: none; }
 .tb-sounds-modes { width: 264px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-width: 0; margin: 0; padding: 0; border: 0; background: var(--surface-2); border-radius: var(--radius-field); }
-.tb-sounds-modes label { position: relative; width: auto; margin: 0; display: grid; place-items: center; height: 44px; color: var(--text-2); border-radius: var(--radius-field); }
-.tb-sounds-modes label:hover { color: var(--text); }
-.tb-sounds-modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.tb-sounds-modes label { cursor: pointer; position: relative; width: auto; margin: 0; display: grid; place-items: center; height: 44px; color: var(--text-2); border-radius: var(--radius-field); }
+.tb-sounds-modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 /* off is quiet, once is lit, repeat is the strongest */
-.tb-sounds-modes label:has(:checked) { background: var(--surface-3); }
-.tb-sounds-modes label:has([value="once"]:checked) { background: var(--value-chip); color: var(--value-ink); font-weight: 600; }
-.tb-sounds-modes label:has([value="repeat"]:checked) { background: var(--value); color: var(--on-fill); font-weight: 600; }
+.tb-sounds-modes:disabled label { opacity: 1; }  /* the kit pales it once more */
+.tb-sounds-modes label:has(:checked) { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--control-border); }
+.tb-sounds-modes label:has([value="once"]:checked) { box-shadow: inset 0 0 0 1px var(--value-border); background: var(--value-chip); color: var(--value-ink); font-weight: 600; }
+.tb-sounds-modes label:has([value="repeat"]:checked) { box-shadow: none; background: var(--value); color: var(--on-fill); font-weight: 600; }
 .tb-sounds-modes label:has(:focus-visible) { outline: 2px solid var(--value); outline-offset: 2px; z-index: 1; }
 .tb-sounds-l:is(.is-off, .is-idle) :is(.tb-sounds-n, .tb-shape) { opacity: 0.6; }
 .tb-sounds-w b { color: var(--text-soft); font-weight: 400; }
 .tb-card.tb-sounds .tb-sounds-top { margin: 14px 0 0; padding: 12px 16px; border-radius: var(--radius-field); background: var(--surface-2); line-height: 1.5; color: var(--text-soft); }
 .tb-sounds-top b { color: var(--text); }
-.tb-sounds.is-silent :is(.tb-sounds-modes, .tb-sounds-l .tb-sounds-sw, .tb-sounds-n, .tb-sounds-w, .tb-shape) { opacity: 0.45; }
-.tb-sounds :is(.tb-sounds-modes, .tb-sounds-sw):disabled, .tb-sounds-modes:disabled input { cursor: default; }
+.tb-sounds.is-silent :is(.tb-sounds-modes, .tb-sounds-l .tb-sounds-sw, .tb-sounds-n, .tb-sounds-w, .tb-shape) { opacity: 0.65; }
+.tb-sounds :is(.tb-sounds-modes, .tb-sounds-sw):disabled, .tb-sounds-modes:disabled :is(input, label) { cursor: default; }
 .tb-card.tb-sounds .tb-sounds-own { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .tb-sounds-own summary { font-weight: 600; cursor: pointer; }
 .tb-sounds-own label { display: block; margin-top: 12px; font-size: 13px; }
 .tb-sounds-own input { display: block; width: 100%; box-sizing: border-box; height: 44px; margin-top: 4px; padding: 0 12px; border: 0; border-radius: var(--radius-field); background: var(--surface-2); color: var(--text); font: 14px/1 var(--font-mono); }
-.tb-card.tb-sounds .tb-sounds-msg:not(:empty) { margin-top: 14px; color: var(--violation-ink, var(--violation)); }
+/* the card is long: what went wrong stays in sight at the foot of the window */
+.tb-card.tb-sounds .tb-sounds-msg:not(:empty) { position: sticky; bottom: 12px; z-index: 1; margin-top: 14px; padding: 10px 16px; border-radius: var(--radius-field);
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--violation-ink, var(--violation)); }
+.tb-card.tb-sounds .tb-sounds-msg.is-fault { position: static; margin: 10px 0 14px; }
 @media (max-width: 800px) {
   .tb-sounds-l { row-gap: 8px; }
-  .tb-sounds-h { grid-template-columns: minmax(0, 1fr) auto; }
-  .tb-sounds-vol { grid-column: 1 / -1; order: 1; }
+  .tb-sounds-l:has(.tb-sounds-modes) { grid-template-columns: 12px minmax(0, 1fr) 32px; }
   .tb-sounds-modes { grid-column: 1 / -1; grid-row: 2; width: auto; }
-  .tb-sounds-l:has(.tb-sounds-modes) .tb-sounds-ear { grid-column: 4; }
+  .tb-sounds-l:has(.tb-sounds-modes) .tb-sounds-ear { grid-column: 3; }
+}
+
+@media (max-width: 560px) {  /* a line for each, the switch over the switches of the rows */
+  .tb-sounds-h { grid-template-columns: minmax(0, 1fr); }
+  .tb-sounds-vol { order: 1; }
+  .tb-sounds-h .tb-sounds-sw { justify-content: space-between; }
 }
 
 /* ---- A page in sections: Rules (D139), the Guide (D141) and the day plan (D145): the menu on the left, one section
@@ -841,8 +884,11 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 :is(#rulesPage, #guidePage, #planPage) .nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 4px; }
 :is(#rulesPage, #guidePage, #planPage) .nav :is(button, a) { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
   box-sizing: border-box; border-radius: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-:is(#rulesPage, #guidePage, #planPage) .nav :is(button, a):is(:hover, [aria-current]) { color: var(--text); background: var(--surface-2); }
-.wa-light :is(#rulesPage, #guidePage, #planPage) .nav :is(button, a):hover { background: var(--surface-3); }
+:is(#rulesPage, #guidePage, #planPage) .nav :is(button, a)[aria-current] { color: var(--text); background: var(--surface-2); }
+@media (hover: hover) {  /* a finger leaves no colour behind */
+  :is(#rulesPage, #guidePage, #planPage) .nav :is(button, a):hover { color: var(--text); background: var(--surface-2); }
+  .wa-light :is(#rulesPage, #guidePage, #planPage) .nav :is(button, a):hover { background: var(--surface-3); }
+}
 .wa-light :is(#rulesPage, #guidePage, #planPage) .nav :is(button, a)[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 :is(#rulesPage, #planPage) .nav i { font: 400 12px var(--font-mono); color: var(--text-2); margin-left: auto; }
 :is(#rulesPage, #guidePage, #planPage) .nav .apart { margin-top: 13px; position: relative; }
@@ -897,3 +943,14 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
   :is(#rulesPage, #planPage) .chip { height: 44px; }
   :is(#rulesPage, #planPage) .chip button { width: 44px; height: 44px; }
 }
+
+/* ---- The one line at the foot of every page of the trader (D163), at the bottom of a short page too ---- */
+body:has(> .tb-foot) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+body:has(> .tb-foot) > main { width: 100%; }
+.tb-foot { margin-top: auto; padding: 18px var(--space-casing) 28px; font: 13px/1.5 var(--font-sans); color: var(--text-2); }
+.tb-foot a { color: inherit; text-underline-offset: 3px; white-space: nowrap; }
+.tb-foot a:hover { color: var(--text); }
+.tb-foot a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+#envText:not(:empty)::before { content: " · "; }
+@media (max-width: 640px) { .tb-foot { padding: 18px 16px 24px; } }
+@media print { .tb-foot { display: none; } }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trade Blackbox</title>
+<title>Session screen · Trade Blackbox</title>
 <!-- The session screen (stage 10a, D52, D53): one large signal in process mode, every account at once,
      entries copied across accounts as one line. Built in the base style (theme.css) with the vendored
      Web Awesome. Read-only: the only thing it writes is a press, to a local file. No outside requests. -->
@@ -28,7 +28,6 @@
   .tb-demo .tb-act { display: flex; gap: 8px; flex-wrap: wrap; }
   footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   @media (max-width: 1180px) {
-    .page { padding: var(--space-l) 20px 40px; }
     .top { grid-template-columns: minmax(0, 1fr); }
     /* one column: the urge button right under the positions, the alerts last */
     .main, .side { display: contents; }
@@ -42,7 +41,7 @@
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-casing-end"><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></span></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <div class="tb-strip" id="strip" hidden></div>
 

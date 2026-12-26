@@ -14,18 +14,16 @@
 <script defer src="__BLACKBOX_ASSETS__site.js"></script>
 </head>
 <body data-page="app">
-<header class="tb-casing"><a class="wordmark tb-name" href="/app" id="home" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec" hidden><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock" data-tick>--:--:-- NY</span><!--ACCOUNT_MENU--></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="/app" id="home" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec" hidden><i></i><span class="rec-label">…</span></span><span class="tb-casing-end"><span class="tb-clock" id="clock" data-tick>--:--:-- NY</span><!--ACCOUNT_MENU--></span></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 <!--SITE_NAV-->
 <main class="page wide">
 <h1>Settings</h1>
-<p class="lead" id="pageLead" hidden>Your account is ready. In the demo your rules are kept with the account.</p>
 <div class="set">
 <nav class="set-nav" id="setNav" aria-label="Settings">
 <a href="#connection">Connection</a>
 <a href="#sounds" id="navSounds" hidden>Sounds</a>
 <a href="#account"><span class="long">Account &amp; Security</span><span class="short">Account</span></a>
-<a href="#feedback" class="apart"><span class="long">Send feedback</span><span class="short">Feedback</span></a>
 </nav>
 <div>
 
@@ -33,22 +31,22 @@
 <p class="set-tip" id="soundsTip" hidden>Sounds can be set once a key is connected.</p>
 <section class="tb-card" id="demoCard" aria-labelledby="hDemo" hidden>
 <h2 id="hDemo">Demo session</h2>
-<p>A recorded sandbox day, replayed on the live session screen: trades, alerts, pauses and the day plan as they happen. Change the rules and replay the day to see what they do.</p>
-<div class="row"><wa-button href="/demo/dashboard/" variant="neutral" appearance="accent" pill>Open the session screen</wa-button><wa-button href="/demo/" appearance="outlined" pill>Rules and reports</wa-button><wa-button href="/demo/#guide" appearance="outlined" pill>Quick start</wa-button></div>
+<p>A recorded sandbox day, replayed on the live session screen: trades, alerts, pauses and the day plan as they happen. Change the rules and replay the day to see what they do: they are kept with your account.</p>
+<div class="row"><wa-button href="/demo/dashboard/" variant="neutral" appearance="accent" pill>Open the session screen</wa-button><wa-button href="/demo/" appearance="outlined" pill>Rules and reports</wa-button><wa-button href="/demo/#guide" appearance="outlined" pill>Open the guide</wa-button></div>
 </section>
 <section class="tb-card" aria-labelledby="hKey">
 <h2 id="hKey">API key</h2>
 <p id="keyClosed" hidden>Connecting a key is not open on this server yet. The demo works without one.</p>
 <div id="keyOn" hidden class="col">
-<p>Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span id="keyAdded"></span></p>
+<p>Connected: <b id="keyEnv"></b> key <span class="mono-text" id="keyMask"></span>, since <span class="mono-text" id="keyAdded"></span></p>
 <p id="keyRec"></p>
-<p>The site keeps only this mask; the key itself is kept encrypted and is never shown again. To stop its use at once, revoke it at the firm too.</p>
+<p class="hint">The site keeps only this mask; the key itself is kept encrypted and is never shown again. To stop its use at once, revoke it at the firm too.</p>
 <p class="msg" id="dropMsg"></p>
-<div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button></div>
+<div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button><wa-button id="keyDropNo" appearance="plain" pill hidden>Cancel</wa-button></div>
 </div>
 <div id="keyForm" hidden class="col">
 <p class="msg" id="keyWait" hidden></p>
-<p id="keyRules" hidden>With another key your rules and the settings lock stay as they are. If the new account has another size, check the numbers in Rules, under Quick setup.</p>
+<p id="keyRules" hidden>With another key your rules and the settings lock stay as they are. If the new account is a different size, check the numbers in Rules, under Quick setup.</p>
 <div class="notice" id="notice" data-notice="__NOTICE_VERSION__">
 <p><b>Before you connect a key</b></p>
 <ul>
@@ -138,7 +136,7 @@
 <div class="col" id="delOff">
 <p>Ask for the deletion of your account, your key and all your recorded data. It is done within 7 days, and you get an email when it is done. Until then you can cancel.</p>
 <p class="msg" id="delMsg"></p>
-<div class="row"><wa-button id="delAsk" variant="danger" appearance="outlined" pill>Request deletion</wa-button><wa-button id="delSure" variant="danger" pill hidden>Yes, delete everything</wa-button></div>
+<div class="row"><wa-button id="delAsk" variant="danger" appearance="outlined" pill>Request deletion</wa-button><wa-button id="delSure" variant="danger" pill hidden>Yes, delete everything</wa-button><wa-button id="delNo" appearance="plain" pill hidden>Cancel</wa-button></div>
 </div>
 <div class="col" id="delOn" hidden>
 <p><b>Deletion requested on <span id="delWhen"></span>.</b> It is done within 7 days, and you get an email when it is done. Recording goes on until then; to stop it now, disconnect the key in <a href="#connection">Connection</a>.</p>
@@ -165,6 +163,6 @@
 </div>
 </div>
 </main>
-<footer class="ft">Independent tool, not the software of any prop firm. Works with a read-only key · v__BLACKBOX_VERSION__ · <a href="/privacy">Privacy and beta terms</a></footer>
+<footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 </body>
 </html>

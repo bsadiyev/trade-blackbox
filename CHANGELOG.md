@@ -6,6 +6,35 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — The header stands over the cards on a wide screen
+- On every page of the website and of the Windows program, in a window wider than 1440 px, the name, the menu, the strip under
+  them and the clock stand over the edges of the session screen's cards, no longer at the edges of the window (D163). They
+  keep their place from page to page.
+- The menu over the day report has the same left edge as on the other pages in every window from 761 px on. A report written
+  before gets the header in this place when the website or the program shows it; the file on the disk stays as it is.
+- In a narrower window and on a phone the header is as before.
+
+### 2026-12-26 — The trader's pages are as wide as the header
+- Overview, Plan, Rules and Check-out use the width: from 1280 px they have two columns, in a narrower window one that is
+  easy to read. The list of Reports and the cards of Settings are at most 760 px wide. The sides are the same on every page (D164).
+- Every page has its title, also in the browser's tab, and the same line at its foot, on the website with "Privacy and beta
+  terms" and "Send feedback".
+- Overview: "Plan today" is the main button until the day has a plan. The alerts of the day are counted by their level.
+- Plan: before the first entry the note of the last check-out and the warnings stand beside the numbers. Rules: the lock and
+  the saving stand beside the rules, a wrong number is an unsaved change also in a rule that is off, and a dot in the
+  website's menu marks unsaved rules.
+- Reports: a row opens the report, and "Show all days" lists those before the last 14. While a day is being prepared the page
+  says when to expect it, by the trader's clock.
+- Check-out: the answers stand beside the facts, the scale is one line wherever it fits, and "Saved" is said only of what was
+  sent. A day the alerts did not run has no "0" for entries during a pause or a break. A link opens the report of the day.
+- Settings: the volume and "All sounds" stand in one line under the title of Sounds. A second press on a speaker stops the
+  sound, of two quick ones the later is heard, and a settings file with an error closes the card and says why.
+  "Disconnect the key" and "Request deletion" can be cancelled.
+- Windows program: when the firm refuses the key, the page says so and what to do, in place of "Recording started." and "code
+  3". A "Save" in Settings is filled only while its card has something to save.
+- On a phone: links of the menu are high enough for a finger, and the menu fades where it goes on. A button that cannot be
+  pressed can be read, in both themes.
+
 ### 2026-12-26 — What a Trader Lockout does, seen on the sandbox
 - `docs/api-notes.md`: six lockouts turned on by hand and recorded. What the account stream sends at the start and at the
   end, what becomes of a stop, of a working entry order and of a position the firm closes first, and what is not seen yet.

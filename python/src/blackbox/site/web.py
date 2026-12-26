@@ -143,21 +143,30 @@ NAV = (
 )
 NAV_STYLE = (
     "<style>"
-    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;padding:8px var(--space-page,16px);"
-    "overflow-x:auto;"
+    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;"
+    "padding:8px var(--space-casing,var(--space-page,16px));overflow-x:auto;"
     "white-space:nowrap;border-bottom:1px solid var(--line,rgba(127,127,127,.3));"
     "font:600 14px/1.4 var(--font-sans,var(--sans,system-ui,sans-serif));scrollbar-width:none}"
     ".tb-sitenav a{color:var(--text-2,var(--dim,inherit));text-decoration:none;padding:2px 0;"
     "border-bottom:2px solid transparent}"
-    ".tb-sitenav a:hover{color:var(--text,inherit)}"
+    "@media (hover:hover){.tb-sitenav a:hover{color:var(--text,inherit)}}"
     ".tb-sitenav a[aria-current]{color:var(--text,inherit);border-bottom-color:currentColor}"
     ".tb-sitenav .grow{flex:1}"
     # a click leaves no ring; the keyboard still shows where it is
     ".tb-sitenav a:focus{outline:none}"
     ".tb-sitenav a:focus-visible{outline:2px solid var(--value,currentColor);outline-offset:2px}"
     "@media (max-width:640px){.tb-sitenav{padding:8px 16px}}"
+    # for a finger the links are 44 px high, and look as they do for a mouse
+    "@media (max-width:1023px){.tb-sitenav{padding-block:9px}.tb-sitenav a{position:relative}"
+    '.tb-sitenav a::after{content:"";position:absolute;inset:-9px}}'
+    # it goes on past the edge; the line under it does not fade
+    ".tb-sitenav.more{-webkit-mask:linear-gradient(#000,#000) bottom/100% 1px no-repeat,"
+    "linear-gradient(to right,#000 calc(100% - 44px),transparent);"
+    "mask:linear-gradient(#000,#000) bottom/100% 1px no-repeat,"
+    "linear-gradient(to right,#000 calc(100% - 44px),transparent)}"
     # the app page's own tabs repeat these links on the website: the bar alone switches them
     "#tabs::part(nav){display:none}"
+    "#tabs wa-tab-panel::part(base){padding-top:0}"
     "</style>"
 )
 
@@ -203,12 +212,6 @@ FEEDBACK_STYLE = (
     ".tb-fb a{color:var(--text,inherit);font-weight:600;text-underline-offset:3px;"
     "white-space:nowrap}"
     ".tb-fb a:focus-visible{outline:2px solid var(--value,currentColor);outline-offset:2px}"
-    # the check-out has no footer; its two forms are hidden until one of them is filled
-    ".tb-fbfoot{max-width:var(--page-max);margin:-24px auto 0;box-sizing:border-box;"
-    "padding:0 var(--space-page,16px) 40px}"
-    ".tb-fbfoot .tb-fb{border-top:1px solid var(--line);padding-top:16px}"
-    "main[hidden]~main[hidden]~.tb-fbfoot{display:none}"
-    "@media (max-width:1000px){.tb-fbfoot{padding:0 20px 32px}}"
     "@media print{.tb-fb{display:none}}"
     "</style>"
 )
@@ -223,10 +226,25 @@ def with_feedback(html: str, page: str, day: str = "") -> str:
         f'{FEEDBACK_STYLE}<p class="tb-fb">Something unclear or wrong on this page? '
         f'<a href="{href}" target="_blank" rel="noopener">Send feedback</a></p>'
     )
-    if "<footer>" in html:
-        return html.replace("<footer>", f"<footer>{line}", 1)
-    head, end, tail = html.rpartition("</main>")
-    return f'{head}{end}<footer class="tb-fbfoot">{line}</footer>{tail}' if end else html
+    return html.replace("<footer>", f"<footer>{line}", 1)
+
+
+FOOT = '<span id="envText"></span></footer>'
+
+
+def with_foot(html: str, env: str | None, about: str = "", *, account: bool = False) -> str:
+    """`html` with the rest of the line at its foot (D163): the environment, the version and the two
+    links. `about`: what the message is about, "/checkout/<day>". A new tab, as above, but on the
+    account page, where the form is a section of the page itself."""
+    said = (f"{env.capitalize()} · " if env else "") + f"v{__version__}"
+    tab = "" if account else ' target="_blank" rel="noopener"'
+    form = "#feedback" if account else f"/app#feedback{about}"
+    return html.replace(
+        FOOT,
+        f'<span id="envText">{said}</span> · <a href="/privacy"{tab}>Privacy and beta terms</a>'
+        f' · <a href="{form}"{tab}>Send feedback</a></footer>',
+        1,
+    )
 
 
 @cache
@@ -244,7 +262,7 @@ def screen(name: str, base: str = DEMO) -> tuple[str, str]:
     return html, one_script(html)
 
 
-THEME_BUTTON = '<button type="button" class="tb-theme-btn"></button></header>'
+THEME_BUTTON = '<button type="button" class="tb-theme-btn"></button></span></header>'
 
 
 def casing_script() -> str:
@@ -285,7 +303,9 @@ def account_menu(email: str, env: str | None) -> str:
 
 def own_casing(html: str, env: str | None, email: str) -> str:
     """A page under /my/ with the account menu in place of the theme button (D88)."""
-    return html.replace(THEME_BUTTON, account_menu(email, env) + "</header>" + casing_script(), 1)
+    return html.replace(
+        THEME_BUTTON, account_menu(email, env) + "</span></header>" + casing_script(), 1
+    )
 
 
 class Site:
@@ -406,6 +426,7 @@ class Site:
         # account page is the trader's Settings tab; here and not by the script, so that the bar
         # does not push the page down (D151). The script follows a key connected or taken away
         html = html.replace("<!--SITE_NAV-->", site_nav(OWN, "settings", hidden=env is None))
+        html = with_foot(html, env, account=True)
         if env is not None:
             html = html.replace('id="rec" hidden>', 'id="rec">', 1)
         response = Response(html, media_type="text/html; charset=utf-8")
@@ -597,12 +618,16 @@ class Site:
             return self._secure(RedirectResponse(f"/my/{name}/", 308))
         html, script = screen(name, OWN)
         own = self.keys.own(session)
-        html = own_casing(html, own.key_env() if own is not None else None, session.email)
+        env = own.key_env() if own is not None else None
+        html = own_casing(html, env, session.email)
         if name == "dashboard":
             html = with_feedback(html, "session")
         elif name == "checkout":
             asked = request.query_params.get("day")
-            html = with_feedback(html, name, own.checkout_shown(asked) if own is not None else "")
+            day = own.checkout_shown(asked) if own is not None else ""
+            html = with_foot(html, env, "/checkout" + (f"/{day}" if is_day(day) else ""))
+        else:
+            html = with_foot(html, env)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(script)
         return self._secure(response)
@@ -632,6 +657,8 @@ class Site:
                 data = own.plan_state()
             elif name == "sounds":
                 data = own.sounds_state()
+            elif name == "reports":
+                data = {"reports": own.reports()}
             else:
                 status, data = own.checkout_state(request.query_params.get("day"))
             return self._json(data, status)
@@ -887,7 +914,7 @@ DEMO_POST = {
 
 # what the trader's own pages read and send: the demo's without its replay, with the session's
 # markets (the demo records no prices)
-OWN_GET = DEMO_GET | {"sounds"}
+OWN_GET = DEMO_GET | {"sounds", "reports"}
 OWN_POST = (DEMO_POST - {"restart"}) | {"plan/markets", "rules/own", "sounds", "mute"}
 
 # action -> method; PUBLIC actions need no session

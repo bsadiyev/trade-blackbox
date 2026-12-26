@@ -3,42 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trade Blackbox</title>
+<title>Check-out · Trade Blackbox</title>
 <!-- The check-out (stage 10c, D56; mock-ups D1, D2): the facts of the day from the recording, then two
      optional answers of the trader, saved to a local file. It judges nothing. No outside requests. -->
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3CclipPath%20id=%22b%22%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22/%3E%3C/clipPath%3E%3Crect%20x=%223%22%20y=%223%22%20width=%2258%22%20height=%2258%22%20rx=%226%22%20fill=%22%232b2e33%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2254%22%20rx=%224%22%20fill=%22%2318191c%22/%3E%3Crect%20x=%225%22%20y=%225%22%20width=%2254%22%20height=%2222%22%20rx=%224%22%20fill=%22%23ff5f15%22/%3E%3Crect%20x=%225%22%20y=%2223%22%20width=%2254%22%20height=%227%22%20fill=%22%23111111%22/%3E%3Cg%20clip-path=%22url%28%23b%29%22%20fill=%22%23ff5f15%22%3E%3Cpolygon%20points=%22-10,30%20-3,23%201,23%20-6,30%22/%3E%3Cpolygon%20points=%22-2,30%205,23%209,23%202,30%22/%3E%3Cpolygon%20points=%226,30%2013,23%2017,23%2010,30%22/%3E%3Cpolygon%20points=%2214,30%2021,23%2025,23%2018,30%22/%3E%3Cpolygon%20points=%2222,30%2029,23%2033,23%2026,30%22/%3E%3Cpolygon%20points=%2230,30%2037,23%2041,23%2034,30%22/%3E%3Cpolygon%20points=%2238,30%2045,23%2049,23%2042,30%22/%3E%3Cpolygon%20points=%2246,30%2053,23%2057,23%2050,30%22/%3E%3Cpolygon%20points=%2254,30%2061,23%2065,23%2058,30%22/%3E%3C/g%3E%3Ccircle%20cx=%2213%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Ccircle%20cx=%2251%22%20cy=%2240%22%20r=%223%22%20fill=%22%238b9099%22/%3E%3Crect%20x=%2213%22%20y=%2247%22%20width=%2238%22%20height=%224%22%20rx=%221%22%20fill=%22%238b9099%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__webawesome/webawesome.css">
 <link rel="stylesheet" href="__BLACKBOX_ASSETS__theme.css">
 <script src="__BLACKBOX_ASSETS__theme.js"></script>
 <style>
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
-  .tb-dayplan { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; }
+  .tb-dayplan { max-width: var(--page-max); margin: 0 auto; box-sizing: border-box; padding-bottom: 24px; }
   .tb-dayplan[hidden], .tb-dp-banner[hidden] { display: none; }
-  #earlier { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--value); }
+  #earlier { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }  /* in the light theme the page has this color too */
+  #earlier a { white-space: nowrap; }
+  #earlier .day { white-space: nowrap; }
+  .tb-dp-head .tb-crumb { margin: 0 0 6px; font-size: 13px; }
+  .co-facts-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  .co-facts-h .tb-sec { margin: 0; }
+  #days > .tb-cf-h:first-child { margin-top: 18px; }
+  .tb-cf-h { font-weight: 600; color: var(--text-2); }
+  .tb-cf + .tb-cf-h { margin-top: 20px; }
+  .tb-cf-end { margin-top: 10px; }
+  .tb-cf-end .tb-s { color: var(--text-soft); }
+  .tb-scale .tb-steps button[aria-pressed="true"] { background: var(--value-chip); color: var(--value-ink); box-shadow: inset 0 0 0 2px var(--value); }  /* a choice, the same color from 0 to 10 */
+  .co-facts-h a { position: relative; font-size: 13px; }
+  .co-facts-h a::after { content: ""; position: absolute; inset: -12px -8px; }  /* for a finger */
   .tb-scale .tb-steps button { padding: 0; }  /* Web Awesome pads a plain button */
-  .tb-dp-actions a { font-size: 13px; color: var(--text-2); margin-left: auto; }
   #stored b { color: var(--text); }
-  #note::part(form-control-label) { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 8px; }
-  #keptBox .tb-cf + .tb-cf-h { margin-top: 24px; }
+  .co-note { display: grid; gap: 8px; }
+  .co-note label { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  #note { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; padding: 10px 12px; resize: none; field-sizing: content; border-radius: var(--radius-field);
+    border: 1px solid var(--wa-form-control-border-color); background: var(--wa-form-control-background-color); color: var(--text); font: 15px/1.5 var(--font-sans); }
+  #note:focus { outline: 2px solid var(--value); outline-offset: 1px; }
+  .co-note small { font-size: 13px; color: var(--text-2); }
   .msg { font-size: 13px; color: var(--violation); min-height: 18px; }
-  @media (max-width: 1000px) {
-    .tb-dayplan { max-width: none; padding: 24px 20px 40px; }
-    .tb-scale .tb-steps { flex-wrap: wrap; }
-    .tb-anchors { grid-template-rows: none; grid-auto-flow: row; }
+  .co-ask .tb-anchor { font-size: 13px; }
+  @media (hover: hover) { .tb-scale .tb-steps button[aria-pressed="false"]:hover { background: var(--surface-3); color: var(--text); } }
+  .msg:empty { min-height: 0; margin-top: calc(-1 * var(--space-l)); }  /* no gap for nothing; still there for a screen reader */
+  /* the facts on the left, what the trader is asked on the right: as wide as the scale in one line (D163) */
+  .co { display: grid; grid-template-columns: minmax(0, 1fr) 570px; gap: var(--space-l); align-items: start; }
+  .co-ask { display: flex; flex-direction: column; gap: var(--space-l); min-width: 0; }
+  .co-ask .tb-card { container-type: inline-size; }
+  .co-ask .tb-anchors { grid-template-rows: none; grid-auto-flow: row; }
+  .co-ask .tb-scale .tb-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 44px)); }  /* 0 to 5, and 6 to 10 under them */
+  .co-ask .tb-scale .tb-steps button { width: 100%; }  /* narrower on the smallest phones */
+  @container (min-width: 524px) {
+    .co-ask .tb-scale .tb-steps { grid-template-columns: repeat(11, 44px); }
+    .co-ask .tb-anchors { grid-template-rows: repeat(3, auto); grid-auto-flow: column; justify-content: start; column-gap: 16px; }
+    .co-ask .tb-anchor { gap: 6px; }
+  }
+  .co-ask .tb-dp-actions { flex-wrap: wrap; }
+  .tb-dp-head h1 { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; }  /* as on every page */
+  @media (max-width: 1180px) { .co { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1000px) { .tb-dayplan { padding-top: 24px; } }
+  @media (max-width: 640px) {
+    .tb-dayplan { padding-inline: 16px; }  /* as the casing */
+    .tb-dp-head { flex-direction: column; align-items: flex-start; gap: 10px; }
+    .tb-card { padding-inline: 16px; }
+    .tb-dp-actions .tb-note { margin-left: 0; }
   }
 </style>
 </head>
 <body>
-<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></header>
+<header class="tb-casing"><a class="wordmark tb-name" href="../" title="Home">Trade Blackbox</a><span class="tb-rec is-off" id="rec"><i></i><span class="rec-label">…</span></span><span class="tb-casing-end"><span class="tb-clock" id="clock">--:--:-- NY</span><button type="button" class="tb-theme-btn"></button></span></header>
 <div class="tb-stripes is-loading" id="stripes"></div>
 
 <main class="tb-dayplan" id="page" hidden>
-  <div class="tb-dp-head"><div><p class="tb-crumb"><a href="../#reports">Reports</a> › Check-out</p><h1 class="signal-m">Check-out</h1><p>The facts come from the recording; the two answers below them are optional, the same on every day.</p></div><div class="tb-dp-day" id="day"></div></div>
+  <div class="tb-dp-head"><div><p class="tb-crumb"><a href="../#reports">Reports</a> › Check-out</p><h1>Check-out</h1><p>The facts come from the recording; both answers are optional, the same two every day.</p></div><div class="tb-dp-day" id="day"></div></div>
   <div class="tb-dp-banner" id="earlier" role="note" hidden></div>
+  <div class="co">
   <section class="tb-card" aria-label="Facts of the day">
-    <h2 class="tb-sec">Facts of the day · from the recording</h2>
+    <div class="co-facts-h"><h2 class="tb-sec">Facts of the day · from the recording</h2><a id="report" hidden>Open the day report</a></div>
     <div id="days"></div>
   </section>
+  <div class="co-ask">
   <section class="tb-card" aria-label="Irritation">
     <fieldset class="tb-scale is-wide"><legend>Irritation over the day · optional, asked once</legend>
       <div class="tb-steps" id="steps"></div>
@@ -46,15 +84,20 @@
     </fieldset>
   </section>
   <section class="tb-card" aria-label="Keep in mind next session">
-    <wa-input id="note" label="Keep in mind next session · optional, one line" placeholder="One line" hint="It shows in your next day plan." maxlength="200" autocomplete="off"></wa-input>
+    <div class="co-note"><label for="note">Keep in mind next session · optional, one line</label>
+      <textarea id="note" rows="1" maxlength="200" autocomplete="off" aria-describedby="noteHint"></textarea>
+      <small id="noteHint">It appears in your next day plan.</small></div>
   </section>
-  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill size="large">Save</wa-button><span class="tb-note" id="stored" role="status">Stored on this PC, beside the recording.</span><a href="../">Back to the app page</a></div>
+  <div class="tb-dp-actions"><wa-button id="save" variant="neutral" appearance="accent" pill>Save</wa-button><span class="tb-note" id="stored" role="status">Stored on this PC, beside the recording.</span></div>
   <div class="msg" id="msg" role="status"></div>
+  </div>
+  </div>
 </main>
 
 <main class="tb-dayplan" id="none" hidden>
   <section class="tb-card tb-dp-done"><div class="signal-m" style="color:var(--text)" id="noneText"></div><div class="tb-s"><a href="../">Back to the app page</a></div></section>
 </main>
+<footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script>
@@ -66,11 +109,13 @@ const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
 const ANCHORS = [[0, "None."], [2, "Brief annoyance, gone in a minute."], [4, "Noticeable; came back a few times."],
   [6, "Strong; I felt it while deciding."], [8, "Hard to hold; an entry or exit came out of it."], [10, "Lost control: several actions came out of it."]];
 let out = null, irritation = null, busy = false;
+let kept = {irritation: null, note: "", line: ""};  // the answers as they are saved, and what the page says about them
 
+// a length of time in words, "2 min 10 s", as in the report: with colons it reads like a time of day
 function dur(sec) {
   sec = Math.round(sec || 0);
-  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = String(sec % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return [h && `${h} h`, m && `${m} min`, (s || !(h || m)) && `${s} s`].filter(Boolean).join(" ");
 }
 const times = list => list.map(t => `<span class="m">${clockAt(t)}</span>`).join(" · ");
 const row = (name, value, sub) => `<div class="tb-cf-row"><dt>${name}${sub ? `<span class="tb-s">${sub}</span>` : ""}</dt><dd>${value}</dd></div>`;
@@ -99,7 +144,8 @@ function dayFacts(f) {
   const judged = !w || w.ever, out = w && w.outside;
   const note = !judged ? `<p class="tb-cf-note"><b>${esc(w.day)}</b> ${b.count ? "Only an entry after you ended the day counts as a rule break." : "Nothing here counts as a rule break."}</p>`
     : w && w.when ? `<p class="tb-cf-note"><b>${esc(w.head)}</b>${out ? ` The ${out === 1 ? "trade" : `${out} trades`} ${w.where} ${out === 1 ? "is" : "are"} not in the count.` : ""}</p>` : "";
-  const some = (name, list) => !judged && !list.length ? "" : row(name, list.length, times(list));
+  // counted by the alerts: a day they did not run has no "0" either
+  const some = (name, list) => (!judged || !f.alerts_known) && !list.length ? "" : row(name, list.length, times(list));
   const calm = f.urges_calm, over = f.urges_over;  // the presses whose 10 minutes have passed
   const urged = times(f.urges) + (!over ? "" : over === 1 ? (calm ? " · no entry in the 10 min after it" : " · an entry within 10 min") : ` · ${calm} of ${over} without an entry in the next 10 min`);
   // what was kept (D91), before what was broken; a fact only once its occasion arose
@@ -108,7 +154,7 @@ function dayFacts(f) {
     : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("") + '</dl><h3 class="tb-cf-h">Counted</h3>';
   const broken = !f.alerts_known ? unknown : String(b.count);
   const counted = row("Trades", f.trades, esc(f.trades_on))
-    + (!judged && !b.count ? "" : row("Rule breaks", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day."))
+    + (!judged && !b.count ? "" : row("Rule breaks", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day, so entries during a pause or a break are not checked either."))
     + some("Entries during a pause", f.pause_entries) + some("Entries during a break", f.break_entries)
     + row("Urge presses", f.urges.length, urged)
     + row("Without a stop", dur(f.no_stop_sec), esc(f.no_stop_on))
@@ -150,27 +196,42 @@ function steps() {
 async function save() {
   if (busy || !out) return;
   busy = true;
+  const sent = {irritation, note: $("note").value};
   let r;
   try {
     const res = await fetch("../api/checkout/save", {method: "POST", cache: "no-store",
       headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
-      body: JSON.stringify({day: out.day, irritation, note: $("note").value || null})});
+      body: JSON.stringify({day: out.day, irritation: sent.irritation, note: sent.note || null})});
     r = await res.json();
   } catch (e) {
-    r = {ok: false, message: "The program does not answer: is its window still open?"};
+    r = {ok: false, message: out.site ? "The website does not answer. Your answers are still on this page: try again." : "The program does not answer: is its window still open?"};
   }
   busy = false;
-  if (r.ok) saved(r.at_ms);
+  if (r.ok) saved(r.at_ms, sent);
   $("msg").textContent = r.ok ? "" : r.message;
 }
 
 // beside the button, where the eye is after the press; gone again when an answer changes
-function saved(ms) {
-  $("stored").innerHTML = `<b>✓ Saved</b> at <span class="m">${clockAt(ms)}</span>. Saving again replaces the answers.`;
+function saved(ms, answers) {
+  const day = nyDay(ms);
+  kept = {...answers, saved: true, line: `<b>✓ Saved</b> ${day === nyDay(Date.now() + skew) ? "" : `on ${named(day)} `}at <span class="m">${clockAt(ms)}</span> NY. Saving again replaces the answers.`};
+  changed();  // something may have been written while it was saved
 }
 function changed() {
-  $("stored").textContent = "Not saved yet.";
+  const same = irritation === kept.irritation && $("note").value.trim() === kept.note.trim();
+  if (same) $("stored").innerHTML = kept.line; else $("stored").textContent = "Not saved yet.";
+  // quiet while there is nothing new to save; before the first time also an empty check-out can be saved
+  $("save").setAttribute("appearance", same && kept.saved ? "filled" : "accent");
+  grow();
 }
+// the line grows with its text, also in a browser without `field-sizing`
+function grow() {
+  if (window.CSS?.supports("field-sizing", "content")) return;
+  $("note").style.height = "auto";
+  $("note").style.height = `${$("note").scrollHeight + 2}px`;
+}
+const nyDay = ms => new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(new Date(ms));
+const named = d => `<span class="day">${new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {weekday: "short", timeZone: "UTC"})} <span class="m">${esc(d)}</span></span>`;
 
 async function load() {
   const day = new URLSearchParams(location.search).get("day");
@@ -180,7 +241,7 @@ async function load() {
     if (!r.ok) { $("noneText").textContent = data.message; $("none").hidden = false; return; }
     out = data;
   } catch (e) {
-    $("noneText").textContent = "The check-out did not load: open this page from the app page.";
+    $("noneText").textContent = document.querySelector(".tb-sitenav") ? "The check-out did not load. Reload the page." : "The check-out did not load: open this page from the app page.";
     $("none").hidden = false;
     return;
   } finally {
@@ -190,24 +251,30 @@ async function load() {
   $("rec").querySelector(".rec-label").textContent = location.pathname.startsWith("/demo/") ? "DEMO" : out.recording ? "REC" : "OFF";
   if (out.now_ms) skew = out.now_ms - Date.now();  // the website's demo runs on its own clock
   if (out.site) $("stored").textContent = out.stored || "Kept with this demo replay.";
+  kept.line = esc($("stored").textContent);
+  $("report").hidden = !out.report;
+  if (out.report) $("report").href = "../reports/" + encodeURIComponent(out.report);
+  if (!out.site) $("report").target = "_blank";  // as from the list of the reports
   $("day").innerHTML = `${esc(out.weekday)} <span class="m">${esc(out.day)}</span>`;
   // the check-out of an earlier day says so (D102): today's is another one
-  const today = new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(new Date(Date.now() + skew));
+  const today = nyDay(Date.now() + skew);
   $("earlier").hidden = !(out.day < today);
-  const dayMonth = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"});
-  $("earlier").innerHTML = `<span><b>Check-out for an earlier day: ${esc(dayMonth(out.day))}.</b> Today, ${esc(dayMonth(today))}, has its own.</span>`;
+  $("earlier").innerHTML = `<span><b>Check-out for an earlier day, ${named(out.day)}.</b> ${out.today_open ? `<a href="./">Open today's, ${named(today)}</a>` : `Today, ${named(today)}, has its own.`}</span>`;
   irritation = out.saved ? out.saved.irritation : null;
   facts();
   steps();
   if (out.saved) {
-    if (out.saved.note) $("note").setAttribute("value", out.saved.note);
-    saved(out.saved.recv_ms);
+    if (out.saved.note) $("note").value = out.saved.note;
+    saved(out.saved.recv_ms, {irritation, note: $("note").value});
   }
   $("page").hidden = false;
+  grow();
 }
 $("anchors").innerHTML = ANCHORS.map(([n, t]) => `<div class="tb-anchor"><span class="m">${n}</span><span>${esc(t)}</span></div>`).join("");
 $("save").addEventListener("click", save);
 $("note").addEventListener("input", changed);
+// two lines to read it in, still one line that is kept
+$("note").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) e.preventDefault(); });
 let skew = 0;
 setInterval(() => { $("clock").textContent = `${clockAt(Date.now() + skew)} NY`; }, 1000);
 $("clock").textContent = `${clockAt(Date.now())} NY`;

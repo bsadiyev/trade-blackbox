@@ -11,7 +11,19 @@
     for (const a of links) a.removeAttribute("aria-current");
     open.setAttribute("aria-current", "page");
   }
-  // on a phone the bar scrolls: the open page's link is brought into it
-  const here = bar.querySelector("[aria-current]");
-  if (here) bar.scrollLeft += here.getBoundingClientRect().right - bar.getBoundingClientRect().right + 16;
+  // on a phone the bar scrolls: the open page's link is brought into it, and the bar fades where it goes on
+  const fade = () => bar.classList.toggle("more", bar.scrollWidth - bar.clientWidth - bar.scrollLeft > 4);
+  const toCurrent = () => {
+    const here = bar.querySelector("[aria-current]");
+    if (here && bar.scrollWidth > bar.clientWidth) {
+      const row = bar.getBoundingClientRect(), box = here.getBoundingClientRect();
+      if (box.left < row.left + 4) bar.scrollLeft += box.left - row.left - 20;
+      else if (box.right > row.right - 44) bar.scrollLeft += box.right - row.right + 64;
+    }
+    fade();
+  };
+  toCurrent();
+  bar.addEventListener("scroll", fade, {passive: true});
+  new ResizeObserver(fade).observe(bar);  // also when the PC's page shows it
+  globalThis.TbNav = {toCurrent};  // a tab of the page was opened: app.html asks
 })();
