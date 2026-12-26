@@ -6,7 +6,7 @@ loser, a day past its own limit. Afterwards it shows what really happened. It on
 cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.19. The short form is the page
+[runbook.md](runbook.md). Everything here is for version 0.4.20. The short form is the page
 **Guide** of the program and the website: the first steps, the trading day, the signals and common questions.
 
 ## Three ways to start
@@ -152,7 +152,7 @@ in the program and, once a key is connected, on the website.
 
 ### 1. Before: the day plan
 
-![Today's plan: risk per trade, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](images/screen-day-plan.png)
+![Today's plan: the usual risk, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](images/screen-day-plan.png)
 
 1. In the program, press **Start recording** on **Session**: the first start of a trading day opens **Today's plan**.
    If the firm refuses your key, the program says so and starts nothing. On the website recording runs by itself; open
