@@ -196,9 +196,11 @@ class Own:
         view = self._fresh_view()
         if view is None:
             if not self.has_key():
-                raise DemoError(NO_KEY, 503)
+                raise DemoError(NO_KEY, 503, recording=False)
             raise DemoError(
-                "Reading today's recording: the first time each day it takes a moment.", 503
+                "Reading today's recording: the first time each day it takes a moment.",
+                503,
+                recording=self._running(),
             )
         view.pop("written_ms", None)
         return {
@@ -470,6 +472,7 @@ class Own:
             "next_day": next_day.isoformat(),
             "next_start_ms": trading_day_start_ms(next_day),
             "own": True,
+            "now_ms": self._now_ms(),
             "recording": False,  # saved rules apply at once: nothing waits for a restart
         }
 

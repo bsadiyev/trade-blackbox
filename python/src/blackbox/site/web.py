@@ -459,6 +459,8 @@ class Site:
 
     def _demo_error(self, exc: DemoError) -> Response:
         body = {"ok": False, "error": exc.message, "message": exc.message}
+        if exc.recording is not None:
+            body["recording"] = exc.recording
         response = self._json(body, exc.status)
         if exc.retry_after:
             response.headers["Retry-After"] = str(int(exc.retry_after))

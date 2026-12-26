@@ -25,7 +25,7 @@ import threading
 import time
 import webbrowser
 from functools import partial
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -46,7 +46,7 @@ from .config import (
     mask_key,
     mask_token,
 )
-from .dashboard import LiveView, mute_body, session_page
+from .dashboard import LiveView, LocalServer, mute_body, session_page
 from .days import trading_day_start_ms
 from .logfiles import log_file
 from .market_stream import parse_market
@@ -610,6 +610,7 @@ class App:
             "day": day.isoformat(),
             "next_day": next_day.isoformat(),
             "next_start_ms": trading_day_start_ms(next_day),
+            "now_ms": int(time.time() * 1000),
             "recording": self.recorder.state != "idle",
         }
 
@@ -1076,13 +1077,13 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def make_server(app: App, port: int) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+def make_server(app: App, port: int) -> LocalServer:
+    server = LocalServer(("127.0.0.1", port), make_handler(app))
     app.port = server.server_address[1]
     return server
 
 
-def _bind(app: App, first_port: int) -> ThreadingHTTPServer | None:
+def _bind(app: App, first_port: int) -> LocalServer | None:
     for port in range(first_port, first_port + PORT_TRIES):
         try:
             return make_server(app, port)

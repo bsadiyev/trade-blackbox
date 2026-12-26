@@ -1152,8 +1152,9 @@ async function recorder() {
         word = s.site?.demo ? "DEMO" : on ? "REC" : "OFF";
         ahead = s.site?.now_ms ? s.site.now_ms - Date.now() : 0;
       }
-    } catch (e) { word = "NO CONNECTION"; }
-    $("rec").hidden = !word;
+    } catch (e) { /* no answer, as an error is none (D170) */ }
+    if (!word) word = location.pathname.startsWith("/demo/") ? "DEMO" : "NO LINK";
+    $("rec").hidden = false;
     $("rec").classList.toggle("on", on);
     $("rec-text").textContent = word;
   }

@@ -410,6 +410,7 @@ def test_without_a_key_the_screens_say_so_and_take_nothing(own):
     assert state["site"]["own"] and state["site"]["worker"] == "none" and not state["key"]["saved"]
     r = c.get("/my/api/view")
     assert r.status_code == 503 and "API key" in r.json()["error"]
+    assert r.json()["recording"] is False
     assert mypost(c, "press", {"kind": "urge"}).status_code == 409
     assert not list(own["inputs"].glob("*/inbox/*.json"))
 
@@ -424,7 +425,10 @@ def test_the_view_is_the_one_the_worker_wrote_and_asking_keeps_it_written(own):
     view = c.get("/my/api/view").json()
     assert view["day"] == today() and view["plan_page"] and "written_ms" not in view
     write_view(folder, {"day": today(), "now_ms": now, "written_ms": now - 60_000})
-    assert c.get("/my/api/view").status_code == 503  # a worker that stopped writing
+    late = c.get("/my/api/view")  # a worker that stopped writing
+    assert late.status_code == 503
+    state = c.get("/my/api/state").json()["site"]["worker"]
+    assert late.json()["recording"] is (state == "running")  # one answer with Overview (D170)
 
 
 def test_the_accounts_are_asked_off_the_event_loop(own, monkeypatch):

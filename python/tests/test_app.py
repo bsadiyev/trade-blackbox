@@ -677,6 +677,7 @@ def test_app_page_is_in_the_base_style_without_outside_requests(served):
         "/assets/theme.js",
         "/assets/webawesome/webawesome.css",
         "/assets/webawesome/webawesome.js",
+        "/assets/wire.js",
     ]
     for path in loaded:
         assert client.get(path, headers=_cookie(app)).status_code == 200

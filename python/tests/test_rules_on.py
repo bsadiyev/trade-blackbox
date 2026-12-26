@@ -226,7 +226,8 @@ def test_a_day_without_rules_is_recorded_and_not_praised(tmp_path):
     assert account["breaks"] is None and account["chronology"]["counted"]["of"] == 0
     # the alerts did not run: nothing is known, as before
     view = day_view(iter(day(three())), DAY, T0 + 20 * MIN)
-    assert view["rules"]["watch"] is None and view["session"]["signal"]["phrase"] == "In order"
+    assert view["rules"]["watch"] is None
+    assert view["session"]["signal"]["phrase"] == "Your day so far"  # no frame for minutes (D170)
     assert facts(view, [])["watch"] is None
 
 
@@ -236,6 +237,28 @@ def test_without_the_recording_the_day_is_not_said_to_be_recorded():
     sig = signal(view, [], set(), T0 + MIN)
     assert (sig["phrase"], sig["label"]) == ("Your day so far", "Process mode · not recording")
     assert sig["sub"] == ["No rule is on, so nothing counts as a rule break."]
+
+
+@pytest.mark.parametrize("why", [{"stopped": True}, {"account_age_sec": 120}])
+def test_with_rules_on_a_day_nobody_records_is_not_in_order(why):
+    """Recording stopped, or no frame from the firm for 45 s (D170). What was seen stays."""
+    live = {"mode": "live", "recording": False, **why}
+    view = view_of(()) | {"status": live}
+    sig = signal(view, [], set(), T0 + MIN)
+    assert (sig["level"], sig["phrase"]) == ("rec", "Your day so far")
+    assert sig["label"] == "Process mode · not recording"
+    assert sig["sub"] == ["Your rules are not checked while nothing is recorded."]
+    ended = signal(view, [], set(), T0 + MIN, closed_ms=T0)
+    assert ended["phrase"] == "Day ended"
+    broken = {"code": "no_stop", "severity": "violation", "time_ms": T0, "message": "x"}
+    late = {"code": "fast_reentry", "severity": "violation", "time_ms": T0, "message": "too soon"}
+    for alert in (broken | {"code": "stop_widened"}, late):
+        assert signal(view | {"alerts": [alert]}, [], set(), T0 + 1000)["level"] == "violation"
+    pause = {"start_ms": T0, "end_ms": T0 + 5 * MIN, "released_ms": None, "streak": 2}
+    assert signal(view, [pause], set(), T0 + MIN)["level"] == "pause"
+    # a finished day and the replay of the demo are no recorder that stopped
+    for calm in ({"mode": "report", "recording": False}, live | {"replay": True}):
+        assert signal(view | {"status": calm}, [], set(), T0 + MIN)["phrase"] == "In order"
 
 
 def test_a_rule_turned_on_at_noon_counts_from_there(tmp_path):

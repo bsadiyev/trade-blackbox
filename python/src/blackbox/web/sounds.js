@@ -45,16 +45,16 @@ const TbSounds = (() => {
     if (ticker === null) {
       try {
         ticker = new Worker(`${BASE}ticker.js`);
-        ticker.onmessage = (e) => { const f = waits.get(e.data); waits.delete(e.data); if (f) f(); };
+        ticker.onmessage = (e) => { const w = waits.get(e.data); waits.delete(e.data); if (w) w.work(); };
         ticker.onerror = () => {  // no worker here: the page's own timers, slower in the background
           ticker = false;
-          for (const f of waits.values()) setTimeout(f, 1000);
+          for (const w of waits.values()) setTimeout(w.work, Math.max(0, w.at - Date.now()));
           waits.clear();
         };
       } catch (e) { ticker = false; }
     }
     if (!ticker) { setTimeout(work, ms); return; }
-    waits.set(++count, work);
+    waits.set(++count, {work, at: Date.now() + ms});
     ticker.postMessage({id: count, ms});
   }
 
@@ -118,7 +118,10 @@ const TbSounds = (() => {
     return {
       // every view: what was told since the one before, and the cause that repeats
       async update(next) {
-        const told = next.told || [], first = last === null, news = first ? [] : told.filter((x) => x.id > last);
+        const told = next.told || [], first = last === null;
+        // an id is the time of the recorder's clock: set back, it would keep every new alert silent
+        if (told.length && Math.max(...told.map((x) => x.id)) < last - 60000) last = 0;
+        const news = first ? [] : told.filter((x) => x.id > last);
         last = Math.max(last === null ? 0 : last, ...told.map((x) => x.id));
         state = next; seen = Date.now();
         if (!running() && navigator.locks) {

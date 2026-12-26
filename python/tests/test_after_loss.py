@@ -295,7 +295,11 @@ def test_the_page_draws_the_rule_and_takes_it_away_by_itself():
     }}
     return [texts, seen];
     """
-    scripts = [PAGE, function("// ---- today (D102)"), function("function tick(")]
+    scripts = [
+        PAGE + 'const lost = "";\n',
+        function("// ---- today (D102)"),
+        function("function tick("),
+    ]
     (now, late, old), seen = ran(test, *scripts)
     assert f'<span data-since="976000">0:24</span> <small data-gone="1036000">{ALL}' in now
     assert "1\u00a0min" in now and 'data-gone="1036000" hidden>' in late
