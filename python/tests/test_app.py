@@ -116,7 +116,8 @@ class FakeRun:
 
 
 @pytest.fixture
-def served(tmp_path):
+def served(tmp_path, monkeypatch):
+    monkeypatch.setattr(appmod, "key_refused", lambda _environ: False)  # no network
     store = AppStore(tmp_path / "home")
     run = FakeRun()
     app = App(store, Console(), Recorder(store, run=run))
@@ -274,6 +275,32 @@ def test_a_run_the_firm_refused_is_said_until_another_key_is_saved(served):
     assert ended() is None
 
 
+def test_a_refused_key_stops_the_start_before_the_day_plan(served, monkeypatch):
+    app, client, run, tmp_path = served
+    asked = []
+    monkeypatch.setattr(appmod, "key_refused", lambda env: asked.append(env["FP_API_KEY"]) or True)
+    r = _post(app, client, "/api/record/start")
+    assert "FP_API_KEY" in r.json()["message"] and not asked  # no key, nobody to ask
+
+    _setup(app, client, tmp_path)
+    r = _post(app, client, "/api/record/start")
+    assert r.status_code == 409 and r.json()["key_refused"] is True and "need_plan" not in r.json()
+    assert asked == [TEST_KEY] and TEST_KEY not in r.text
+    state = client.get("/api/state", headers=_cookie(app)).json()
+    assert state["recording"]["last_exit"] == 3 and state["recording"]["state"] == "idle"
+
+    # the plan page can be opened by hand: the plan is kept, the start is refused the same way
+    r = _post(app, client, "/api/plan/save", {"rules": {}, "record": True})
+    assert r.status_code == 409 and r.json()["message"].startswith("Day plan saved. Recording did")
+    assert not run.calls and not list((tmp_path / "data").glob("events_*"))
+
+    monkeypatch.setattr(appmod, "key_refused", lambda _env: False)
+    assert _post(app, client, "/api/record/start").json()["ok"] is True
+    assert run.started.wait(5) and app.recorder.last_exit is None
+    monkeypatch.setattr(appmod, "key_refused", lambda _env: pytest.fail("asked while recording"))
+    assert _post(app, client, "/api/record/start").json()["message"] == "already recording"
+
+
 def test_reports_route_serves_only_report_files(served):
     app, client, _, tmp_path = served
     _setup(app, client, tmp_path)
@@ -351,6 +378,35 @@ def test_check_key_reports_status_only(monkeypatch, tmp_path):
         lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(401)), **kw),
     )
     assert check_key(environ) == (False, "key refused by sandbox (HTTP 401)")
+
+
+@pytest.mark.parametrize(
+    ("answer", "refused"),
+    [(200, False), (401, True), (403, True), (404, False), (429, False), (503, False)],
+)
+def test_only_a_refusal_of_the_key_holds_a_start(monkeypatch, tmp_path, answer, refused):
+    real, timeouts = httpx.Client, []
+
+    def client(**kw):
+        timeouts.append(kw["timeout"])
+        return real(transport=httpx.MockTransport(lambda _r: httpx.Response(answer)), **kw)
+
+    monkeypatch.setattr(appmod.httpx, "Client", client)
+    environ = {"FP_ENV": "sandbox", "FP_API_KEY": TEST_KEY, "FP_DATA_DIR": str(tmp_path)}
+    assert appmod.key_refused(environ) is refused
+    assert timeouts == [5.0]
+
+
+def test_a_firm_that_does_not_answer_holds_no_start(monkeypatch, tmp_path):
+    def down(_request):
+        raise httpx.ConnectTimeout("no answer")
+
+    real = httpx.Client
+    monkeypatch.setattr(
+        appmod.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(down), **kw)
+    )
+    environ = {"FP_ENV": "sandbox", "FP_API_KEY": TEST_KEY, "FP_DATA_DIR": str(tmp_path)}
+    assert appmod.key_refused(environ) is False
 
 
 def test_import_from_dotenv_takes_settings_without_echoing_them(served, monkeypatch):

@@ -348,7 +348,8 @@ python -m blackbox app
 - Telegram (Settings, Notifications): use the bot you already have (or create one with @BotFather) and paste its token, save, send `/start` to the bot, press "Find chats",
   pick "Use as mine" (and "Use as second recipient" if you use one), save, "Send a test message".
 - Then: "Start recording" and "Stop" (Stop works like Ctrl+C: the day is rebuilt and the summary is sent),
-  "Open the session screen", day reports on the Reports tab. The settings cards cannot change while recording.
+  "Open the session screen", day reports on the Reports tab. Each start first asks the firm whether it accepts the key
+  (D167): a refused key starts nothing, no answer within a few seconds does not hold the start. The settings cards cannot change while recording.
 - "Process mode" on the Session tab: on, the session screen puts a big focus on your state and shows the day result small;
   off, the day result large. It applies at once, also while recording.
 - "Hide account numbers" beside it: on, the screens, messages and new reports say `Account 1` instead of

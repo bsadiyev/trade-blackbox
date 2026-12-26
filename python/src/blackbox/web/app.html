@@ -1151,12 +1151,14 @@ $("clearTg").addEventListener("click", async () => {
 });
 
 $("startBtn").addEventListener("click", async () => {
+  say($("recMsg"), true, "Checking the key with the firm…");
   const r = await post("api/record/start");
   if (r.need_plan) {  // the first start of a trading day opens the day plan (stage 10b)
     location.href = "plan/";
     return;
   }
-  say($("recMsg"), r.ok, r.ok ? "Recording started." : r.message);
+  // a refused key is said by the line above, which stays until another key is saved
+  say($("recMsg"), r.ok, r.ok ? "Recording started." : r.key_refused ? "" : r.message);
   runSaid = r.ok;
   refresh();
 });

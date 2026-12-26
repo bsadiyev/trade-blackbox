@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — Program: the key is checked before recording starts
+- **Start recording** first asks the firm whether it accepts the key (D167). A refused key starts nothing and asks for no day
+  plan: the Session tab says at once that the firm refused the key and that a new one goes into Settings. The plan came
+  first, and the refusal only after it.
+- The same holds for the start from the plan page; the plan is kept.
+- A firm that does not answer within a few seconds holds up nothing: recording starts and connects when it can, as before.
+
 ### 2026-12-26 — The day plan says until when it holds
 - Plan: the line under the title says when the trading day ends, by the trader's own clock: "This plan ends with the trading
   day, Sat, Dec 26 at 10:00 your time." (D166). It names the first time the plan was saved and the last change; it had only

@@ -189,6 +189,9 @@ def _run_record(markets: list[str], environ: dict, alerts_path: Path, stop, soun
 
 # The only calls the app makes to the firm: both GET, both read-only (D43, D44).
 FIRM_PATHS = ("/accounts", "/markets")
+START_CHECK_SEC = 5.0  # a start does not wait longer for a firm that does not answer
+KEY_REFUSED_EXIT = 3  # how `record` ends when the firm refuses the key
+NOT_STARTED = "Recording did not start: the firm refused the key. Put a new one in Settings."
 
 
 def _firm_get(
@@ -232,6 +235,13 @@ def check_key(environ: dict[str, str]) -> tuple[bool, str]:
     if resp.status_code == 200:
         return True, f"key accepted by {env} (HTTP 200)"
     return False, _refused(env, resp)
+
+
+def key_refused(environ: dict[str, str]) -> bool:
+    """Whether the firm refuses the stored key, asked before a recording starts (D167). No answer,
+    or any other answer, is not a refusal: the recorder starts and connects when it can."""
+    resp, _, _ = _firm_get(environ, "/accounts", timeout=START_CHECK_SEC)
+    return resp is not None and resp.status_code in (401, 403)
 
 
 def list_markets(environ: dict[str, str]) -> tuple[bool, Any]:
@@ -711,6 +721,18 @@ class App:
             return None
         return {**found, "reason": reason(found), "consequence": consequence(rule["action"])}
 
+    def _refused_start(self) -> bool:
+        """Ask the firm about the key before a start: a refused one would end the run seconds
+        later, after the trader has made a day plan for it. Kept as the end of a run, so the page
+        says why recording is off until another key is saved."""
+        if self.recorder.state != "idle" or self.store.problems():
+            return False  # `start` gives the reason
+        if not key_refused(self.store.environ()):
+            return False
+        self.recorder.last_exit = KEY_REFUSED_EXIT
+        print("recording not started: the firm refused the key", flush=True)
+        return True
+
     def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from .alerts.plan import check, save
 
@@ -726,6 +748,8 @@ class App:
         if self.recorder.state != "idle":
             message += " It applies within a second."
         if body.get("record"):
+            if self._refused_start():
+                return 409, {"ok": False, "message": f"{message} {NOT_STARTED}"}
             reason = self.recorder.start()
             if reason is not None:
                 return 409, {"ok": False, "message": f"{message} Not started: {reason}"}
@@ -815,6 +839,8 @@ class App:
             ok, msg = self.save_setup(body)
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route == "/api/record/start":
+            if self._refused_start():
+                return 409, {"ok": False, "key_refused": True, "message": NOT_STARTED}
             plan_first = self.store.settings().day_plan and not self.store.problems()
             if plan_first and self.recorder.state == "idle":
                 day, plan, _ = self._plan_now()
