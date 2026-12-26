@@ -142,8 +142,8 @@ NAV = (
 )
 NAV_STYLE = (
     "<style>"
-    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;padding:8px var(--space-page,16px);"
-    "overflow-x:auto;"
+    ".tb-sitenav{display:flex;align-items:center;gap:4px 18px;"
+    "padding:8px var(--space-casing,var(--space-page,16px));overflow-x:auto;"
     "white-space:nowrap;border-bottom:1px solid var(--line,rgba(127,127,127,.3));"
     "font:600 14px/1.4 var(--font-sans,var(--sans,system-ui,sans-serif));scrollbar-width:none}"
     ".tb-sitenav a{color:var(--text-2,var(--dim,inherit));text-decoration:none;padding:2px 0;"

@@ -16,7 +16,9 @@ from test_rebuild import T0, fill, stop_order, tick
 from blackbox.dashboard import PLACEHOLDER, LiveView, LogTail, make_server, page, write_report
 from blackbox.days import trading_day
 from blackbox.rebuild import read_log
-from blackbox.reports import META, report_names, with_days
+from blackbox.reports import CASING, META, report_names, with_days
+from blackbox.site.demo import MARK
+from blackbox.site.web import NAV_STYLE
 from blackbox.view import day_view
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -139,6 +141,32 @@ def test_served_report_links_the_days_beside_it(tmp_path, html):
     first = with_days(html, names[0], names)
     assert "←" not in first and "Thu 17 Dec →" in first
     assert with_days("<p>other</p>", names[0], names) == "<p>other</p>"
+
+
+def test_the_header_of_every_page_stands_over_the_session_screen_cards():
+    """The name, the menu and the strips under them have one left edge (D162), so nothing moves
+    from page to page; a report written before gets it when it is served."""
+    root = resources.files("blackbox")
+    theme = root.joinpath("web/theme.css").read_text("utf-8")
+    report = root.joinpath("web/dashboard.html").read_text("utf-8")
+    session = root.joinpath("web/session.html").read_text("utf-8")
+    assert ".page { max-width: 1440px;" in session and "--space-page: 56px;" in theme
+    edge = "max({0}, calc((100% - 1440px) / 2 + {0}))"
+    assert f"--space-casing: {edge.format('var(--space-page)')};" in theme
+    assert f"--space-casing: {edge.format('56px')};" in report
+    for css, name, up in (
+        (theme, ".tb-casing", 11),
+        (theme, ".tb-strip", 10),
+        (report, ".casing", 11),
+    ):
+        rule = css.split(f"\n{name} {{" if css is theme else f"\n  {name} {{")[1].split("}")[0]
+        assert f"padding: {up}px var(--space-casing)" in rule, name
+    assert "padding:8px var(--space-casing," in NAV_STYLE and "var(--space-casing)" in MARK
+
+    name, old = "report_2026-12-17.html", "<head><style></style></head>" + OLD_REPORT
+    assert with_days(old, name, [name]).count(CASING) == 1
+    assert edge.format("56px").replace(", ", ",") in CASING
+    assert CASING not in with_days(page({"day": "2026-12-17"}), name, [name])
 
 
 def test_only_a_served_report_asks_for_the_state_of_the_recorder():
