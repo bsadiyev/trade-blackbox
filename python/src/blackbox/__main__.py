@@ -785,10 +785,13 @@ def _users(args: argparse.Namespace) -> int:
         print(f"no accounts here: {cfg.db_path} does not exist", file=sys.stderr)
         return 2
     quiet = lambda _msg: None  # noqa: E731
-    users = Users(
-        accounts_of(cfg, background=False, status=quiet),
-        SupervisorClient(cfg.supervisor) if cfg.keys else None,
-    )
+    try:
+        accounts = accounts_of(cfg, background=False, status=quiet)
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    # asked also with keys off: one connected before is still recorded
+    users = Users(accounts, SupervisorClient(cfg.supervisor), keys_on=bool(cfg.keys), home=cfg.home)
     try:
         if args.action == "list":
             print(users.table())

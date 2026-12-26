@@ -248,7 +248,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `web/theme.js`, loaded in the head of every screen, holds the light / dark switch (`.tb-theme-btn`): the choice is
   in `localStorage` (`bb-theme`), and without one the page keeps the theme of its markup. The day report cannot load
   it, so `web/dashboard.html` holds a copy of the header's styles and of the switch: change both together.
-- The sides of the header are one value, `--space-casing` (D162): the edges of the session screen's cards in a window wider
+- The sides of the header are one value, `--space-casing` (D163): the edges of the session screen's cards in a window wider
   than 1440 px, 56 px below that. `.tb-casing`, `.tb-strip`, the website's menu and the demo's line over the report use it;
   the content of a page uses `--space-page`. `reports.py` adds it to a report written before, when it is served.
 

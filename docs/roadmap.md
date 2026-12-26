@@ -239,15 +239,16 @@ Provider and model are decided at that stage.
 
 Alerts warn; the trader still decides. A lockout acts directly: after a daily limit or a day closed for rule breaks,
 the account stops accepting new trades. The firm offers it as Trader Lockout (`POST /v1/trader-lockout`, the same as
-Settings > Trading on its website). It is documented by the firm ([api-notes.md](api-notes.md)) and not yet seen in
-recorded frames.
+Settings > Trading on its website). What the firm documents of it and what a study on the sandbox showed on 2026-12-26
+is in [api-notes.md](api-notes.md).
 
 - **Where it belongs**: a required part of the Strict mode, an option in the other two. Until it is built, Strict
   works without it, and a week that is already running ends without it.
 - **When**: after the stages above have proven themselves with traders in an active beta. It is the first part of the
   tool that acts on an account, so everything it relies on has to be right first.
-- **First, study it on the sandbox**: a lockout the trader turns on by hand, recorded from its start to its end, on a
-  flat account, with an open position and with a working order. The read-only key is enough to record it.
+- **Studied on the sandbox** (2026-12-26): lockouts turned on by hand, recorded from start to end with the read-only
+  key, on a flat account, with an open position and with a working order. The account stream says at once until when the
+  account is locked, and says by itself when it is open again.
 - **A step without leaving read-only**: at "Day over" a link to the firm's own lockout setting, so the trader turns it
   on in one click; the tool reads whether the account is locked and until when.
 - **The lockout by the tool**: a lockout needs a key with trading permission, so it leaves the read-only boundary of
@@ -256,14 +257,15 @@ recorded frames.
   the lockout is on; without it the tool stays read-only.
 - **Orders and positions**: on a locked account the trader can close nothing by hand, move no stop and cancel no
   order. So the account has to be flat first: working orders are canceled and open positions closed at the market
-  price, and only then is it locked. The firm does all of it in the one lockout request (`close_trades_first`).
-  Whether that is enough is part of the study. The tool opens no trades, also with such a key.
+  price, and only then is it locked. The firm does all of it in the one lockout request (`close_trades_first`). In the
+  study it canceled the stop and the take profit, closed the position and locked the account in less than a second.
+  Still to be seen: that it also cancels a working entry order. The tool opens no trades, also with such a key.
 - **A short lockout after losses in a row**: for 15 minutes, the shortest of the durations the firm lists, instead of
   the rest of the day. A part of Strict, an option in Steady. The countdown after losses in a row reminds, and the
   trader can still enter; a lockout holds until its time is up. After how many losses it starts, the trader sets
   beforehand. It needs the same key and the same study as the lockout after a limit, so it comes with it, not before.
-  The study then also covers a resting entry order, which can still fill on a locked account, and a position that is
-  open when the lockout starts.
+  What is left open at its start stays live, as the study showed: a resting entry order fills on a locked account, and
+  the stop of a position works, but the trader can neither move nor close anything until the end.
 - **Agreed in advance**: neither the trader nor the firm's support can lift a lockout early. The trader says outside a
   session which rules start it, that open trades are closed for it and how long it lasts, and the choice follows the
   mode. Only complete data starts it: a gap in the recording never does.

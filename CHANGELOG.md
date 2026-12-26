@@ -8,11 +8,45 @@ Every entry carries the date the change was made.
 
 ### 2026-12-26 — The header stands over the cards on a wide screen
 - On every page of the website and of the Windows program, in a window wider than 1440 px, the name, the menu, the strip under
-  them and the clock stand over the edges of the session screen's cards, no longer at the edges of the window (D162). They
+  them and the clock stand over the edges of the session screen's cards, no longer at the edges of the window (D163). They
   keep their place from page to page; on the pages with a narrower column the header is wider than the cards.
 - The menu over the day report has the same left edge as on the other pages in every window from 761 px on. A report written
   before gets the header in this place when the website or the program shows it; the file on the disk stays as it is.
 - In a narrower window and on a phone the header is as before.
+
+### 2026-12-26 — What a Trader Lockout does, seen on the sandbox
+- `docs/api-notes.md`: six lockouts turned on by hand and recorded. What the account stream sends at the start and at the
+  end, what becomes of a stop, of a working entry order and of a position the firm closes first, and what is not seen yet.
+  Open question 16 is down to two points.
+- `docs/roadmap.md`, "Account lockout": the study on the sandbox is done. The program does not change.
+
+### 2026-12-26 — Recording, the website and the updates hold when something fails around them
+- Recorder: a server that closes every connection after its first message is asked again with growing pauses. A trading day
+  that is closed and compressed is not opened again when the PC clock goes back over midnight. A recording of many days
+  keeps in memory only the trades of the current day and the open ones.
+- An API key with a space or a character no key has is refused with a message that does not show it. Errors of the network
+  libraries reach the log and the console without the key, and the address of the PC program's page with its access token
+  is printed to the terminal only, not to the console on the page.
+- Alerts: the alert file of a day goes on when a late event of that day comes after midnight, in place of starting anew. A
+  limit that is not a finite number is refused. An unreadable line in the alert file of the day before no longer ends "the
+  day after violations", and an impossible path of a sound file is a wrong setting like any other.
+- Trades: the live view keeps a trade held over midnight in the table of its day when it closes. A fill of size zero
+  changes nothing. Fills read by REST count whether the firm serves them with `/v1` or without.
+- Settings files are written through a temporary file of their own name each, so two writers cannot mix (`files.py`).
+- `blackbox dashboard` sends the same protective headers as the PC program. `blackbox anonymize` takes only a log that
+  says it is from the sandbox.
+- Website: an account number is given once and never again. The second step can be turned on by one request only, wrong
+  codes are counted for each account, and a blocked account gets no mail links. A key is connected or removed by one
+  request at a time, and one whose answer was lost is dropped. The last free places are kept for invited traders (D162).
+  At most four passwords are checked at once; more wait, then get "busy". The site does not start without its
+  `secret.key` when accounts need it.
+- Supervisor: a very long line of a worker is cut and the reading goes on, a worker that does not stop over its memory
+  limit is killed, and a move to a new release waits for a key that is being changed.
+- `blackbox users` asks the supervisor also when connecting keys is turned off, and deletes what the demo kept of a
+  deleted account.
+- Updates: `docker/update.sh` tells the supervisor of the release also after its container was replaced. A release that
+  was copied in part is copied again, and two installs of a release at once run one after the other. Both update scripts
+  fetch the branches and the tags, and `server/update.sh` looks at the open trades of the website's traders too.
 
 ### 2026-12-26 — A day is judged only by the rules that are on
 - With no rule on, the session screen says "Recording your day" in place of "In order", and there is no "Trades within your

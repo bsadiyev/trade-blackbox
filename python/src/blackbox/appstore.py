@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .config import ConfigError, default_data_dir, load_config, load_telegram_config
+from .files import write_whole
 from .market_stream import parse_market
 
 SETTINGS_FILE = "settings.json"
@@ -152,11 +153,7 @@ class AppSettings:
 def _write_private(path: Path, text: str) -> None:
     """Write via a temporary file, then replace: a crash never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    write_whole(path, text, 0o600)
 
 
 class AppStore:

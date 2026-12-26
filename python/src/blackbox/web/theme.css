@@ -138,7 +138,7 @@
   --space-card: 22px;
   --space-signal: 32px;
   --space-page: 56px;
-  /* the sides of the header on every page: over the edge of the session screen's cards, 1440px wide (D162) */
+  /* the sides of the header on every page: over the edge of the session screen's cards, 1440px wide (D163) */
   --space-casing: max(var(--space-page), calc((100% - 1440px) / 2 + var(--space-page)));
   --page-max: 1100px;  /* the content of every page but the session screen (D88) */
   --radius-casing-chip: 3px;

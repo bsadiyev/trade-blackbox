@@ -37,7 +37,7 @@ from dotenv import dotenv_values, find_dotenv
 from . import __version__
 from .accounts import accounts_hidden, set_display
 from .appstore import AppSettings, AppStore, SecretError, app_home, protection_name
-from .assets import PREFIX, asset
+from .assets import CSP, PREFIX, asset
 from .config import (
     ENVIRONMENTS,
     ConfigError,
@@ -62,13 +62,6 @@ MAX_BODY = 64 * 1024
 
 # 'self' for scripts and styles: the vendored Web Awesome files and the theme under /assets/ (D52).
 # connect-src 'self' also covers the icon files Web Awesome fetches.
-CSP = (
-    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-    "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
-    "form-action 'none'"
-)
-
-
 # --------------------------------------------------------------------------- console capture
 
 
@@ -215,7 +208,7 @@ def _firm_get(
             resp = client.get(base + path, params=params)
             if resp.status_code == 404 and base.endswith("/v1"):  # api-notes, open question 1
                 resp = client.get(base[: -len("/v1")] + path, params=params)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
         return None, cfg.env, f"no answer from {cfg.env} ({type(exc).__name__})"
     return resp, cfg.env, ""
 
@@ -426,7 +419,10 @@ class App:
         env = str(body.get("env", old.env)).strip().lower()
         if env not in ENVIRONMENTS:
             return False, f"environment must be one of {', '.join(ENVIRONMENTS)}"
-        markets = [m.strip() for m in body.get("markets", old.markets) if str(m).strip()]
+        given = body.get("markets", old.markets)
+        if not isinstance(given, list) or not all(isinstance(m, str) for m in given):
+            return False, "markets must be a list of provider:SYMBOL"
+        markets = [m.strip() for m in given if m.strip()]
         for text in markets:
             try:
                 parse_market(text)
@@ -1073,7 +1069,8 @@ def run_app(port: int = APP_PORT, open_browser: bool = True) -> int:
         return 0
 
     console = Console()
-    sys.stdout = _Tee(sys.stdout, console)
+    terminal = sys.stdout
+    sys.stdout = _Tee(terminal, console)
     sys.stderr = _Tee(sys.stderr, console)
     app = App(store, console)
     server = _bind(app, port)
@@ -1087,7 +1084,8 @@ def run_app(port: int = APP_PORT, open_browser: bool = True) -> int:
     _write_private(url_file, start_url + "\n")
     print(f"Trade Blackbox {__version__}: read-only recorder and behavior alerts.")
     print(f"settings: {store.home}")
-    print(f"page: {start_url}")
+    if terminal is not None:  # past the console of the page: its lines are copied into reports
+        print(f"page: {start_url}", file=terminal, flush=True)
     print("Keep this window open while you trade. Close the app from its page, or press Ctrl+C.")
     threading.Thread(target=server.serve_forever, name="app-server", daemon=True).start()
     if open_browser:

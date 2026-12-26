@@ -44,6 +44,7 @@ MODULES = (
     "blackbox.dashboard",
     "blackbox.days",
     "blackbox.inbox",
+    "blackbox.files",
     "blackbox.logfiles",
     "blackbox.market_stream",
     "blackbox.market_volume",

@@ -121,6 +121,7 @@ class LiveAlerts:
         self.day_plan_told: bool | None = None
         self.day = trading_day(self.clock()).isoformat()
         self._files: dict[str, TextIO] = {}
+        self._begun: set[str] = set()  # days whose file this run has written from the start
 
     def _begin(self, settings: Settings, versions: Iterable[tuple[int, Settings]] = ()) -> None:
         """A session that starts with `settings`; `versions` take effect later in the day."""
@@ -390,6 +391,7 @@ class LiveAlerts:
         for fh in self._files.values():
             fh.close()
         self._files.clear()
+        self._begun.clear()
         self.settings = settings
         self.lock_record = lock_record
         self._begin(settings)
@@ -545,17 +547,22 @@ class LiveAlerts:
         return True
 
     def _file(self, day: str) -> TextIO:
-        """First use in this run rewrites the file: the catch-up replays the day from its start."""
+        """First use in this run rewrites the file: the catch-up replays the day from its start.
+        A day that comes again (a late row after midnight) goes on where it was."""
         fh = self._files.get(day)
         if fh is None:
             for old in self._files.values():
                 old.close()
             self._files.clear()
             self.data_dir.mkdir(parents=True, exist_ok=True)
-            fh = open(self.data_dir / f"alerts_{day}.jsonl", "w", encoding="utf-8", newline="\n")
-            fh.write(json.dumps(self.file_settings.config_record(), ensure_ascii=False) + "\n")
-            fh.flush()
+            path = self.data_dir / f"alerts_{day}.jsonl"
+            begun = day in self._begun
+            fh = open(path, "a" if begun else "w", encoding="utf-8", newline="\n")
             self._files[day] = fh
+            if not begun:
+                self._begun.add(day)
+                fh.write(json.dumps(self.file_settings.config_record(), ensure_ascii=False) + "\n")
+                fh.flush()
         return fh
 
     def _fail(self, exc: Exception) -> None:
@@ -845,7 +852,7 @@ def _trade_limits(rules: dict[str, dict]) -> dict[str, float | None]:
 def read_alert_rows(path: Path) -> list[dict] | None:
     """The lines of one day's alert file; None when there is no file (alerts did not run)."""
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             lines = fh.readlines()
     except FileNotFoundError:
         return None

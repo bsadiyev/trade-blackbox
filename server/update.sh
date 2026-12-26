@@ -28,7 +28,20 @@ if [[ $FORCE -eq 0 ]] && systemctl is-active --quiet blackbox.service; then
     fi
 fi
 
-(cd "$APP/src" && git fetch --quiet --tags origin)
+# the traders of the website: install.sh restarts the supervisor, and with it their recording
+if [[ $FORCE -eq 0 ]] && systemctl is-active --quiet blackbox-supervisor.service; then
+    for folder in /var/lib/blackbox/traders/*/; do
+        [[ -d "$folder" ]] || continue
+        if ! FP_DATA_DIR="$folder" "$APP/venv/bin/blackbox" status | grep -qx 'open trades: 0'; then
+            echo "trader $(basename "$folder") has an open trade: update when it is closed, or add --force" >&2
+            echo "(that trade is then flagged)" >&2
+            exit 1
+        fi
+    done
+fi
+
+(cd "$APP/src" && git fetch --quiet origin)
+(cd "$APP/src" && git fetch --quiet --tags origin)  # twice: before git 1.9, --tags alone fetches only the tags
 (cd "$APP/src" && git -c advice.detachedHead=false checkout --quiet --detach "$REF")
 echo "== code at $(cd "$APP/src" && git describe --tags --always)"
 "$APP/src/server/install.sh"  # restarts the website too, when it is installed

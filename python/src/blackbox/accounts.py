@@ -18,6 +18,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .files import write_whole
 from .logfiles import log_file
 
 META = "accounts"  # repeated by the recorder at the top of each new day's file
@@ -256,9 +257,7 @@ def set_display(data_dir: Path, key: str, on: bool) -> None:
     except (OSError, ValueError):
         saved = {}
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({**(saved if isinstance(saved, dict) else {}), key: on}), "utf-8")
-    tmp.replace(path)
+    write_whole(path, json.dumps({**(saved if isinstance(saved, dict) else {}), key: on}))
 
 
 def without_digits(lines: Iterable[str]) -> list[str]:

@@ -10,7 +10,9 @@ It never shows a key, a password, a code or a trader's trades.
 
 from __future__ import annotations
 
+import shutil
 import time
+from pathlib import Path
 from typing import Any
 
 from .accounts import Accounts
@@ -26,10 +28,21 @@ def _day(ms: int | None) -> str:
 
 
 class Users:
-    def __init__(self, accounts: Accounts, supervisor: SupervisorClient | None) -> None:
+    def __init__(
+        self,
+        accounts: Accounts,
+        supervisor: SupervisorClient | None,
+        *,
+        keys_on: bool = True,
+        home: Path | None = None,
+    ) -> None:
+        """`keys_on`: the site takes keys, so a supervisor should answer. `home`: the site's folder,
+        with what an account's demo keeps."""
         self.accounts = accounts
         self.store = accounts.store
         self.supervisor = supervisor
+        self.keys_on = keys_on
+        self.home = home
 
     def _user(self, user_id: int) -> Any:
         row = self.store.one("SELECT * FROM users WHERE id = ?", user_id)
@@ -44,7 +57,11 @@ class Users:
             try:
                 answer = self.supervisor.ask({"op": "drop", "uid": user_id})
             except SupervisorDown:
-                raise UsersError("the supervisor does not answer: nothing was changed") from None
+                if self.keys_on or had:
+                    raise UsersError(
+                        "the supervisor does not answer: nothing was changed"
+                    ) from None
+                return False  # keys are off and this account has none: there is no supervisor
             if not answer.get("ok"):
                 raise UsersError("the supervisor refused to drop the key: nothing was changed")
             had = had or bool(answer.get("had"))
@@ -101,7 +118,7 @@ class Users:
         keys = sum(1 for r in rows if r["state"].startswith("key"))
         waiting = sum(1 for r in rows if r["state"].startswith("waiting"))
         places = ""
-        if self.supervisor is not None:
+        if self.supervisor is not None and self.keys_on:
             try:
                 ping = self.supervisor.ask({"op": "ping"})
                 if "max" in ping:
@@ -162,6 +179,8 @@ class Users:
             db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
             db.execute("DELETE FROM tickets WHERE user_id = ?", (user_id,))
             db.execute("DELETE FROM waitlist WHERE user_id = ?", (user_id,))
+            db.execute("DELETE FROM links WHERE user_id = ?", (user_id,))
+            db.execute("DELETE FROM api_keys WHERE user_id = ?", (user_id,))  # one just connected
         return f"account {user_id} blocked" + ("; its key was dropped" if had else "")
 
     def unblock(self, user_id: int) -> str:
@@ -208,6 +227,8 @@ class Users:
         self._drop_key(user_id)
         with self.store.tx() as db:
             db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        if self.home is not None:
+            shutil.rmtree(self.home / "users" / str(int(user_id)), ignore_errors=True)
         self.accounts.mail.send(
             u["email"],
             "Your Trade Blackbox account is deleted",

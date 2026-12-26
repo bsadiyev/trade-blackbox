@@ -52,6 +52,7 @@ from ..alerts.params import SettingsError
 from ..alerts.settings import Settings
 from ..dashboard import report_html
 from ..days import trading_day_start_ms
+from ..files import write_whole
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
 from ..rebuild import read_log
 from ..reports import with_days
@@ -347,10 +348,7 @@ class Demo:
         if set(body) != {"process_mode"} or not isinstance(mode, bool):
             return 400, {"ok": False, "message": "process_mode: true or false"}
         with self.lock:
-            path = self.settings_dir / DISPLAY_FILE
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(json.dumps({"process_mode": mode}), encoding="utf-8")
-            tmp.replace(path)
+            write_whole(self.settings_dir / DISPLAY_FILE, json.dumps({"process_mode": mode}))
         return 200, {"ok": True, "message": f"process mode {'on' if mode else 'off'}"}
 
     @property

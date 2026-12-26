@@ -21,13 +21,13 @@ Beside each market stands what was traded in it in 24 hours, `day_volume_usd` (D
 from __future__ import annotations
 
 import json
-import os
 import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from .days import trading_day
+from .files import write_whole
 from .market_stream import parse_market
 
 MAX_MARKETS = 3
@@ -196,10 +196,8 @@ def _save_markets(
 ) -> None:
     rows = [{**m, "day_volume_usd": volumes.get(m["market"])} for m in markets]
     path = Path(data_dir) / MARKETS_FILE
-    tmp = path.with_name(path.name + ".tmp")
     text = json.dumps({"recv_ms": recv_ms, "volume_ms": volume_ms, "markets": rows})
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    write_whole(path, text)
 
 
 def _saved_markets(data_dir: Path) -> dict[str, Any]:

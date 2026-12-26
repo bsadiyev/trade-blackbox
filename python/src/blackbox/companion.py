@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .days import trading_day
-from .inbox import DISPLAY_FILE, drain, watched, write_view
+from .inbox import DISPLAY_FILE, drain, pending, watched, write_view
 
 if TYPE_CHECKING:
     from .alerts.sound import Sound
@@ -71,9 +71,16 @@ class Companion:
     async def step(self) -> None:
         now = self.clock()
         today = trading_day(int(now * 1000)).isoformat()
-        changed = drain(
-            self.inputs_dir, self.data_dir, today=today, status=self.status, mute=self._mute
-        )
+        changed: set[str] = set()
+        if pending(self.inputs_dir):  # in a thread: a press reads the day's log
+            changed = await asyncio.to_thread(
+                drain,
+                self.inputs_dir,
+                self.data_dir,
+                today=today,
+                status=self.status,
+                mute=self._mute,
+            )
         if "rules" in changed:
             self.reload_rules()
         if self.live is not None and self.live_day != today:

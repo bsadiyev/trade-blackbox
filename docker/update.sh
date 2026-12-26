@@ -63,6 +63,8 @@ taken="$(getent passwd | awk -F: '$3 >= 300000 && $3 < 400000 && n < 3 { printf 
 
 # the supervisor's settings before the code moves, to see whether the new ones replace its container (D83)
 conf_old="$(compose config --hash supervisor 2>/dev/null | awk '{ print $2 }' || true)"
+# twice: before version 1.9, --tags alone fetches nothing but the tags
+code_git fetch --quiet origin
 code_git fetch --quiet --tags origin
 code_git -c advice.detachedHead=false checkout --quiet --detach "$REF"
 echo "== code at $(code_git describe --tags --always)"
@@ -102,9 +104,20 @@ fi
 echo "== start"
 compose up -d --remove-orphans
 compose run --rm --no-deps release  # the new code is the current release, whatever `up` did with it
-if [[ -n "$running" && $replaced -eq 0 ]]; then
+if [[ -n "$running" ]]; then
     echo "== move to the new release"
-    if [[ $NOW -eq 1 ]]; then answer="$(ctl '{"op": "upgrade", "now": true}')"; else answer="$(ctl '{"op": "upgrade"}')"; fi
+    # a container just replaced may have started with the release before: it is told too, once it answers
+    request='{"op": "upgrade"}'
+    if [[ $NOW -eq 1 ]]; then request='{"op": "upgrade", "now": true}'; fi
+    tries=1
+    if [[ $replaced -eq 1 ]]; then tries=30; fi
+    answer=""
+    while [[ $tries -gt 0 ]]; do
+        answer="$(ctl "$request" 2>/dev/null || true)"
+        if grep -q '"ok": true' <<<"$answer"; then break; fi
+        tries=$((tries - 1))
+        if [[ $tries -gt 0 ]]; then sleep 2; fi
+    done
     echo "   $answer"
     grep -q '"ok": true' <<<"$answer" || { echo "the supervisor did not take the release" >&2; exit 1; }
 fi

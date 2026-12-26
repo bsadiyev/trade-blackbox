@@ -16,6 +16,12 @@ from importlib import resources
 from .alerts.signals import SOUNDS
 
 PREFIX = "/assets/"
+# what a page of the local servers may load: its own files only
+CSP = (
+    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'none'"
+)
 VENDOR = "web/vendor/webawesome"
 THEME = "web/theme.css"
 THEME_JS = "web/theme.js"  # the light / dark switch (D59)

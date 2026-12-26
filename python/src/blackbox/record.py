@@ -103,6 +103,18 @@ async def record(
         listeners.append(alerts.on_record)
     rest = RestReader(endpoints.rest, api_key, log, status=status)
     tasks: list[asyncio.Task] = []
+
+    def for_a_while(task: asyncio.Task) -> None:
+        """A task that ends by itself: cancelled at the stop, forgotten when it is done."""
+
+        def done(task: asyncio.Task) -> None:
+            tasks.remove(task)
+            if not task.cancelled():
+                task.exception()  # looked at, so that asyncio does not print it
+
+        tasks.append(task)
+        task.add_done_callback(done)
+
     fills_task: asyncio.Task | None = None
     fills_again: list[str] | None = None  # a new stream arrived while a fills read was running
     stop_reason = "interrupted"
@@ -208,7 +220,7 @@ async def record(
                     write_markets(data_dir, rest.market_list, now)
                 if volumes_task is None or volumes_task.done():
                     volumes_task = asyncio.create_task(volumes_once(), name="market-volumes")
-                    tasks.append(volumes_task)
+                    for_a_while(volumes_task)
             if count is None:
                 status(f"markets: not read; again in {MARKETS_RETRY_SEC} s")
                 await asyncio.sleep(MARKETS_RETRY_SEC)
@@ -228,7 +240,7 @@ async def record(
             fills_again = account_ids  # read once more when the running read finishes
             return
         fills_task = asyncio.create_task(fills_after_accounts(account_ids), name="rest-fills")
-        tasks.append(fills_task)
+        for_a_while(fills_task)
 
     # Unattended: no risk snapshots. Nothing reads them yet, and a server and a PC recording the
     # same trader share the firm's hourly limit of GET requests (D60, D63).

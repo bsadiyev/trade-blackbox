@@ -203,7 +203,8 @@ Definitions:
 
 Written live by `record` (stage 7, D34) and by `alerts --replay` from the raw log and the alert settings
 (`alerts.toml`, D33). A pure recomputation: rerunning it with the same settings gives the same file. `record`
-rewrites the file when it starts, from the day's log so far, then appends each alert as it happens; a live alert
+rewrites the file when it starts, from the day's log so far, then appends each alert as it happens, also one of the day
+before that comes after midnight; a live alert
 can differ from the replay only in the rare case D34 describes. The file holds every alert, whatever the rule's
 `channels`; the dashboard shows those of rules with `"dashboard"` in `channels`. No account, order or fill ids; accounts are numbered
 in the order of their first trade, and `message` says `account 1`: the screens put the account's name there (D114).

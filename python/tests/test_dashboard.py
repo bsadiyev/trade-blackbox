@@ -144,7 +144,7 @@ def test_served_report_links_the_days_beside_it(tmp_path, html):
 
 
 def test_the_header_of_every_page_stands_over_the_session_screen_cards():
-    """The name, the menu and the strips under them have one left edge (D162), so nothing moves
+    """The name, the menu and the strips under them have one left edge (D163), so nothing moves
     from page to page; a report written before gets it when it is served."""
     root = resources.files("blackbox")
     theme = root.joinpath("web/theme.css").read_text("utf-8")
@@ -338,6 +338,8 @@ def test_server_serves_page_and_view(tmp_path):
     try:
         with urllib.request.urlopen(base + "/") as r:
             assert r.status == 200 and _embedded(r.read().decode("utf-8")) is None
+            assert r.headers["X-Frame-Options"] == "DENY"
+            assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
         with urllib.request.urlopen(base + "/api/view") as r:
             view = json.loads(r.read())
         assert view["day"] == DAY and len(view["trades"]) == 4

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import sys
 import threading
 import time
@@ -27,6 +26,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from ..files import write_whole
 from ..rawlog import now_ms
 from .engine import Cause
 from .settings import SOUND_PARAMS
@@ -311,8 +311,6 @@ def _write_muted(folder: Path | None, muted: set[str]) -> None:
     if folder is None:
         return
     try:
-        tmp = folder / f"{MUTED_FILE}.tmp"
-        tmp.write_text(json.dumps(sorted(muted)), encoding="utf-8")
-        os.replace(tmp, folder / MUTED_FILE)
+        write_whole(folder / MUTED_FILE, json.dumps(sorted(muted)))
     except OSError:  # it stays muted until the recording ends
         pass

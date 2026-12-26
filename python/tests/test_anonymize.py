@@ -89,6 +89,24 @@ def test_refuses_live_logs():
         anonymize_lines(['{"recv_ms":1,"src":"meta","frame":{"type": "start", "env": "live"}}'])
 
 
+def test_refuses_a_log_that_does_not_say_where_it_is_from():
+    with pytest.raises(AnonymizeError, match="sandbox"):
+        anonymize_lines(LINES[1:])
+    hello = '{"recv_ms":1,"src":"account","frame":{"type":"hello","environment":"production"}}'
+    with pytest.raises(AnonymizeError, match="live"):
+        anonymize_lines([LINES[0], hello])
+
+
+def test_money_without_an_object_and_a_brace_in_a_text_are_read_right():
+    line = (
+        '{"recv_ms":8,"src":"rest","frame":{"path":"/v1/accounts","body":{"data":[{"costs":null,'
+        '"balance":70.5,"payouts_received":{"note":"} 1","cash":10},"equity":80.5}]}}}'
+    )
+    out, _ = anonymize_lines([LINES[0], line])
+    assert '"balance":70.5' in out[1] and '"equity":80.5' in out[1]
+    assert '"costs":null' in out[1] and '"cash":0}' in out[1]
+
+
 def test_refuses_when_an_unknown_id_remains():
     stray = '{"recv_ms":9,"src":"account","frame":{"type":"notice","ref":"' + "z" * 32 + '"}}'
     with pytest.raises(AnonymizeError):

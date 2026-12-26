@@ -10,10 +10,10 @@ rules file is no sign of a choice, the card "Sounds" writes it too.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
+from ..files import write_whole
 from .params import SettingsError
 from .settings import Settings
 
@@ -93,9 +93,7 @@ def save(folder: Path, answers: dict[str, dict[str, Any]], recv_ms: int) -> None
     }
     path = Path(folder) / FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(row), encoding="utf-8")
-    os.replace(tmp, path)
+    write_whole(path, json.dumps(row))
 
 
 def due(folder: Path, saved: Settings) -> bool:

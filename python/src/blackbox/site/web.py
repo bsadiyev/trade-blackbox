@@ -45,6 +45,7 @@ from .connect import KeyService
 from .demo import Demo, DemoError, Demos
 from .keys import NOTICE_VERSION
 from .limits import Limited, visitor
+from .passwords import Busy
 
 COOKIE = "__Host-tb"
 DEMO_COOKIE = "__Host-tbdemo"
@@ -709,7 +710,7 @@ class Site:
         if handler is None or action not in API:
             return self._json({"error": "Not found."}, 404)
         try:
-            if request.method == "GET":
+            if request.method != "POST":  # a HEAD is a GET without its body
                 if API[action] != "GET":
                     return self._json({"error": "Not found."}, 404)
                 data: dict[str, Any] = {}
@@ -729,6 +730,8 @@ class Site:
             return await run_in_threadpool(run)
         except AccountError as exc:
             return self._error(exc)
+        except Busy:
+            return self._error(AccountError("The server is busy. Try again in a moment.", 503, 5))
 
     def api_register(self, request, data, _s) -> Response:
         self.accounts.register(
@@ -768,14 +771,11 @@ class Site:
         return response
 
     def api_signin_code(self, request, data, _s) -> Response:
-        token, session = self.accounts.second_step(
+        token, session, keep = self.accounts.second_step(
             self._str(data, "ticket"), self._str(data, "code"), self._ip(request)
         )
-        keep = self.accounts.store.one(
-            "SELECT keep FROM sessions WHERE token_hash = ?", session.token_hash
-        )["keep"]
         response = self._json({"ok": True, "next": self._home(session)})
-        self._set_cookie(response, token, bool(keep))
+        self._set_cookie(response, token, keep)
         return response
 
     def api_signout(self, request, data, s) -> Response:
@@ -827,7 +827,9 @@ class Site:
             out, kind="svg", scale=4, border=2, dark="#111317", light="#ffffff", xmldecl=False
         )
         svg = out.getvalue()
-        return self._secure(Response(svg, media_type="image/svg+xml"))
+        response = Response(svg, media_type="image/svg+xml")
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        return self._secure(response)
 
     def api_second_enable(self, request, data, s) -> Response:
         return self._json(
