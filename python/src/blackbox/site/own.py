@@ -69,6 +69,11 @@ def _prices_of(markets: list[str]) -> str:
     return f"{names}, and the markets you trade" if names else "the markets you trade"
 
 
+def _entered(view: dict[str, Any]) -> bool:
+    """Whether the day has an entry of its own: a trade held over midnight is none (D166)."""
+    return any(not t.get("carried") for t in view.get("trades") or [])
+
+
 class Own:
     """The screens of one signed-in trader. `recording`: what the supervisor says of the trader's
     worker, {"state": ...} or None when it does not answer."""
@@ -200,8 +205,27 @@ class Own:
             **view,
             "plan_page": True,
             "own": True,
-            "prices": self._session(),
+            "prices": self._day_so_far(view),
             "plan_first": self.plan_first(view),
+        }
+
+    def _day_so_far(self, view: dict[str, Any]) -> dict[str, Any]:
+        """The session, and what the advice under the header needs (D166): whether the day has a
+        plan and an entry, and whether a plan or a session of the day before ended with it."""
+        from ..alerts.plan import plan_path, read_plans
+        from ..session_markets import session_now
+
+        today = self._today()
+        before = (today - timedelta(days=1)).isoformat()
+        return {
+            **self._session(),
+            "planned": bool(read_plans(plan_path(self.folder, today.isoformat()))),
+            "entered": _entered(view),
+            "day_start_ms": trading_day_start_ms(today),
+            "before": {
+                "plan": bool(read_plans(plan_path(self.folder, before))),
+                "session": session_now(self.folder, before, None)[2] is not None,
+            },
         }
 
     def press(self, kind: str) -> None:
@@ -268,7 +292,7 @@ class Own:
         view = view if view is not None else self._read_view()
         if view is not None and view.get("day") == day:
             # a day with an entry has a session already; an open position is never kept waiting
-            return not (view.get("fills") or view.get("positions"))
+            return not (_entered(view) or view.get("positions"))
         return True
 
     def reports(self) -> list[str]:
@@ -520,7 +544,7 @@ class Own:
         return [s for s in settings.rules if s.settings["enabled"]], settings.locked, error
 
     def plan_state(self) -> dict[str, Any]:
-        from ..alerts.plan import first_fill_ms, last_plan, page_state, plan_path
+        from ..alerts.plan import first_entry_ms, last_plan, page_state, plan_path
         from ..checkout import last_note
         from ..session_markets import MAX_MARKETS, last_markets, volumes_read_ms
 
@@ -528,7 +552,7 @@ class Own:
         session = self._session()
         day = self._today()
         path = plan_path(self.folder, day.isoformat())
-        first_ms, last = first_fill_ms(self._log(day)), last_plan(self.folder, day)
+        first_ms, last = first_entry_ms(self._log(day)), last_plan(self.folder, day)
         return {
             **page_state(ceiling, locked, day, path, last, first_ms, self._close()),
             "enabled": True,
@@ -558,13 +582,13 @@ class Own:
         return {**found, "reason": reason(found), "consequence": consequence(rule["action"])}
 
     def plan_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        from ..alerts.plan import check, first_fill_ms, plan_path, read_plans
+        from ..alerts.plan import check, first_entry_ms, plan_path, read_plans
 
         ceiling, locked, _ = self._ceiling()
         day = self._today()
         versions = read_plans(plan_path(self.folder, day.isoformat()))
         latest = versions[-1] if versions else None
-        entered = first_fill_ms(self._log(day)) is not None
+        entered = first_entry_ms(self._log(day)) is not None
         session = self._session()
         if session["closed"]:
             return 409, {"ok": False, "message": "The day is ended."}

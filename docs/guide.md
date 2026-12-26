@@ -162,9 +162,12 @@ in the program and, once a key is connected, on the website.
    website prices are recorded from then on. Do it before the first entry, or that trade misses its first seconds. If
    you will not trade, press **No session today**; your answers under **State** are kept.
 
-Until the first entry the plan can be changed, from the card **Today** on the session screen. After it the plan can only
-be made stricter, unless the settings lock is off. Once the day is ended, by you or by a limit, the plan is read only and
-shows what held.
+A plan holds for one trading day, which ends at midnight in New York; the page says when that is by your own clock. A plan
+saved in the evening may end the next morning, and the new day needs its own.
+
+Until the first entry the plan can be changed, from the card **Today** on the session screen. Closing a trade you held over
+midnight is not an entry of the new day. After the first entry the plan can only be made stricter, unless the settings
+lock is off. Once the day is ended, by you or by a limit, the plan is read only and shows what held.
 
 A first entry without a plan gets a reminder, **Entry without a day plan**. It is not a rule break and counts towards no
 limit. It does not come when the switch **Show the day plan …** in the screen settings is off.

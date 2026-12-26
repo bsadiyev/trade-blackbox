@@ -83,6 +83,91 @@ def test_the_session_screen_never_shows_old_numbers_as_live():
     )  # the session has ended: as on a reload, and no more questions
 
 
+def piece(name: str, start: str, end: str) -> str:
+    """The lines of a page's script from `start` up to `end`."""
+    text = (WEB / name).read_text("utf-8")
+    at = text.index(start)
+    return text[at : text.index(end, at)]
+
+
+NO_SESSION = piece("session.html", "const toStart", "// ---- casing: REC") + piece(
+    "session.html", "const lateAdvice", "function trades()"
+)
+
+
+def test_the_advice_names_the_button_the_plan_page_has():
+    """TB-55, D166: after an entry without a plan that button is "Save the plan", and with the
+    session on or the day ended there is none."""
+    test = """
+    const day = {on: false, closed: false, planned: false, entered: false, markets: []};
+    const p = (x) => ({...day, ...x});
+    const off = [p(), p({entered: true}), p({entered: true, planned: true})];
+    const none = [p({on: true, markets: ["a:A"]}), p({on: true}), p({closed: true}), null];
+    return [...off.map((x) => [noSession(x), lateAdvice(x)]), ...none.map((x) => [lateAdvice(x)])];
+    """
+    rows = ran(NO_SESSION + test)
+    for texts, there, other in (
+        (rows[0], "Start session", "Save the plan"),
+        (rows[1], "Save the plan", "Start session"),
+        (rows[2], "Start session", "Save the plan"),
+    ):
+        assert all(f">{there}</a>" in x and other not in x for x in texts)
+        assert "No session started" in texts[0]
+    assert [x for (x,) in rows[3:]] == [
+        " The session is on now: the prices of its markets are recorded.",
+        *[""] * 3,
+    ]
+
+
+def test_yesterdays_plan_is_said_to_have_ended():
+    """D166: a plan saved in the trader's evening is for the day that ends in their morning."""
+    test = """
+    const at = Date.UTC(2026, 11, 26, 5);
+    const p = (before, planned) => noSession({planned, entered: false, before, day_start_ms: at});
+    return [new Date(at).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}),
+      p({plan: true, session: true}, false), p({plan: true, session: false}, false),
+      p({plan: true, session: true}, true), p({plan: false, session: false}, false)];
+    """
+    at, both, plan, planned, none = ran(NO_SESSION + test)
+    assert f'began at <span class="m">{at}</span> your time' in both
+    assert "Yesterday's plan and session ended with the old one." in both
+    assert "Yesterday's plan ended with the old one." in plan
+    assert "No session started" in planned and "No session started" in none
+
+
+def test_the_plan_page_says_until_when_a_plan_holds():
+    test = """
+    const NEW_YORK = "America/New_York";
+    const clock = (ms, timeZone) => new Date(ms).toLocaleTimeString("en-GB",
+      {hour: "2-digit", minute: "2-digit", timeZone});
+    const ny = (ms) => `${clock(ms, NEW_YORK)} NY`, mine = (ms) => clock(ms, "Asia/Tashkent");
+    const t = (h, m) => Date.UTC(2026, 11, 25, h + 5, m);
+    let plan = null, said = "", ended = false;
+    const live = () => true, over = () => false, none = () => false, demo = () => false;
+    const closed = () => ended, planned = () => plan.saved_ms != null, entered = () => plan.entered;
+    const say = (first, last, entry) => {
+      plan = {first_saved_ms: first, saved_ms: last, entered: entry != null, first_entry_ms: entry,
+        next_start_ms: Date.UTC(2026, 11, 26, 5), rows: []};
+      return phrase() + until() + toScreen();
+    };
+    const out = [say(null, null, null), say(t(13, 41), t(13, 41), null),
+      say(t(2, 50), t(2, 50), t(2, 47)), say(t(9, 0), t(11, 0), t(10, 0)),
+      say(null, null, t(10, 0))];
+    ended = true;
+    return [...out, until()];
+    """
+    body = piece("plan.html", "const savedAt", "// ---- the bar at the lower edge")
+    free, saved, late, changed, without, ended = ran(body + test)
+    assert "<b>No plan yet today.</b>" in free and "A plan saved now ends with" in free
+    assert "to-screen" not in free + without + ended and saved.endswith("screen</a></span>")
+    assert "<b>Plan saved at 13:41 NY.</b>" in saved
+    assert "This plan ends with the trading day," in saved and "at 10:00 your time." in saved
+    assert "<b>First entry at 02:47 NY, plan saved at 02:50 NY.</b>" in late
+    assert "Plan saved at 09:00 NY, first entry at 10:00 NY, last changed at 11:00 NY" in changed
+    assert "First entry at 10:00 NY, without a plan." in without
+    assert ended == ""
+
+
 def test_the_sounds_are_asked_for_again_when_they_did_not_come():
     test = """
     view = day;

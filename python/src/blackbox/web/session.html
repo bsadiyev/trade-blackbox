@@ -152,6 +152,19 @@ function clock() {
   $("clock").textContent = `${clockAt(nowMs() ?? own)} NY`;
 }
 
+// ---- no session on the website: what to press, by the name the plan page has for it (D166)
+const toStart = p => p.entered && !p.planned ? '<a href="../plan/">Save the plan</a>' : '<a href="../plan/">Start session</a>';
+function noSession(p) {
+  const was = p.before || {}, ended = [was.plan && "plan", was.session && "session"].filter(Boolean);
+  // a plan saved in the evening is for the day that ends at midnight in New York, not for the trader's next morning
+  const fresh = !p.planned && ended.length > 0;
+  const at = fresh ? new Date(p.day_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) : "";
+  const start = p.entered ? `${toStart(p)} turns the prices of your markets on.`
+    : `Start the day with ${toStart(p)}, before the first entry: it turns the prices of your markets on.`;
+  return (fresh ? `<b>A new trading day began at <span class="m">${at}</span> your time</b><span>Yesterday's ${ended.join(" and ")} ended with the old one. `
+    : "<b>No session started</b><span>") + `${start}${p.entered ? "" : " Without it they start a few seconds after your first entry."}</span>`;
+}
+
 // ---- casing: REC and the strip that says what is wrong with the recording
 function casing() {
   const st = view.status, rec = $("rec"), strip = $("strip");
@@ -190,8 +203,7 @@ function casing() {
     strip.innerHTML = view.prices.on
       ? '<b>No markets in this session</b><span>Prices of a market start a few seconds after your first entry in it. '
         + '<a href="../plan/">Pick your markets</a> to have them before.</span>'
-      : '<b>No session started</b><span>Start the day with <a href="../plan/">Start session</a>, before the first entry: '
-        + 'it turns the prices of your markets on. Without it they start a few seconds after your first entry.</span>';
+      : noSession(view.prices);
     strip.hidden = false;
     return;
   } else return;
@@ -618,10 +630,13 @@ function alerts() {
 $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });
 
 // why the first trade in a market has no prices at its entry, and what to do about it (D125)
-const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may have moved further against you or your way than it shows. Start the day with <a href="../plan/">Start session</a> and pick your markets there: their prices are then on before the first entry.';
+const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may have moved further against you or your way than it shows.';
+// what to do about it, only while there is something to press (D166)
+const lateAdvice = p => !p || p.closed ? "" : p.on ? (p.markets || []).length ? " The session is on now: the prices of its markets are recorded." : ""
+  : ` Pick your markets on the plan page and press ${toStart(p)}: their prices are then on before the next entry.`;
 function trades() {
   const a = alone(), rows = (a || view.session).trades;
-  const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}</p>` : "";
+  const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}${lateAdvice(view.prices)}</p>` : "";
   draw($("trades"), `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)

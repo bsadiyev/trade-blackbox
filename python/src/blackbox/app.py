@@ -665,12 +665,12 @@ class App:
         return [s for s in settings.rules if s.settings["enabled"]], settings.locked, error
 
     def _plan_now(self):
-        """Today, today's plan in force (or None), the PC time of the first fill (or None)."""
-        from .alerts.plan import first_fill_ms, plan_path, read_plans
+        """Today, today's plan in force (or None), the PC time of the first entry (or None)."""
+        from .alerts.plan import first_entry_ms, plan_path, read_plans
 
         day, _, log = self._rules_day()
         versions = read_plans(plan_path(self.store.settings().data_path(), day.isoformat()))
-        return day, (versions[-1] if versions else None), first_fill_ms(log)
+        return day, (versions[-1] if versions else None), first_entry_ms(log)
 
     def _plan_close(self, day) -> dict[str, Any] | None:
         """What ended the day for the key in use: from then on the plan is read only (D145)."""

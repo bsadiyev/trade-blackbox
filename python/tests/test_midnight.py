@@ -14,6 +14,7 @@ from test_rebuild import T0, closed, fill, heartbeat, stop_order, tick
 from blackbox.__main__ import main
 from blackbox.alerts import parse, replay
 from blackbox.alerts.live import LiveAlerts
+from blackbox.alerts.plan import first_entry_ms
 from blackbox.chronology import day_ends
 from blackbox.dashboard import LogTail, write_report
 from blackbox.days import trading_day, trading_day_start_ms
@@ -156,6 +157,35 @@ def test_held_over_two_midnights_without_a_fill_in_between(tmp_path):
     assert rows(tmp_path, DAY2) == []  # nothing happened to it that day
     (trade,) = rows(tmp_path, DAY3)
     assert trade["entry_order_id"] == "b1" and float(trade["mae_usd"]) == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize("part", [1.0, 2.0])  # part of the trade is closed, or all of it
+def test_closing_yesterdays_trade_is_not_the_first_entry_of_the_day(tmp_path, part):
+    """D166: until an entry of its own the day's plan is free."""
+    out = fill(5, NIGHT + 60 * S, "b2", "sell", part, 104.0, *(
+        ("flat", 0.0) if part == 2.0 else ("long", 1.0)), pnl=4.0 * part)  # fmt: skip
+    held = [fill(3, NIGHT - 60 * S, "b1", "buy", 2.0, 100.0, "long", 2.0), out]
+    add = fill(6, NIGHT + 70 * S, "b3", "buy", 1.0, 104.0, "long", 2.0)
+    write(tmp_path / "a", *held, *([add] if part == 1.0 else []), heartbeat(NIGHT + 80 * S))
+    assert first_entry_ms(log_file(tmp_path / "a", DAY2)) is None
+    new = fill(7, NIGHT + 90 * S, "c1", "sell", 1.0, 50.0, "short", 1.0)
+    new["frame"]["fill"] |= {"market_id": "p|Y", "symbol": "Y", "coin": "Y"}
+    write(tmp_path / "b", *held, new, heartbeat(NIGHT + 100 * S))
+    at = first_entry_ms(log_file(tmp_path / "b", DAY2))
+    assert at is not None and at >= T0 + NIGHT + 90 * S
+
+
+def test_turning_yesterdays_trade_around_is_an_entry(tmp_path):
+    held = fill(1, NIGHT - 60 * S, "b1", "buy", 1.0, 100.0, "long", 1.0)
+    turned = fill(2, NIGHT + 60 * S, "b2", "sell", 2.0, 104.0, "short", 1.0, pnl=4.0)
+    write(tmp_path, held, turned, heartbeat(NIGHT + 70 * S))
+    assert first_entry_ms(log_file(tmp_path, DAY2)) is not None
+
+
+def test_a_trade_of_unknown_entry_keeps_the_plan_strict(tmp_path):
+    """The recorder was started after midnight, the firm told no entry time: it may be today's."""
+    write(tmp_path, *overnight()[3:9], heartbeat(NIGHT + 70 * S), restart_at=NIGHT + 10 * S)
+    assert first_entry_ms(log_file(tmp_path, DAY2)) is not None
 
 
 def test_recorder_stopped_over_midnight_joins_nothing(tmp_path):
