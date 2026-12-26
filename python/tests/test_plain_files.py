@@ -364,7 +364,9 @@ def test_every_read_of_the_website_goes_through_the_guard(tmp_path, said, monkey
         real = getattr(pathlib.Path, name)
 
         def look(self, *a, _real=real, _name=name, **kw):
-            if not (_name == "exists" and self.parent.name == "inbox"):  # waits for the worker
+            if _name == "exists" and self.parent.name == "inbox":
+                return os.path.lexists(self)  # waits for the worker; before 3.14 it calls `stat`
+            if kw.get("follow_symlinks", True):  # `is_symlink` comes here too before 3.14
                 note(self)
             return _real(self, *a, **kw)
 
