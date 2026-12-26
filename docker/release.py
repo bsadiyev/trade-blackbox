@@ -18,7 +18,14 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows, where only the tests run this
+    fcntl = None
 
 NAME = re.compile(r"\d+\.\d+\.\d+[A-Za-z0-9.]*-[0-9a-f]{12}")
 
@@ -52,8 +59,28 @@ def install(src: Path, root: Path) -> str:
     text = (src / "RELEASE").read_text(encoding="ascii").strip()
     if not NAME.fullmatch(text):
         raise SystemExit(f"not a release: {text!r}")
+    # `up` starts one of these, docker/update.sh another
+    with alone(root):
+        _install(src, root, text)
+    return text
+
+
+@contextmanager
+def alone(root: Path) -> Iterator[None]:
+    """One at a time in this folder. The system ends the lock with the process, however it ends."""
+    if fcntl is None:
+        yield
+        return
+    fd = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _install(src: Path, root: Path, text: str) -> None:
     target = root / text
-    # two of these may run at once (`up` starts one, docker/update.sh another): each works in a folder of its own
     work = Path(tempfile.mkdtemp(prefix=".install-", suffix=".tmp", dir=root))
     try:
         if not whole(src, target):
@@ -61,11 +88,7 @@ def install(src: Path, root: Path) -> str:
             os.chmod(work / "code", 0o755)
             if target.is_dir():  # cut short by a crash or a full disk
                 os.replace(target, work / "broken")
-            try:
-                os.replace(work / "code", target)
-            except OSError:
-                if not whole(src, target):  # not the other one, which was faster
-                    raise
+            os.replace(work / "code", target)
         pointer = work / "current"
         pointer.write_text(text + "\n", encoding="ascii")
         os.chmod(pointer, 0o644)
@@ -75,7 +98,6 @@ def install(src: Path, root: Path) -> str:
     for old in root.glob(".*.tmp"):  # left by one that was killed
         if old.is_dir() and time.time() - old.stat().st_mtime > 3600:
             shutil.rmtree(old, ignore_errors=True)
-    return text
 
 
 def whole(src: Path, target: Path) -> bool:

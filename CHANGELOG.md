@@ -31,8 +31,8 @@ Every entry carries the date the change was made.
 - `blackbox users` asks the supervisor also when connecting keys is turned off, and deletes what the demo kept of a
   deleted account.
 - Updates: `docker/update.sh` tells the supervisor of the release also after its container was replaced. A release that
-  was copied in part is copied again. Both update scripts fetch the branches and the tags, and `server/update.sh` looks
-  at the open trades of the website's traders too.
+  was copied in part is copied again, and two installs of a release at once run one after the other. Both update scripts
+  fetch the branches and the tags, and `server/update.sh` looks at the open trades of the website's traders too.
 
 ### 2026-12-26 — A day is judged only by the rules that are on
 - With no rule on, the session screen says "Recording your day" in place of "In order", and there is no "Trades within your

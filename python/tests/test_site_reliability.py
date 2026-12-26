@@ -411,14 +411,18 @@ def test_a_release_cut_short_is_installed_again_and_two_at_once_agree(tmp_path):
     subprocess.run(install, check=True, capture_output=True)
     assert (root / name / "blackbox" / "__init__.py").is_file()
     assert sorted(os.listdir(root)) == sorted([name, "current"])
-    for path in (root / name, root / "current"):
-        path.rename(tmp_path / f"old-{path.name}")
-    both = [subprocess.Popen(install, stderr=subprocess.PIPE) for _ in range(4)]
-    errors = [p.communicate()[1].decode("utf-8", "replace") for p in both]
-    if os.name == "posix":  # Windows refuses to replace a file another process replaces
-        assert [p.returncode for p in both] == [0] * 4, errors
-    assert (root / name / "blackbox" / "__init__.py").is_file()
-    assert (root / "current").read_text().strip() == name
+    if os.name != "posix":  # the lock is one of Linux, where the containers run
+        return
+    for n in range(8):  # nothing there, then one cut short
+        (root / name).rename(tmp_path / f"old-{n}")
+        if n % 2:
+            (root / name).mkdir()
+        many = [subprocess.Popen(install, stderr=subprocess.PIPE) for _ in range(4)]
+        errors = [p.communicate()[1].decode("utf-8", "replace") for p in many]
+        assert [p.returncode for p in many] == [0] * 4, errors
+        assert (root / name / "blackbox" / "__init__.py").is_file()
+        assert (root / "current").read_text().strip() == name
+        assert sorted(os.listdir(root)) == sorted([name, "current"])
 
 
 def test_the_updates_fetch_the_code_and_the_tags_and_tell_a_new_supervisor():
