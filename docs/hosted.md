@@ -126,7 +126,8 @@ and group of its trader's own, id 300000 + the trader's number, with no capabili
 group. It reaches neither the private key, nor the sealed keys, nor the supervisor's socket, nor another trader's
 folders, nor another worker's process. The supervisor starts it as root with the capabilities this needs only, and
 `blackbox supervisor --check-isolation` proves it on an installed server: a probe in a worker's place reports what it
-reaches, and the kernel's link protections (`fs.protected_hardlinks`, `fs.protected_symlinks`) must be on. On several machines the same contract runs as a container per trader (section "Scaling").
+reaches, and the kernel's link protections (`fs.protected_hardlinks`, `fs.protected_symlinks`) must be on. The website reads a trader's folder, and a worker its inputs, through one function that takes plain files
+only and follows no link (`files.py`, D175). On several machines the same contract runs as a container per trader (section "Scaling").
 
 ## Screens on the trader's recording
 

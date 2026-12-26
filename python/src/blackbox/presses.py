@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .days import trading_day
+from .files import open_text
 
 if TYPE_CHECKING:
     from .accounts import Accounts
@@ -114,7 +115,7 @@ def read_presses(path: Path) -> list[dict[str, Any]] | None:
     no pause on a live screen that day, or a day recorded before stage 10a).
     A line that does not parse is skipped."""
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open_text(path) as fh:
             lines = fh.readlines()
     except FileNotFoundError:
         return None

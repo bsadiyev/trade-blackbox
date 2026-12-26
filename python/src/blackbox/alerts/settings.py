@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..files import is_file, open_file
 from . import rules as _rules  # noqa: F401  (registers the templates)
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
 from .params import Param, SettingsError, validate
@@ -190,10 +191,10 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
 
 def load(path: Path | None) -> Settings:
     """`path` None or missing file = defaults. A broken file is an error, never ignored."""
-    if path is None or not path.is_file():
+    if path is None or not is_file(path):
         return parse({}, "defaults")
     try:
-        with open(path, "rb") as fh:
+        with open_file(path) as fh:
             data = tomllib.load(fh)
     except tomllib.TOMLDecodeError as exc:
         raise SettingsError(f"{path}: not valid TOML: {exc}") from exc

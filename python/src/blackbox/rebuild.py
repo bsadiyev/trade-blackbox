@@ -57,6 +57,7 @@ from typing import Any
 from .accounts import META as ACCOUNTS_META
 from .accounts import Accounts, accounts_before
 from .days import trading_day
+from .files import is_file
 from .logfiles import LOST_META, day_lines, log_file
 from .price_runs import PriceRun, day_runs
 
@@ -1465,7 +1466,7 @@ def _day_before(log_path: Path) -> Path | None:
         except ValueError:
             return None
         before = log_file(log_path.parent, day)
-        return before if before.is_file() else None
+        return before if is_file(before) else None
     return None
 
 

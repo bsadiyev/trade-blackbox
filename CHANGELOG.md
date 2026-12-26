@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The website and the workers read plain files only
+- Hosted version: in the folders of the traders and in the queues between the website and the workers, only plain files are
+  read, whichever name they have (D175). Any other kind of entry counts as a file that is not there: the page goes on, and
+  the log of the website or of the worker names the entry once.
+- The supervisor sets the owner of a trader's files through the open folder they are in.
+- A day report that is not text is answered "Not found".
+- The pages and the program on a PC work as before. The update needs no step by root and no closed position.
+
 ### 2026-12-27 — The second step and the deletion ask for the password
 - Website, Settings, Account & Security: turning on the second step takes the password of the account and the code from the
   app (D174). Turning it off, a new password and a new address ask for the password as before.

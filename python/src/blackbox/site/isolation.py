@@ -52,60 +52,48 @@ def available() -> bool:
     return os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() == 0
 
 
-def _own(path: Path, uid: int, gid: int) -> None:
-    os.lchown(path, uid, gid)
+def _give(name: str, uid: int, gid: int, at: int) -> None:
+    """An entry of the open folder `at`, never what a link points to, to its owner. Only what has
+    another owner or group is changed: a file the worker made while the folder had lost its
+    set-group-id bit gets the website's group back."""
+    with contextlib.suppress(FileNotFoundError):  # gone since the folder was listed
+        st = os.stat(name, dir_fd=at, follow_symlinks=False)
+        if (st.st_uid, st.st_gid) != (uid, gid):
+            os.chown(name, uid, gid, dir_fd=at, follow_symlinks=False)
 
 
-def _ids_of(path: Path) -> tuple[int, int]:
-    st = os.lstat(path)
-    return st.st_uid, st.st_gid
-
-
-def _chown_tree(top: Path, uid: int, gid: int) -> None:
-    """Everything in a folder to its trader, symlinks themselves and never what they point to.
-
-    Only what has another owner or group is changed: a file the worker made while the folder had
-    lost its set-group-id bit gets the website's group back."""
-    for path in [top] + [
-        Path(root) / name
-        for root, dirs, files in os.walk(top, followlinks=False)
-        for name in dirs + files
-    ]:
-        if _ids_of(path) != (uid, gid):
-            _own(path, uid, gid)
+def _give_all(folder: int, uid: int, gid: int) -> None:
+    """Everything in an open folder to its trader, each entry through the open folder it is in: a
+    name swapped for a link meanwhile leads nowhere (D175)."""
+    for _, dirs, files, at in os.fwalk(".", dir_fd=folder, follow_symlinks=False):
+        for name in dirs + files:
+            _give(name, uid, gid, at)
 
 
 @contextlib.contextmanager
-def _opened(path: Path, uid: int, gid: int) -> Iterator[int | Path]:
-    """The folder just given to (uid, gid), opened without following a link, to set its mode on.
-
-    The mode is set on what was opened, not on the name, and only when it is still a folder with
-    that owner: a name swapped for a link or another folder in between is refused."""
-    if not hasattr(os, "O_NOFOLLOW") or os.chmod not in os.supports_fd:
-        yield path  # not a server (Windows): nothing to isolate
-        return
+def _opened(path: Path | str, at: int | None = None) -> Iterator[int]:
+    """The folder, made when it is not there, opened without following a link. `at`: the open
+    folder it is in. What follows is done to what was opened, not to the name."""
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(path, dir_fd=at)
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
     except OSError as exc:
         raise IsolationError(f"{path} is not a folder") from exc
     try:
-        st = os.fstat(fd)
-        if not stat.S_ISDIR(st.st_mode) or (st.st_uid, st.st_gid) != (uid, gid):
-            raise IsolationError(f"{path} changed while it was prepared")
         yield fd
     finally:
         os.close(fd)
 
 
-def _folder(path: Path, uid: int, gid: int, mode: int) -> None:
-    """Owner, group, then mode of a folder, so the set-group-id bit is kept.
+def _set(fd: int, uid: int, gid: int, mode: int) -> None:
+    """Owner, group, then mode of an open folder, so the set-group-id bit is kept.
 
     Some file systems (XFS on older kernels) drop that bit on any chown by a process without
     CAP_FSETID, so the mode comes last; with CAP_FSETID, which the supervisor has, a chmod keeps
     the bit whatever the folder's group (D83)."""
-    _own(path, uid, gid)
-    with _opened(path, uid, gid) as target:
-        os.chmod(target, mode)
+    os.fchown(fd, uid, gid)
+    os.fchmod(fd, mode)
 
 
 def _passable(parent: Path) -> None:
@@ -113,6 +101,15 @@ def _passable(parent: Path) -> None:
     mode = parent.stat().st_mode & 0o7777
     if not mode & 0o001:
         os.chmod(parent, (mode | 0o001) & ~0o006)
+
+
+def _inputs(fd: int, site_uid: int, gid: int, mode: int) -> None:
+    """A folder of the inputs and the files in it to the website and the trader's group."""
+    _set(fd, site_uid, gid, mode)
+    for name in os.listdir(fd):
+        with contextlib.suppress(FileNotFoundError):  # applied since the folder was listed
+            if stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                _give(name, site_uid, gid, fd)
 
 
 def prepare(base: int, user_id: int, folder: Path, inputs: Path | None) -> tuple[int, int]:
@@ -123,26 +120,17 @@ def prepare(base: int, user_id: int, folder: Path, inputs: Path | None) -> tuple
     folder = Path(folder)
     _passable(folder.parent)
     site_gid = folder.parent.stat().st_gid  # the website's group reads every trader's folder
-    folder.mkdir(parents=True, exist_ok=True)
-    if folder.is_symlink() or not folder.is_dir():
-        raise IsolationError(f"{folder} is not a folder")
-    _chown_tree(folder, uid, site_gid)
-    _folder(folder, uid, site_gid, 0o2750)
+    with _opened(folder) as fd:
+        _give_all(fd, uid, site_gid)
+        _set(fd, uid, site_gid, 0o2750)
     if inputs is not None:
         inputs = Path(inputs)
         _passable(inputs.parent)
         site_uid = inputs.parent.stat().st_uid  # the website writes the inputs
-        for part, mode in ((inputs, 0o2750), (inputs / "inbox", 0o2770)):
-            part.mkdir(exist_ok=True)
-            if part.is_symlink() or not part.is_dir():
-                raise IsolationError(f"{part} is not a folder")
-            _folder(part, site_uid, gid, mode)
-        for item in inputs.iterdir():
-            if item.is_file() and not item.is_symlink():
-                _own(item, site_uid, gid)
-        for item in (inputs / "inbox").iterdir():
-            if item.is_file() and not item.is_symlink():
-                _own(item, site_uid, gid)
+        with _opened(inputs) as fd:
+            _inputs(fd, site_uid, gid, 0o2750)
+            with _opened("inbox", at=fd) as box:
+                _inputs(box, site_uid, gid, 0o2770)
     return uid, gid
 
 

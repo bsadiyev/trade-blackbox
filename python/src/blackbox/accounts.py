@@ -18,7 +18,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .files import write_whole
+from .files import is_file, read_text, write_whole
 from .logfiles import log_file
 
 META = "accounts"  # repeated by the recorder at the top of each new day's file
@@ -196,7 +196,7 @@ def _lines(path: Path) -> Iterable[dict]:
 def read_accounts(log_path: Path) -> Accounts:
     """The accounts of one day's log, with what the day before knew when it goes on from it."""
     found = accounts_before(log_path)
-    if log_path.is_file():
+    if is_file(log_path):
         for rec in _lines(log_path):
             found.feed(rec)
     return found
@@ -207,7 +207,7 @@ def accounts_before(log_path: Path) -> Accounts:
     its own first lines say it, and for one written before they did, the day before."""
     chain: list[Path] = []
     path = log_path
-    while path.is_file() and len(chain) < MAX_DAYS_BACK:
+    while is_file(path) and len(chain) < MAX_DAYS_BACK:
         before = _goes_on_from(path)
         if before is None:
             break
@@ -215,7 +215,7 @@ def accounts_before(log_path: Path) -> Accounts:
         path = before
     found = Accounts()
     for path in reversed(chain):
-        if path.is_file():
+        if is_file(path):
             for rec in _lines(path):
                 found.feed(rec)
     return found
@@ -243,7 +243,7 @@ def _goes_on_from(path: Path) -> Path | None:
 def accounts_hidden(data_dir: Path) -> bool:
     """The trader's "Hide account numbers" (`display.json` in the data folder), off by default."""
     try:
-        saved = json.loads((Path(data_dir) / DISPLAY_FILE).read_text("utf-8"))
+        saved = json.loads(read_text(Path(data_dir) / DISPLAY_FILE))
     except (OSError, ValueError):
         return False
     return isinstance(saved, dict) and saved.get("hide_accounts") is True
