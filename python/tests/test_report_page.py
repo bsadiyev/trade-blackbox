@@ -44,27 +44,37 @@ const press = what => {
 """
 
 
-def run(html, *presses, width=1200, hash=""):
-    """The card of the chart as the page writes it: at first and after each press."""
+def script(html, out, width=1200, hash=""):
+    """What `out`, a line for the page's own script, gives once the page has drawn itself."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node to run the script with")
     data = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S)[1]
-    script = re.findall(r"<script>(.*?)</script>", html, re.S)[-1]
+    own = re.findall(r"<script>(.*?)</script>", html, re.S)[-1]
     names = {"WIDTH": width, "HASH": hash, "DATA": data}
-    text = "\n".join(f"const {k} = {json.dumps(v)};" for k, v in names.items()) + BROWSER + script
-    text += "\nconst out = [el('day').innerHTML];\n"
-    text += (
-        f"for (const p of {json.dumps(presses)}) {{ press(p); out.push(el('day').innerHTML); }}\n"
-    )
-    text += "console.log(JSON.stringify(out));"
+    text = "\n".join(f"const {k} = {json.dumps(v)};" for k, v in names.items()) + BROWSER + own
+    text += f"\n{out}\nconsole.log(JSON.stringify(out));"
     done = subprocess.run(
         [node, "-"], input=text, capture_output=True, encoding="utf-8", timeout=30
     )
     assert done.returncode == 0, done.stderr
-    cards = [x.split("<h2>Kept</h2>")[0] for x in json.loads(done.stdout)]
-    assert not [x for x in cards if re.search(r"NaN|undefined|Infinity", x)]
+    parts = json.loads(done.stdout)
+    assert not [x for x in parts if re.search(r"NaN|undefined|Infinity", x)]
+    return parts
+
+
+def run(html, *presses, width=1200, hash=""):
+    """The card of the chart as the page writes it: at first and after each press."""
+    out = "const out = [el('day').innerHTML];\n"
+    out += f"for (const p of {json.dumps(presses)}) {{ press(p); out.push(el('day').innerHTML); }}"
+    cards = [x.split("<h2>Kept</h2>")[0] for x in script(html, out, width, hash)]
     return cards if presses else cards[0]
+
+
+def words(html, *ids, hash=""):
+    """The text of these parts of the page, a tag as a line."""
+    found = script(html, f"const out = {json.dumps(ids)}.map((x) => el(x).innerHTML);", hash=hash)
+    return [[x for t in re.split(r"<[^>]+>", part) if (x := t.strip())] for part in found]
 
 
 def named(card):

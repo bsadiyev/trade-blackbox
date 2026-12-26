@@ -331,8 +331,9 @@ state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`,
 `cross_account` — `other_account`, `state` (`pause` or `limit`), `other_rule`, `left_sec` (pause only).
 Stage 10b: `risk_zone` — `result`, `threshold`; `scheduled_break` — `countdown_sec`, `after_min`;
 `entry_in_break` — `left_sec`. A `scheduled_break` alert is a pause with a countdown, so it is noted in the day
-context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation`, on by default; both its codes carry
-`after_sec`, the time since the close. `after_violations` (D57) is a `violation`, off by default:
+context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation` by default, or a `pause`; it is always
+on (D161), and a file with `enabled = false` or `info` is read as `pause`. Both its codes carry `after_sec`, the time since the
+close. `after_violations` (D57) is a `violation`, off by default:
 `violations_before`, `after_limit`.
 
 Loss, scratch and win (D30, D33): with a stop at entry, net result within ±`r_band` R is a scratch. Without one,
@@ -375,6 +376,31 @@ reached, no entry after it), `after` (limit reached, entries after it), `unknown
 daily limit was on that day). A limit that was reached decides the category whatever the result. Days without a
 closed trade of the account are left out; days with a raw log but no trades table are named. A day is marked `*` when a trade is
 flagged `gap` or `restart`.
+
+`chronology.counted` (D161; null when the alerts did not run) has `of`, the trades that count under the rules of the day,
+`clean`, those of them without a rule break, `late`, the rule breaks after the end of the day in trades that do not count,
+and `breaks`, all others. `breaks` of an account is null also when nothing could be broken that day and nothing was.
+
+## The time of the rules in the view
+
+`rules.watch` (D161) says when the day had something to break, from the `config` and `settings` lines of its alert file; null
+when the file is missing or names no rules. A report written before has no such field.
+
+| Field | Meaning |
+|---|---|
+| `spans` | from when until when, epoch ms by the server clock; null is the start of the day, or no end |
+| `now`, `ever` | something can be broken now; it could at some time of the day |
+| `when` | the time beside a count of a part of the day ("since 10:30"), null for a whole day and for none |
+| `head`, `where` | the same as a sentence, and what is outside of it ("before that") |
+| `day` | why the day had nothing to break; null when it had |
+| `reason` | why nothing can be broken now; null when something can |
+| `signs` | which of the three signs of the day a rule watched for |
+| `unset` | the risk rule is on and the usual risk is not set |
+
+The facts of the check-out have the words of it as `watch`, with `outside`: how many trades are not in the count. `urges_calm` and
+`urges_over` there are the urge presses without an entry in the 10 minutes after them, and those whose 10 minutes are over.
+`GET api/sounds` has `off`, a sentence for each sound without a rule that is on, and `top`, the two parts of the sentence above
+the list or null.
 
 ## Sounds in the view
 

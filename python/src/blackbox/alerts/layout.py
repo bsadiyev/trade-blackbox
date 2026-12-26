@@ -172,7 +172,8 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                     Line(
                         "day_closed",
                         text="Every new trade and every add after you pressed End the day. "
-                        "Closing a position is not one.",
+                        "Closing a position is not one. This rule has no switch: the press is your "
+                        "word for the day.",
                     ),
                     Line(
                         "cross_account",
@@ -509,6 +510,8 @@ def _param(p: Param, f: Field, choice: Callable[[str], str]) -> dict[str, Any]:
     """choices: value, words, whether it is offered. One the page does not offer is in the list only
     while the file has it."""
     offer = f.choices or dict.fromkeys(p.choices)
+    if p.kind == "choice":  # a rule may allow fewer levels than the page has words for
+        offer = {c: text for c, text in offer.items() if c in p.choices}
     choices = [[c, text or choice(c), c not in f.program_choices] for c, text in offer.items()]
     choices += [[c, LEVEL_WORDS.get(c) or choice(c), False] for c in p.choices if c not in offer]
     top = None if p.max is None or p.max >= NO_MAX else p.max
@@ -551,6 +554,7 @@ def page(title: Callable[[str], str], choice: Callable[[str], str]) -> dict[str,
                         "name": line.name,
                         "template": line.kind,
                         "fixed": line.fixed,
+                        "always": TEMPLATES[line.kind].always,
                         "title": title(line.name),
                         "heading": heading,
                         "text": line.text,

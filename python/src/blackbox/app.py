@@ -533,11 +533,12 @@ class App:
     # ---- sounds (D134): saved at once, a recording that runs reads the file again
 
     def sounds_state(self) -> dict[str, Any]:
-        from .alerts.editor import current, sound_data
+        from .alerts.editor import current, silent_sounds, sound_data
 
         settings, error = current(self.store.alerts_path)
         return {
             "values": sound_data(settings, files=True),
+            **({} if error else silent_sounds(settings, self._rules_day()[2])),
             "error": error,
             "available": self.recorder.sound.available,
         }

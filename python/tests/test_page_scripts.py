@@ -13,6 +13,7 @@ import pytest
 import blackbox
 from blackbox.alerts import parse
 from blackbox.alerts.editor import form_data, page_state
+from blackbox.breaks import works
 
 WEB = Path(blackbox.__file__).parent / "web"
 BROWSER = Path(__file__).with_name("fake_browser.js").read_text("utf-8")
@@ -324,3 +325,67 @@ def test_the_first_rules_leave_no_dead_button(tmp_path, press):
     return [both.map((x) => !!x.disabled), !!under && under.textContent.startsWith(SAVED)];
     """
     assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [[False, False], True]
+
+
+# ---- rules that are off (D161)
+
+
+def test_the_card_of_the_sounds_names_the_rules_that_are_off():
+    """And reads them again when the rules were saved, without a reload."""
+    test = """
+    const top = ["No rule is on.", "Only an entry after you ended the day sounds."];
+    let off = {no_stop: "Its rule is off.", after_limit: "No limit is on."}, above = top;
+    const root = new El(), values = {on: true, volume: 40};
+    const again = await TbSounds.card(root, {
+      load: async () => off && ({values, available: true, off, top: above}),
+      save: async () => ({ok: true}), listen: async () => ({ok: true}),
+    });
+    const all = (cls) => root.all().filter((x) => x.className === cls);
+    const seen = () => [
+      all("tb-sounds-top")[0].hidden, all("tb-sounds-top")[0].textContent,
+      ...all("tb-sounds-l").filter((x) => x.classList.contains("is-idle"))
+        .map((x) => x.children[0].children[0].kids[0]),
+      ...all("tb-sounds-w").map((x) => x.children[0].textContent).filter(Boolean),
+    ];
+    const first = seen();
+    off = {after_limit: "No limit is on."}; above = null; await again();
+    const second = seen();
+    off = null; await again();  // no answer: what was read before stays
+    return [first, second, seen()];
+    """
+    here = 'document.currentScript = {src: "/sounds.js"};'
+    first, second, third = ran(test, here, (WEB / "sounds.js").read_text("utf-8"))
+    said = "No rule is on. Only an entry after you ended the day sounds."
+    # an entry after the end of the day still sounds, so its row is not pale
+    assert first == [False, said, "No stop", "Its rule is off.", "No limit is on."]
+    assert second == third == [True, "", "No limit is on."]
+
+
+def test_the_rule_without_a_switch_on_the_rules_page(tmp_path):
+    """It is not counted, and the first rules leave it on."""
+    test = f"""
+    const p = page(); next.come({rules_state(tmp_path)}); await p.load();
+    const row = root.all().find((x) => x.dataset.rule === "day_closed");
+    const always = row.all().filter((x) => x.className === "always").map((x) => x.textContent);
+    const others = root.all().filter((x) => x.className === "always").length;
+    return [always, others, p.count()];
+    """
+    always, others, count = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
+    on = {
+        r.name for r in parse({}).rules if r.settings["enabled"] and works(r.template, r.settings)
+    }
+    assert always == ["Always on"] and others == 1
+    assert count == len(on - {"day_closed"}) == len(on) - 1
+
+    test = f"""
+    let sent = null;
+    const p = TbRules.page(root, {{
+      load: () => next,
+      save: (x) => {{ sent = x.settings; return saving; }},
+      preview: () => later(), changed() {{}}, loaded() {{}},
+    }});
+    next.come({rules_state(tmp_path, first=True)}); await p.load();
+    root.named("Start with these rules").click(); await wait(5);
+    return Object.entries(sent.rules).filter(([, v]) => v.enabled).map(([name]) => name);
+    """
+    assert "day_closed" in ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)

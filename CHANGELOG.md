@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — A day is judged only by the rules that are on
+- With no rule on, the session screen says "Recording your day" in place of "In order", and there is no "Trades within your
+  rules", "Rule breaks today" or "First rule break" (D161). The check-out and the day report say "No rule was on this day".
+  Quiet notes and the reminder of the day plan are nothing to break. The guide's "Signals" explains the state.
+- Rules turned on or off during the day: the count of trades says for which time it stands, "3 of 4 until 11:05", and has
+  only the trades made in it. The check-out says how many trades are outside it.
+- "Kept" names only rules that are on: "Stop at entry" is no longer there when no rule asks for a stop. "No fast re-entry,
+  size increase or trade above your usual risk" in the day report names only those that were on. An urge that passed
+  without an entry is a fact beside the urge presses, no longer something kept.
+- With the rule on risk on and the usual risk empty, the session screen and the day report say that the usual risk is not
+  set.
+- "Entry after you ended the day", and an order that adds to a position then, are reported in every setting. The rule has
+  no switch in Rules, only the choice between amber and red. Where it was off or a quiet note it is amber now; nothing has
+  to be saved again. On the session screen it has the color chosen in Rules.
+- Settings, Sounds: a sound whose rule is off says so, and with no rule on a sentence stands above the list.
+- Alerts and rule breaks already recorded do not change, and a past day goes by the rules written down on that day. A
+  report written before keeps its words until `rebuild` writes it again.
+
 ## [0.4.19] — 2026-12-25
 
 ### 2026-12-25 — New pictures, and the guides for 0.4.19

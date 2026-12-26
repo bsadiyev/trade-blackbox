@@ -55,7 +55,7 @@ const TbRules = (() => {
     daily_limit: (t) => t("max"),
     session_deadline: (t) => t("minutes"),
     state_counter: (t, v) => t("threshold") + (v.severity === "limit" ? "" : " · " + lower(LEVEL_NAME[v.severity])),
-    day_closed: () => "always",
+    day_closed: () => "",  // always on: said in place of the switch (D161)
     cross_account: () => "always",
     after_violations: (t, v) => `${t("violations")} · ${v.action === "reminder" ? "reminder" : "every entry is reported"}`,
     size_vs_base: (t, v) => v.base_usd > 0 ? `${t("base_usd")} · alert above ${t("k")}` : "",
@@ -400,7 +400,7 @@ const TbRules = (() => {
         if (opened.has(name)) opened.delete(name); else opened.add(name);
         me.update();
       });
-      node.append(el("div", "rh", head, sw), body);
+      node.append(el("div", "rh", head, r.always ? el("span", "always", "Always on") : sw), body);
       node.dataset.rule = name;
 
       const about = el("p");
@@ -433,8 +433,8 @@ const TbRules = (() => {
         head.setAttribute("aria-expanded", open);
         body.hidden = !open;
         const now = wrongIn(name) ? "—" : valueText(name, v);
-        said.data = now || "Set your risk";
-        value.classList.toggle("need", !now);
+        said.data = now || (r.always ? "" : "Set your risk");
+        value.classList.toggle("need", !now && !r.always);
         wait.textContent = waiting(name);
         const level = v.template === "after_violations" && v.action === "reminder" ? "info" : v.severity, sign = head.firstElementChild;
         if (sign.dataset.level !== level) sign.replaceWith(shape(level));
@@ -457,7 +457,8 @@ const TbRules = (() => {
       const on = new Set([...quick().baseline, ...quick().questions.flatMap((q) => q.rules)]);
       draft = structuredClone(data.defaults);
       draft.telegram = structuredClone(data.current.telegram);
-      for (const [name, v] of Object.entries(draft.rules)) v.enabled = on.has(name);
+      const always = new Set(every().filter((r) => r.always).map((r) => r.name));
+      for (const [name, v] of Object.entries(draft.rules)) v.enabled = on.has(name) || always.has(name);
     }
     function setNumber(n, raw) {
       const v = draft.rules[n.rule], was = saved(n.rule), typed = clean(raw);
@@ -617,7 +618,7 @@ const TbRules = (() => {
       rows.push({update() {
         const n = count(), soon = program() ? "at the next start" : "now";
         title.textContent = `You start with ${n} rules`;
-        lead.textContent = `The other ${every().length - n} are in Rules: turn them on when you need them.`;
+        lead.textContent = `The other ${every().filter((r) => !r.always).length - n} are in Rules: turn them on when you need them.`;
         none.hidden = names.some((name) => used(name, draft.rules[name]));
         start.disabled = !!firstWrong();
         under.className = failed ? "under err" : "under";
@@ -713,7 +714,7 @@ const TbRules = (() => {
       root.classList.toggle("is-first", choosing);
       nav.hidden = lockCard.hidden = choosing;
       nav.replaceChildren(...[...data.schema.sections, data.schema.bands, {id: "quick", title: "Quick setup"}].map((s) => {
-        const b = el("button", "", s.title), mine = known.filter((r) => s.rules?.includes(r));
+        const b = el("button", "", s.title), mine = known.filter((r) => s.rules?.includes(r) && !r.always);
         b.type = "button";
         if (s.rules) b.append(el("i", "", ""));
         else if (s.id === "bands") b.classList.add("apart");
@@ -865,8 +866,8 @@ const TbRules = (() => {
       led = words;
       if (data && choosing) update();
     }
-    // how many rules are on today, counted as the first rules count them
-    const count = () => Object.entries(data.in_force.rules).filter(([name, v]) => used(name, v)).length;
+    // how many rules are on today, counted as the first rules count them; one without a switch is not among them
+    const count = () => Object.entries(data.in_force.rules).filter(([name, v]) => used(name, v) && !described(name, v)?.always).length;
     return {load, tick, dirty, lead, count, data: () => data};
   }
   return {page, menu, choice, badNumber, clean, number, duration};

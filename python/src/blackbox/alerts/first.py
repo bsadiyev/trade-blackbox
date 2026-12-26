@@ -41,7 +41,8 @@ QUESTIONS = (
     ),
     ("good_start", "After a good start, do you give much of it back?", ("peak_giveback",)),
 )
-BASELINE = ("no_stop", "no_plan", "day_closed", "cross_account")
+# not `day_closed`: it is on in every setting (D161)
+BASELINE = ("no_stop", "no_plan", "cross_account")
 
 
 def described() -> dict[str, Any]:

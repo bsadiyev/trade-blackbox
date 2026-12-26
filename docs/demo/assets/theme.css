@@ -398,6 +398,10 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-signal.is-ok { background: var(--surface); box-shadow: inset 0 0 0 1px var(--ok-frame); }
 .tb-signal.is-ok .tb-label { color: var(--ok); }
 .tb-signal.is-ok .tb-sub { color: var(--text-soft); font-size: 17px; }
+/* no rule can be broken (D161): recording, neither good nor bad */
+.tb-signal.is-rec { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.tb-signal.is-rec .tb-label { color: var(--text-2); }
+.tb-signal.is-rec .tb-sub { color: var(--text-soft); font-size: 17px; }
 /* a closed day with rule breaks (D97): the calm layout, not in its green */
 .tb-signal.is-ok.is-broken { background: var(--pause-wash); box-shadow: inset 0 0 0 2px var(--pause); }
 .tb-signal.is-ok.is-broken .tb-label { color: var(--pause-ink); }
@@ -757,6 +761,10 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 .tb-cf-missed { color: var(--pause-ink); }
 .tb-cf dt { font-size: 15px; font-weight: 400; color: var(--text-soft); }
 .tb-cf dt .tb-s { display: block; }
+.tb-cf dd small { display: block; font: 400 13px var(--font-sans); color: var(--text-2); }
+/* a day, or a part of it, with nothing to break (D161) */
+.tb-cf-note { margin: 12px 0 14px; padding: 12px 16px; border-radius: var(--radius-field); background: var(--surface-2); font-size: 15px; line-height: 1.5; color: var(--text-soft); }
+.tb-cf-note b { color: var(--text); }
 .tb-cf dd { margin: 0; text-align: right; white-space: nowrap; font: 600 15px/1.4 var(--font-mono); font-variant-numeric: tabular-nums;
             color: var(--text); }
 .tb-cf-end { margin-top: 4px; padding: 14px 16px; border-radius: var(--radius-field); background: var(--surface-2);
@@ -806,7 +814,10 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 .tb-sounds-modes label:has([value="once"]:checked) { background: var(--value-chip); color: var(--value-ink); font-weight: 600; }
 .tb-sounds-modes label:has([value="repeat"]:checked) { background: var(--value); color: var(--on-fill); font-weight: 600; }
 .tb-sounds-modes label:has(:focus-visible) { outline: 2px solid var(--value); outline-offset: 2px; z-index: 1; }
-.tb-sounds-l.is-off :is(.tb-sounds-n, .tb-shape) { opacity: 0.6; }
+.tb-sounds-l:is(.is-off, .is-idle) :is(.tb-sounds-n, .tb-shape) { opacity: 0.6; }
+.tb-sounds-w b { color: var(--text-soft); font-weight: 400; }
+.tb-card.tb-sounds .tb-sounds-top { margin: 14px 0 0; padding: 12px 16px; border-radius: var(--radius-field); background: var(--surface-2); line-height: 1.5; color: var(--text-soft); }
+.tb-sounds-top b { color: var(--text); }
 .tb-sounds.is-silent :is(.tb-sounds-modes, .tb-sounds-l .tb-sounds-sw, .tb-sounds-n, .tb-sounds-w, .tb-shape) { opacity: 0.45; }
 .tb-sounds :is(.tb-sounds-modes, .tb-sounds-sw):disabled, .tb-sounds-modes:disabled input { cursor: default; }
 .tb-card.tb-sounds .tb-sounds-own { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }

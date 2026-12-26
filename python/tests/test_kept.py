@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from blackbox.kept import kept
+from blackbox.kept import kept, urges_calm
 
 T = 1_796_000_000_000
 S = 1000
@@ -35,24 +35,23 @@ def test_nothing_is_known_without_alerts():
 
 
 def test_a_fact_kept_only_in_part_is_marked():
-    day = view([trade(1, 1, T), trade(1, 2, T + MIN, stop=False)])
-    assert {k["key"]: k["missed"] for k in kept(day, [], None, 0.0, T + 5 * MIN)} == {
-        "rules": False, "stop": True,
+    day = view([trade(1, 1, T), trade(1, 2, T + MIN)], stop_within_sec=30, risk_limit_usd=150)
+    feed = [alert(T + MIN + 40 * S, "stop_late", no=2)]
+    assert {k["key"]: k["missed"] for k in kept(day, feed, None, 0.0, T + 5 * MIN)} == {
+        "rules": True, "stop": True, "size": False,
     }  # fmt: skip
 
 
 def test_only_facts_whose_occasion_arose():
     k = got(view([trade(1, 1, T), trade(1, 2, T + MIN, stop=False)]), [], None, 0.0, T + 5 * MIN)
-    assert k == {
-        "rules": ("Trades within your rules", "2 of 2", None),
-        "stop": ("Stop at entry", "1 of 2", None),
-    }
+    # no rule about a stop: nothing about stops was kept or missed (D161)
+    assert k == {"rules": ("Trades within your rules", "2 of 2", None)}
 
 
 def test_copies_are_one_trade_and_a_carried_trade_is_not_today():
     trades = [trade(1, 1, T), trade(2, 1, T + 300), trade(1, 9, T - 9 * MIN, carried=True)]
     feed = [alert(T + 2 * S, "size_increase", no=1)]
-    k = got(view(trades), feed, None, 0.0, T + MIN)
+    k = got(view(trades, stop_within_sec=30), feed, None, 0.0, T + MIN)
     assert k["rules"][1] == "0 of 1" and k["stop"][1] == "1 of 1"
 
 
@@ -123,7 +122,9 @@ def test_an_urge_passes_after_ten_minutes_without_an_entry():
     at = [T + m * MIN for m in (1, 7, 30)]
     presses = [{"kind": "urge", "recv_ms": t, "server_ms": t} for t in at]
     # at 1 an entry followed (at 5); at 7 none within 10 min; at 30 the window is still open
-    assert got(view(trades), [], presses, 0.0, T + 35 * MIN)["urge"][1] == "1 of 2"
+    assert urges_calm(view(trades), presses, 0.0, T + 35 * MIN) == (1, 2)
+    # a count, not a rule that was kept (D161)
+    assert set(got(view(trades), [], presses, 0.0, T + 35 * MIN)) == {"rules"}
 
 
 def test_stop_within_risk_within_the_limit_and_the_day_ended():

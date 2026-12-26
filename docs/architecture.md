@@ -126,9 +126,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the trader chooses whose lines have a name (D155); the choice is of the open page only.
 - `test_report_page.py` runs the script of the report in Node on real days, without a browser.
 - `chronology.py` (stage 10d, D58) makes these parts, each time anew and never stored: `chronology` (closed result over
-  time, entries, pauses, events, the facts after a daily limit, urges against entries), from the day view, every alert
-  of the day and the presses; `day_ends`, how each recorded day up to this one ended on an account, from
-  `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. An account is found in the days before by its id
+  time, entries, pauses, events, the facts after a daily limit, urges against entries, the trades that count under the
+  rules), from the day view, every alert of the day and the presses; `day_ends`, how each recorded day up to this one ended
+  on an account, from `trades_<day>.csv` and `alerts_<day>.jsonl` beside the raw log. An account is found in the days before by its id
   (`AccountNo.account_id`), which is in no page. The facts of pauses are the check-out's (`checkout.py`), the rule breaks
   those of `breaks.py`.
 - The report's colours are copied from `theme.css` (D52), because the page loads nothing: change both.
@@ -184,7 +184,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 ### closing the day and the check-out (v0.2, stage 10c, `presses.py`, `checkout.py`, D56)
 - "End the day" is a press of kind `close` in `presses_<day>.jsonl`; the first one of a day counts and a past day
   cannot be closed. `LiveAlerts` reads the file every second (with the plan) and calls `Engine.close_day`, which
-  sets `DayShared.closed_at` for all accounts; the rule `day_closed` reports entries and adds after it.
+  sets `DayShared.closed_at` for all accounts; the rule `day_closed` reports entries and adds after it. It is always on
+  (`Rule.always`, D161): `Rule.read` turns an older file's `enabled = false` into on and amber.
   `alerts --replay` reads the same file beside the log, so a replay gives the same alerts.
 - The limit on rule breaks (D99) sets `closed_at` in the engine itself, so a replay finds the close in the log, and
   `LiveAlerts` writes the `close` line with `by` = `limit` for the screens, the prices and the website.
@@ -210,6 +211,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   learned late, `comes` and `runs_out` count its timers through them, and `look` counts the day as it stands when a rule was
   turned on or changed. After a break in the recording that look waits until the stream has told what was missed. A pause
   that has begun is a `Pause` with its own numbers, and a rule that is off still reports entries in it (`held`).
+- What the screens say of the rules goes by the time in which one could be broken (D161). `breaks.can_break` says it of one
+  set of rules; `watch.watched` goes through the `config` and `settings` lines of the day's alert file and gives the spans,
+  `watch.said` their words. The view has them as `rules.watch`; `session.py`, `kept.py`, `checkout.py`, `chronology.py` and
+  `report_view.py` ask it, and no page counts for itself. `editor.silent_sounds` says the same of the sounds.
 - `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
   or, at a day's first start, against the settings of the day before when that marks the day. Nothing is held before the
   first trade in the trader's folder: `lock.traded` looks for it in the tables of fills, then in the logs (D140).

@@ -367,8 +367,8 @@ python -m blackbox app
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "End the day" once more. There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
-  is reported as a rule break (`[rules.day_closed]`). It is a note on this PC: nothing is sent to the firm, and the
-  terminal still lets you trade. After a rule break the ended day is not green: the signal says how many rule breaks
+  is reported as a rule break (`[rules.day_closed]`: always on, `severity` is `pause` or `violation`, D161). It is a note on
+  this PC: nothing is sent to the firm, and the terminal still lets you trade. After a rule break the ended day is not green: the signal says how many rule breaks
   the day had (D97).
 - Check-out: the button on the ended day, or "check-out" beside a day report on the app page. It shows the facts of
   the day and takes two optional answers: irritation 0-10 and one line for the next session, shown in the next day

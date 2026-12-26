@@ -19,11 +19,19 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .breaks import BROKEN_TEXT, breaks
+from .breaks import BROKEN_TEXT, breaks, by_rules
 from .checkout import closing_limit, facts, limit_text
 from .many import FEW, count_text
 from .one_account import OWN_KEPT
-from .session import COPY_MS, _group_copies, closed_text, pauses, short_text
+from .session import (
+    CLOSE_CODES,
+    COPY_MS,
+    _group_copies,
+    closed_text,
+    judged_groups,
+    pauses,
+    short_text,
+)
 
 SIGNS = ("fast_reentry", "size_increase", "size_vs_base")  # the first sign is the earliest of these
 URGE_WINDOW_MIN = 10  # an entry this soon after an urge press counts as following it
@@ -334,6 +342,10 @@ def chronology(
             "window_min": URGE_WINDOW_MIN,
         }
     unsure = [t for t in trades if UNSURE & set(t["incomplete"])]
+    judged = judged_groups(view, feed or [])
+    clean, of = by_rules(judged, feed or [])
+    count = {(t["account"], t["trade_no"]) for g in judged for t in g}
+    apart = sum(1 for b in broken if b["code"] in CLOSE_CODES and not b["touched"] & count)
     whole = {
         "start_ms": start,
         "accounts": nos,
@@ -352,6 +364,11 @@ def chronology(
         if sign
         else None,
         "rule_break": bool(broken),
+        # the trades of the day's time with something to break (D161), and the rule breaks: `late`
+        # are those after "End the day" in trades that are not among them
+        "counted": {"clean": clean, "of": of, "breaks": len(broken) - apart, "late": apart}
+        if feed is not None
+        else None,
         "pause_entries": day["pause_entries"] if feed is not None else None,
         "break_entries": day["break_entries"] if feed is not None else None,
         "urges": urges,

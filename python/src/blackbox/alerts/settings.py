@@ -181,7 +181,7 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
         if cls.builtin and name != template:
             errors.append(f"{where}: {template} is a behavior pattern; use [rules.{template}]")
             continue
-        settings = validate(cls.schema(), table, where, errors)
+        settings = validate(cls.schema(), cls.read(table), where, errors)
         specs.append(RuleSpec(name, template, settings, params_id(template, settings)))
     if errors:
         raise SettingsError(f"{source}:\n  " + "\n  ".join(errors))

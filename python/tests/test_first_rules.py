@@ -117,7 +117,7 @@ def test_the_questions_and_numbers_are_real_rules():
     asked = [name for q in page["questions"] for name in q["rules"]]
     numbers = [n["rule"] for n in page["numbers"]]
     everything = [*numbers, *asked, *page["baseline"]]
-    assert len(everything) == len(set(everything)) == 13 and set(everything) <= set(data)
+    assert len(everything) == len(set(everything)) == 12 and set(everything) <= set(data)
     # "Rarely" makes a note of it, so the usual level has to be louder than a note
     assert all(data[name]["severity"] != "info" for name in asked)
     assert [a[0] for a in page["answers"]] == [first.RARELY, first.HAPPENS]
@@ -196,7 +196,7 @@ def test_the_first_rules_on_the_website(own):  # noqa: F811
     assert first.read(folder)["answers"] == YES
     saved = c.get("/my/api/rules").json()["current"]["rules"]
     on = {name for name, settings in saved.items() if settings["enabled"]}
-    assert on == set(first.BASELINE)
+    assert on == {*first.BASELINE, "day_closed"}  # that one is on in every setting (D161)
     assert c.get("/my/api/state").json()["site"]["first_rules"] is False
     assert c.get("/my/api/rules").json()["first_rules"] is False
     assert other.get("/my/api/state").json()["site"]["first_rules"] is True

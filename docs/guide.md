@@ -139,6 +139,7 @@ in the program and, once a key is connected, on the website.
   put it back, close the position or save the plan.
 - **Mute** on the session screen silences a repeat for this position. A new alert sounds again.
 - The volume and the switch for all sounds are at the top of the card. Every choice is saved at once.
+- A sound whose rule is off says so in its row, and is there for the day you turn the rule on.
 - In the program the sounds play while recording runs, also with the browser closed. Your own `.wav` files can be set
   at the bottom of the card.
 - On the website the session screen plays them, so keep its page open; it may be in the background. A browser allows
@@ -176,14 +177,16 @@ Open it with **Open the live dashboard** in the program, or **Session screen** o
 firm's terminal.
 
 - **The signal on top:** what is happening now, why, and what to do: calm, a pause after two losses in a row or after
-  a trade above your usual risk, a position without a stop, a daily limit.
+  a trade above your usual risk, a position without a stop, a daily limit. With no rule on it says **Recording your
+  day**: everything is recorded, and nothing counts as a rule break.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
 - **Today:** the day's result, what was kept, the rule breaks and the plan. With two or more accounts each has its own
   result, on a line of its own: they are never added up, here and in the lists of positions and trades. With more than
   three the card says how many are up and down, the lowest and the highest. After a loss the time since then runs there,
   with your own rule beside it, "your rule: no new entry for 1 min", for as long as the rule asks. It is a reminder and
-  holds nothing back.
+  holds nothing back. If you turned your rules on or off during the day, the count of trades says for which time it stands,
+  "3 of 4 until 11:05", and has only the trades of that time.
 - **I'm back:** a pause counts down and holds until you press it. An entry before that is recorded as an entry during
   a pause.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
@@ -218,13 +221,14 @@ position. Only the last trade that your limit on trades allows may still be adde
 ![Check-out: what was kept, and what was counted: 5 trades, 3 rule breaks, one entry during a pause](images/screen-check-out.png)
 
 1. To end the day early, press **End the day**, and once more to confirm. There is no undo that day. Recording goes on,
-   an open position stays yours to manage, and a new entry is reported as a rule break.
+   an open position stays yours to manage, and a new entry is reported as a rule break. That holds with every other rule
+   off too: in **Rules** this one has no switch, you choose only whether it is amber or red.
 2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
    summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
    after midnight in New York, and until then **Reports** says that it is being prepared.
 3. Open the **Check-out**, from the ended day or beside the day's report: the facts from the recording and two
    optional answers, your irritation from 0 to 10 and one line for the next session. That line shows in tomorrow's
-   plan.
+   plan. **Kept** has only rules that are on. On a day without any it says "No rule was on this day" and lists the facts.
 
 ### 4. The day report
 

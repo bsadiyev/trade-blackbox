@@ -16,6 +16,7 @@ from blackbox.logfiles import compress_log, log_file
 from blackbox.rebuild import read_log
 from blackbox.sessions import sessions_before
 from blackbox.telegram import alert_text
+from blackbox.watch import UNSET
 
 M = 60 * S
 QUIET = {"no_stop": {"enabled": False}}  # the trades below carry no stop: not the point here
@@ -257,7 +258,7 @@ def test_screen_before_the_first_trade_of_the_new_day(tmp_path):
     sig = screen(tmp_path / "b", 120, [(-30, -20)])["signal"]
     assert sig["phrase"] == "In order" and "can start from 03:40 NY" in sig["sub"][1]
     sig = screen(tmp_path / "c", 750, [(-30, -20)])["signal"]  # TB-06: the day begins clean
-    assert sig["phrase"] == "In order" and len(sig["sub"]) == 1
+    assert sig["phrase"] == "In order" and sig["sub"][1:] == [UNSET]
 
 
 def test_screen_after_the_days_own_deadline(tmp_path):

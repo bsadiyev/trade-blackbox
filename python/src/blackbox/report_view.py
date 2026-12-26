@@ -14,7 +14,16 @@ from typing import Any
 from .breaks import breaks
 from .chronology import account_days, chronology, day_ends, limit_set, on_accounts, own_feed
 from .many import folded, line, lowest_first
-from .session import _closed_line, _group_copies, _row_key, day_summary, fmt_times, short_text
+from .session import (
+    _closed_line,
+    _group_copies,
+    _row_key,
+    day_summary,
+    fmt_times,
+    short_text,
+    watch_of,
+)
+from .watch import ever
 
 SESSION = ("trades", "alerts", "closed_ms", "closed_by")  # the rest is of the live screen
 
@@ -33,6 +42,8 @@ def add_report(
         a["short"] = short_text(no)
         a["chronology"] = own[no]
         a["breaks"] = None if feed is None else len(breaks(own_feed(feed, no)))
+        if not ever(watch_of(view)):  # no praise: nothing could be broken that day (D161)
+            a["breaks"] = a["breaks"] or None
         a["days"] = ends["days"][no] if ends else []
         a["days_elsewhere"] = ends["others"][no] if ends else 0
     view["days_missing"] = ends["missing"] if ends else []
