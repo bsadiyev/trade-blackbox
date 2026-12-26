@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-26 — What a Trader Lockout does, seen on the sandbox
+- `docs/api-notes.md`: six lockouts turned on by hand and recorded. What the account stream sends at the start and at the
+  end, what becomes of a stop, of a working entry order and of a position the firm closes first, and what is not seen yet.
+  Open question 16 is down to two points.
+- `docs/roadmap.md`, "Account lockout": the study on the sandbox is done. The program does not change.
+
 ### 2026-12-26 — Recording, the website and the updates hold when something fails around them
 - Recorder: a server that closes every connection after its first message is asked again with growing pauses. A trading day
   that is closed and compressed is not opened again when the PC clock goes back over midnight. A recording of many days
