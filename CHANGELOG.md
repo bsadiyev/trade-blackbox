@@ -16,6 +16,13 @@ Every entry carries the date the change was made.
   without a daily loss limit has no note.
 - Rules has a line for it under "Hours & plan", always on.
 
+### 2026-12-27 — The alerts of the day before stay in their file
+- When recording starts after midnight in New York and the firm then sends trades of the day before, the alert file of that
+  day keeps its alerts and gets the new ones after them. It was written anew with the late ones only. A restart, or rules
+  saved on the website, adds nothing twice.
+- An alert about such a late trade names no trade number: the trade stands in the log of the new day, and the number belonged
+  to another trade of the day before.
+
 ### 2026-12-26 — A position held over midnight in New York is watched on
 - A position that is open at midnight in New York stays on the session screen from the first second of the new day. It came
   back only with its next fill, and until then the screen was calm, also without a stop (D168).
