@@ -65,7 +65,7 @@ def test_turning_the_lock_off_waits_and_turning_it_on_holds_at_once():
     effective, changes = apply_lock(trades(2, on), trades(5))
     assert effective.locked and effective.rules[-1].settings["max"] == 2
     assert [(c.get("section"), c["applied"]) for c in changes] == [("lock", False), (None, False)]
-    assert describe_change(changes[0]) == "settings lock off (looser): from the next trading day"
+    assert describe_change(changes[0]) == "mode Steady -> Flexible: from the next trading day"
     effective, changes = apply_lock(trades(2), trades(5, on))  # on, and looser in the same save
     assert effective.locked and effective.rules[-1].settings["max"] == 2
     assert [c["applied"] for c in changes] == [True, False]

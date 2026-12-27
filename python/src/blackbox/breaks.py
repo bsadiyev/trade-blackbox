@@ -92,6 +92,16 @@ def works(template: str, p: dict) -> bool:
     return True
 
 
+def rules_on(rules: Iterable[tuple[str, dict]]) -> int:
+    """How many rules, given as (template, settings), are on, without the one that is always on."""
+    from .alerts.engine import TEMPLATES
+
+    return sum(
+        1 for name, p in rules
+        if p.get("enabled") and name in TEMPLATES and not TEMPLATES[name].always and works(name, p)
+    )  # fmt: skip
+
+
 def follows(template: str, p: dict) -> bool:
     """A rule that reports only what others bring about: their alerts, breaks, pauses or limits."""
     if template == "after_violations":

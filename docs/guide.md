@@ -116,14 +116,24 @@ To set the rules one by one:
 5. The bar at the bottom says how many changes there are and which wait for tomorrow. Press **Review & save**, read the
    list, then **Save**. **Undo** takes back everything not saved.
 
-Your rules are protected by the **Settings lock**. It starts with your first trade; until then every change applies at
-once. From then on a stricter rule applies at once: in the program at the next
-**Start recording**, on the website right away. A looser one waits for the next trading day, so a limit cannot be
-lifted in the middle of a bad session. While a looser value waits, its rule shows the one that holds today: "from
-tomorrow, today: 5 trades". The switch in **Rules** turns the lock off, from the next trading day. Without
-the lock a looser rule applies at once.
+### Once: the mode
 
-With the lock or without it, a rule judges while it is on:
+The first section of **Rules** is **Mode**: when does a looser rule take effect? Your rules and their numbers are the same
+in both.
+
+- **Flexible**: a stricter and a looser rule apply at once, even at your worst moment.
+- **Steady**: a stricter rule applies at once. A looser one waits until tomorrow, so a limit cannot be lifted in the middle
+  of a bad session. While it waits, its rule shows the one that holds today: "from tomorrow, today: 5 trades".
+
+You start in Steady. Before your first trade every change applies at once in both. A change from Steady to Flexible waits
+until tomorrow, as a looser rule does; back to Steady applies at once. "At once" is right away on the website, and at the
+next **Start recording** in the program. "Tomorrow" begins at midnight in New York; the page says when that is by your own
+clock. **Plan**, the session screen and the Guide name your mode beside a small lock, open or closed.
+
+Before you save, the page says what the change does today: which part applies now, which waits, and whether a new limit is
+one your day has already passed. In that case the button says **Save and end the day**.
+
+In both modes a rule judges while it is on:
 
 - A rule you turn on or make stricter during the day judges from then on. Trades from before are no rule breaks under it.
 - A limit counts the whole day. If you set a limit the day has already passed, the day is over from that moment, and the
@@ -157,7 +167,7 @@ in the program and, once a key is connected, on the website.
 1. In the program, press **Start recording** on **Session**: the first start of a trading day opens **Today's plan**.
    If the firm refuses your key, the program says so and starts nothing. On the website recording runs by itself; open
    **Plan**.
-2. Check today's **Numbers**. With the settings lock on, each one can equal your rule or be stricter, not looser. The
+2. Check today's **Numbers**. In Steady each one can equal your rule or be stricter, not looser. The
    line under a number says which it is. **Session start** is by your own clock, with the time in New York beside it.
 3. If you like, answer the three questions under **State**, before you open the chart.
 4. On the website choose up to three **Markets**: yours come first, then the most traded ones.
@@ -169,8 +179,8 @@ A plan holds for one trading day, which ends at midnight in New York; the page s
 saved in the evening may end the next morning, and the new day needs its own.
 
 Until the first entry the plan can be changed, from the card **Today** on the session screen. Closing a trade you held over
-midnight is not an entry of the new day. After the first entry the plan can only be made stricter, unless the settings
-lock is off. Once the day is ended, by you or by a limit, the plan is read only and shows what held.
+midnight is not an entry of the new day. After the first entry the plan can only be made stricter, unless you are in
+Flexible. Once the day is ended, by you or by a limit, the plan is read only and shows what held.
 
 A first entry without a plan gets a reminder, **Entry without a day plan**. It is not a rule break and counts towards no
 limit. It does not come when the switch **Show the day plan …** in the screen settings is off.
@@ -275,8 +285,8 @@ new one in **Settings**.
 password: **Forgot password?** on the sign-in page. A new password signs out every device. If you were changing your
 address and have not opened its link yet, ask for that change again.
 
-**Why can't I loosen a rule right now?** That is the settings lock: a looser rule applies from the next trading day.
-You can turn the lock off in **Rules**. The report lists every change of the day under **Settings changed**,
+**Why can't I loosen a rule right now?** You are in Steady: a looser rule applies from tomorrow. In Flexible it applies
+at once; you choose in **Rules**, **Mode**, and Flexible starts tomorrow too. The report lists every change of the day under **Settings changed**,
 and a limit that was made looser during the day under **Limits loosened** as well.
 
 **Which market code do I enter?** Pick it from the list with **Pick from the MyFundedPerps list**. The code is the

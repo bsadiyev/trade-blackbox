@@ -133,20 +133,11 @@
   .unsaved { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
   /* Rules (D139) and Guide (D141): what they share with the day plan is in theme.css, "A page in sections" */
   #rulesPage button { font: inherit; }
-  :is(#rulesPage, #guidePage) .lock { display: grid; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
-  :is(#rulesPage, #guidePage) .lock svg { width: 22px; height: 22px; fill: none; stroke: var(--value); stroke-width: 1.5; }
-  :is(#rulesPage, #guidePage) .lock.is-open svg { stroke: var(--text-2); }
-  :is(#rulesPage, #guidePage) .lock b { font-size: 15px; }
+  #guidePage .lock { display: grid; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
   /* the Rules page (D139): the rules of one section, the bar that saves at the foot */
   #rulesPage .note { padding: 12px 18px; border-radius: 14px; background: var(--violation-wash); font-size: 14px; overflow-wrap: anywhere; }
   #rulesPage wa-switch { --width: 44px; --height: 26px; --thumb-size: 20px; flex: none; display: inline-grid; place-items: center; width: 56px; height: 44px;
     margin-right: -6px; }
-  #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  #rulesPage .lock :is(p, .t) { color: var(--text-2); font-size: 13px; }
-  #rulesPage .lock .t { text-align: right; }
-  #rulesPage .lock .at { white-space: nowrap; }
-  #rulesPage .lock .t:empty { display: none; }
-  #rulesPage .lock .t b { display: block; font: 600 14px var(--font-mono); color: var(--text); }
   #rulesPage .list > p { color: var(--text-2); font-size: 13px; margin-top: 2px; }
   #rulesPage .list h3 { margin: 6px 0 0; padding: 18px 0 2px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text-2); }
   #rulesPage .r { border-top: 1px solid var(--divider); }
@@ -253,16 +244,11 @@
   #rulesPage .pre.chg small { color: var(--value-ink); }
   #rulesPage .hot { animation: rules-hot 1.2s ease-out; }
   @keyframes rules-hot { from { background: var(--value-chip); } }
-  @media (min-width: 1280px) {  /* as on the day plan: the rules, and beside them the lock and what is saved */
-    #rulesPage:not(.is-first) > .stack { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: repeat(3, auto) 1fr; gap: 0 20px; align-items: start; }
+  @media (min-width: 1280px) {  /* as on the day plan: the rules, and beside them the mode and what is saved */
+    #rulesPage:not(.is-first) > .stack { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: repeat(4, auto) 1fr; gap: 0 20px; align-items: start; }  /* three notes may stand above */
     #rulesPage > .stack > .note { grid-column: 1 / -1; margin-bottom: 18px; }
-    #rulesPage > .stack > .part { grid-column: 1; grid-row: 3 / -1; }
-    #rulesPage .lock { grid-column: 2; grid-row: 3; grid-template-columns: auto minmax(0, 1fr) auto; }
-    #rulesPage .lock > svg { grid-area: 1 / 1; align-self: start; margin-top: 2px; }
-    #rulesPage .lock wa-switch { grid-area: 1 / 3; align-self: start; margin-top: -10px; }
-    #rulesPage .lock .t { grid-area: 2 / 2 / 3 / -1; text-align: left; margin-top: 6px; }
-    #rulesPage .lock .t b { display: inline; }
-    #rulesPage > .stack > .bar { grid-column: 2; grid-row: 4; margin-top: 18px; position: sticky; top: 24px; bottom: auto; background: var(--surface); border-color: transparent; box-shadow: none; }
+    #rulesPage > .stack > .part { grid-column: 1; grid-row: 4 / -1; }
+    #rulesPage > .stack > .bar { grid-column: 2; grid-row: 5; margin-top: 18px; position: sticky; top: 24px; bottom: auto; background: var(--surface); border-color: transparent; box-shadow: none; }
     .wa-light #rulesPage > .stack > .bar { border-color: var(--line); box-shadow: none; }
     #rulesPage .bar .top > span { flex-basis: 100%; }
     #rulesPage .bar .b { flex: 1 1 auto; }
@@ -282,17 +268,64 @@
   @media (max-width: 1279px) { #rulesPage:not(.is-first) > .stack { max-width: 760px; } }
   @media (max-width: 1023px) { #rulesPage > .stack { max-width: 760px; } }
   @media (prefers-reduced-motion: reduce) { #rulesPage .hot { animation: none; } }
+  /* the mode: the cards to choose from, the sign beside the rules, the warnings over the bar (D176) */
+  #rulesPage .sign { padding: 16px var(--space-card); }
+  #rulesPage .sign .tb-mode { font-size: 15px; line-height: 22px; }
+  #rulesPage .sign .tb-mode-i { margin-top: 3px; }
+  #rulesPage .sign p { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+  #rulesPage .sign .t b { font: 600 14px var(--font-mono); color: var(--text); }
+  #rulesPage .sign .acts2 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  #rulesPage .sign .acts2:not(:has(> :not([hidden]))) { display: none; }
+  #rulesPage .note.once { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  #rulesPage .note.once[hidden] { display: none; }
+  #rulesPage .note.once p { flex: 1 1 240px; }
+  #rulesPage .nav i.word { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--font-sans); white-space: nowrap; }
+  #rulesPage .nav .tb-mode-i { width: 14px; height: 14px; margin: 0; }
+  #rulesPage .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(172px, 100%), 1fr)); gap: 12px; margin: 16px 0 20px; }
+  #rulesPage .mode { position: relative; width: auto; margin: 0; display: grid; grid-template-rows: auto auto 1fr; gap: 4px; padding: 14px 16px 16px; border-radius: var(--radius-field); cursor: pointer;
+    background: none; box-shadow: inset 0 0 0 1px var(--control-border); }
+  #rulesPage .mode.on { box-shadow: inset 0 0 0 2px var(--value); }
+  @media (hover: hover) { #rulesPage .mode:not(.on):hover { background: var(--surface-2); } }
+  #rulesPage .mode:has(input:focus-visible) { outline: 2px solid var(--value); outline-offset: 2px; }
+  #rulesPage .mode .mh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 28px; }
+  #rulesPage .mode .tag b { font: 600 12px var(--font-mono); }
+  #rulesPage .always-waits { margin-top: 12px; font-size: 13px; color: var(--text-2); }
+  #rulesPage .bar [tabindex="-1"]:focus { outline: none; }
+  #rulesPage .mode .mh > b { font-size: 17px; }
+  #rulesPage .mode input { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 50%; border: 2px solid var(--control-border); background: none; outline: none; cursor: pointer; }
+  #rulesPage .mode input:checked { border: 6px solid var(--value); }
+  #rulesPage .mode input::before, #rulesPage .mode input::after { content: none; }
+  #rulesPage .mode .tag { margin-left: auto; font-size: 12px; line-height: 20px; padding: 1px 9px; border-radius: 99px; background: var(--surface-3); color: var(--text); white-space: nowrap; }
+  #rulesPage .mode .tag[hidden] { display: none; }
+  #rulesPage .mode .mt { display: flex; gap: 7px; font-size: 14px; line-height: 20px; color: var(--text-2); }
+  #rulesPage .mode .mw { margin-top: 6px; font-size: 15px; line-height: 1.45; }
+  #rulesPage .every { margin-top: 18px; }
+  #rulesPage .every[hidden] { display: none; }
+  #rulesPage .every h2 { font-size: 15px; }
+  #rulesPage .every ul { max-width: 65ch; margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--text-2); }
+  #rulesPage .every li { margin: 6px 0; }
+  #rulesPage .bar .notes { display: grid; gap: 10px; margin-bottom: 12px; }
+  #rulesPage .bar .notes[hidden] { display: none; }
+  #rulesPage .bar .tell { font-size: 14px; line-height: 1.45; color: var(--text-soft); }
+  #rulesPage .bar .tell b { color: var(--text); }
+  #rulesPage .bar .tell.is-limit { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; }
+  #rulesPage .bar .tell .tb-shape { margin-top: 5px; }
+  #rulesPage .bar li em.is-end { color: var(--text); font-weight: 600; }
+  /* the cards of the section Mode say all the sign says: there it steps aside; the columns stay as in every section */
+  #rulesPage.at-mode .sign { display: none; }
+  @media (min-width: 1280px) {
+    #rulesPage > .stack > .sign { grid-column: 2; grid-row: 4; }
+    #rulesPage > .stack > .every { grid-column: 2; grid-row: 4; margin-top: 0; }  /* where the sign stands in the other sections */
+    #rulesPage .sign ~ .bar li { flex-wrap: wrap; gap: 2px 16px; }
+  }
+  #guidePage .lock .tb-mode { font-size: 15px; line-height: 22px; }
+  #guidePage .lock .tb-mode-i { margin-top: 3px; }
   #rulesPage .acts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 22px; }
   #rulesPage .acts .b { flex: 1 1 auto; padding: 0 14px; }
   #rulesPage .under { color: var(--text-2); font-size: 13px; margin-top: 10px; }
   #rulesPage .under + .under { margin-top: 4px; }
   @media (max-width: 700px) {
-    :is(#rulesPage, #guidePage) .lock { padding: 14px 16px; }
-    #rulesPage .lock { grid-template-columns: auto minmax(0, 1fr) auto; }
-    #rulesPage .lock > svg { grid-area: 1 / 1; }
-    #rulesPage .lock wa-switch { grid-area: 1 / 3; }
-    #rulesPage .lock .t { grid-area: 2 / 2 / 3 / -1; text-align: left; }
-    #rulesPage .lock .t b { display: inline; }
+    :is(#rulesPage .sign, #guidePage .lock) { padding: 14px 16px; }
     #rulesPage .rh { gap: 4px; }
     #rulesPage .ro { gap: 2px 10px; align-content: center; grid-template-columns: 12px minmax(0, 1fr) 16px; padding: 8px 0; }
     #rulesPage .ro .v { grid-column: 2; text-align: left; }
@@ -629,14 +662,9 @@
     </ol>
   </section>
   <section class="card lock not-demo" id="guideLock">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path data-if="!open" d="M8 11V8a4 4 0 0 1 8 0v3"/><path data-if="open" d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>
-    <div><b data-if="lock !traded">The settings lock starts with your first trade</b><b data-if="lock traded">The settings lock is on</b>
-      <b data-if="open today">The settings lock is off from tomorrow</b><b data-if="open !today">The settings lock is off</b>
-      <p><span data-if="lock !traded">Until then every change of a rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. After it a looser rule waits for the next trading day.</span>
-        <span data-if="lock traded">A stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. A looser one waits for the next trading day.</span>
-        <span data-if="open today">Today it still holds: a looser rule waits for the next trading day.</span>
-        <span data-if="open !today">Every change applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>, a looser one too. It goes on the day's record.</span>
-        <span data-if="key">The switch is in <a href="#rules">Rules</a>.</span></p></div>
+    <div><span id="guideSign"></span>
+      <p><span id="guideModeText"></span>
+        <span data-if="key">You can change your mode in <a href="#rules/mode">Rules</a>.</span></p></div>
   </section>
   <a class="next" href="#guide/day">Next: the trading day →</a>
   </div>
@@ -707,8 +735,8 @@
         <p>With an account your rules are kept. Without one they are gone when the demo ends.</p></details>
       <details name="guide" class="for-demo"><summary>What do I need for my own trades?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
         <p>A MyFundedPerps account and its read-only key. Then either an account on this website or the program for Windows.</p></details>
-      <details name="guide" class="not-demo"><summary>Why can't I loosen a rule now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>That is the settings lock. It starts with your first trade. From then on a stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span> and a looser one waits for the next trading day, so that a limit cannot be lifted in the middle of a bad session. The switch is in <em>Rules</em>.</p></details>
+      <details name="guide" class="not-demo"><summary>Why does my change wait until tomorrow?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>In Steady a looser rule waits until tomorrow, so that a limit cannot be lifted in the middle of a bad session. A stricter one applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. It starts with your first trade. In Flexible both apply <span class="for-own">at once</span><span class="for-pc">at the next start</span>. You choose the mode in <em>Rules</em>, under <em>Mode</em>. Tomorrow is the next trading day: it starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>.</p></details>
       <details name="guide" class="not-demo"><summary>Why did I hear nothing?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
         <p class="for-own">The session screen has to be open, and browsers block sound until your first click on it. A phone stops the sounds when its screen is off. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p>
         <p class="for-pc">Sounds play only while recording runs. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p></details>
@@ -719,7 +747,7 @@
         <p class="for-own">The top bar shows <em>OFF</em> instead of <em>REC</em>, and <em>Overview</em> says why. Usually it starts again by itself. After 5 min without recording you get an email. If the firm refused the key, connect a new one in <em>Settings</em>. A trade that fell into the gap is marked, not guessed.</p>
         <p class="for-pc">Keep the console window open while you trade: closing it stops the recording. Press <em>Start recording</em> again. A trade that fell into the gap is marked, not guessed.</p></details>
       <details name="guide" class="for-own"><summary>Can I change to another account?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, the lock and your recorded days stay. If the new account is a different size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
+        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, their mode and your recorded days stay. If the new account is a different size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
     </div>
   </section>
   <a class="next" href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">More answers in the full guide ↗</a>
@@ -838,7 +866,8 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
     else a.removeAttribute("aria-current");
   }
 });
-addEventListener("hashchange", () => { showTab(); showPart(); });
+const toRules = () => { const [tab, part] = place(); if (tab === "rules" && part) rulesPage.open(part); };
+addEventListener("hashchange", () => { showTab(); showPart(); toRules(); });
 
 const CARDS = {sounds: "soundCard", notifications: "notifyCard"};
 function toCard() {
@@ -1483,14 +1512,13 @@ function drawGuide() {
   const key = demo || (own ? d.key : state.configured), recorder = key && !keyRefused(state) && !(own && ["refused", "failed"].includes(d.worker));
   // without a key the website does not offer the first rules: a saved file says that they were chosen
   const chosen = !!rules && (own && !key ? rules.exists : !rules.first_rules);
-  const lock = !!rules && rules.current.lock.enabled;
-  const is = {key, recorder, signed: demo && d.signed_in, rules: chosen, time: !!rules?.next_start_ms, traded: !!rules?.traded,
-    lock, open: !!rules && !lock, today: !!rules?.in_force.lock.enabled};
+  const is = {key, recorder, signed: demo && d.signed_in, rules: chosen, time: !!rules?.next_start_ms,};
   for (const e of $("guidePage").querySelectorAll("[data-if]"))
     e.toggleAttribute("hidden", !e.dataset.if.split(" ").every((w) => w[0] === "!" ? !is[w.slice(1)] : is[w]));
   $("guideLock").hidden = !rules;
-  $("guideLock").classList.toggle("is-open", is.open);
   if (rules) {
+    $("guideSign").innerHTML = TbMode.sign(rules.mode);
+    $("guideModeText").textContent = rules.mode.text;
     const n = rulesPage.count();
     $("guideRules").textContent = n === 0 ? "No rule is on." : n === 1 ? "1 rule is on." : `${n} rules are on.`;
     const at = new Date(rules.next_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
@@ -1543,6 +1571,7 @@ const rulesPage = TbRules.page($("rulesPage"), {
   preview: (body) => post("api/rules/preview", body),
   save: (body) => post("api/rules/save", body),
   own: () => post("api/rules/own", {}),
+  opened: (part) => { if (place()[0] === "rules") history.replaceState(null, "", `#rules/${part}`); },
   started: (done) => {  // on to the day: its plan says once that the rules are on (D140)
     try { sessionStorage.setItem("tb-first-rules", JSON.stringify({...done, at: Date.now()})); } catch (e) { /* a plan without the line */ }
     location.assign("dashboard/");
@@ -1587,7 +1616,7 @@ function drawPending() {
   const waiting = rulesPage.data().pending.filter((c) => c.section === "telegram"), ul = el("ul");
   for (const c of waiting) ul.append(el("li", "", c.text.replace(/ \(looser\): from the next trading day$/, "")));
   $("notifyPending").hidden = !waiting.length;
-  $("notifyPendingText").replaceChildren("Waiting for the next trading day (saved, held back by the settings lock):", ul);
+  $("notifyPendingText").replaceChildren("Saved, from tomorrow:", ul);
 }
 
 $("saveNotify").addEventListener("click", async () => {
@@ -1599,6 +1628,7 @@ $("saveNotify").addEventListener("click", async () => {
   if (r.ok) { telegram = null; await rulesPage.load(true); }
 });
 
+toRules();
 loadRules().finally(() => { rulesAsked = true; drawGuide(); });
 setInterval(() => rulesPage.tick(), 30000);
 

@@ -29,13 +29,16 @@ from ..alerts.editor import (
     dumps,
     form_data,
     lock_records,
+    mode_now,
     page_state,
     read_page,
     silent_sounds,
     sound_data,
     with_sound,
 )
+from ..alerts.live import read_alert_rows
 from ..alerts.lock import traded
+from ..alerts.modes import Today, session_sign, today
 from ..alerts.params import SettingsError
 from ..dashboard import mute_body
 from ..days import trading_day, trading_day_start_ms
@@ -205,6 +208,9 @@ class Own:
                 recording=self._running(),
             )
         view.pop("written_ms", None)
+        if (view.get("rules") or {}).get("on"):
+            known = bool(view["trades"]) or traded(self._log(self._today()))
+            view["settings"]["mode"] = session_sign(view, self._rules()[0], known)
         return {
             **view,
             "plan_page": True,
@@ -469,11 +475,26 @@ class Own:
             return False
         return not traded(self._log(self._today()))
 
+    def _today_so_far(self) -> Today | None:
+        """What today has so far, from the worker's last view, the alert file and the plan. Without
+        a view or alerts nothing is said of the day (D176)."""
+        from ..alerts.plan import plan_path, read_plans
+
+        day = self._today().isoformat()
+        view, rows = self._read_view(), read_alert_rows(self.folder / f"alerts_{day}.jsonl")
+        if rows is None or view is None or view.get("day") != day or not view.get("now_ms"):
+            return None
+        plans = read_plans(plan_path(self.folder, day))
+        now = view["now_ms"] + self._now_ms() - view["written_ms"]
+        return today(view, rows, plans[-1] if plans else None, self._close() is not None, now)
+
     def rules_state(self) -> dict[str, Any]:
         settings, error = self._rules()
         day, next_day, log = self._rules_day()
         return {
-            **page_state(settings, error, log, self._choosing()),
+            **page_state(
+                settings, error, log, self._choosing(), site=True, day=self._today_so_far()
+            ),
             "defaults": form_data(parse({}, "defaults")),
             "file": RULES_FILE,
             "exists": is_file(self.folder / RULES_FILE),
@@ -489,7 +510,8 @@ class Own:
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         day, next_day, log = self._rules_day()
         try:
-            new, preview = read_page(body, self._rules()[0], log, site=True)
+            so_far = self._today_so_far()
+            new, preview = read_page(body, self._rules()[0], log, site=True, day=so_far)
             answers = first.check(body["answers"]) if "answers" in body else None
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
@@ -506,7 +528,7 @@ class Own:
         if answers is not None:
             self._hand({"kind": "first_rules", "answers": answers, "recv_ms": self._now_ms()})
         answer["applied"] = done
-        answer["message"] = self._later(done, "Saved to your account.")
+        answer["message"] = self._later(done, preview["saved"] or "Saved to your account.")
         return 200, answer
 
     def rules_own(self) -> tuple[int, dict[str, Any]]:
@@ -566,8 +588,10 @@ class Own:
         day = self._today()
         path = plan_path(self.folder, day.isoformat())
         first_ms, last = first_entry_ms(self._log(day)), last_plan(self.folder, day)
+        close, so_far = self._close(), self._today_so_far()
         return {
-            **page_state(ceiling, locked, day, path, last, first_ms, self._close()),
+            **page_state(ceiling, locked, day, path, last, first_ms, close, so_far),
+            "mode": mode_now(self._rules()[0], self._log(day), site=True),
             "enabled": True,
             "last_note": last_note(self.folder, day),
             "marked": self._marked(ceiling, day),

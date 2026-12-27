@@ -33,7 +33,7 @@ import threading
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from ..accounts import DISPLAY_FILE
@@ -44,6 +44,9 @@ from .engine import TEMPLATES, RuleSpec, params_id
 from .layout import line_for
 from .params import NO_MAX, Param, SettingsError, compare
 from .words import rule_title
+
+if TYPE_CHECKING:
+    from .modes import Today
 
 # What the plan may set, in the order of the form. Other settings stay as in alerts.toml.
 FIELDS: tuple[tuple[str, str], ...] = (
@@ -557,10 +560,14 @@ def page_state(
     last: dict[str, Any] | None,
     first_ms: int | None,
     close: dict[str, Any] | None,
+    so_far: Today | None = None,
 ) -> dict[str, Any]:
     """What the plan page shows of a trading day, the same in the program, on the website and in
     the demo. path: the day's plan file; last: the last earlier plan; first_ms: PC time of the
-    first entry; close: the press or the limit that ended the day (`presses.day_close`)."""
+    first entry; close: the press or the limit that ended the day (`presses.day_close`);
+    so_far: what the day has, for the numbers it has passed (`modes.mark_used`)."""
+    from .modes import mark_used
+
     versions, none = read_plans(path), no_session(path)
     today = versions[-1] if versions else None
     last = None if today is not None else last
@@ -573,6 +580,8 @@ def page_state(
     else:
         source = "settings"
     # the answers go with what was said last: the plan or "No session today"
+    rows = form(ceiling, today, last, entered, locked, day)
+    mark_used(rows, ceiling, locked, so_far)
     said = none if none and (today is None or none["recv_ms"] > today["recv_ms"]) else today
     return {
         "day": day.isoformat(),
@@ -588,7 +597,7 @@ def page_state(
         "no_session_ms": none["recv_ms"] if none else None,
         "closed_ms": close["recv_ms"] if close else None,  # from then on the plan is read only
         "closed_by_limit": bool(close and close.get("by")),
-        "rows": form(ceiling, today, last, entered, locked, day),
+        "rows": rows,
         "locked": locked,  # false: a value may be looser than the rules (D105)
         "state": {k: ((said or {}).get("state") or {}).get(k) for k in STATE},
     }

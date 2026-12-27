@@ -390,7 +390,7 @@ def session_notes(records: Iterable[dict]) -> list[str]:
     if changes:
         word = "change" if changes == 1 else "changes"
         looser = f"{waiting} looser (from tomorrow)"
-        if at_once:  # the settings lock is off (D105)
+        if at_once:  # in the mode Flexible (D105)
             looser = f"{at_once} looser at once" + (f", {looser}" if waiting else "")
         notes.append(f"settings: {changes} {word} during the day, {looser}")
     if off:

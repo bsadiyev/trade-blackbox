@@ -954,3 +954,8 @@ body:has(> .tb-foot) > main { width: 100%; }
 #envText:not(:empty)::before { content: " · "; }
 @media (max-width: 640px) { .tb-foot { padding: 18px 16px 24px; } }
 @media print { .tb-foot { display: none; } }
+
+/* the sign of a mode (D176): its name, for how long it holds, the lock; no colour of its own */
+.tb-mode { display: inline-flex; align-items: flex-start; gap: 7px; font-size: 13px; line-height: 20px; color: var(--text-2); text-align: left; }
+.tb-mode b { font: inherit; font-weight: 600; color: var(--text); }
+.tb-mode-i { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }

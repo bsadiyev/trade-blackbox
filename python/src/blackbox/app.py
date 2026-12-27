@@ -603,6 +603,38 @@ class App:
         log = self.store.settings().data_path() / f"events_{day.isoformat()}.jsonl"
         return day, day + timedelta(days=1), log
 
+    def _today_so_far(self, day):
+        """What today has so far, from the session screen, the alert file and the plan (D176)."""
+        from .alerts.live import read_alert_rows
+        from .alerts.modes import today
+        from .alerts.plan import plan_path, read_plans
+
+        data = self.store.settings().data_path()
+        rows = read_alert_rows(data / f"alerts_{day.isoformat()}.jsonl")
+        if rows is None:
+            return None  # nothing recorded with alerts today
+        view = self.live().current()
+        plans = read_plans(plan_path(data, day.isoformat()))
+        now = view["now_ms"] or time.time() * 1000
+        closed = self._plan_close(day) is not None
+        return today(view, rows, plans[-1] if plans else None, closed, now)
+
+    def session_view(self) -> dict[str, Any]:
+        """The day view for the session screen, with the mode in force (D176)."""
+        from .alerts.editor import current
+        from .alerts.modes import session_sign
+
+        view = self.live().current()
+        if view["rules"]["on"]:
+            saved, traded = current(self.store.alerts_path)[0], self._traded(view)
+            view["settings"]["mode"] = session_sign(view, saved, traded, site=False)
+        return {**view, "plan_page": True}
+
+    def _traded(self, view: dict[str, Any]) -> bool:
+        from .alerts.lock import traded
+
+        return bool(view["trades"]) or traded(self._rules_day()[2])
+
     def rules_state(self) -> dict[str, Any]:
         from .alerts.editor import current, form_data, page_state
         from .alerts.settings import parse
@@ -611,7 +643,7 @@ class App:
         settings, error = current(path)
         day, next_day, log = self._rules_day()
         return {
-            **page_state(settings, error, log, path.parent),
+            **page_state(settings, error, log, path.parent, day=self._today_so_far(day)),
             "defaults": form_data(parse({}, "defaults")),
             "file": str(path),
             "exists": path.is_file(),
@@ -623,6 +655,12 @@ class App:
             "recording": self.recorder.state != "idle",
         }
 
+    def rules_mode(self) -> dict[str, Any]:
+        """The mode in force, as the plan page and the guide show it."""
+        from .alerts.editor import current, mode_now
+
+        return mode_now(current(self.store.alerts_path)[0], self._rules_day()[2])
+
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from datetime import date
 
@@ -633,7 +671,7 @@ class App:
         path = self.store.alerts_path
         day, next_day, log = self._rules_day()
         try:
-            new, preview = read_page(body, current(path)[0], log)
+            new, preview = read_page(body, current(path)[0], log, day=self._today_so_far(day))
             answers = first.check(body["answers"]) if "answers" in body else None
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
@@ -653,12 +691,9 @@ class App:
                     first.save(path.parent, answers, int(time.time() * 1000))
         except (SettingsError, OSError) as exc:
             return 500, {"ok": False, "message": f"not saved: {exc}"}
-        message = f"Saved to {path}"
+        answer["message"] = preview["saved"]
         if backup:
-            message += f"; the previous file was kept as {backup}"
-        if self.recorder.state != "idle":
-            message += ". Recording is running: the rules apply when recording starts again"
-        answer["message"] = message
+            answer["message"] += f" The previous file was kept as {backup}."
         return 200, answer
 
     def rules_own(self) -> tuple[int, dict[str, Any]]:
@@ -710,9 +745,12 @@ class App:
         ceiling, locked, error = self._plan_ceiling()
         day, _, first_ms = self._plan_now()
         path = plan_path(data, day.isoformat())
-        close = self._plan_close(day)
+        close, day_now = self._plan_close(day), self._today_so_far(day)
         return {
-            **page_state(ceiling, locked, day, path, last_plan(data, day), first_ms, close),
+            **page_state(
+                ceiling, locked, day, path, last_plan(data, day), first_ms, close, day_now
+            ),
+            "mode": self.rules_mode(),
             "enabled": self.store.settings().day_plan,
             "last_note": last_note(data, day),  # from the last check-out (stage 10c)
             "marked": self._marked(ceiling, data, day, self.store.settings().env),
@@ -1021,7 +1059,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return self._send(200, "text/html; charset=utf-8", session_page().encode("utf-8"))
             if route == "/dashboard/api/view":
                 # the app serves the plan screen too: the session screen links to it (stage 10b)
-                return self._json(200, {**app.live().current(), "plan_page": True})
+                return self._json(200, {**app.session_view()})
             if route.startswith(PREFIX):
                 found = asset(route)
                 if found is not None:

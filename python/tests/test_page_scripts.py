@@ -636,14 +636,20 @@ const page = () => TbRules.page(root, {
   preview: () => { const a = later(); previews.push(a); return a; },
   changed() {}, loaded() {}, started() {},
 });
-const lock = () => root.all().find((x) => x.className === "card lock");
-const title = () => lock().children[1].children[0].textContent;
+const TbMode = {icon: () => "", sign: (m) => m.name};
+const sign = () => root.all().find((x) => x.className === "card sign");
 const bar = () => root.all().find((x) => x.className === "bar");
-const turn = async (on) => {
-  const s = lock().children[3];
-  s.checked = on;
+const turn = async (id) => {
+  const s = root.all().find((x) => x.name === "tb-mode-choice" && x.value === id);
+  s.checked = true;
   await s.fire("change");
   await wait(200);  // the page asks the server a moment after the last change
+};
+const turnRule = async (on) => {  // the first rule of the section on the screen
+  const s = root.all().find((x) => x.tag === "wa-switch");
+  s.checked = on;
+  await s.fire("change");
+  await wait(200);
 };
 const SAVED = "Saved, but the page could not be read again.";
 """
@@ -663,32 +669,32 @@ def test_a_late_answer_about_an_older_draft_is_not_shown(tmp_path):
     the page has shown the saved rules, and is about a draft that is gone."""
     test = f"""
     const open = {rules_state(tmp_path)}, saved = {rules_state(tmp_path, lock=False)};
-    const waits = {{changes: [{{applied: false, section: "lock"}}], first: false, traded: true,
-      edits: [{{text: "Lock: off", waits: true}}]}};
-    const p = page(); next.come(open); await p.load();
-    await turn(false);
+    const waits = {{changes: [], first: false, traded: true,
+      notes: [{{head: "", text: "Until {{tomorrow}} it holds."}}],
+      edits: [{{text: "Steady → Flexible", section: "lock", when: "tomorrow", waits: true}}]}};
+    const said = () => bar().textContent.includes(" your time it holds.");
+    const p = page(); next.come(open); await p.load(); p.open("mode");
+    await turn("flexible");
     previews[0].come({{ok: true, preview: waits}}); await wait(5);
-    const told = title(), go = bar().named("Review & save");
-    await go.click(); const done = go.click();
-    await turn(false);  // while the save is on its way
+    const told = said(), done = bar().named("Save").click();  // the mode alone needs no review
+    await turn("steady"); await turn("flexible");  // while the save is on its way
     next = Promise.resolve(saved); saving.come({{ok: true, message: "Saved"}}); await done;
-    const now = title();
+    const now = said();
     previews[1].come({{ok: true, preview: waits}}); await wait(5);
-    return [previews.length, told, now, title()];
+    return [previews.length, told, now, said()];
     """
     got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
-    off = "Settings lock · Off"
-    assert got == [2, f"{off} from tomorrow", off, off]
+    assert got == [2, True, False, False]
 
 
 def test_saved_rules_that_cannot_be_read_again_say_so(tmp_path):
     test = f"""
-    const p = page(); next.come({rules_state(tmp_path)}); await p.load();
-    await turn(false);
-    const same = {{changes: [], edits: [], first: true, traded: false}};
+    const p = page(); next.come({rules_state(tmp_path)}); await p.load(); p.open("mode");
+    await turn("flexible");
+    const same = {{changes: [], edits: [], notes: [], first: true, traded: false}};
     previews[0].come({{ok: true, preview: same}}); await wait(5);
-    const go = bar().named("Review & save");
-    await go.click(); next = null; saving.come({{ok: true, message: "Saved"}}); await go.click();
+    const go = bar().named("Save");
+    next = null; saving.come({{ok: true, message: "Saved"}}); await go.click();
     return [bar().hidden, bar().textContent.includes(SAVED), !!go.disabled];
     """
     assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [False, True, False]
@@ -712,9 +718,9 @@ def test_the_rules_say_when_they_did_not_load_and_come_by_themselves(tmp_path):
     const p = page(); next = null; const got = await p.load();
     const lost = () => root.all().find((x) =>
       x.className === "note bad" && x.children.length === 2);
-    const first = [got, lost().hidden, lock().hidden, bar().hidden];
+    const first = [got, lost().hidden, sign().hidden, bar().hidden];
     next = Promise.resolve({rules_state(tmp_path)}); comeBack(); await wait(5);
-    return [first, [lost().hidden, lock().hidden]];
+    return [first, [lost().hidden, sign().hidden]];
     """
     script = (
         (WEB / "rules.js").read_text("utf-8").replace("setTimeout(load, 5000)", "(comeBack = load)")
@@ -734,7 +740,7 @@ def test_a_failed_save_is_said_and_can_be_pressed_again(tmp_path):
     test = f"""
     const out = [];
     const p = page(); next.come({rules_state(tmp_path)}); await p.load();
-    await turn(false); previews[0].come({{ok: true, preview: same}}); await wait(5);
+    await turnRule(true); previews[0].come({{ok: true, preview: same}}); await wait(5);
     const go = bar().named("Review & save"); await go.click();
     for (const answer of [Promise.resolve({{ok: false}}), Promise.reject(new Error("x"))]) {{
       saving = answer; await go.click();
@@ -752,7 +758,7 @@ def test_a_double_click_does_not_save_what_nobody_has_read(tmp_path):
     let saves = 0;
     const p = TbRules.page(root, {{load: () => next, save: () => {{ saves++; return saving; }},
       preview: async () => ({{ok: true, preview: same}}), changed() {{}}, loaded() {{}}}});
-    next.come({rules_state(tmp_path)}); await p.load(); await turn(false);
+    next.come({rules_state(tmp_path)}); await p.load(); await turnRule(true);
     const go = bar().named("Review & save");
     await click(go, 1); click(go, 2); const twice = [go.textContent, saves];
     click(go, 1); await wait(5);
@@ -791,16 +797,18 @@ def test_the_website_does_not_call_the_servers_clock_yours(tmp_path):
     const state = {rules_state(tmp_path)}; Object.assign(state, EXTRA);
     for (const s of [state.current, state.in_force]) Object.assign(s.rules.trading_hours,
       {{enabled: true, timezone: "local"}});
-    state.traded = true; state.first = false; state.now_ms = Date.now() - 3600000;
+    state.traded = true; state.first = false; state.mode.timed = true;
+      state.now_ms = Date.now() - 3600000;
       state.next_start_ms = state.now_ms + 600000;
     const p = page(); next.come(state); p.load(); await wait(5);
     previews[0]?.come({{ok: true, preview: {{changes: [{{applied: false,
-      rule: "trading_hours"}}], edits: [], first: false, traded: true}}}});
+      rule: "trading_hours"}}], first: false, traded: true,
+      edits: [{{rule: "trading_hours", when: "tomorrow"}}]}}}});
     await wait(5);
     const nav = root.all().find((x) => x.tag === "nav");
     for (const b of nav.children) {{ await b.click(); if (row("trading_hours")) break; }}
     const value = row("trading_hours").all().find((x) => x.className === "v");
-    return [value.textContent, lock().children[2].textContent];
+    return [value.textContent, sign().children[2].textContent];
     """
     script = (WEB / "rules.js").read_text("utf-8")
     own, left = ran(test, "const EXTRA = {};", script, RULES + ROWS)
@@ -873,16 +881,18 @@ def test_the_changes_shown_before_saving_are_those_of_the_draft(tmp_path):
     const p = page(); next.come({rules_state(tmp_path)}); await p.load();
     const edits = (text) => ({{ok: true, preview: {{changes: [], first: true, traded: false,
       edits: [{{text, waits: false}}]}}}});
-    lock().children[3].checked = false; await lock().children[3].fire("change");
+    const s = root.all().find((x) => x.tag === "wa-switch");
+    s.checked = true; await s.fire("change");
     bar().named("Review & save").click(); await wait(5);
-    const early = bar().textContent.includes("Lock: off");
-    previews[0].come(edits("Lock: off")); await wait(5);
-    const shown = [bar().textContent.includes("Lock: off"), !!bar().named("Save"), previews.length];
-    await turn(true); await turn(false);
+    const early = bar().textContent.includes("A rule: on");
+    previews[0].come(edits("A rule: on")); await wait(5);
+    const shown = [bar().textContent.includes("A rule: on"), !!bar().named("Save"),
+      previews.length];
+    await turnRule(false); await turnRule(true);
     previews.at(-1).come({{ok: false, message: "No connection."}}); await wait(5);
     const again = !!bar().named("Try again");
     bar().named("Try again")?.click(); await wait(5);
-    previews.at(-1).come(edits("Lock: off")); await wait(5);
+    previews.at(-1).come(edits("A rule: on")); await wait(5);
     return [early, shown, again, !!bar().named("Save")];
     """
     got = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)

@@ -16,9 +16,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from ..breaks import speaking, works
+from ..breaks import rules_on, speaking, works
 from ..files import write_whole
-from . import first
+from . import first, modes
 from .engine import OUTCOME_PARAMS, TEMPLATES
 from .layout import BANDS, LINES, Line, fields, line_for, page, shown
 from .lock import in_force, last_lock, lock_records, traded
@@ -148,9 +148,7 @@ def dumps(s: Settings, written: str) -> str:
         "# Only settings that differ from the defaults: alerts.example.toml lists them all.",
     ]
     if s.locked:
-        lines.append(
-            "# The settings lock (D38): a change that loosens a rule waits for the next day."
-        )
+        lines.append("# Mode Steady: a change that loosens a rule waits until tomorrow.")
     if data["lock"]:
         _table(lines, "lock", data["lock"])
     if data["outcome"]:
@@ -310,6 +308,17 @@ def _hold(s: Settings, log_path: Path | None) -> tuple[Settings, list[dict[str, 
     return in_force(s, last_lock(lock_records(log_path)), log_path)
 
 
+def moment(log_path: Path | None, first: bool, site: bool, demo: bool) -> modes.Moment:
+    """When and where the rules are changed; first: nothing is held yet today."""
+    recorded = log_path is not None and last_lock(lock_records(log_path)) is not None
+    return modes.Moment(
+        site=site,
+        demo=demo,
+        traded=log_path is not None and traded(log_path),
+        recorded=recorded or not first,
+    )
+
+
 def lock_preview(s: Settings, log_path: Path | None) -> dict[str, Any]:
     """What the settings lock does with `s` at the next start today: the same `apply_lock` that
     `record` runs through `lock_for_day`. `first`: nothing is held, because nothing was recorded
@@ -328,40 +337,84 @@ def _by_clock(settings: dict[str, Any]) -> bool:
     return "timezone" in settings and settings.get("mode", "time") == "time"
 
 
+def mode_now(
+    saved: Settings, log_path: Path | None, *, site: bool = False, demo: bool = False
+) -> dict[str, Any]:
+    """The sign of the mode in force (`modes.sign`)."""
+    effective, _, free = _hold(saved, log_path)
+    on = rules_on((r.template, r.settings) for r in effective.rules)
+    return modes.sign(effective.locked, saved, moment(log_path, free, site, demo), on)
+
+
 def page_state(
-    saved: Settings, error: str | None, log_path: Path | None, folder: Path | None = None
+    saved: Settings,
+    error: str | None,
+    log_path: Path | None,
+    folder: Path | None = None,
+    *,
+    site: bool = False,
+    day: modes.Today | None = None,
 ) -> dict[str, Any]:
     """What the page gets of the rules: the form, the saved settings and those in force today, which
     differ while a saved change waits for the next trading day. `folder`: of the rules file, for
-    the first rules (D140); None in the demo and without a key, where there are none to choose."""
+    the first rules (D140); None in the demo and without a key, where there are none to choose.
+    `site`: saved rules apply at once, on the PC at the next start; `day`: what the day has so far,
+    None while nothing is recorded."""
     effective, changes, free = _hold(saved, log_path)
     waiting = [c for c in changes if not c["applied"]] if error is None else []
+    at = moment(log_path, free, site, demo=log_path is None)
+    on = rules_on((r.template, r.settings) for r in effective.rules)
     return {
         "schema": form_schema(),
         "current": form_data(saved),
         "in_force": form_data(effective),
         "pending": [{**c, "text": change_text(c)} for c in waiting],
         "first": free,
-        "traded": log_path is not None and traded(log_path),
+        "traded": at.traded,
         "locked": effective.locked,
+        "saved_mode": modes.mode_of(saved),
+        "default_mode": modes.mode_of(parse({}, "defaults")),
+        "mode": modes.sign(effective.locked, saved, at, on),
+        "modes": modes.cards(at),
+        "both": modes.every_mode(at),
+        "waits": modes.waiting(waiting, effective, at, day),
+        "renamed": modes.renamed(effective.locked, saved) if at.traded else None,
         "first_rules": folder is not None and error is None and first.due(folder, saved),
     }
 
 
 def read_page(
-    body: dict[str, Any], saved: Settings, log_path: Path | None, *, site: bool = False
+    body: dict[str, Any],
+    saved: Settings,
+    log_path: Path | None,
+    *,
+    site: bool = False,
+    day: modes.Today | None = None,
 ) -> tuple[Settings, dict[str, Any]]:
     """The settings the page posts and what comes of them: `lock_preview` with `edits`, the changes
-    against the saved settings in words. site: rules by the clock go by the trader's zone (D137)."""
+    against the saved settings in words, each with its `when`, `notes`, what the trader should know
+    before the save, and `saved`, what the page says after it (`modes`). site: rules by the clock go
+    by the trader's zone (D137)."""
     held = _hold(saved, log_path)[0]
-    new = from_form(body.get("settings"), {r.name for r in saved.rules}, saved.sound)
+    posted = body.get("settings")
+    if isinstance(posted, dict) and body.get("mode") in modes.NAMES:
+        posted = {**posted, "lock": modes.lock_of(body["mode"])}
+    new = from_form(posted, {r.name for r in saved.rules}, saved.sound)
     new = _tidy(new, saved, held)
     zone = body.get("timezone") if site else None
     if site:
         new = with_zone(new, zone)
     preview = lock_preview(new, log_path)
     edits = _edits(form_data(saved), form_data(new), preview["changes"], zone)
-    return new, {**preview, "edits": edits}
+    at = moment(log_path, preview["first"], site, demo=log_path is None)
+    after = _hold(new, log_path)[0]
+    notes = modes.answer(edits, held, after, new, preview["first"], at, day)
+    return new, {
+        **preview,
+        "edits": edits,
+        "notes": notes,
+        "saved": modes.saved_words(edits, new, at),
+    }
 
 
 def _tidy(new: Settings, saved: Settings, held: Settings) -> Settings:
@@ -386,14 +439,18 @@ def _tidy(new: Settings, saved: Settings, held: Settings) -> Settings:
 def _edits(
     before: dict[str, Any], after: dict[str, Any], changes: list[dict[str, Any]], zone: Any
 ) -> list[dict[str, Any]]:
-    """What differs from the saved settings, one row a change: `rule` (None: the bands or the lock),
-    `text`, and `waits`, whether the lock holds it until the next trading day. zone: the browser's,
-    which a rule gets on saving (D137), so there it is no edit of the trader."""
+    """What differs from the saved settings, one row a change: `rule` (None: the bands or the mode),
+    `param`, `section`, `text`, and `waits`, whether the lock holds it until the next trading day.
+    zone: the browser's, which a rule gets on saving (D137), so there it is no edit of the
+    trader."""
     held = {(c.get("section"), c["rule"], c["param"]) for c in changes if not c["applied"]}
     out: list[dict[str, Any]] = []
 
     def add(rule: str | None, param: str | None, text: str, section: str | None = None) -> None:
-        out.append({"rule": rule, "text": text, "waits": (section, rule, param) in held})
+        row = {"rule": rule, "param": param, "text": text}
+        out.append(row | {"waits": (section, rule, param) in held})
+        if section is not None:
+            out[-1]["section"] = section
 
     names = [*LINES, *(n for n in before["rules"] if n not in LINES)]
     for name in names:
@@ -423,6 +480,5 @@ def _edits(
         if was != now and shown(f, after["outcome"]):
             add(None, f.param, BANDS[1] + setting_text(None, f.param, was, now))
     if before["lock"] != after["lock"]:
-        text = f"Settings lock: {'on' if after['lock']['enabled'] else 'off'}"
-        add(None, "enabled", text, "lock")
+        add(None, "enabled", modes.MODE_CHANGE[after["lock"]["enabled"]], "lock")
     return out

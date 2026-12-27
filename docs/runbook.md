@@ -229,7 +229,7 @@ python -m blackbox alerts --replay --day 2026-12-02
   and `volume` for all of them, `<name>_mode` = `off`, `once` or `repeat` for each, and a path to your own `.wav` file
   for each of the six sounds. A change applies within a few seconds while recording. On top of `volume` the Windows
   volume of the program counts. No sound at all: `self-test` must say `sound: winsound`; then look at the volume mixer.
-- Settings lock (D38): `record` logs the settings in force at every start. After a restart on the same trading day
+- Mode Steady, `[lock] enabled = true` (D38, D176): `record` logs the settings in force at every start. After a restart on the same trading day
   it compares `alerts.toml` with them, rule by rule, once the data folder holds a trade (D140). A rule whose changes are all stricter (a lower limit, a
   longer pause or window, a rule turned on or added, a louder level, more channels) takes the new settings at once.
   A rule with any looser change (a higher limit, a shorter pause, a rule turned off or removed, a change to times,
@@ -241,8 +241,8 @@ python -m blackbox alerts --replay --day 2026-12-02
 - A rule judges while it is on (D156). A stricter rule counts from the start that took it, on the website from the save,
   not from the morning. A limit counts the whole day: one already passed is reported at that moment, and the day is over.
   A pause that has begun runs to its end with its own numbers, whatever happens to its rule.
-- The lock is yours to turn off (D105): the switch at the top of the Rules page, or `[lock] enabled = false`. Off from
-  the next trading day, on again at once. Without it a looser rule applies at the next start (on the website within
+- Mode Flexible, `[lock] enabled = false` (D105, D176): chosen in the section Mode of the Rules page. Flexible starts on
+  the next trading day, Steady again at once. In Flexible a looser rule applies at the next start (on the website within
   seconds) and from then on: alerts made before stay, a limit already reached, a session length that ran out and a
   closed day hold until midnight in New York, and "Limits loosened" on the session screen, in the report and in the
   check-out names the change. Turning off the second recipient, a looser `after_violations` and the outcome bands wait
@@ -388,17 +388,18 @@ python -m blackbox app
   To remove everything, close the app and delete that folder.
 - The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
   `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in Rules.
-- The Rules tab (stage 9b, D45; a page of its own design since D139): the settings lock on top; four sections, Daily
+- The Rules tab (stage 9b, D45; a page of its own design since D139): the section Mode with a card for each mode (D176); four sections, Daily
   limits, Risk & stops, Hours & plan, Tilt, and the result bands. A rule is one line with its level, name, value and
   switch; a click opens its numbers, its level, "Fine tuning" where there is some, "Where it goes", and its name in the
   file. "Quick setup" has four numbers and three questions for the same rules; with no rules chosen yet the tab opens with
   them as "Your first rules" (D140), and `first_rules.json` beside `alerts.toml` keeps the answers. Rules with other names
   from a hand-edited file are listed below, as they are. The day summary and the second
-  recipient are in Settings, Notifications, with their own Save and the same lock. The sounds have their own card in
+  recipient are in Settings, Notifications, with their own Save and the same mode. The sounds have their own card in
   Settings, saved at once and never locked.
   The bar at the bottom counts the edits, and which apply at the next start (tighter) or wait for the next trading day
-  (looser). "Review & save" opens the list, "Save" writes the file. A rule that waits says so in its line, with the value
-  that holds today; the lock shows the time left to the next trading day and when it starts on your clock. Saved rules
+  (looser). It also says what a change does to the day so far: a limit already passed ends the day, a pause that has begun
+  runs on. "Review & save" opens the list, "Save" writes the file; a change of the mode alone needs no review. A rule that waits says so in its line, with the value
+  that holds today; the sign of the mode shows the time left to the next trading day and when it starts on your clock. Saved rules
   apply when recording starts (again): a running recording keeps the rules it started with. A number the program would
   refuse is marked where it is typed, and stops the saving only in a rule that is on. The file is written with only the
   values that differ from the defaults; a file edited by hand is kept once as `alerts.toml.bak` (its comments are not

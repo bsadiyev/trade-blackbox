@@ -58,7 +58,7 @@ It warns and cannot block an order: the decision stays yours. The principles beh
 The pictures follow one invented day: a good start, two losses, and the habits that usually come next.
 
 **1. Before: the day plan.** Your limits for today, set while you are calm. Each value can equal your rules or be
-stricter. Looser works only with the settings lock turned off, and then the day's record shows it.
+stricter. Looser works only in the mode Flexible, and then the day's record shows it.
 
 ![Today's plan: the usual risk, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](docs/images/screen-day-plan.png)
 
@@ -90,10 +90,10 @@ answers.
 
 ![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
 
-**Your rules stay where you set them.** A change that tightens a rule applies at the next start of recording, on the
-website at once; one that loosens it waits for the next trading day, so a limit cannot be lifted in the middle of a bad
-session. The lock starts with your first trade, and it is yours to turn off, from the next trading day. Every change is
-logged and shown in the day report.
+**You choose how firmly your rules hold.** In *Steady*, the mode you start in, a change that tightens a rule applies at the
+next start of recording, on the website at once; one that loosens it waits until tomorrow, so a limit cannot be lifted in
+the middle of a bad session. That starts with your first trade. In *Flexible* both apply at once. The change from Steady to
+Flexible waits until tomorrow too. Every change is logged and shown in the day report.
 
 ## On the website and on a phone
 
@@ -251,8 +251,8 @@ website: the demo, open to everyone, and recording with a connected key, a small
 
 **Now:** the author tests every version on sandbox accounts; what the tests find is fixed in short releases.
 
-**Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Steady*, as
-today: a looser rule waits for the next trading day. *Strict*: you keep your word for a week. With them comes "How you
+**Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Steady*: a looser
+rule waits for the next trading day. Both are built. *Strict*: you keep your word for a week. With them comes "How you
 trade": which habits repeat in your own trades and how those trades ended, in every mode.
 
 **Then, other traders in the small beta:** up to 20, with their own keys and feedback from the website. **After it,

@@ -97,7 +97,7 @@ def _live_alerts(
     day = trading_day(now_ms()).isoformat()
     settings, lock_record = lock_for_day(settings, data_dir / f"events_{day}.jsonl")
     if lock_record["changes"]:
-        print(f"settings lock: changes against the settings in force today ({day}):")
+        print(f"rules: changes against the settings in force today ({day}):")
         for change in lock_record["changes"]:
             print(f"  {describe_change(change)}")
         if not all(c["applied"] for c in lock_record["changes"]):

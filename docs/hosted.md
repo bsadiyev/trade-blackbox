@@ -145,9 +145,9 @@ browser ── web ──reads──────────── traders/<id>/
 - The session screen's view is computed by the worker, once per trader, every 2 s while a page of the trader is open,
   into `view.json`. Once a page has asked for it, the worker keeps it for the rest of the trading day and reads
   the log every minute while no page is open, so a page opened again shows at once (D87).
-- Rules saved on the website apply at once under the settings lock, as on the PC: stricter now, looser from the next
-  trading day. The lock starts with the trader's first trade, so the first rules, chosen right after the key is connected,
-  apply at once (D140). For a trader who turned the lock off a looser rule applies at once too (D105). A changed rule counts
+- Rules saved on the website apply at once by the mode, as on the PC (D176). In Steady: stricter now, looser from the next
+  trading day. That starts with the trader's first trade, so the first rules, chosen right after the key is connected,
+  apply at once (D140). In Flexible a looser rule applies at once too (D105). A changed rule counts
   from the moment of saving on, stricter or looser (D156). The worker replays the day with them without restarting the
   recording.
 - A rule with a fixed time of day is saved with the name of the browser's time zone, for example `Europe/Berlin`: "local"

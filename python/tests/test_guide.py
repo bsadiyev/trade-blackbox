@@ -68,11 +68,13 @@ def test_the_guide_has_its_own_steps_for_every_place():
     pc, own, demo = places.values()
     # each place leads to its own pages, and to no page of another place
     assert pc.links["start"] == {
-        *("#settings", "#rules", "#settings/sounds", "#settings/notifications", "#guide/day")
+        *("#settings", "#rules", "#rules/mode", "#settings/sounds"),
+        *("#settings/notifications", "#guide/day"),
     }
-    assert own.links["start"] == {"/app", "#rules", "/app#sounds", "#guide/day"}
+    assert own.links["start"] == {"/app", "#rules", "#rules/mode", "/app#sounds", "#guide/day"}
     assert demo.links["start"] == {
-        *("dashboard/", "#reports", "#rules", "#session", "/create", "/app", "#guide/day")
+        *("dashboard/", "#reports", "#rules", "#session"),
+        *("/create", "/app", "#guide/day"),
     }
     assert pc.links["day"] == {"#session", "dashboard/", "#guide/signals", "#reports"}
     assert own.links["day"] == demo.links["day"] == {*pc.links["day"], "plan/"} - {"#session"}
@@ -91,9 +93,8 @@ def test_the_guide_shows_only_states_that_the_page_knows():
     assert used and used <= known
     steps = set(re.findall(r'data-step="(\w+)"', guide))
     assert steps == set(re.findall(r"^    (\w+): \[", script, re.M))
-    # the lock: one title for each of its states, the closed and the open sign
-    titles = re.findall(r'<b data-if="([^"]+)">', guide)
-    assert titles == ["lock !traded", "lock traded", "open today", "open !today"]
+    # the mode is named by the server, the page has no title of its own for it (D176)
+    assert not re.findall(r'<b data-if="([^"]+)">', guide)
 
 
 def test_a_link_to_a_part_of_settings_finds_it():
