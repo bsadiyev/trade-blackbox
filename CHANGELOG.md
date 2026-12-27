@@ -12,6 +12,20 @@ Every entry carries the date the change was made.
 - "Day result" is set the same way: quiet words, bright numbers, also as the large line and in the lines of several
   accounts, there and in the check-out. In the large line the sum has the size of the line; it was small.
 
+### 2026-12-28 — The website's start page shows one trading day
+- A visitor sees what the tool is, the demo and a picture on the first screen. Below it stands one invented day on the real
+  screens: the limits at 09:20, the pause after two losses, the signal while the trade is open, the report in the evening
+  (D192).
+- "Two ways to start" are the two doors a new trader meets first, in the same words, each with one example: what a higher
+  loss limit does today. Strict is named as planned.
+- New on the page: what the tool does not do, three steps to start, and seven questions. One of them says what is planned
+  about a lockout and orders.
+- The page has room for a film of 30 seconds. It plays without sound while it is on the screen, not for a visitor who asked
+  for less motion or less data, and a pause holds. While there is no film, its picture stands there.
+- The page names the released version with its date and links to its notes.
+- On a tablet and a phone "Sign in" in the header has a larger area for a finger, as the theme switch beside it.
+- README: the tool is also for a trader who has no rules yet.
+
 ### 2026-12-28 — A stop order that can still open a trade is named too
 - An entry stop is named wherever a waiting limit order is (D191): "BTC buy stop at 50 380.84 can still fill." It stands in
   "End the day now?", on an ended day, during a pause and in the Telegram message, and one placed then is a "Reminder". It is

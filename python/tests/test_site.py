@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import threading
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,8 @@ pytest.importorskip("nacl")
 
 from starlette.testclient import TestClient  # noqa: E402
 
+from blackbox import __released__, __version__  # noqa: E402
+from blackbox.alerts import modes  # noqa: E402
 from blackbox.site import limits as limits_module  # noqa: E402
 from blackbox.site import (
     totp,  # noqa: E402
@@ -998,6 +1001,77 @@ def test_the_first_sentence_is_the_same_everywhere(env):
     readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     assert f'<p class="lead">{web.SAYS}</p>' in page and web.SAYS in readme
     assert web.SAYS in link_tags(page)["description"]
+
+
+def test_the_start_page_says_what_the_program_says(env):
+    """The two doors are the first step of a new trader (D187), the day is that of the release."""
+    page = client(env[3]).get("/").text
+    assert not re.findall(r"__[A-Z_]+__|<!--", page)
+    new = modes.Moment(site=True, demo=False, traded=False, recorded=False)
+    for card in modes.cards(new):  # a third mode needs a door here too
+        for words in (card["door"], card["name"], card["says"]):
+            assert escape(words) in page, words
+        assert f"<b>{card['name']}</b> · {card['term'][0].lower()}{card['term'][1:]}<" in page
+    assert escape(modes.SAME) in page
+    rules = (ROOT / "python/src/blackbox/web/rules.js").read_text("utf-8")
+    for words in ("from tomorrow", ", today: ", "Just record for now", "Two ways to start"):
+        assert words in rules and words in re.sub(r"</?span>", "", page), words
+    log = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    assert f"\n## [{__version__}] — {__released__}\n" in log
+    assert f'/releases/tag/v{__version__}" target="_blank"' in page
+    assert f">Version {__version__}, {__released__}</a>" in page
+
+
+def test_the_links_into_the_roadmap_lead_to_a_heading(env):
+    """A heading names its state, "planned" or "next", so its address changes when that does."""
+    page = client(env[3]).get("/").text
+    text = (ROOT / "docs/roadmap.md").read_text("utf-8")
+    heads = [h.lower() for h in re.findall(r"^#+ (.+)$", text, flags=re.M)]
+    marks = {re.sub(r"[^\w\- ]", "", h).replace(" ", "-") for h in heads}  # as GitHub makes them
+    links = re.findall(r"docs/roadmap\.md#([^\"]+)", page)
+    assert len(links) == 2 and set(links) <= marks
+
+
+def test_the_film_stands_on_the_page_only_when_it_is_there(env, monkeypatch, tmp_path):
+    c, base = client(env[3]), asset_base()
+    monkeypatch.delitem(web.SITE_ASSETS, web.FILM, raising=False)
+    bare = c.get("/")
+    assert "<video" not in bare.text and "filmPlay" not in bare.text
+    assert f'<img src="{base}film.webp"' in bare.text  # its still, with its words
+    assert c.get(f"{base}{web.FILM}").status_code == 404
+
+    film, real = tmp_path / "film.mp4", web.site_file
+    film.write_bytes(bytes(range(256)) * 8)
+    monkeypatch.setitem(web.SITE_ASSETS, web.FILM, "video/mp4")
+    monkeypatch.setattr(web, "site_file", lambda n: film if n == web.FILM else real(n))
+    page = c.get("/")
+    tag = re.search(r"<video [^>]*>", page.text)[0]
+    assert f'src="{base}film.mp4"' in tag and f'poster="{base}film.webp"' in tag
+    # nothing is loaded before the script decides, a phone does not open its own player
+    assert all(f" {x}" in tag for x in ('preload="none"', "muted", "loop", "playsinline"))
+    assert "autoplay" not in tag and " controls" in tag  # for a browser without the script
+    assert "media-src 'self';" in page.headers["content-security-policy"]
+    assert "media-src" not in c.get("/privacy").headers["content-security-policy"]
+
+    whole = c.get(f"{base}film.mp4")
+    assert whole.status_code == 200 and whole.content == film.read_bytes()
+    assert (
+        whole.headers["content-type"] == "video/mp4"
+        and "immutable" in whole.headers["cache-control"]
+    )
+    assert whole.headers["accept-ranges"] == "bytes"
+    part = c.get(f"{base}film.mp4", headers={"Range": "bytes=0-1"})  # what Safari asks first
+    assert part.status_code == 206 and part.content == b"\x00\x01"
+    assert part.headers["content-range"] == "bytes 0-1/2048"
+    assert part.headers["x-content-type-options"] == "nosniff"
+    assert c.get(f"{base}film.mp4", headers={"Range": "bytes=5000-"}).status_code == 416
+
+
+@pytest.mark.skipif(not web.site_file(web.FILM).is_file(), reason="there is no film yet")
+def test_the_film_is_small_and_begins_at_once():
+    data = web.site_file(web.FILM).read_bytes()
+    assert len(data) <= 3 * 1024 * 1024  # phones load it
+    assert 0 < data.index(b"moov") < data.index(b"mdat")  # the index is at the front
 
 
 def test_the_address_of_a_file_changes_with_its_content(env, monkeypatch):
