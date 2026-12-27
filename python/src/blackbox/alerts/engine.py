@@ -224,13 +224,15 @@ class DayShared:
             return  # holds on every account by itself: `cross_account` has nothing to add
         if session is not None and alert.code == "session_deadline" and alert.data.get("carried"):
             self.sessions_over[alert.account] = (session, alert.rule)
+            return
+        countdown = alert.data.get("countdown_sec")
+        if isinstance(countdown, (int, float)):
+            # a pause at every level but the quiet note, and never a limit of the day (D178)
+            until = alert.time + countdown * 1000
+            if alert.severity != "info" and until > self.pauses.get(alert.account, (0.0, ""))[0]:
+                self.pauses[alert.account] = (until, alert.rule)
         elif alert.severity == "limit" and alert.account not in self.limits:
             self.limits[alert.account] = (alert.time, alert.rule)
-        countdown = alert.data.get("countdown_sec")
-        if alert.severity == "pause" and isinstance(countdown, (int, float)):
-            until = alert.time + countdown * 1000
-            if until > self.pauses.get(alert.account, (0.0, ""))[0]:
-                self.pauses[alert.account] = (until, alert.rule)
 
 
 @dataclass
