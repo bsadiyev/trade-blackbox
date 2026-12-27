@@ -360,6 +360,13 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                         text="Once a day. A reminder, not counted as a rule break.",
                     ),
                     Line(
+                        "resting_order",
+                        text="A limit order placed after the day is over or during a pause can "
+                        "still open a trade. One alert for the orders placed together. Not counted "
+                        "as a rule break.",
+                        level=False,
+                    ),
+                    Line(
                         "firm_limit",
                         text="The firm counts its daily loss limit anew at midnight in New York. A "
                         "note says how much room there is and what is left at your stop. Not "

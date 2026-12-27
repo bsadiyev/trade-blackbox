@@ -33,7 +33,7 @@ from ..accounts import (
     read_accounts,
     with_names,
 )
-from ..breaks import rules_on
+from ..breaks import holds_pause, rules_on
 from ..days import trading_day, trading_day_start_ms
 from ..files import open_text
 from ..marked import CODE as MARKED_CODE
@@ -42,6 +42,7 @@ from ..marked import consequence, mark, reason
 from ..presses import close_times, day_close, press_path, read_presses, record_press
 from ..rawlog import now_ms
 from ..rebuild import read_log
+from ..resting import can_open, still_text
 from ..sessions import Session, sessions_before
 from ..watch import watched
 from .engine import HOLD_MS, MARGIN_MS, QUIET_MS, Alert, AlertSession
@@ -68,9 +69,11 @@ Status = Callable[[str], None]
 def console_line(alert: Alert, names: dict[int, AccountNo] | None = None) -> str:
     names = names or {}
     trade = f", trade {alert.trade_no}" if alert.trade_no is not None else ""
+    message = f"ALERT {alert.severity.upper()} {alert.code}: {with_names(alert.message, names)}"
+    if alert.account is None:  # an order on an account without a trade today
+        return message
     where = f"{account_text(names.get(alert.account, alert.account), capital=False)}{trade}"
-    message = with_names(alert.message, names)
-    return f"ALERT {alert.severity.upper()} {alert.code}: {message} ({where})"
+    return f"{message} ({where})"
 
 
 class LiveAlerts:
@@ -557,8 +560,22 @@ class LiveAlerts:
         if "sound" in channels and self.sound is not None:
             self.sound.play(kind_of(alert.code, alert.severity, alert.data))
         if self.telegram is not None:
-            self.telegram.alert(alert, to_trader="telegram" in channels, names=names)
+            more = self._still_waiting(alert) if "telegram" in channels else ""
+            self.telegram.alert(alert, to_trader="telegram" in channels, names=names, more=more)
         return True
+
+    def _still_waiting(self, alert: Alert) -> str:
+        """The entry orders that wait when a limit or a pause begins (D186): the trader may be away
+        from the screen that shows them."""
+        row = {"code": alert.code, "severity": alert.severity}
+        if alert.severity != "limit" and not holds_pause(row):
+            return ""
+        orders = [
+            r for r in can_open(self.session.builder)
+            if self.session.engine.accounts.env_of(r.account_id) == alert.env
+            and self.session.engine.barred(r, alert.time)
+        ]  # fmt: skip
+        return still_text(orders)
 
     def _write(self, day: str, row: dict, key: tuple | None = None) -> None:
         """One line into the file of `day`; `key`: of an alert (`_key`)."""
@@ -823,6 +840,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     trade = _trade_limits(rules)
     limits = []
     base, closing, minutes = None, False, None
+    across = False
     breaks = []
     reentry = None
     for r in rules.values():
@@ -835,6 +853,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             breaks.append(params.get("max"))
         elif r.get("template") == "day_closed":
             closing = True
+        elif r.get("template") == "cross_account":
+            across = params.get("severity") != "info"
         elif r.get("template") == "fast_reentry" and "dashboard" in params.get("channels", []):
             reentry = params.get("window_sec")
         elif r.get("template") == "session_deadline" and params.get("mode") == "first_fill":
@@ -859,6 +879,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         # PC time from which each of these three judges, when it was turned on or made stricter
         # during the day (D156)
         "judged_since": {k: at for k, (limit, at) in since.items() if limit and at is not None},
+        "cross_account": across,  # a limit on one account is reported on the others too
         "day_closed": closing,  # an entry after "End the day" is reported (stage 10c)
         # how many rules are on: with none there is nothing a mode could hold (D179)
         "on": rules_on((r.get("template"), r.get("params") or {}) for r in rules.values()),

@@ -229,7 +229,7 @@ def sound_data(s: Settings, *, files: bool) -> dict[str, Any]:
     return {p.name: s.sound[p.name] for p in SOUND_PARAMS if files or p.kind != "wav"}
 
 
-ONLY_AFTER = "Only an entry after you ended the day sounds."
+ONLY_AFTER = "Only an entry, or an order for one, after you ended the day sounds."
 
 
 def silent_sounds(saved: Settings, log_path: Path | None) -> dict[str, Any]:
@@ -262,6 +262,8 @@ def silent_sounds(saved: Settings, log_path: Path | None) -> dict[str, Any]:
         else "None of its rules is on."
         for k in KINDS if k.name not in (*heard, "limit", "after_limit")
     }  # fmt: skip
+    if "pause" in off:  # `resting_order` is always on (D186)
+        off["pause"] = "None of its rules is on: only an order after you end the day sounds."
     if not limits:
         off["limit"] = "No limit is on."
         off["after_limit"] = "No limit is on: this sounds only after you end the day."

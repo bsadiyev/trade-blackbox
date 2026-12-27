@@ -272,7 +272,7 @@ Then one line per alert, in time order:
 | `type` | `alert` |
 | `time_utc` | server time of the alert. A timed alert (no stop, deadline, stop late) carries the moment it became due; a limit the day had already passed when it was set, the moment it was saved (D156) |
 | `trading_day` | New York trading day of `time_utc` |
-| `account` | the account's place in the day (1, 2, ...), never the id or the firm's number |
+| `account` | the account's place in the day (1, 2, ...), never the id or the firm's number; null for a `resting_order` on accounts without a trade that day |
 | `env` | `sandbox` or `live`: the environment whose limits, pauses and rule breaks the alert counts in (D114). Absent in older files |
 | `rule` | the rule's name in `alerts.toml` (`[rules.<name>]`) |
 | `template` | the kind of rule: a behavior pattern or an own-rule template |
@@ -326,6 +326,7 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 | `no_plan` | `no_plan` | the first entry of the trading day, on any account, before a day plan was saved (D133): once a day, also after "No session today". Only with the day plan turned on (`day_plan` in the raw log). A reminder: no rule break, whatever its level |
 | `firm_limit` | `firm_limit` | the firm's new daily loss limit reached the stream while a position held over midnight was open (D176): once a day per account, without a trade number. `floor`, `allowance` (from the equity at midnight down to the floor) and, when every position has a stop for its whole size, `left_at_stop`, in USD. `info`, or `pause` when `left_at_stop` is 0 or less; never a rule break; always on |
+| `resting_order` | `resting_order` | a limit order that can open or enlarge a position, placed after the day was over or during a pause, and still working 5 s after the first one placed (D186). One alert for all accounts, timed by the first order; the next one in the same state at the earliest 5 min later. `state` (`ended`, `limit`, `session`, `alerts`, `pause`, `break`), `orders` (copies included), `accounts` (their numbers; an account without a trade that day has none yet) and `env`. `account` is the first of `accounts`, or null. `pause`, never a rule break; always on |
 | `entry_after_close` | `day_closed` | entry on any account after the trader ended the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close, the trader's or the limit's (once per order; not the rest of the entry order, nor the add that reached the limit) |
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |

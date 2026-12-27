@@ -69,9 +69,9 @@ def test_the_rules_page_offers_the_levels_by_the_same_names():
             assert words == LEVEL_WORDS
         else:  # what the counter does at its limit
             assert words == {**LEVEL_WORDS, "limit": "End the day"}
-    # a rule without a switch has one level: red after the press (D168), a note (D176)
+    # a rule without a switch has one level: red after the press (D168), a note (D176, D186)
     always = [r for r in rules if r["always"]]
-    assert [r["name"] for r in always] == ["day_closed", "firm_limit"]
+    assert [r["name"] for r in always] == ["day_closed", "resting_order", "firm_limit"]
     assert not [f for r in always for f in r["fields"] if f["param"] == "severity"]
 
 

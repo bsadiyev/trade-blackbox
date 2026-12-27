@@ -18,7 +18,7 @@ from test_rule_while_on import MIN, day, limit
 from test_session import view_of
 
 from blackbox.alerts import parse, replay, write_alerts
-from blackbox.alerts.editor import form_data, form_schema, silent_sounds
+from blackbox.alerts.editor import ONLY_AFTER, form_data, form_schema, silent_sounds
 from blackbox.alerts.engine import TEMPLATES
 from blackbox.alerts.live import read_alert_file, read_alert_rows, rules_view
 from blackbox.alerts.lock import lock_for_day, settings_from_record
@@ -494,7 +494,9 @@ def test_live_the_rule_reports_with_every_rule_off(tmp_path):
 
 def test_the_rules_page_has_no_switch_for_it():
     fields = {r["name"]: r for s in form_schema()["sections"] for r in s["rules"]}
-    assert [name for name, r in fields.items() if r["always"]] == ["day_closed", "firm_limit"]
+    assert [name for name, r in fields.items() if r["always"]] == [
+        "day_closed", "resting_order", "firm_limit"
+    ]  # fmt: skip
     assert "This rule has no switch" in fields["day_closed"]["text"]
 
 
@@ -504,7 +506,7 @@ def test_the_rules_page_has_no_switch_for_it():
 def test_the_card_of_the_sounds_says_which_rules_are_off():
     every = {k.name for k in KINDS}
     got = silent_sounds(NONE, None)
-    assert got["top"] == ["No rule is on.", "Only an entry after you ended the day sounds."]
+    assert got["top"] == ["No rule is on.", ONLY_AFTER]
     assert set(got["off"]) == every
     assert got["off"]["no_stop"] == "Its rule is off." and got["off"]["limit"] == "No limit is on."
     assert got["off"]["after_limit"].startswith("No limit is on: this sounds only after you end")

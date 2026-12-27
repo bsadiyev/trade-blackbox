@@ -35,7 +35,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from .accounts import account_text
+from .accounts import AccountNo, account_text
 from .alerts.layout import duration
 from .breaks import (
     ADD_CODES,
@@ -71,8 +71,11 @@ from .many import (
 from .marked import CODE as MARKED_CODE
 from .marked import reason
 from .presses import day_close
+from .resting import LIMIT_STATES, Resting, block, follows
 from .sessions import REST_HOURS, REST_MS, ny_time, resume_text
 from .watch import UNSET, ever, inside
+
+Orders = Collection[tuple[AccountNo, Resting]]  # an order that waits, with its account
 
 HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal this long
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
@@ -781,6 +784,8 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
     rows = []
     for g in groups:
         nos = sorted({a["account"] for a in g if isinstance(a.get("account"), int)})
+        if g[0].get("code") == "resting_order":  # one alert for the orders of several accounts
+            nos = sorted((g[0].get("data") or {}).get("accounts") or [])
         rows.append(
             {
                 "time_ms": g[0]["time_ms"],
@@ -1147,7 +1152,8 @@ def signal(
         recent = [
             a for a in feed
             if a.get("severity") in ("pause", "violation") and a.get("time_ms") is not None
-            and a.get("code") not in (*STOP_CODES, *PAUSE_CODES, *CLOSE_CODES, *MARKED_CODES)
+            and a.get("code")
+            not in (*STOP_CODES, *PAUSE_CODES, *CLOSE_CODES, *MARKED_CODES, "resting_order")
             and (0 <= now - a["time_ms"] < HOLD_MS
                  or (a.get("account"), a.get("trade_no"), a.get("code")) in held)
         ]  # fmt: skip
@@ -1389,6 +1395,102 @@ def _day_facts(
     if losses and now is not None and not over:
         facts.append({"label": "Since the last loss", "since_ms": max(losses)})
     return facts
+
+
+# ---- orders that can still fill (D186)
+
+
+def _held_back(
+    view: dict, sig: dict, orders: Orders, closed_ms: float | None, closed_by: str | None
+) -> tuple[Orders, str] | None:
+    """The orders whose fill would be reported as an entry, or an add, the rules do not allow now,
+    and why (`resting.WHEN`); None while the screen does not say so itself. An order is judged as
+    its fill would be: "End the day" and the limit on rule breaks are of every account, another
+    limit of its own one, and of the entries on the others with the rule for that."""
+    limits = _limits(view["alerts"])
+    if closed_ms is not None and not (closed_by == "limit" and limits):
+        return orders, "limit" if closed_by == "limit" else "ended"
+    if limits:
+        state = LIMIT_STATES.get(limits[0].get("code"), "limit")
+        across = bool((view.get("rules") or {}).get("cross_account"))
+        everywhere = any((a.get("data") or {}).get("count") == "breaks" for a in limits)
+        out = []
+        for no, r in orders:
+            own = [a for a in limits if a.get("account") == no]
+            if r.trade is not None and not everywhere:
+                # one held over midnight is judged by the rules of the day it was opened on (D168)
+                own = [
+                    a for a in own
+                    if not r.trade.over_midnight and not _last_allowed(view, a, r.trade.no)
+                ]  # fmt: skip
+            if everywhere or own or (across and r.trade is None):
+                out.append((no, r))
+        return out, state
+    if sig.get("pause"):  # an add inside a pause is no rule break
+        entries = [(no, r) for no, r in orders if r.trade is None]
+        return entries, "break" if sig["pause"]["kind"] == "break" else "pause"
+    if sig["level"] == "limit":  # the session of the day before is over, its rest is not (D93)
+        return [(no, r) for no, r in orders if r.trade is None], "session"
+    return None
+
+
+def _last_allowed(view: dict, a: dict, trade_no: int) -> bool:
+    """Whether the limit `a` on trades allows adding to this trade, the last within it (D133)."""
+    data = a.get("data") or {}
+    if data.get("count") != "trades" or (data.get("value") or 0) > (data.get("max") or 0):
+        return False
+    last = a.get("trade_no")
+    if last is None:  # reached by a change of the rules
+        last = max(
+            (t for t in view["trades"] if t["account"] == a["account"] and not t.get("carried")),
+            key=lambda t: t["entry_ms"] or 0, default={},
+        ).get("trade_no")  # fmt: skip
+    return trade_no == last
+
+
+def _with_orders(
+    view: dict, sig: dict, orders: Orders, closed_ms: float | None, closed_by: str | None
+) -> tuple[dict, dict[str, Any] | None]:
+    """The signal with the orders it holds back from, and what "End the day now?" says of the orders
+    that wait: the day's end cancels none of them."""
+    count = len({a["no"] for a in view["accounts"]} | {no for no, _ in orders})
+    names = {r.account_id: no for no, r in orders}
+
+    def where(account_ids: tuple[str, ...]) -> str:
+        if count < 2:
+            return ""
+        if len(account_ids) == count:
+            return f" on {'both' if count == 2 else f'all {count}'} accounts"
+        return f" on {accounts_text([names[i] for i in account_ids], capital=False)}"
+
+    every = [r for _, r in orders]
+    ask = None
+    if closed_ms is None:
+        ask = block(every, f"Blackbox does not cancel orders. {follows(every, 'ended')}", where)
+    found = _held_back(view, sig, orders, closed_ms, closed_by)
+    if found is None or sig.get("timer_sec") is not None:  # "No stop. Set it now." comes first
+        return sig, ask
+    mine, state = [r for _, r in found[0]], found[1]
+    waiting = block(mine, follows(mine, state), where)
+    if waiting is None:
+        return sig, ask
+    sig = sig | {"waiting": waiting}
+    # what a new entry would be, the orders' own line says
+    lines = [
+        " ".join(s for s in re.split(r"(?<=\.) ", x) if "reported as a rule break" not in s)
+        for x in sig.get("sub") or []
+    ]
+    sig["sub"] = [x for x in lines if x]
+    if sig.get("day_closed"):  # not the calm green: something can still open a trade
+        n = waiting["count"]
+        sig |= {"level": "pause", "at_ms": None}
+        if not view["positions"]:
+            sig["phrase"] = f"Day ended · {n} order{'s' * (n != 1)} waiting"
+            who = "your limit on rule breaks" if closed_by == "limit" else "you"
+            sig["sub"] = [f"Ended by {who} at {fmt_time(closed_ms)}. Recording goes on."]
+            entered = _entries_after(view, closed_ms)
+            sig["sub"] += [entered] if entered else []
+    return sig, ask
 
 
 def _after_loss(view: dict, pause_list: list[dict]) -> dict[str, Any] | None:
@@ -1765,7 +1867,7 @@ def account_tiles(
             and a.get("time_ms") is not None
             and now is not None
             and 0 <= now - a["time_ms"] < HOLD_MS
-            and a.get("code") not in (*STOP_CODES, *MARKED_CODES)
+            and a.get("code") not in (*STOP_CODES, *MARKED_CODES, "resting_order")
         ]  # fmt: skip
         if naked:
             level, state = "violation", "No stop"
@@ -1830,8 +1932,10 @@ def session_view(
     offset: float,
     process_mode: bool,
     held: Collection[tuple] = (),
+    orders: Orders = (),
 ) -> dict[str, Any]:
-    """The `session` part of the day view; `view` is the rest of it. `held`: see `view_of`."""
+    """The `session` part of the day view; `view` is the rest of it. `held`: see `view_of`.
+    `orders`: those that can still open or enlarge a position, with their account (D186)."""
     now = view["now_ms"]
     naked_alerted = {
         (a.get("account"), a.get("trade_no"))
@@ -1842,6 +1946,7 @@ def session_view(
     closed_ms = press_time(press, offset) if press is not None else None
     closed_by = (press.get("by") or "you") if press is not None else None
     sig = signal(view, pause_list, naked_alerted, now, closed_ms, closed_by, held)
+    sig, ask = _with_orders(view, sig, orders, closed_ms, closed_by)
     calm = sig["level"] in ("ok", "rec") or sig.get("day_closed", False)
     from .kept import kept
     from .one_account import by_account
@@ -1890,6 +1995,7 @@ def session_view(
         "urges": {"count": len(urges), "last_ms": max(urges) if urges else None},
         "closed_ms": closed_ms,
         "closed_by": closed_by,
+        "ask_orders": ask,  # beside "End the day now?"
         # the size hint is gone (D116); a page opened before the update still reads it
         "hint": {"risk_usd": None, "loaded": False, "markets": []},
     }

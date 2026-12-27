@@ -260,7 +260,7 @@ class Outbox:
 
 
 def alert_text(
-    alert: Alert, *, second: bool = False, names: dict[int, AccountNo] | None = None
+    alert: Alert, *, second: bool = False, names: dict[int, AccountNo] | None = None, more: str = ""
 ) -> str:
     mark = SEVERITY_MARK.get(alert.severity, "•")
     head = f"{mark} {alert_label({'code': alert.code, 'severity': alert.severity})}"
@@ -272,12 +272,14 @@ def alert_text(
     # the last digits of the account number are for the trader only (D114); never an id
     names = {} if second else names or {}
     account = names.get(alert.account, alert.account)
-    if alert.account != 1 or getattr(account, "label", None):
+    if account is not None and (account != 1 or getattr(account, "label", None)):
         where.append(account_text(account, capital=False))
     lines = [head, with_names(alert.message, names)]
     if where:
         lines.append(", ".join(where))
-    if more := resume_text(alert.data):
+    if when := resume_text(alert.data):
+        lines.append(when)
+    if more:  # the orders that can still fill (D186)
         lines.append(more)
     if second:
         lines.insert(0, "Trade Blackbox, as second recipient:")
@@ -329,10 +331,15 @@ class Telegram:
         return self.second_on and bool(self.second_chat_id)
 
     def alert(
-        self, alert: Alert, *, to_trader: bool, names: dict[int, AccountNo] | None = None
+        self,
+        alert: Alert,
+        *,
+        to_trader: bool,
+        names: dict[int, AccountNo] | None = None,
+        more: str = "",
     ) -> None:
         if to_trader and self.chat_id:
-            self.outbox.put(self.chat_id, alert_text(alert, names=names))
+            self.outbox.put(self.chat_id, alert_text(alert, names=names, more=more))
         if self.second_reachable and alert.severity == "limit":
             self.outbox.put(self.second_chat_id, alert_text(alert, second=True))
 

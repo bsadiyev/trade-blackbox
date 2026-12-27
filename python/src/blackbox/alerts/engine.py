@@ -31,6 +31,7 @@ from ..breaks import COPY_MS, BreakCount
 from ..days import trading_day
 from ..midnight import META as MIDNIGHT
 from ..rebuild import EPS, Trade, TradeEvent, _Builder, _num
+from ..resting import LIMIT_STATES, WHEN, Resting, can_open, is_entry_order, placed_text
 from ..sessions import Session
 from .params import Param, common_params
 from .signals import kind_of, repeats
@@ -91,7 +92,7 @@ def classify(trade: Trade, settings: dict) -> Outcome:
 @dataclass
 class Alert:
     time: float  # server time, ms
-    account: int  # numbered in order of first trade, never the account id
+    account: int | None  # numbered in order of first trade, never the account id
     rule: str  # instance name from alerts.toml
     template: str
     code: str
@@ -163,6 +164,10 @@ ANY = None  # in place of an environment: every one without its own entry
 PLAN_META = "day_plan"  # raw log: whether the trader plans the day before the session (D133)
 HOLD_MS = 30_000  # PC time the timers wait for a new stream (D120)
 QUIET_MS = 500  # PC time without a frame after which one action has told all of itself
+# Orders placed within this time are one alert (D186); one that fills by then is told as an entry
+TOGETHER_MS = 5_000
+# No second alert about orders so soon after one: an order that is moved comes as a new one
+ORDERS_QUIET_MS = 300_000
 MARGIN_MS = 1000  # how far the clock stays behind a moment the stream has not told of itself
 
 
@@ -178,6 +183,10 @@ class DayShared:
     limits: dict[int, tuple[float, str]] = field(default_factory=dict)  # account -> (time, rule)
     # account -> (session past midnight whose deadline was reached, rule): ends with its rest (D93)
     sessions_over: dict[int, tuple[Session, str]] = field(default_factory=dict)
+    over_since: dict[int, float] = field(default_factory=dict)  # when that was
+    # what the two say in words (`resting.WHEN`), and since when the pause: account -> ...
+    limit_states: dict[int, str] = field(default_factory=dict)
+    pause_states: dict[int, tuple[float, str]] = field(default_factory=dict)
     closed_at: float | None = None  # the day was closed (stage 10c), server time
     closed_by_limit: bool = False  # by the limit on rule breaks (D99), not by the trader
     marks: Marks | None = None  # why the day is marked after the day before it (stage 10c)
@@ -224,6 +233,7 @@ class DayShared:
             return  # holds on every account by itself: `cross_account` has nothing to add
         if session is not None and alert.code == "session_deadline" and alert.data.get("carried"):
             self.sessions_over[alert.account] = (session, alert.rule)
+            self.over_since[alert.account] = alert.time
             return
         countdown = alert.data.get("countdown_sec")
         if isinstance(countdown, (int, float)):
@@ -231,8 +241,11 @@ class DayShared:
             until = alert.time + countdown * 1000
             if alert.severity != "info" and until > self.pauses.get(alert.account, (0.0, ""))[0]:
                 self.pauses[alert.account] = (until, alert.rule)
+                state = "break" if alert.code == "scheduled_break" else "pause"
+                self.pause_states[alert.account] = (alert.time, state)
         elif alert.severity == "limit" and alert.account not in self.limits:
             self.limits[alert.account] = (alert.time, alert.rule)
+            self.limit_states[alert.account] = LIMIT_STATES.get(alert.code, "limit")
 
 
 @dataclass
@@ -362,6 +375,7 @@ class Pause:
     severity: str  # of an entry inside it
     params_id: str
     start: float = float("-inf")
+    state: str = "pause"  # or "break" (`resting.WHEN`)
 
     def holds(self, t: float) -> bool:
         return self.start <= t < self.until
@@ -453,6 +467,16 @@ class Rule:
         """Whether the rule ended the day by `at`: then it stays as it is until midnight, whatever
         becomes of the settings or the plan (D105)."""
         return False
+
+    def bars(self, t: float, ctx: Context, trade: Trade | None) -> tuple[float, str] | None:
+        """Since when, and why (`resting.WHEN`), the rule would report an entry at `t`, or an add
+        to `trade`; None when it would not. Only what holds the trader back from every entry: a day
+        that is over, a pause on another account (D186); see `own_pauses`."""
+        return None
+
+    def own_pauses(self) -> Iterable[Pause]:
+        """The pauses the rule has begun; they hold also while it is off."""
+        return ()
 
     def stands(self, no: int, alert: Alert) -> float | None:
         """Since when the cause of `alert`, on the open trade `no`, is there; None while it is
@@ -621,6 +645,11 @@ class Engine:
         # by trading day and environment: the rules with the day plan, each version with the server
         # time it counts from
         self.day_specs: dict[tuple[str, str | None], list[tuple[float, list[RuleSpec]]]] = {}
+        # the orders that can open or enlarge a position now, from the builder of an `AlertSession`
+        self.resting: Callable[[], list[Resting]] = list
+        self.placed: list[tuple[float, str, str]] = []  # (time, account id, order id), to look at
+        # (trading day, environment) -> the latest alert about orders: its time and its state
+        self.orders_told: dict[tuple[str, str], tuple[float, str]] = {}
 
     def envs(self, day: str) -> list[str]:
         """The environments traded or connected on trading day `day`."""
@@ -889,6 +918,10 @@ class Engine:
                     if rule.day_timer and trading_day(int(due)).isoformat() > day.ctx.day:
                         continue
                     best = (due, day, rule)
+            placed = min(self.placed)[0] + TOGETHER_MS if self.placed and not day_timers else None
+            if placed is not None and placed <= now and (best is None or placed < best[0]):
+                self._look_at_orders(placed)
+                continue
             if best is None:
                 break
             due, day, rule = best
@@ -933,6 +966,81 @@ class Engine:
                             rule.on_alert(alert, day.ctx)
                     pending.extend((a, rule, day) for a in rule.out)
                     rule.out.clear()
+
+    # ---- orders placed while no entry is allowed (D186)
+
+    def order_placed(self, account_id: str, order_id: str, t: float) -> None:
+        self.placed.append((t, account_id, order_id))
+
+    def barred(self, r: Resting, t: float) -> list[tuple[float, str]]:
+        """Why a fill of `r` at `t` would be reported as an entry, or an add, that the rules do not
+        allow now: (since when, `resting.WHEN`)."""
+        day, env = trading_day(int(t)).isoformat(), self.accounts.env_of(r.account_id)
+        current = self.days.get(r.account_id)
+        if current is not None and current.ctx.day == day:
+            ctx, rules = current.ctx, current.rules
+        else:  # no trade there today: what holds on every account
+            ctx = Context(0, day, self._shared(day, env), now=t, began=t)
+            specs = [s for s in self.in_force(day, env) if s.settings["enabled"]]
+            rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
+        out = []
+        for rule in rules:
+            if r.trade is not None and r.trade.over_midnight and not rule.ends_day:
+                continue  # judged by the rules of the day it was opened on (D168)
+            with rule.as_of(t, ctx):
+                found = rule.bars(t, ctx, r.trade) if rule.on else None
+            if found is not None:
+                out.append(found)
+            if r.trade is None:
+                mine = (p for p in rule.own_pauses() if p.holds(t) and p.severity != "info")
+                out += [(p.start, p.state) for p in mine]
+        return out
+
+    def _look_at_orders(self, t: float) -> None:
+        """The orders placed in the last moments, once a quick fill or a second thought is over:
+        those still there that were placed when no entry was allowed are one alert."""
+        ids = {(account, order) for at, account, order in self.placed if at <= t}
+        self.placed = [x for x in self.placed if x[0] > t]
+        day = trading_day(int(t)).isoformat()
+        found: dict[str, list[tuple[int, Resting]]] = {}  # by environment, with the place in WHEN
+        order = list(WHEN)
+        for r in self.resting():
+            if (r.account_id, r.order_id) not in ids or r.placed is None:
+                continue
+            if trading_day(int(r.placed)).isoformat() != day:
+                continue
+            states = [order.index(s) for since, s in self.barred(r, t) if since <= r.placed]
+            if states:
+                found.setdefault(self.accounts.env_of(r.account_id), []).append((min(states), r))
+        for env, group in found.items():
+            state, orders = order[min(n for n, _ in group)], [r for _, r in group]
+            told = self.orders_told.get((day, env))
+            if told is not None and told[1] == state:
+                orders = [r for r in orders if r.placed >= told[0] + ORDERS_QUIET_MS]
+            if orders:
+                self._tell_orders(day, env, state, orders, t)
+
+    def _tell_orders(self, day: str, env: str, state: str, orders: list[Resting], t: float) -> None:
+        at = min(r.placed for r in orders)
+        self.orders_told[day, env] = (at, state)
+        spec = next((s for s in self.in_force(day, env) if s.template == "resting_order"), None)
+        if spec is None or at < self.tell_from:
+            return
+        # an account without a trade has no number yet: numbers go by the first trade
+        numbers = sorted(
+            {self.numbers[r.account_id] for r in orders if r.account_id in self.numbers}
+        )
+        alert = Alert(
+            time=at, account=numbers[0] if numbers else None, rule=spec.name,
+            template=spec.template, code="resting_order", severity=spec.settings["severity"],
+            message=placed_text(orders, state), params_id=spec.params_id,
+            symbol=orders[0].symbol if len({r.symbol for r in orders}) == 1 else None,
+            data={"state": state, "orders": len(orders), "accounts": numbers, "env": env},
+            env=env, seen=t, channels=tuple(spec.settings["channels"]),
+        )  # fmt: skip
+        self.alerts.append(alert)
+        if self.sink is not None:
+            self.sink(alert)
 
     # ---- what the trader can still put right (D134)
 
@@ -1007,6 +1115,10 @@ class AlertSession:
         self.new_limits: list[tuple[str, float, FirmLimit]] = []
         self.first_limits: dict[str, FirmLimit] = {}  # of a snapshot, which has no time of its own
         self.changing = False  # a change of the rules is being applied: its alerts are news
+        self.engine.resting = lambda: can_open(self.builder)
+        # entry orders just seen, until the builder has them: (time placed, account id, order id)
+        self.new_orders: list[tuple[float, str, str]] = []
+        self.orders_seen: set[str] = set()
         self.add_plans(plans)
 
     def know(self, accounts: Accounts) -> None:
@@ -1167,6 +1279,8 @@ class AlertSession:
         if rec.get("src") == "account" and isinstance(frame, dict):
             self._see_limit(frame)
             self._tell_limits()
+            self._see_orders(frame)
+            self._tell_orders()
         self._hold(rec)
         if known and rec.get("src") == "account":
             self.recv = recv
@@ -1184,6 +1298,32 @@ class AlertSession:
         if self.builder.batch:
             self.builder.flush()
         self._tell_limits()
+        self._tell_orders()
+
+    def _see_orders(self, frame: dict) -> None:
+        """An entry order placed now, or in a break: the snapshot after one has it (D186)."""
+        found: list[Any] = []
+        if frame.get("type") == "order" and frame.get("event") == "created":
+            found = [frame.get("order")]
+        elif frame.get("type") == "snapshot":
+            found = frame.get("orders") or []
+        for o in found:
+            if not isinstance(o, dict) or not is_entry_order(o) or not isinstance(o.get("id"), str):
+                continue
+            account, t = o.get("account_id") or frame.get("account_id"), _num(o.get("requested_at"))
+            if t is not None and isinstance(account, str) and o["id"] not in self.orders_seen:
+                self.orders_seen.add(o["id"])
+                self.new_orders.append((t, account, o["id"]))
+
+    def _tell_orders(self) -> None:
+        """Once the builder has applied the action, or the snapshot, they came with."""
+        waiting = []
+        for t, account, order in self.new_orders:
+            if order in self.builder.order_index and not self.builder.snapshots:
+                self.engine.order_placed(account, order, t)
+            else:
+                waiting.append((t, account, order))
+        self.new_orders = waiting
 
     def _see_limit(self, frame: dict) -> None:
         kind, account_id, t = frame.get("type"), frame.get("account_id"), _num(frame.get("time"))
@@ -1250,6 +1390,7 @@ class AlertSession:
     def finish(self) -> list[Alert]:
         self.builder.flush()
         self._tell_limits()
+        self._tell_orders()
         if self.builder.last_stream_time is not None:
             self.engine.advance(float(self.builder.last_stream_time))
         self.apply_plans(float("inf"))  # saved after the log's last frame
