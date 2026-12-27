@@ -24,6 +24,7 @@ STATE_CODES = frozenset(
         "risk_zone",
         "scheduled_break",
         "no_plan",
+        "firm_limit",
     }
 )
 
@@ -67,6 +68,7 @@ BROKEN_TEXT = {  # what an alert is about, in words
     "cross_account": "entry on another account during a pause or a limit",
     "warmup": "entry during the warm-up",
     "no_plan": "entry without a day plan",
+    "firm_limit": "the firm's daily loss limit",
 }
 
 
@@ -102,8 +104,8 @@ def follows(template: str, p: dict) -> bool:
 def speaking(on: Iterable[tuple[str, dict]], marked: bool = False) -> list[tuple[str, dict]]:
     """Of the rules that are on, given as (template, settings), those that can report anything
     today: one that follows others needs one of them on. `marked`: the day follows a day of rule
-    breaks. "Entry after you ended the day" is always on and is left out: it is the trader's own
-    word."""
+    breaks. A rule that is always on is left out: "Entry after you ended the day" is the trader's
+    own word, and the firm's limit after midnight is a note."""
     from .alerts.engine import TEMPLATES
 
     on = [

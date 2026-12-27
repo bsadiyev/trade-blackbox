@@ -130,7 +130,7 @@ def own(template, level):
 LEVELS = ("info", "pause", "violation", "limit")
 # in a replay there is no plan and no day before; the other two speak only of what others report
 SILENT = ("no_plan", "after_violations", "cross_account", "state_counter")
-RULES = sorted(set(TEMPLATES) - {"day_closed"})
+RULES = sorted(name for name, rule in TEMPLATES.items() if not rule.always)
 
 
 @pytest.mark.parametrize("template", RULES)
@@ -494,7 +494,7 @@ def test_live_the_rule_reports_with_every_rule_off(tmp_path):
 
 def test_the_rules_page_has_no_switch_for_it():
     fields = {r["name"]: r for s in form_schema()["sections"] for r in s["rules"]}
-    assert [name for name, r in fields.items() if r["always"]] == ["day_closed"]
+    assert [name for name, r in fields.items() if r["always"]] == ["day_closed", "firm_limit"]
     assert "This rule has no switch" in fields["day_closed"]["text"]
 
 

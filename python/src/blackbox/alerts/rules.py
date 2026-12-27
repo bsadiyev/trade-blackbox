@@ -16,7 +16,7 @@ from ..breaks import COPY_MS
 from ..days import trading_day
 from ..rebuild import EPS, Trade, TradeEvent
 from ..sessions import Session, next_session, ny_time
-from .engine import Alert, Context, Pause, Rule, register
+from .engine import Alert, Context, FirmLimit, Pause, Rule, register
 from .params import Param
 
 # =========================================================================== behavior patterns
@@ -998,6 +998,10 @@ def _usd(x: float) -> str:
     return f"${x:,.0f}".replace(",", " ") if x == int(x) else f"${x:,.2f}".replace(",", " ")
 
 
+def _whole(x: float) -> str:
+    return _usd(round(x))
+
+
 @register
 class RiskZone(Rule):
     template = "risk_zone"
@@ -1162,6 +1166,64 @@ class NoPlan(Rule):
         shared = ctx.shared
         if ev.kind == "entry" and shared.plan_missing and len(shared.entries) == 1:
             self.alert(ctx, ev.time, "no_plan", "Entry without a day plan", ev.trade)
+
+
+@register
+class FirmLimitNote(Rule):
+    template = "firm_limit"
+    default_severity = "info"
+    title = "Position held into a new day"
+    description = (
+        "The firm counts its daily loss limit anew from the equity at midnight in New York, with "
+        "open positions in it. When one is held over midnight, a note says how much room there is "
+        "and what is left of it at your stops: once a day per account, when the firm sends the new "
+        "limit. Amber when the stops are past it. Never a rule break. Always on."
+    )
+    codes = ("firm_limit",)
+    builtin = True
+    always = True
+
+    @classmethod
+    def schema(cls) -> tuple[Param, ...]:
+        return tuple(
+            replace(p, help="Always on.") if p.name == "enabled"
+            else replace(p, choices=("info",)) if p.name == "severity"
+            else p
+            for p in super().schema()
+        )  # fmt: skip
+
+    @classmethod
+    def read(cls, table: dict) -> dict:
+        return {**table, "enabled": True, "severity": "info"}
+
+    def on_floor(self, t: float, ctx: Context, limit: FirmLimit, trades: list[Trade]) -> None:
+        if ctx.told["firm_limit"]:
+            return
+        text = (
+            "New trading day, position still open. Room to the firm's daily loss limit at "
+            f"midnight: {_whole(limit.allowance)}. "
+        )
+        data = {"floor": limit.floor, "allowance": limit.allowance}
+        bare = [x for x in trades if x.risk_now is None or x.stop_short > EPS]
+        if bare:
+            part = any(x.risk_now is not None for x in trades)
+            self.alert(
+                ctx, t, "firm_limit",
+                text + ("Not all of it has a stop" if part else "No stop")
+                + ": nothing bounds the loss before the firm's limit",
+                **data,
+            )  # fmt: skip
+            return
+        left = limit.balance - sum(x.risk_now for x in trades) - limit.floor
+        past = left <= EPS
+        self.alert(
+            ctx, t, "firm_limit",
+            text + (
+                "Your stop is past the firm's daily loss limit: the account would fail before it "
+                "fills" if past else f"At your stop: about {_whole(left)} left"
+            ),
+            severity="pause" if past else "info", left_at_stop=left, **data,
+        )  # fmt: skip
 
 
 @register
