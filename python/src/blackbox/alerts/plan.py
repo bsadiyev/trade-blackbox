@@ -38,7 +38,7 @@ from zoneinfo import ZoneInfo
 
 from ..accounts import DISPLAY_FILE
 from ..days import NEW_YORK, trading_day, trading_day_start_ms
-from ..files import is_file, open_text, read_text
+from ..files import is_file, lines_of, open_text, read_text
 from ..logfiles import open_log
 from .engine import TEMPLATES, RuleSpec, params_id
 from .layout import line_for
@@ -419,7 +419,7 @@ def first_entry_ms(log_path: Path) -> int | None:
         return any(not t.carried and (t.entry_known or not goes_on) for t in new)
 
     with open_log(log_path) as fh:
-        for line in fh:
+        for line in lines_of(fh, log_path):
             if b'"src":"market"' in line:
                 continue  # price ticks: most of a day's log, never a fill
             try:

@@ -66,13 +66,14 @@ class Limits:
 
     def _trim(self, now: float) -> None:
         """Attempts from very many addresses: forget the keys whose window is over and, when more
-        than KEEP_KEYS are left, those furthest from their limit, the oldest first. A key at its
-        limit stays closed. At least MOST_KEYS - KEEP_KEYS new keys come before the next time."""
+        than KEEP_KEYS are left, those with the fewest attempts, the oldest first. So a key is
+        pushed out only by many others with as many attempts each, never by many single ones. At
+        least MOST_KEYS - KEEP_KEYS new keys come before the next time."""
         for seen in self._seen.values():
             seen.forget(now)
         live = {key: seen for key, seen in self._seen.items() if seen.times}
         if len(live) > KEEP_KEYS:
-            by_use = sorted(live, key=lambda k: len(live[k].times) / live[k].most)
+            by_use = sorted(live, key=lambda k: len(live[k].times))
             for key in by_use[: len(live) - KEEP_KEYS]:
                 del live[key]
         self._seen = live

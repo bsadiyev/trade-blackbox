@@ -425,3 +425,63 @@ def test_the_website_guards_the_folders_it_reads(tmp_path, said, monkeypatch):
     assert set(files._guarded) == {traders, inputs}
     files._guarded[traders]("x")
     assert out == ["site: x"]
+
+
+@linux
+def test_a_file_too_large_counts_as_missing_and_is_reported_once(root, said, monkeypatch):
+    monkeypatch.setattr(files, "WHOLE_MAX", 100)
+    path = root / "1" / "view.json"
+    path.write_bytes(b"x" * 100)
+    assert len(files.read_text(path)) == 100
+    path.write_bytes(b"x" * 101)
+    for _ in range(2):
+        with pytest.raises(FileNotFoundError):
+            files.read_text(path)
+    assert said == ["'1/view.json' is too large: not read"]
+
+
+@linux
+def test_a_huge_file_does_not_take_the_memory(root, said):
+    """The size alone, nothing on the disk; read whole, it would not fit in memory."""
+    import resource
+
+    path = root / "1" / "view.json"
+    with open(path, "wb") as fh:
+        fh.truncate(8 * 1024**3)
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    with pytest.raises(FileNotFoundError):
+        files.read_text(path)
+    assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before < 100 * 1024  # KiB
+
+
+@linux
+@pytest.mark.parametrize("suffix", ["", ".gz"])
+def test_a_log_is_read_up_to_a_line_too_long(root, said, monkeypatch, suffix):
+    monkeypatch.setattr(files, "WHOLE_MAX", 100)  # a log as a whole may be larger
+    monkeypatch.setattr(files, "LINE_MAX", 200)
+    good = b'{"recv_ms": 1, "src": "account", "frame": {}}\n'
+    path = root / "1" / f"events_{DAY}.jsonl{suffix}"
+    data = good * 10 + b"x" * 300 + b"\n" + good
+    path.write_bytes(gzip.compress(data) if suffix else data)
+    assert len(list(read_log(path, market=False))) == 10
+    assert said == [f"'1/{path.name}' has a line that is too long: read up to it"]
+
+
+@linux
+def test_rules_too_large_to_read_are_the_defaults(root, said, monkeypatch):
+    from blackbox.alerts.settings import load
+
+    monkeypatch.setattr(files, "WHOLE_MAX", 100)
+    path = root / "1" / "alerts.toml"
+    path.write_text("#" * 101)
+    assert load(path).source == "defaults"
+
+
+def test_on_a_pc_a_file_of_any_size_is_read(tmp_path, said, monkeypatch):
+    monkeypatch.setattr(files, "WHOLE_MAX", 10)
+    monkeypatch.setattr(files, "LINE_MAX", 10)
+    path = tmp_path / "events_2026-11-16.jsonl"
+    path.write_bytes(b"x" * 50 + b"\n")
+    assert len(files.read_text(path)) == 51
+    with open_log(path) as fh:
+        assert [len(x) for x in files.lines_of(fh, path)] == [51]

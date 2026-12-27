@@ -27,7 +27,7 @@ from blackbox.site.box import Box, load_key  # noqa: E402
 from blackbox.site.config import load_site_config  # noqa: E402
 from blackbox.site.limits import Limited, Limits, visitor  # noqa: E402
 from blackbox.site.mail import SmtpMailer  # noqa: E402
-from blackbox.site.passwords import Hasher, PasswordError, check_new  # noqa: E402
+from blackbox.site.passwords import Busy, Hasher, PasswordError, check_new  # noqa: E402
 from blackbox.site.store import Store  # noqa: E402
 from blackbox.site.web import COOKIE, asset_base, create_app  # noqa: E402
 
@@ -429,6 +429,24 @@ def test_a_reset_link_is_checked_before_the_password(env):
     assert post(c, "reset/finish", {"token": other, "password": "short"}).status_code == 410
 
 
+def test_a_busy_server_does_not_use_up_a_reset_link(env, monkeypatch):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    post(c, "reset", {"email": "t@example.com"})
+    token = box.token("t@example.com", "reset")
+
+    def busy(_password):
+        raise Busy
+
+    with monkeypatch.context() as m:
+        m.setattr(accounts.hasher, "hash", busy)
+        assert post(c, "reset/finish", {"token": token, "password": PW2}).status_code == 503
+    assert post(c, "reset/finish", {"token": token, "password": PW2}).status_code == 200
+    assert post(c, "reset/finish", {"token": token, "password": PW2}).status_code == 410
+    assert post(c, "signin", {"email": "t@example.com", "password": PW2}).status_code == 200
+
+
 def test_reset_link_expires_after_30_minutes(env):
     accounts, box, clock, app = env
     register_and_confirm(client(app), box, "t@example.com")
@@ -726,6 +744,39 @@ def test_second_step_at_sign_in_and_codes_work_once(env):
     t3 = post(fourth, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
     assert post(fourth, "signin/code", {"ticket": t3, "code": recovery[0]}).status_code == 401
     assert third.get("/api/me").json()["recovery_left"] == 9
+
+
+def test_many_wrong_codes_are_told_by_mail_once_a_day(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    _, recovery = _turn_on(c, accounts, clock)
+
+    def told() -> list:
+        return [m for m in box.to("t@example.com") if m[1].startswith("Wrong codes")]
+
+    def wrong(times: int) -> None:
+        for n in range(times):
+            if n % 5 == 0:  # a ticket takes five tries
+                body = {"email": "t@example.com", "password": PW}
+                ticket = post(c, "signin", body).json()["ticket"]
+            r = post(c, "signin/code", {"ticket": ticket, "code": "no-such-code"})
+            assert r.status_code == 401
+
+    wrong(9)
+    assert told() == []
+    wrong(1)
+    assert len(told()) == 1 and "/reset" in told()[0][2]
+    clock.t += 901  # the limit of 20 codes in 15 minutes is another one
+    wrong(10)
+    assert len(told()) == 1
+    clock.t += 86401
+    wrong(10)
+    assert len(told()) == 2
+    # a sign-in with the right code sends none
+    ticket = post(c, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
+    assert post(c, "signin/code", {"ticket": ticket, "code": recovery[0]}).status_code == 200
+    assert len(told()) == 2
 
 
 def test_two_requests_with_one_code_let_one_in(env):
@@ -1026,6 +1077,32 @@ def test_many_addresses_do_not_open_a_key_that_is_at_its_limit(monkeypatch):
     with pytest.raises(Limited):  # the newest of them are kept too
         for _ in range(3):
             limits.hit("visitor-999", 3, 60)
+
+
+def test_many_single_attempts_do_not_open_a_key_near_or_at_its_limit(monkeypatch):
+    """Keys that are full after one attempt do not push out one that took many."""
+    monkeypatch.setattr(limits_module, "MOST_KEYS", 100)
+    monkeypatch.setattr(limits_module, "KEEP_KEYS", 50)
+    limits = Limits(Clock())
+    for _ in range(20):
+        limits.hit("full", 20, 900)
+    for _ in range(19):
+        limits.hit("nearly", 20, 900)
+    for n in range(1000):
+        limits.hit(f"single-{n}", 1, 900)
+    with pytest.raises(Limited):
+        limits.hit("full", 20, 900)
+    limits.hit("nearly", 20, 900)
+    with pytest.raises(Limited):
+        limits.hit("nearly", 20, 900)
+
+
+def test_a_visitor_over_the_limit_adds_no_addresses(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    codes = [post(c, "resend", {"email": f"a{n}@example.com"}).status_code for n in range(30)]
+    assert codes == [200] * 10 + [429] * 20
+    assert sum(key.startswith("resend:") for key in accounts.limits._seen) == 10
 
 
 def test_keys_whose_window_is_over_go_first(monkeypatch):

@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — Accounts of the website: numbers, limits, a reset link, large files
+- New accounts are numbered after the accounts there are, never after the folders of `--check-isolation`. A count that
+  followed those folders goes back at the next start of the website.
+- The limit of codes for the second step holds however many other addresses are tried in the meantime, and a visitor over
+  the limit of confirmation mails adds nothing to what is counted (D188).
+- A link to reset the password still works when the server was too busy to take the new password.
+- The website reads a trader's file whole only up to 16 MB, and a log only up to a line longer than 32 MB; a larger file
+  counts as missing and is named once in the log (D188).
+- With a `secret.key` that is not the one of `app.db` the website does not start and says why, as with a missing one. When
+  only some accounts do not open with it, it starts and names their numbers; such a trader is asked for a recovery code.
+- After 10 wrong codes of the second step within a day the trader gets a mail, at most one a day (D189): the code is asked
+  only after the right password, so somebody else may know it. The mail leads to a new password.
+
 ### 2026-12-27 — A new trader starts with one question
 - After the first key the page "Two ways to start" opens (D187): "Show me how I trade" is the mode Flexible, "Hold me to what
   I set" is Steady. Both cards say plainly what the mode does and what it does not. Then come the same four numbers in both,

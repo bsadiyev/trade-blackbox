@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from nacl.exceptions import CryptoError
 from nacl.secret import SecretBox
 from nacl.utils import random
 
@@ -26,6 +27,10 @@ def load_key(path: Path) -> bytes:
     return key
 
 
+class Unreadable(Exception):
+    """Not sealed with this key, or damaged."""
+
+
 class Box:
     def __init__(self, key: bytes) -> None:
         self._box = SecretBox(key)
@@ -37,4 +42,14 @@ class Box:
         return bytes(self._box.encrypt(text.encode("utf-8")))
 
     def open(self, data: bytes) -> str:
-        return self._box.decrypt(data).decode("utf-8")
+        try:
+            return self._box.decrypt(data).decode("utf-8")
+        except (CryptoError, ValueError):
+            raise Unreadable("this does not open with the site's key") from None
+
+    def opens(self, data: bytes) -> bool:
+        try:
+            self.open(data)
+        except Unreadable:
+            return False
+        return True

@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..files import is_file, open_file
+from ..files import NotPlain, is_file, open_file
 from . import rules as _rules  # noqa: F401  (registers the templates)
 from .engine import OUTCOME_PARAMS, TEMPLATES, RuleSpec, params_id
 from .params import Param, SettingsError, validate
@@ -198,6 +198,8 @@ def load(path: Path | None) -> Settings:
     try:
         with open_file(path) as fh:
             data = tomllib.load(fh)
+    except NotPlain:  # counts as missing (D175)
+        return parse({}, "defaults")
     except tomllib.TOMLDecodeError as exc:
         raise SettingsError(f"{path}: not valid TOML: {exc}") from exc
     return parse(data, str(path))

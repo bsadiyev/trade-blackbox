@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -37,8 +38,11 @@ from blackbox.config import ConfigError  # noqa: E402
 from blackbox.site import supervisor as supervisor_module  # noqa: E402
 from blackbox.site import totp  # noqa: E402
 from blackbox.site import workers as workers_module  # noqa: E402
+from blackbox.site.accounts import AccountError  # noqa: E402
 from blackbox.site.config import accounts_of, load_site_config  # noqa: E402
+from blackbox.site.isolation import PROBES  # noqa: E402
 from blackbox.site.passwords import Busy, Hasher  # noqa: E402
+from blackbox.site.store import digest  # noqa: E402
 from blackbox.site.supervisor import SupervisorDown  # noqa: E402
 from blackbox.site.users import Users, UsersError  # noqa: E402
 
@@ -93,6 +97,76 @@ def test_a_missing_secret_key_is_not_replaced_when_accounts_need_it(tmp_path):
     with pytest.raises(ConfigError, match="missing"):
         accounts_of(cfg, background=False, status=lambda _m: None)
     assert not cfg.key_path.exists()
+
+
+def test_the_folders_of_the_isolation_check_are_no_accounts(tmp_path):
+    for name in ("17", *map(str, PROBES), "123456"):
+        (tmp_path / "data" / "traders" / name).mkdir(parents=True)
+    cfg = load_site_config(
+        {"BLACKBOX_SITE_HOME": str(tmp_path / "site"), "FP_DATA_DIR": str(tmp_path / "data")}
+    )
+    accounts = accounts_of(cfg, background=False, status=lambda _m: None)
+    assert accounts.store.one("SELECT last FROM ids")[0] == 17
+    # a count that was taken from them goes back, whoever signed up in between
+    with accounts.store.tx() as db:
+        db.execute("UPDATE ids SET last = 100000")
+        for number in (21, 100000):
+            db.execute(
+                "INSERT INTO users (id, email, pw_hash, created_ms) VALUES (?, ?, 'h', 1)",
+                (number, f"{number}@x.com"),
+            )
+    accounts.store.close()
+    accounts = accounts_of(cfg, background=False, status=lambda _m: None)
+    with accounts.store.tx() as db:
+        assert [accounts._next_id(db) for _ in range(2)] == [22, 23]
+        db.execute("UPDATE ids SET last = ?", (PROBES[0] - 1,))
+        with pytest.raises(AccountError):  # never a number of the check
+            accounts._next_id(db)
+    accounts.store.close()
+
+
+def test_a_wrong_secret_key_is_told_at_the_start(tmp_path):
+    cfg = load_site_config(
+        {"BLACKBOX_SITE_HOME": str(tmp_path / "site"), "FP_DATA_DIR": str(tmp_path / "data")}
+    )
+    accounts = accounts_of(cfg, background=False, status=lambda _m: None)
+    with accounts.store.tx() as db:
+        for name in "ab":
+            db.execute(
+                "INSERT INTO users (email, pw_hash, created_ms, totp_secret) VALUES (?,'h',1,?)",
+                (f"{name}@x.com", accounts.box.seal("S")),
+            )
+    accounts.store.close()
+    right = cfg.key_path.read_bytes()
+    for wrong in (b"k" * 32, b"short"):
+        cfg.key_path.write_bytes(wrong)
+        with pytest.raises(ConfigError, match="key"):
+            accounts_of(cfg, background=False, status=lambda _m: None)
+    cfg.key_path.write_bytes(right)
+    accounts = accounts_of(cfg, background=False, status=lambda _m: None)
+    with accounts.store.tx() as db:  # one damaged account does not close the website to all
+        db.execute("UPDATE users SET totp_secret = x'00' WHERE id = 2")
+    accounts.store.close()
+    said: list[str] = []
+    accounts_of(cfg, background=False, status=said.append).store.close()
+    assert any(line.endswith("secret.key: 2") for line in said)
+
+
+def test_a_second_step_that_does_not_open_is_no_crash(env):
+    trader(env, "t@example.com")
+    accounts = env["accounts"]
+    with accounts.store.tx() as db:
+        db.execute("UPDATE users SET totp_secret = x'00', totp_pending = x'00'")
+        db.execute(
+            "INSERT INTO recovery (user_id, code_hash) SELECT id, ? FROM users",
+            (digest("0123456789"),),
+        )
+    assert accounts.totp_uri(SimpleNamespace(user_id=uid(env, "t@example.com"))) is None
+    other = TestClient(env["app"], base_url=SITE)
+    ticket = post(other, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
+    r = post(other, "signin/code", {"ticket": ticket, "code": "123456"})
+    assert r.status_code == 503 and "recovery code" in r.text
+    assert post(other, "signin/code", {"ticket": ticket, "code": "01234-56789"}).status_code == 200
 
 
 def test_a_failed_commit_leaves_no_transaction_open(env):

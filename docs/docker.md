@@ -375,7 +375,8 @@ sudo /opt/blackbox/src/docker/setup.sh                                          
 | `/opt/blackbox/src/docker/.env` | the domain, the port behind a web server, which compose files and parts run, the setup level. Written by `setup.sh` |
 
 `setup.sh` never replaces an existing key pair. If `supervisor.key` is lost, delete `/var/lib/blackbox-keys/*.sealed`
-and the pair, run `setup.sh`: every trader connects the key again. `app.db` and `secret.key` belong together.
+and the pair, run `setup.sh`: every trader connects the key again. `app.db` and `secret.key` belong together: with
+another `secret.key` the website does not start and says so.
 
 Logs stay in Docker (`docker compose logs`), rotated by Docker's `local` driver; Caddy keeps no access log.
 
