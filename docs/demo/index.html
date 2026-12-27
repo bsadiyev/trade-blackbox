@@ -731,8 +731,10 @@ function demo() {
   const hm = ms => clockAt(ms).slice(0, 5);
   $("demoText").textContent = d.ended
     ? "Demo · the recorded sandbox day is over. Replay it, or create an account."
+    : d.joined_ms != null
+    ? `Demo · a recorded sandbox day, replayed at its own pace. You joined it at ${hm(d.joined_ms)} New York, right after a loss.`
     : `Demo · a recorded sandbox day, replayed at its own pace from ${hm(d.start_ms)} to ${hm(d.end_ms)} New York. Rules as set on the Rules tab. Presses work here and are not kept.`;
-  const state = `${d.ended} ${d.signed_in}`;
+  const joined = d.joined_ms != null && !d.ended, state = `${d.ended} ${d.signed_in} ${joined}`;
   if (state === demoState) return;  // the buttons are rebuilt only when they change
   demoState = state;
   const act = $("demoAct");
@@ -749,6 +751,7 @@ function demo() {
     return b;
   };
   if (d.ended) button("Replay the day", true).addEventListener("click", replay);
+  if (joined) button("Replay from the start", false).addEventListener("click", replay);
   button("Rules and reports", false, "../");
   if (d.signed_in) button("Your account", !d.ended, "/app");
   else button("Create account", !d.ended, "/create");
