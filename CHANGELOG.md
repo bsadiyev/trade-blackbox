@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The preview cleans up after itself
+- `scripts/preview.py` deletes the temporary folders of earlier previews that were killed, once they are a day old. They
+  stayed in the system's Temp folder for good.
+
 ### 2026-12-27 — A pause holds on every account at every level
 - "Entry on another account" sees a pause at every level but the quiet note (D178). While a red pause, or a red break on
   schedule, ran on one account, an entry on another one was not reported.
