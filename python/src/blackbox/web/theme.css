@@ -501,15 +501,17 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 /* ---- Today (D102): the day's figures, what was kept (D91), the result and the plan ---- */
 .tb-today-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
 .tb-today-h .tb-sec { margin: 0; }
-.tb-today .tb-day { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
-.tb-today .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); margin-top: 10px; }
-.tb-today span.tb-sum { white-space: nowrap; }  /* a sum of money in a line */
+/* a line of words and numbers is in one typeface, so its spaces are equal; the numbers stand out by weight and color (D193) */
+.tb-today .tb-day { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.tb-today .tb-dayl { font-size: 32px; line-height: 1.3; color: var(--text-2); margin-top: 10px; }
+:is(.tb-day, .tb-dayl, .tb-res .s) { font-variant-numeric: tabular-nums; }
+:is(.tb-day, .tb-dayl, .tb-res .s) b { font-weight: 600; color: var(--text); white-space: nowrap; }  /* a number is never broken */
 /* the day of every account on its own line (D147), also in the check-out; on a phone the words go under it */
 .tb-res { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px 16px; align-items: baseline;
           margin-top: 10px; font-size: 14px; color: var(--text); }
 .tb-res b { font-weight: 600; }
 .tb-res .v { font: 600 16px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
-.tb-res .s { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
+.tb-res .s { font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .tb-today.is-large .tb-res .v { font-size: 26px; }
 .tb-cf-end .tb-res { margin-top: 6px; }
 /* the day of many accounts in one line (D149): never a sum of their results */
@@ -560,11 +562,10 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-loose > span { display: block; color: var(--text-2); }
 .tb-plan-h a, .tb-more { color: var(--value); text-decoration: underline; text-underline-offset: 3px; }
 .tb-plan { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 6px 18px; margin: 10px 0 0;
-           font-size: 13px; color: var(--text-soft); }
+           font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .tb-plan > div { display: contents; }
-.tb-plan dt { color: var(--text-2); }
 .tb-plan dd { margin: 0; }
-.tb-plan b { font: 600 13px var(--font-mono); color: var(--value); }
+.tb-plan b { font-weight: 600; color: var(--value); }
 .tb-plan-f { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; margin-top: 12px; font-size: 13px; }
 .tb-plan-f a { margin-left: auto; color: var(--value); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {

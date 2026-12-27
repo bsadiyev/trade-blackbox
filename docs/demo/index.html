@@ -372,9 +372,11 @@ function figures(t) {
   return facts || kept || others ? `<div class="tb-facts">${facts}${kept ? `<div class="tb-kept-l">${kept}</div>` : ""}${
     others ? `<div class="tb-kept-l"><span class="t">Other rule breaks</span>${others}</div>` : ""}</div>` : "";
 }
+// the dollars, the R and the times of a day's result, in a line that is escaped already (D193)
+const dayNumbers = html => html.replace(/[+−]?\$\d(?:[\d,.\s]*\d)?|[+−]?\d[\d.]*\sR\b|×\d[\d.]*/g, x => `<b>${x}</b>`);
 // a result is always of one account (D147): with several, a line for each; the server counts and words them
 const results = list => `<div class="tb-res" role="group" aria-label="Day result, each account">${
-  list.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${dotted(x.note)}</span>`).join("")}</div>`;
+  list.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${dayNumbers(dotted(x.note))}</span>`).join("")}</div>`;
 const each = list => `<div class="tb-each" role="group" aria-label="Result on each account">${list.map(x =>
   `<span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}`).join("")}</div>`;
 
@@ -429,7 +431,7 @@ $("today").addEventListener("click", e => {
 function today() {
   const s = view.session, sig = s.signal, a = alone(), several = a ? [] : sig.results || [];
   const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
-  const result = dotted(a ? a.day : sig.day).replace(/[+−]?\$\d[\d,. ]*\d/g, x => `<span class="tb-sum">${x}</span>`);  // a sum is never broken
+  const result = dayNumbers(dotted(a ? a.day : sig.day));
   const day = s.process_mode && !several.length ? `<span class="tb-day">${result}</span>` : "";
   const large = several.length ? (sig.summary ? summed(sig.summary) + unfold("today", allRows, "Each account", ' aria-controls="accounts"') : results(several)) : s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
   // the account's own figures first, then what holds for every account: the rule breaks and their limit, the pause
