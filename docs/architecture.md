@@ -42,8 +42,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   ≥ 6 s apart per account, ≤ 20 per minute. It watches account frames through a read-only callback and never
   parses the responses.
 - `GetBudget` (`rest.py`, D60) counts every `GET` of the run over the rolling hour and holds the pause after a `429`.
-  Risk snapshots stop at two thirds of the firm's hourly limit; fills pages may use the rest, and a page refused
-  with `429` is read again after the pause.
+  Risk snapshots stop at 40 `GET` an hour on the sandbox and 80 live, far below the firm's limit of 300 and 600
+  (raised 2026-12-27); fills pages may use the rest, and a page refused with `429` is read again after the pause.
 - Opens the market data socket with the same key (`Authorization: Bearer`, required since 2026-12-01, D22)
   and subscribes to `ticks`. A refused key stops only this socket; recording goes on. On the PC: the markets given with
   `record --market` or picked on the app page (D19). On the server: the markets of the session, of every open position

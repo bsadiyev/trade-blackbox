@@ -172,14 +172,18 @@ Sources: `/errors-and-rate-limits.md`, `/api-reference/accounts/get-a-challenge-
   Over the limit: `429` `rate_limited`, `Retry-After: 60`, `X-RateLimit-Scope: api_key`, `X-RateLimit-Limit`.
   Responses do not show the remaining budget: pace below the limit and wait `Retry-After` after a `429`.
   The docs ask not to poll account, position, order, fill and quote endpoints every second: use the account stream.
-- **Hourly limit — doc, 2026-12-13** (`/errors-and-rate-limits.md`; announced by the firm as enforced since
-  2026-12-10 05:00 UTC). On top of the per-minute burst: **120 `GET` per rolling hour live, 60 sandbox**, shared by
-  all default keys of the user. Keys with a custom limit and partner keys have their own. A response carrying
-  `X-RateLimit-Warning` was above the limit in the warning period. Neither that header nor a `429` has been
-  recorded yet.
+- **Hourly limit — doc, 2026-12-27** (`/errors-and-rate-limits.md`; the firm announced the new numbers the same day).
+  On top of the per-minute burst, which stays: **600 `GET` per rolling hour live, 300 sandbox**, shared by all default
+  keys of the user, live and sandbox apart. `GET /v1/markets` does not count, orders and closes do not either. Keys with
+  a custom limit and partner keys have their own. Over the limit: `429` with `Retry-After` and `X-RateLimit-Limit` 600
+  or 300. Asking again while the hour is full makes the wait longer: 1, then 5, then 15 minutes, for all keys together.
+- **Before: doc, 2026-12-13.** 120 live and 60 sandbox, announced by the firm as enforced since 2026-12-10 05:00 UTC.
+  A response carrying `X-RateLimit-Warning` was above the limit in the warning period. Neither that header nor a `429`
+  has been recorded yet.
 - **Sandbox, 2026-12-11:** 69 `GET` in one rolling hour, all answered `200`, after the enforcement date. Why none
   was refused is not known; do not rely on it.
-- Consequence for the recorder: no periodic `GET`; its own count stays below the hourly limit (D60).
+- Consequence for the recorder: no periodic `GET`; its own count stays below the hourly limit (D60). Its snapshots still
+  stop at 40 `GET` an hour on the sandbox and 80 live, two thirds of the limits before 2026-12-27.
 
 ## Partners, third parties and key access — doc, 2026-12-13
 
