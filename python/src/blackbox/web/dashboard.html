@@ -496,7 +496,7 @@ const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
 // signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
-const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "risk_zone", "scheduled_break", "no_plan"]);
+const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "risk_zone", "scheduled_break", "no_plan", "firm_limit"]);
 const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
 // the level of an alert is its colour and its shape, one set for every screen (D138); its word comes with it
 const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};
@@ -650,14 +650,15 @@ function accountsCard() {
   const shown = many() && !more.rows ? list.filter((a, i) => i < FIRST || a.no === chosen) : list;
   const rows = shown.map((a, i) => {
     const s = a.summary, l = limitOf(a), n = s.closed + s.open, bare = words(s.no_stop_sec), after = l && later(l);
-    const why = s.net_r == null ? [] : [s.trades_with_r < s.closed && `${s.trades_with_r} of ${s.closed} trades`, s.risk_grew && grew(s.risk_grew)].filter(Boolean);
+    const since = sinceMidnight(s), day = n - (s.carried || 0);
+    const why = s.net_r == null ? [since].filter(Boolean) : [since, s.trades_with_r < s.closed && `${s.trades_with_r} of ${s.closed} trades`, s.risk_grew && grew(s.risk_grew)].filter(Boolean);
     const lim = l ? `<b>${hm(l.time_ms)}</b>${after ? ` · ${after} after` : ""}` : off ? "unknown" : view.limit_set ? "not reached" : "not set";
-    const said = [plural(n, "trade") + (s.open ? `, ${s.open} open` : ""), off || a.breaks == null ? "" : plural(a.breaks, "rule break"), s.no_stop_sec ? `no stop ${bare}` : "",
+    const said = [plural(day, "trade") + (s.open ? `, ${s.open} open` : ""), off || a.breaks == null ? "" : plural(a.breaks, "rule break"), s.no_stop_sec ? `no stop ${bare}` : "",
       l ? `<b>limit ${hm(l.time_ms)}</b>${after ? `, ${after} after` : ""}` : ""].filter(Boolean).join(" · ");  // the same on a narrow screen
     return `<button type="button" class="acc${i === FIRST && !more.rows && a !== list[FIRST] ? " gap" : ""}" data-one="${a.no}"><span>${l ? icon("limit") : ""}</span>` +
       `<span class="a m">${esc(short(a))}</span><span class="d m${s.net_usd > 0 ? " up" : ""}">${s.closed ? usd0(s.net_usd) : DASH}</span>` +
       `<span class="r m">${s.net_r == null ? DASH : rr(s.net_r)}${why.length ? `<i>${why.join("<br>")}</i>` : ""}</span>` +
-      `<span class="x m">${n}${s.open ? `<i>${s.open} open</i>` : ""}</span><span class="x m">${a.breaks ?? DASH}</span>` +
+      `<span class="x m">${day}${s.open ? `<i>${s.open} open</i>` : ""}</span><span class="x m">${a.breaks ?? DASH}</span>` +
       `<span class="x m${s.no_stop_sec ? "" : " none"}">${bare}</span><span class="x l">${lim}</span><small>${said}</small></button>`;
   }).join("");
   const sum = m ? `<div class="sum"><div class="c">${m.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div>
@@ -1165,17 +1166,20 @@ function kpi(cap, value, sub, alert = false) {
   return `<div class="card kpi${alert ? " alert" : ""}"><div class="cap">${cap}</div><div class="v">${value}</div><div class="s">${sub}</div></div>`;
 }
 
-function kpis(s, trades, positions, feed, byTrade, rules, acc) {
+// what the day's own money limit counts of a trade opened before midnight, or of a day with one (D168)
+const sinceMidnight = x => !x.since_midnight ? "" : x.since_midnight.usd == null ? "result since midnight NY not known" : `${usd(x.since_midnight.usd, true)} since midnight NY`;
+function kpis(s, all, positions, feed, byTrade, rules, acc) {
+  const trades = all.filter(t => !t.carried), held = all.length - trades.length;  // opened today, and held over midnight
   const out = [], w = watch(), late = n => `${n === 1 ? "1 entry" : `${n} entries`} after you ended the day`;
   // open risk at stop
   if (!positions.length) {  // a finished day: the most that was at stake in one trade
-    const most = trades.filter(t => t.risk_usd_max > 0).sort((a, b) => b.risk_usd_max - a.risk_usd_max)[0];
+    const most = all.filter(t => t.risk_usd_max > 0).sort((a, b) => b.risk_usd_max - a.risk_usd_max)[0];
     out.push(most ? kpi("Max risk at stop", usd(most.risk_usd_max), `trade ${most.trade_no}${most.risk_grew ? ` · ${grew(most.risk_grew)}` : ""}${w?.unset ? " · usual risk not set" : ""}`)
-      : kpi("Max risk at stop", DASH, trades.length ? "no trade had a stop" : "no trades"));
+      : kpi("Max risk at stop", DASH, all.length ? "no trade had a stop" : "no trades"));
   } else {
     const naked = positions.filter(p => !p.has_stop);
     const usdRisk = positions.reduce((a, p) => a + (p.risk_usd || 0), 0);
-    const more = positions.map(p => (trades.find(t => t.trade_no === p.trade_no) || {}).risk_grew).filter(Boolean);
+    const more = positions.map(p => (all.find(t => t.trade_no === p.trade_no) || {}).risk_grew).filter(Boolean);
     const inR = !more.length && positions.every(p => p.has_stop && p.initial_risk_usd)
       ? positions.reduce((a, p) => a + p.risk_usd / p.initial_risk_usd, 0) : null;
     const v = naked.length ? '<span class="bad">not bounded</span>' : inR != null ? rr(inR, false) : usd(usdRisk);
@@ -1203,11 +1207,12 @@ function kpis(s, trades, positions, feed, byTrade, rules, acc) {
     const v = s.net_r != null && !s.risk_grew ? rr(s.net_r) : usd(s.net_usd, true);
     const partial = s.net_r != null && s.trades_with_r < s.closed ? ` · R over ${s.trades_with_r} of ${s.closed} trades` : "";
     const sub = s.risk_grew ? `${rr(s.net_r)} of the entry risk · ${grew(s.risk_grew)} · after fees · ${counts}${partial}` : (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
-    out.push(kpi("Day result", v, sub));
+    const since = sinceMidnight(s);
+    out.push(kpi("Day result", v, sub + (since ? ` · ${since}` : "")));
   }
   // trades within the rules
   if (feed == null) out.push(kpi("Trades within your rules", DASH, "alerts did not run"));
-  else if (!trades.length) out.push(kpi("Trades within your rules", DASH, "no trades"));
+  else if (!trades.length) out.push(kpi("Trades within your rules", DASH, "no trades" + (held && acc?.breaks ? ` · ${plural(acc.breaks, "rule break")} in ${held === 1 ? "the one" : "those"} held over midnight` : "")));
   else if (w && !w.ever) out.push(kpi("Trades within your rules", DASH, plain(w.day[0].toLowerCase() + w.day.slice(1)) + (acc?.breaks ? ` · ${late(acc.breaks)}` : "")));
   else if (w?.when) {  // a part of the day; none counted when the only trade was opened on an earlier day
     const c = acc?.chronology?.counted || {of: 0, breaks: acc?.breaks || 0, late: 0};
@@ -1218,16 +1223,16 @@ function kpis(s, trades, positions, feed, byTrade, rules, acc) {
   else {
     const broken = trades.filter(t => (byTrade.get(t.trade_no) || []).some(broke));
     // one rule in one trade is one break (D90, as `breaks.breaks`); the list below has every alert
-    const n = broken.reduce((a, t) => a + new Set(byTrade.get(t.trade_no).filter(broke).map(x => x.code)).size, 0);
+    const n = all.reduce((a, t) => a + new Set((byTrade.get(t.trade_no) || []).filter(broke).map(x => x.code)).size, 0);
     const other = feed.filter(a => a.trade_no == null && broke(a)).length;  // a break outside any trade
     out.push(kpi("Trades within your rules", `${trades.length - broken.length} / ${trades.length}`,
-      n + other ? plural(n + other, "rule break") + (other ? "" : ` in ${plural(broken.length, "trade")}`) : "no rule breaks"));
+      n + other ? plural(n + other, "rule break") + (other || held ? "" : ` in ${plural(broken.length, "trade")}`) : "no rule breaks"));
   }
   // trades
   const unseen = trades.filter(t => t.unseen).length, open = trades.filter(t => t.open).length - unseen;
   const lim = rules.trade_limit;
   const v = lim != null ? `${trades.length} <small>of</small> <span class="set">${num(lim, 0)}</span>` : String(trades.length);
-  out.push(kpi("Trades", v, `${trades.length - open - unseen} closed · ${open} open${unseen ? ` · ${unseen} exit not seen` : ""}` + (lim != null ? " · your max trades per day" : "")));
+  out.push(kpi("Trades", v, `${trades.length - open - unseen} closed · ${open} open${unseen ? ` · ${unseen} exit not seen` : ""}` + (lim != null ? " · your max trades per day" : "") + (held ? ` · ${held} held over midnight` : "")));
   $("kpis").innerHTML = out.join("");
 }
 
@@ -1332,7 +1337,7 @@ function table(trades) {
   $("trades").innerHTML = trades.length ? trades.map((t, n) => {
     // what explains or doubts the numbers always shows, after the rules
     const tags = ruleTags(t)
-      .concat(t.carried ? [tag("data", "opened on an earlier day")] : [])
+      .concat(t.carried ? [tag("data", ["opened on an earlier day", sinceMidnight(t)].filter(Boolean).join(" · "))] : [])
       .concat(t.incomplete.filter(f => f !== "tick_gap" || !t.incomplete.includes("no_ticks")).map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagOn(f, t))}</span>`));
     const side = t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side);
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);

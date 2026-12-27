@@ -89,6 +89,7 @@ response body's original text (a JSON string if it is not JSON). On a network er
 | `market_volume` | `markets` (how many volumes came), `error` (why the read ended early, or null) | After each such read |
 | `price_file` | `part` (the `<NN>` of the file) | A price file is opened, before its first price (D128). A reader that finds this line and no such file knows that the prices are gone |
 | `rotate` | `from_day`, `to_day` | At New York midnight: last line of the old file and first line of the new one. The day view reads it as a running recorder, like `start` |
+| `midnight` | `prices` (by `provider\|stream name`: `price` and its server `time`, the last one before midnight and at most 60 s old), `open` (list of [account id, market id]) | At the top of a day file opened at New York midnight, after the `rotate` and the lines repeated there (D168): the positions held into the day and the prices they are counted from. Not there when the recorder started after midnight or was of an older version |
 | `accounts` | `env`, `numbers` (account id: account number, as the snapshots gave them), `carried: true` | At the top of a day file opened at New York midnight (D114): such a file has no `start` and may have no snapshot, so it would not say which environment and accounts it holds. A file made before this line existed is read together with the day before |
 | `alert_settings` | `effective` (`source`, `outcome`, `rules`: per rule `template`, `params_id`, `params`; `telegram`: `summary`, `second_recipient` since stage 8; `lock`: `enabled` since D105; as the config line of `alerts_<day>.jsonl`), `first` (no earlier settings that day, or no trade recorded so far, D140), `changes` (list, below); `carried: true` on the copy after a `rotate` | `record` starts with alerts (settings lock, D38, D41); the copy repeats the settings in force at the top of the new day file. With `--unattended` also after midnight, `first: true`, with the settings read for the new day (D63) and `new_day: true` (D156) |
 | `alerts_off` | — | `record` starts with `--no-alerts` |
@@ -105,7 +106,7 @@ The settings lock reads the last `alert_settings` of the day's log. `alerts --re
 them (D105): the day starts with the first `effective` settings, and each record with an applied change begins a version
 that applies from its `recv_ms`, stricter or looser (D156). A record with `first` or `new_day`, and one that changed only
 sounds or `[telegram]`, replaces the settings of the version before it. A record without `lock` was made with the lock on.
-The pages call the lock by the mode: on is Steady, off is Flexible (D176); what is stored is the same as before.
+The pages call the lock by the mode: on is Steady, off is Flexible (D179); what is stored is the same as before.
 
 ## Fills: `fills_<day>.csv`
 
@@ -200,13 +201,18 @@ Definitions:
   without partial exits).
 - **A trade open across New York midnight** (D62), when the recorder ran through it (the new log opens with
   `rotate`): the day of the entry lists it as `open`. The day it closes lists it whole, entry, fees, MAE/MFE and risk
-  included, with `trading_day` of its entry; its result counts on that day. A day in between lists it only if it had a
-  fill then. `fills_<day>.csv` holds the fills of its own day only. `trade_no` starts from 1 every day, in the order of
-  the first fill of that day. `rebuild` needs the logs back to the entry (up to 14 days) in the same folder.
+  included, with `trading_day` of its entry; its result counts on that day. A day in between lists it as `open` too.
+  `fills_<day>.csv` holds the fills of its own day only. `trade_no` starts from 1 every day: first the trades held into
+  the day, in the order of their entries, then those of the day by their first fill. In a log without the `midnight` line
+  a held trade is numbered by its first fill of the day, or last when it had none. `rebuild` needs the logs back to the entry in the same folder, however many days that is; at most 14 logs without a `midnight` line are searched (D177).
 - Known limits: if the recorder was stopped at midnight, nothing is joined and the new day's part is flagged
-  `restart`. A position held through a whole day without a fill is not in that day's table. The live session screen
-  still shows only the new day's part; the report has the whole trade. Alert rules do not judge a trade opened on an
-  earlier trading day.
+  `restart`.
+- **The rules on such a trade** (D168): its stop, its size and its adds are judged by the rules and the plan of the day it
+  was opened on until it is closed, and an alert stands in the file of the day it happens. To the new day it brings no
+  trade, no loss and no entry, only money: the part of its result made since midnight, `net result − (net result of what
+  was closed before midnight + the open part at the price of midnight)`, counts towards the day's limits in USD and R when
+  the trade closes. Without a price in the `midnight` line, or with a part of the trade not recorded, that part is not
+  counted and the screens say that it is not known. A trade in a log without the line is not judged.
 
 ## Alerts: `alerts_<day>.jsonl`
 
@@ -272,7 +278,7 @@ Then one line per alert, in time order:
 | `code` | what happened (table below) |
 | `severity` | `info`, `pause`, `violation` or `limit` (D35); the screens call them quiet note, amber alert, red alert and limit (D138) |
 | `message` | one short English line |
-| `trade_no` | the trade's `trade_no` in `trades_<day>.csv`, or empty for day-level alerts |
+| `trade_no` | the trade's `trade_no` in `trades_<day>.csv`; empty for day-level alerts, and for a trade that the firm sent only after midnight: it stands in the log of the next day |
 | `symbol` | market symbol of that trade |
 | `side` | `long` or `short`: the side of that trade (D169). Absent in older files |
 | `params_id` | 8-character id of the rule's effective settings; changes when they change |
@@ -313,11 +319,12 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `tilt_burst` | `tilt_burst` | `entries` entries or a loss of `loss_r` R within `window_min` (once per burst) |
 | `same_side_chain` | `same_side_chain` | the `reentries`-th re-entry after a loss on the same symbol and side, each at a worse price, each within `window_min` of the previous exit |
 | `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
-| `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
+| `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown, at every level but `info`, D178) or reached a `limit` today |
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's good-day mark (once a day; off by default) |
 | `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, counted across New York midnight like the deadline, D93; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
 | `no_plan` | `no_plan` | the first entry of the trading day, on any account, before a day plan was saved (D133): once a day, also after "No session today". Only with the day plan turned on (`day_plan` in the raw log). A reminder: no rule break, whatever its level |
+| `firm_limit` | `firm_limit` | the firm's new daily loss limit reached the stream while a position held over midnight was open (D176): once a day per account, without a trade number. `floor`, `allowance` (from the equity at midnight down to the floor) and, when every position has a stop for its whole size, `left_at_stop`, in USD. `info`, or `pause` when `left_at_stop` is 0 or less; never a rule break; always on |
 | `entry_after_close` | `day_closed` | entry on any account after the trader ended the day (the `close` press); after a close by the limit on rule breaks it is `entry_over_limit` |
 | `add_after_close` | `day_closed` | an order that adds to a position after the close, the trader's or the limit's (once per order; not the rest of the entry order, nor the add that reached the limit) |
 | `entry_on_marked_day` | `after_violations` | entry on any account on the day after a day of violations (D57; `action` `alert` or `message`) |
@@ -333,8 +340,8 @@ was open then, `stop_late` only later entries.
 The codes `add_…` of a limit come once per order. The rest of an order that began before the limit, the entry order
 included, is not reported.
 
-One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
-(`loss_streak`, `risk_pause`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
+One day context across accounts (D37): every alert with a countdown (`loss_streak`, `risk_pause`,
+`scheduled_break`) but a quiet note, whatever its level (D178), and every other `limit` alert is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
 state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`, `base_usd`, `ratio`, `at_entry`
 (false: above it only later, by a late stop, an add or a moved stop), `day_net_usd`, `below_peak_usd`; `peak_giveback` — `unit`, `peak`,
 `result`, `giveback_pct`; `tilt_burst` — `kind` (`entries` or `loss_r`), `entries`, `loss_r`, `window_min`;
@@ -342,7 +349,7 @@ state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`,
 `cross_account` — `other_account`, `state` (`pause` or `limit`), `other_rule`, `left_sec` (pause only).
 Stage 10b: `risk_zone` — `result`, `threshold`; `scheduled_break` — `countdown_sec`, `after_min`;
 `entry_in_break` — `left_sec`. A `scheduled_break` alert is a pause with a countdown, so it is noted in the day
-context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation` by default, or a `pause`; it is always
+context like a losing streak's. Stage 10c (D56): `day_closed` is a `violation` (D168; a day recorded before may have a `pause`); it is always
 on (D161), and a file with `enabled = false` or `info` is read as `pause`. Both its codes carry `after_sec`, the time since the
 close. `after_violations` (D57) is a `violation`, off by default:
 `violations_before`, `after_limit`.

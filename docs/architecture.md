@@ -86,6 +86,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - Across New York midnight (D62) `rebuild_log` first feeds the builder the earlier logs back to the entry of a trade
   still open then. At the `rotate` marker the tables start empty and the open trades, their stops and prices go on.
   The live alert engine passes the same marker, so its trade and account numbers match the new day's table.
+- `RawLog` writes a `midnight` line at the top of the new file (`midnight.py`, D168): the open positions and the last
+  price of each market. The engine keeps the day a held trade was opened on (`Engine.earlier`) until its last trade is
+  closed, and that day's rules judge it. After a restart or in a replay `alerts/held.py` reads the days before again, with
+  their own settings, plans and presses, and hands the open trades over.
 - Frames with the same server `time` are one action (a batch: fill, order, brackets, position, balance).
   Stops and risk are evaluated at the end of each batch, so a stop resized after an add is never seen
   half-way. All times are the server's (D24).
@@ -218,7 +222,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
   or, at a day's first start, against the settings of the day before when that marks the day. Nothing is held before the
   first trade in the trader's folder: `lock.traded` looks for it in the tables of fills, then in the logs (D140).
-- `alerts/modes.py` (D176) says in words what the lock does. `mode_of` turns `[lock] enabled` into a mode and back. `today`
+- `alerts/modes.py` (D179) says in words what the lock does. `mode_of` turns `[lock] enabled` into a mode and back. `today`
   reads the day so far from the alert file and the day view, `answer` gives every edit one of now, tomorrow, after this
   pause, after this session or "ends your day", with the notes above the button. A test compares these answers with the
   alerts of random days. The sentences of the pages, the sign and the cards come from there, `web/theme.js` (`TbMode`) draws

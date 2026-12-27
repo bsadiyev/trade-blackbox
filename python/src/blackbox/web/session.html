@@ -389,7 +389,7 @@ $("today").addEventListener("click", e => {
 function today() {
   const s = view.session, sig = s.signal, a = alone(), several = a ? [] : sig.results || [];
   const t = s.today || {facts: sig.facts || [], kept: sig.kept || []};  // a worker of an older version writes none
-  const result = esc(a ? a.day : sig.day);
+  const result = esc(a ? a.day : sig.day).replace(/−\$[\d,.]+/g, x => `<span class="tb-sum">${x}</span>`);  // no line break after the minus
   const day = s.process_mode && !several.length ? `<span class="tb-day">${result}</span>` : "";
   const large = several.length ? (sig.summary ? summed(sig.summary) + unfold("today", allRows, "Each account", ' aria-controls="accounts"') : results(several)) : s.process_mode ? "" : `<div class="tb-dayl">${result}</div>`;
   // the account's own figures first, then what holds for every account: the rule breaks and their limit, the pause
@@ -672,7 +672,9 @@ const lateAdvice = p => !p || p.closed ? "" : p.on ? (p.markets || []).length ? 
 function trades() {
   const a = alone(), rows = (a || view.session).trades;
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}${lateAdvice(view.prices)}</p>` : "";
-  draw($("trades"), `<h2 class="tb-sec">Trades today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
+  const past = rows.filter(t => t.held).length, own = rows.length - past;  // opened before midnight: in the list, not in the count
+  const counted = (own ? ` · ${own}` : "") + (past ? ` · ${past} held over midnight` : "");
+  draw($("trades"), `<h2 class="tb-sec">Trades today${counted}${chip(a)}</h2>${why}` + (rows.length ? rows.slice(0, 40).map(t => {
     const times = `${clockAt(t.entry_ms)} → ${t.exit_ms != null ? clockAt(t.exit_ms) : t.unseen ? "exit not seen" : "open"}`;
     // the rules as tags; a doubt about the data is a quiet line, not one more alarm (D126)
     const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");

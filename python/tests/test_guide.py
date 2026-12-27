@@ -93,7 +93,7 @@ def test_the_guide_shows_only_states_that_the_page_knows():
     assert used and used <= known
     steps = set(re.findall(r'data-step="(\w+)"', guide))
     assert steps == set(re.findall(r"^    (\w+): \[", script, re.M))
-    # the mode is named by the server, the page has no title of its own for it (D176)
+    # the mode is named by the server, the page has no title of its own for it (D179)
     assert not re.findall(r'<b data-if="([^"]+)">', guide)
 
 

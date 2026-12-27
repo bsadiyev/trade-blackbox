@@ -37,6 +37,7 @@ def replay(
     versions: Iterable[tuple[int, Settings]] = (),
     rows: list[Alert | dict] | None = None,
     accounts: Accounts | None = None,
+    before: AlertSession | None = None,
 ) -> list[Alert]:
     """Run the rules over a finished log, in the order the frames were received. `plans`: the
     day plan versions (`plan.read_plans`), applied from the time each was saved (stage 10b).
@@ -46,6 +47,8 @@ def replay(
     `sessions`: the sessions going on when the log begins (`sessions.sessions_before`, D93).
     `versions`: settings that took effect during the day, after `settings` (`lock.day_versions`,
     D105). `accounts`: what is known of them before the log (`accounts.accounts_before`).
+    `before`: what was open when the log begins, and the rules it is judged by (`held.held_before`,
+    D168).
     `rows`: a list that gets what `write_alerts` writes, in the order it happened."""
     rows = [] if rows is None else rows
     session = AlertSession(
@@ -62,6 +65,8 @@ def replay(
     )
     if accounts is not None:
         session.know(accounts)
+    if before is not None:
+        session.go_on_from(before)
     for day, times in (closes or {}).items():
         for env, at in times.items() if isinstance(times, dict) else [(ANY, times)]:
             session.engine.close_day(day, at, env)

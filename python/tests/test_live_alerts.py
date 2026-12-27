@@ -10,14 +10,16 @@ from pathlib import Path
 import pytest
 from fakes import FakeRest, FakeWs, wait_for
 from test_alerts import long_trade, loss
+from test_midnight import NIGHT
 from test_rebuild import T0, fill, heartbeat
 from test_record import handshake, idle, rest_ok, run_record, stop
 
 from blackbox.alerts import parse, replay
-from blackbox.alerts.live import LiveAlerts, console_line, feed, read_alert_file
+from blackbox.alerts.live import LiveAlerts, console_line, feed, read_alert_file, read_alert_rows
 from blackbox.alerts.sound import Sound, sound_of
 from blackbox.days import trading_day
-from blackbox.rawlog import now_ms
+from blackbox.logfiles import log_file
+from blackbox.rawlog import RawLog, now_ms
 from blackbox.rebuild import _Builder, read_log, rebuild
 from blackbox.view import day_view
 
@@ -179,6 +181,76 @@ def test_restart_replays_the_day_silently_then_goes_live(tmp_path):
     lines = (tmp_path / f"alerts_{day}.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[0])["type"] == "config"  # rewritten, the stale line is gone
     assert [s.split(":")[0] for s in statuses] == ["ALERT VIOLATION entry_in_countdown"]
+
+
+def late_start(tmp_path):
+    """Three losing trades with their alerts on day 1; recording starts again after midnight, and
+    the firm sends two more trades of day 1. Returns the function that starts a run."""
+
+    def write(records, now):
+        log = RawLog(tmp_path, clock=lambda: now)
+        log.meta("start")
+        for rec in records:
+            log.write_obj("account", rec["frame"])
+        log.close()
+
+    def start(now):
+        live, _ = make(tmp_path, clock=Clock(now))
+        day = trading_day(now)
+        live.catch_up(log_file(tmp_path, day), day.isoformat())
+        assert not live.failed
+        return live
+
+    day1 = [rec for i in range(3) for rec in loss(i * 20 * S, f"o{i}")]
+    write([*day1, heartbeat(200 * S)], T0 + 200 * S)
+    start(T0 + 300 * S).close()
+    after = T0 + NIGHT + 600 * S
+    late = [*loss(3 * 3600 * S, "late1"), *loss(4 * 3600 * S, "late2")]
+    write([*late, heartbeat(NIGHT + 600 * S)], after)
+    return lambda: start(after + S)
+
+
+def test_late_trades_of_the_day_before_leave_its_alerts(tmp_path):
+    start = late_start(tmp_path)
+    path = tmp_path / f"alerts_{trading_day(T0)}.jsonl"
+    before = path.read_text(encoding="utf-8")
+    assert before.count('"type": "alert"') == 5
+    start().close()
+    once = path.read_text(encoding="utf-8")
+    added = [json.loads(line) for line in once.removeprefix(before).splitlines()]
+    assert once.startswith(before) and {r["type"] for r in added} == {"alert"}
+    assert [r["code"] for r in added] == [
+        "entry_after_deadline", "session_deadline", "entry_after_deadline", "loss_streak",
+    ]  # fmt: skip
+    assert {r["trade_no"] for r in added} == {None}  # 1 and 2 are other trades of that day
+    live = start()
+    assert path.read_text(encoding="utf-8") == once  # the same after another start
+    live.reload(parse({}), {}, log_file(tmp_path, trading_day(live.clock())))
+    live.close()
+    assert not live.failed and path.read_text(encoding="utf-8") == once  # and after a save
+
+
+def test_late_trades_go_on_after_a_line_cut_short(tmp_path):
+    start = late_start(tmp_path)
+    path = tmp_path / f"alerts_{trading_day(T0)}.jsonl"
+    before = path.read_text(encoding="utf-8")
+    with open(path, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write('{"type": "ale')
+    start().close()
+    rows = read_alert_rows(path)
+    assert len(rows) == len(before.splitlines()) + 4
+    start().close()
+    assert read_alert_rows(path) == rows
+
+
+def test_late_trades_without_a_file_of_their_day(tmp_path):
+    start = late_start(tmp_path)
+    path = tmp_path / f"alerts_{trading_day(T0)}.jsonl"
+    path.unlink()
+    for _ in range(2):
+        start().close()
+        rows = read_alert_rows(path)
+        assert [r["type"] for r in rows] == ["config"] + ["alert"] * 4
 
 
 def test_catch_up_without_a_log_writes_the_config_line(tmp_path):

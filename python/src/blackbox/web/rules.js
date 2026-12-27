@@ -71,6 +71,7 @@ const TbRules = (() => {
     session_deadline: (t) => t("minutes"),
     state_counter: (t, v) => t("threshold") + (v.severity === "limit" ? "" : " · " + lower(LEVEL_NAME[v.severity])),
     day_closed: () => "",  // always on: said in place of the switch (D161)
+    firm_limit: () => "",
     cross_account: () => "during a pause or limit",
     after_violations: (t, v) => `${t("violations")} · ${v.action === "reminder" ? "reminder" : "every entry is reported"}`,
     size_vs_base: (t, v) => v.base_usd > 0 ? `${t("base_usd")} · ${riskAlert(v.base_usd, v.k, v.severity === "info")}` : "",

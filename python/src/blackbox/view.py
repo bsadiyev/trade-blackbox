@@ -196,6 +196,9 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     out["incomplete"] = [x for x in row["incomplete"].split(",") if x and x != "open"]
     out["entry_known"] = t.entry_order_id is not None
     out["carried"] = t.carried  # opened on an earlier trading day (D62)
+    # what the money limit of the day counts of it (D168): the part made since midnight
+    counted = t.over_midnight and not out["open"]
+    out["since_midnight"] = {"usd": t.after_midnight} if counted else None
     # win / loss / scratch with the bands of the alert settings (D30, D33); "unknown" when flagged
     out["outcome"] = None if out["open"] else classify(t, outcome).kind
     return out
@@ -321,8 +324,14 @@ def _summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
         if t["mae_usd"] and (worst is None or t["mae_usd"] > worst["mae_usd"]):
             worst = t
     no_stop = [t for t in trades if t["no_stop_sec"]]
+    held = [t for t in closed if t["since_midnight"]]  # opened before midnight, closed today
+    parts = [t["since_midnight"]["usd"] for t in held]
+    today = sum(n for t, n in zip(closed, nets, strict=True) if not t["since_midnight"])
     return {
         "closed": len(closed),
+        "carried": sum(1 for t in trades if t["carried"]),
+        # the day since midnight, which its money limit goes by (D168): only when it is another sum
+        "since_midnight": {"usd": None if None in parts else today + sum(parts)} if held else None,
         "open": len(trades) - len(closed),
         "won": sum(1 for n in nets if n > 0),
         "lost": sum(1 for n in nets if n < 0),
@@ -435,7 +444,10 @@ def view_of(
 
     known = result.accounts
     env = known.env if env is None else env
-    names = known.names([t.account_id for t in result.trades], hide_accounts)
+    unfollowed = sorted(k for k in builder.unfollowed if known.env_of(k[0]) == env)
+    names = known.names(
+        [*(t.account_id for t in result.trades), *(k[0] for k in unfollowed)], hide_accounts
+    )
     shown = [t for t in result.trades if known.env_of(t.account_id) == env]
     trades, positions = [], []
     waits: list[float] = []  # seconds without a price, by open position
@@ -445,6 +457,8 @@ def view_of(
         key = open_keys.get(id(t))
         if key is not None and t.size > EPS:
             pos = _position(builder, key, t, now, account_no) | {"market_id": t.market_id}
+            # no rule watches a position the recorder did not see through midnight (D168)
+            pos["unwatched"] = t.carried and not (t.over_midnight and t.entry_known)
             positions.append(pos)
             trades[-1]["no_stop_sec"] = pos["no_stop_sec"]  # includes the stretch still running
             if now is not None:
@@ -476,6 +490,11 @@ def view_of(
         "accounts": accounts,
         "trades": trades,
         "positions": positions,
+        # open at midnight, but the log of the entry is not here (D177)
+        "unfollowed": [
+            {"account": names[account_id], "symbol": market.partition("|")[2] or market}
+            for account_id, market in unfollowed
+        ],
         "fills": sum(1 for f in result.fills if known.env_of(f.account_id) == env),
         "alerts": feed,
         "presses": presses,  # those of this environment

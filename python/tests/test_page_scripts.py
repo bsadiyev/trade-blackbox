@@ -907,7 +907,7 @@ def test_the_first_rules_say_what_the_other_button_leads_to(tmp_path):
     """
     on = [r for r in parse({}).rules if r.settings["enabled"] and works(r.template, r.settings)]
     said = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
-    assert said.endswith(f"where {len(on) - 1} rules are already on.")  # without `day_closed`
+    assert said.endswith(f"where {len(on) - 2} rules are already on.")  # without those always on
 
 
 # ---- rules that are off (D161)
@@ -957,8 +957,8 @@ def test_the_rule_without_a_switch_on_the_rules_page(tmp_path):
     on = {
         r.name for r in parse({}).rules if r.settings["enabled"] and works(r.template, r.settings)
     }
-    assert always == ["Always on"] and others == 1
-    assert count == len(on - {"day_closed"}) == len(on) - 1
+    assert always == ["Always on"] and others == 1  # the other one is in another section
+    assert count == len(on - {"day_closed", "firm_limit"}) == len(on) - 2
 
     test = f"""
     let sent = null;

@@ -438,14 +438,25 @@ def _open_result(p: dict) -> tuple[str, str, str]:
 def _closed_result(t: dict) -> tuple[str, str, str]:
     """A closed trade: its dollars, its R or why there is none, and what explains the R."""
     usd = fmt_usd(t["result_usd_net"] or 0.0, plus=True)
+    since = _since_midnight(t)
     if t["result_r"] is None:
-        return usd, NO_STOP_R if t.get("entry_known", True) else NO_ENTRY_R, ""
+        return usd, NO_STOP_R if t.get("entry_known", True) else NO_ENTRY_R, since
     more = [f"risk grew {fmt_times(t['risk_grew'])}"] if t.get("risk_grew") else []
     lost = t.get("loss_parts") or {}  # why the loss is more than 1 R (D118)
     for key, name in (("past_stop_usd", "past the stop"), ("fees_usd", "fees")):
         if lost.get(key):
             more.append(f"{_about(lost[key])} {name}")
-    return usd, fmt_r(t["result_r"]), " · ".join(more)
+    return usd, fmt_r(t["result_r"]), " · ".join(more + [since] * bool(since))
+
+
+def _since_midnight(x: dict) -> str:
+    """What the day's own money limit counts of a trade opened before midnight, or of a day with
+    such a trade (D168); "" without one."""
+    part = x.get("since_midnight")
+    if not part:
+        return ""
+    usd = "result" if part["usd"] is None else fmt_usd(part["usd"], plus=True)
+    return f"{usd} since midnight NY" + " not known" * (part["usd"] is None)
 
 
 def _results(copies: list[dict], result: Callable[[dict], Result]) -> dict[str, list]:
@@ -726,6 +737,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 **lines,
                 "tags": tags,
                 "accounts": nos,
+                "held": bool(first.get("carried")),  # over midnight: no trade of today (D168)
             }
         )
     rows.reverse()
@@ -821,6 +833,8 @@ def _day_lines(accounts: list[dict], name: Callable[[int], str] = account_text) 
         note = _day_r(s) or (NO_STOP_R if s.get("entries_known", True) else NO_ENTRY_R)
         if s["net_r"] is not None and s.get("risk_grew"):
             note += f" · risk grew {fmt_times(s['risk_grew'])}"
+        if since := _since_midnight(s):
+            note += f" · {since}"
         rows.append(Result(name(a["no"]), s["net_usd"], fmt_usd(s["net_usd"], plus=True), note))
     return rows
 
@@ -854,9 +868,10 @@ def _day_result(accounts: list[dict], named: bool = True) -> str:
     if named:
         usd += f" on {account_text(acc['no'], capital=False)}"
     in_r = _day_r(s)
+    parts = [in_r, usd]
     if in_r and s.get("risk_grew"):
-        return f"Day result: {usd} · {in_r} · risk grew {fmt_times(s['risk_grew'])}"
-    return f"Day result: {in_r} · {usd}" if in_r else f"Day result: {usd}"
+        parts = [usd, in_r, f"risk grew {fmt_times(s['risk_grew'])}"]
+    return "Day result: " + " · ".join(x for x in (*parts, _since_midnight(s)) if x)
 
 
 def _stop_rule(plan: list[dict]) -> str:
@@ -1126,6 +1141,8 @@ def signal(
                     " · ".join(x for x in (where, trade) if x),
                     "Not a rule break. You can still set today's plan."
                     if a.get("code") == "no_plan"
+                    else "Not a rule break."
+                    if a.get("code") == "firm_limit"
                     else resume_text(a.get("data") or {}),
                 ],
                 "since_ms": a["time_ms"],
@@ -1230,6 +1247,40 @@ def signal(
             "sub": lines,
             "facts": facts,
         }
+    if lost := view.get("unfollowed"):
+        one = len(lost) == 1
+        where = accounts_text(sorted({p["account"] for p in lost}))
+        return base | {
+            "level": "pause",
+            "label": "Open position · not followed",
+            "phrase": "A position from an earlier day is not followed."
+            if one
+            else "Positions from an earlier day are not followed.",
+            "sub": [
+                " · ".join([", ".join(sorted({p["symbol"] for p in lost})), where]),
+                f"{'It was' if one else 'They were'} open at midnight NY and the recording of the "
+                f"entry is not here. No alert will come for {'it' if one else 'them'}.",
+            ],
+            "facts": facts,
+        }
+    rules = view.get("rules") or {}
+    asks = rules.get("no_stop_alert_sec") or rules.get("stop_within_sec")
+    if asks and (bare := [p for p in positions if p.get("unwatched") and not p["has_stop"]]):
+        p, one = bare[0], len(_group_copies(bare)) == 1
+        where = accounts_text(sorted({p["account"] for p in bare}))
+        return base | {
+            "level": "pause",
+            "label": "No stop · held since yesterday",
+            "phrase": "No stop on the position you held over midnight."
+            if one
+            else "No stop on positions you held over midnight.",
+            "sub": [
+                " · ".join([f"{p['symbol']} {p['side']}"] * one + [where]),
+                f"{'It was' if one else 'They were'} opened on an earlier day and no rule watches "
+                f"{'it' if one else 'them'}: no alert will come.",
+            ],
+            "facts": facts,
+        }
     watch = watch_of(view)
     if watch and not watch["now"]:  # nothing can be broken: "In order" would be praise (D161)
         recording = (view.get("status") or {}).get("recording")
@@ -1288,9 +1339,10 @@ def _day_facts(
             )
             break
     limit = (view.get("rules") or {}).get("trade_limit")
-    if trades and limit:
+    own = [t for t in trades if not t.get("carried")]  # as the limit counts them (D62)
+    if own and limit:
         per_account: dict[int, int] = {}
-        for t in trades:
+        for t in own:
             per_account[t["account"]] = per_account.get(t["account"], 0) + 1
         label = "Trades today" if len(per_account) == 1 else "Trades, most on one account"
         facts.append({"label": label, "value": _of_limit(max(per_account.values()), limit)})
@@ -1319,7 +1371,7 @@ def _after_loss(view: dict, pause_list: list[dict]) -> dict[str, Any] | None:
     ends: dict[int, float] = {}  # the accounts to wait on -> when their last trade closed
     latest = 0.0
     for no in (a["no"] for a in view["accounts"]):
-        mine = [t for t in view["trades"] if t["account"] == no]
+        mine = [t for t in view["trades"] if t["account"] == no and not t.get("carried")]
         end = max((t["exit_ms"] for t in mine if t["exit_ms"]), default=0.0)
         entry = max((t["entry_ms"] for t in mine if t["entry_ms"]), default=0.0)
         latest = max(latest, end, entry)
@@ -1660,6 +1712,9 @@ def account_tiles(
         mine = [p for p in view["positions"] if p["account"] == no]
         level, state = ("ok", "Trading") if mine else ("flat", "Flat")
         since = None
+        lost = not mine and any(p["account"] == no for p in view.get("unfollowed") or [])
+        if lost:
+            level, state = "pause", "Not followed"
         naked = [
             p
             for p in mine
@@ -1705,7 +1760,7 @@ def account_tiles(
                 "level": level,
                 "state": state,
                 "since_sec": since,
-                "lines": _tile_lines(mine, bool(naked)),
+                "lines": ["position open", ""] if lost else _tile_lines(mine, bool(naked)),
             }
         )
     weight = {"violation": 0, "limit": 1, "pause": 2}
@@ -1717,6 +1772,8 @@ def account_tiles(
     for t in tiles:
         mine = [p for p in view["positions"] if p["account"] == t["no"]]
         t["row"] = _table_row(day[t["no"]], mine, t["level"] in weight, t["since_sec"] is not None)
+        if t["lines"][0] == "position open":
+            t["row"]["risk"] = "open"  # not followed: its risk is not known
     tiles.sort(
         key=lambda t: (
             weight.get(t["level"], 3),

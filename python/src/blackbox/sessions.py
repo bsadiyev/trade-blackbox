@@ -77,7 +77,7 @@ def sessions_before(folder: Path, day: str) -> dict[str, Session]:
     day before, and one more day back when a session there may itself have begun earlier."""
     from .accounts import accounts_before
     from .alerts.engine import OUTCOME_PARAMS, AlertSession
-    from .rebuild import read_log
+    from .rebuild import logs_before, read_log
 
     try:
         before = date.fromisoformat(day) - timedelta(days=1)
@@ -89,6 +89,7 @@ def sessions_before(folder: Path, day: str) -> dict[str, Session]:
         logs = sorted((p for p in logs if p.is_file()), key=lambda p: p.name)
         if not logs:
             break
+        logs = [*logs_before(logs[0]), *logs]  # a trade held into them is no entry of theirs
         session = AlertSession({p.name: p.default for p in OUTCOME_PARAMS}, ())
         session.know(accounts_before(logs[0]))
         for path in logs:

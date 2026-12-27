@@ -1,4 +1,4 @@
-"""The modes Flexible and Steady (D176): from when an edit counts, what the page says before a save
+"""The modes Flexible and Steady (D179): from when an edit counts, what the page says before a save
 and after it, and what no mode allows. The answer "ends your day" is held against the alerts
 themselves, counted again with the settings saved."""
 
@@ -14,17 +14,21 @@ from fakes import earlier_trade
 from random_days import Firm, whole_day
 from test_alerts import S, loss, win
 from test_day_plan import timed
-from test_rebuild import T0, heartbeat
+from test_midnight import DAY2, NIGHT
+from test_over_midnight import held, night, of_market, out
+from test_rebuild import T0, fill, heartbeat
 
 from blackbox.alerts import modes, parse, replay, write_alerts
 from blackbox.alerts.editor import _edits, form_data, page_state, read_page, settings_data
 from blackbox.alerts.engine import TEMPLATES
+from blackbox.alerts.held import held_before
 from blackbox.alerts.live import read_alert_file, read_alert_rows
 from blackbox.alerts.lock import apply_lock, lock_for_day, traded
 from blackbox.alerts.modes import Moment, answer, today
 from blackbox.alerts.params import compare
 from blackbox.alerts.plan import page_state as plan_state
 from blackbox.days import trading_day
+from blackbox.rebuild import builder_for, read_log
 from blackbox.view import day_view
 
 DAY = trading_day(T0).isoformat()
@@ -259,6 +263,49 @@ def test_what_is_said_before_a_save_is_what_the_alerts_do_after_it(tmp_path, par
     assert min(found["ends"], found["goes on"]) > 2, found  # both happen
 
 
+def test_money_since_midnight_counts_as_the_alerts_count_it(tmp_path):
+    """A position held over midnight brings the new day only what it made after it (D168): a limit
+    set after its close ends the day exactly when the alerts say so."""
+    found = Counter()
+    for seed in range(40):
+        rnd, folder = random.Random(seed), tmp_path / str(seed)
+        records = [
+            *held(rnd.choice((None, 80.0, 97.0, 103.0))),
+            out(NIGHT + MIN, rnd.choice((75.0, 96.0, 101.0, 106.0))),
+        ]
+        if rnd.random() < 0.5:
+            lost = rnd.choice((-3.0, 2.0))
+            records += [
+                of_market(fill(7, NIGHT + 2 * MIN, "c1", "buy", 1.0, 50.0, "long", 1.0), "Y"),
+                of_market(
+                    fill(8, NIGHT + 3 * MIN, "c2", "sell", 1.0, 50 + lost, "flat", 0.0, pnl=lost),
+                    "Y",
+                ),
+            ]
+        records.append(heartbeat(NIGHT + 5 * MIN))
+        night(folder, records, settings())
+        path, alerts = folder / f"events_{DAY2}.jsonl", folder / f"alerts_{DAY2}.jsonl"
+        lines, now = list(read_log(path)), T0 + NIGHT + 5 * MIN
+        view = day_view(
+            lines, DAY2.isoformat(), pc_now_ms=now, alerts=read_alert_file(alerts),
+            builder=builder_for(path),
+        )  # fmt: skip
+        so_far = today(view, read_alert_rows(alerts), None, False, now)
+        for count, most in (("loss_usd", (1, 4, 7, 12)), ("loss_r", (0.1, 0.4, 0.9))):
+            n = rnd.choice(most)
+            before, new = (
+                settings(mine=limit(count, n, enabled=False)),
+                settings(mine=limit(count, n)),
+            )
+            edits, after = changed(before, new)
+            answer(edits, before, after, new, False, SITE, so_far)
+            told = replay(lines, new, before=held_before(path, new))
+            ends = any(a.code == "daily_limit" for a in told)
+            assert (edits[0]["when"] == "ends") == ends, (seed, count, edits)
+            found[ends] += 1
+    assert min(found[True], found[False]) > 10, found
+
+
 # --------------------------------------------------------------------------- what no mode allows
 
 
@@ -372,14 +419,15 @@ def test_the_plan_page_knows_the_numbers_the_day_has_passed(tmp_path):
 
 def test_a_new_rule_of_the_program_comes_switched_off():
     """What a release adds is for the trader to turn on: a saved file must not come to judge more
-    than it did (D176). These are the built-in rules that are on without a file."""
+    than it did (D179). These are the built-in rules that are on without a file; `firm_limit` is a
+    note that judges nothing."""
     built = {name: cls for name, cls in TEMPLATES.items() if cls.builtin}
     on = {r.name for r in parse({}).rules if r.settings["enabled"]}
-    assert len(built) == 18
+    assert len(built) == 19
     assert on == {
-        "cross_account", "day_closed", "fast_reentry", "loss_streak", "no_plan", "no_stop",
-        "peak_giveback", "same_side_chain", "session_deadline", "size_increase", "size_vs_base",
-        "state_counter", "stop_widened", "tilt_burst",
+        "cross_account", "day_closed", "fast_reentry", "firm_limit", "loss_streak",
+        "no_plan", "no_stop", "peak_giveback", "same_side_chain", "session_deadline",
+        "size_increase", "size_vs_base", "state_counter", "stop_widened", "tilt_burst",
     }  # fmt: skip
 
 

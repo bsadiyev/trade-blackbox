@@ -183,6 +183,7 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                         text="Every new trade and every add after you pressed End the day. "
                         "Closing a position is not one. This rule has no switch: the press is your "
                         "word for the day.",
+                        level=False,
                     ),
                     Line(
                         "cross_account",
@@ -357,6 +358,13 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                     Line(
                         "no_plan",
                         text="Once a day. A reminder, not counted as a rule break.",
+                    ),
+                    Line(
+                        "firm_limit",
+                        text="The firm counts its daily loss limit anew at midnight in New York. A "
+                        "note says how much room there is and what is left at your stop. Not "
+                        "counted as a rule break.",
+                        level=False,
                     ),
                 ),
             ),

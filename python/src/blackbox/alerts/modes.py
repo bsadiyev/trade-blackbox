@@ -1,4 +1,4 @@
-"""The mode of the rules (D176): for how long the trader gives themself their word. Flexible: any
+"""The mode of the rules (D179): for how long the trader gives themself their word. Flexible: any
 rule can be changed at any time. Steady: a looser rule waits until tomorrow, which is the settings
 lock (D38, D105); `[lock] enabled` in `alerts.toml` keeps the choice, and only `mode_of` and
 `lock_of` translate between the two. The pages know a mode by its id and take its words from here.
@@ -120,13 +120,20 @@ def today(
             if t["account"] == acc["no"] and t["entry_known"] and not t.get("carried")
         ]  # fmt: skip
         done = [t for t in mine if not t["open"]]
+        usd = [t["result_usd_net"] or 0.0 for t in done]
+        in_r = [t["result_r"] or 0.0 for t in done]
+        for t in view["trades"]:  # held over midnight: the part of its result made since (D168)
+            part = (t.get("since_midnight") or {}).get("usd")
+            if t["account"] == acc["no"] and part is not None:
+                usd.append(part)
+                in_r.append(part / t["initial_risk_usd"] if t["initial_risk_usd"] else 0.0)
         accounts.append(
             Account(
                 acc["name"],
                 len(mine),
                 sum(t["outcome"] == "loss" for t in done),
-                -sum(t["result_usd_net"] or 0.0 for t in done),
-                -sum(t["result_r"] or 0.0 for t in done),
+                -sum(usd),
+                -sum(in_r),
                 min((t["entry_ms"] for t in mine), default=None),
                 told.get(acc["no"], Counter()),
             )
@@ -361,6 +368,21 @@ def answer(
         lock["when"] = "ends"
         _tell_end(note, rest[0], at)
     return notes
+
+
+def not_read(edits: list[dict[str, Any]], new: Settings) -> list[dict[str, Any]]:
+    """The note when the day could not be read and a limit set now may be passed already."""
+    rules = _table(new)
+    asked = any(
+        e["when"] == "now" and e["rule"] in rules and rules[e["rule"]].settings["enabled"]
+        and rules[e["rule"]].template in ("daily_limit", "session_deadline", "state_counter")
+        for e in edits
+    )  # fmt: skip
+    text = (
+        f"If you have already passed this limit, your day is over when you save, until {TOMORROW}."
+    )
+    head = "What your day has so far could not be read."
+    return [{"head": head, "text": text, "limit": False}] if asked else []
 
 
 def _ends(before: Settings, after: Settings, day: Today) -> dict[str, Passed]:

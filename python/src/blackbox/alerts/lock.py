@@ -214,7 +214,7 @@ def settings_from_record(effective: dict[str, Any]) -> Settings | None:
             data["telegram"] = effective["telegram"]
         if "lock" in effective:  # records before D105 have none: the lock was always on
             data["lock"] = effective["lock"]
-        found = parse(data, "locked")
+        found = parse(data, "locked", recorded=True)
         unread = effective.get("unread") or ()  # not the defaults in their place (`_mended`)
         found.rules = [s for s in found.rules if s.name not in unread]
         return found

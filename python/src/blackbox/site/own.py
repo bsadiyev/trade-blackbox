@@ -38,7 +38,7 @@ from ..alerts.editor import (
 )
 from ..alerts.live import read_alert_rows
 from ..alerts.lock import traded
-from ..alerts.modes import Today, session_sign, today
+from ..alerts.modes import Today, not_read, session_sign, today
 from ..alerts.params import SettingsError
 from ..dashboard import mute_body
 from ..days import trading_day, trading_day_start_ms
@@ -63,6 +63,7 @@ from .demo import DemoError
 DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}")
 VIEW_FRESH_MS = 10_000  # an older view means the worker is not writing it
 APPLY_WAIT_S = 3.0  # an answer waits this long for the worker to apply an input
+LIVE_MS = 5_000  # a view older than this may miss a trade: the worker writes one every 2 s
 QUEUE_MAX = 100  # inputs waiting for a worker that is down
 REPORT_LATE_MS = 3_600_000  # the last of a full server is written about 20 minutes after midnight
 NO_KEY = "Connect a read-only API key in Settings: recording starts with it."
@@ -475,14 +476,33 @@ class Own:
             return False
         return not traded(self._log(self._today()))
 
-    def _today_so_far(self) -> Today | None:
-        """What today has so far, from the worker's last view, the alert file and the plan. Without
-        a view or alerts nothing is said of the day (D176)."""
+    def _today_view(self, wait: bool) -> dict[str, Any] | None:
+        """The day view for a page that asks what the day has. Asking makes the worker write it, as
+        the session screen does; wait: until it is of now. None: the recorder runs, and its last
+        view may miss a trade."""
+        watch(self.inputs)
+        day, deadline = self._today().isoformat(), time.monotonic() + (self.wait if wait else 0)
+        while True:
+            view = self._read_view()
+            if view is not None and (view.get("day") != day or not view.get("now_ms")):
+                view = None
+            if view is not None and self._now_ms() - view["written_ms"] <= LIVE_MS:
+                return view
+            if not self._running():
+                return view  # nothing is added to the day
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.05)
+
+    def _today_so_far(self, wait: bool = True) -> Today | None:
+        """What today has so far, from the worker's view, the alert file and the plan. Without a
+        view or alerts nothing is known of the day (D179)."""
         from ..alerts.plan import plan_path, read_plans
 
         day = self._today().isoformat()
-        view, rows = self._read_view(), read_alert_rows(self.folder / f"alerts_{day}.jsonl")
-        if rows is None or view is None or view.get("day") != day or not view.get("now_ms"):
+        rows = read_alert_rows(self.folder / f"alerts_{day}.jsonl")
+        view = None if rows is None else self._today_view(wait)
+        if view is None:
             return None
         plans = read_plans(plan_path(self.folder, day))
         now = view["now_ms"] + self._now_ms() - view["written_ms"]
@@ -493,7 +513,12 @@ class Own:
         day, next_day, log = self._rules_day()
         return {
             **page_state(
-                settings, error, log, self._choosing(), site=True, day=self._today_so_far()
+                settings,
+                error,
+                log,
+                self._choosing(),
+                site=True,
+                day=self._today_so_far(wait=False),
             ),
             "defaults": form_data(parse({}, "defaults")),
             "file": RULES_FILE,
@@ -512,6 +537,8 @@ class Own:
         try:
             so_far = self._today_so_far()
             new, preview = read_page(body, self._rules()[0], log, site=True, day=so_far)
+            if so_far is None and not preview["first"] and self._running():
+                preview["notes"] += not_read(preview["edits"], new)
             answers = first.check(body["answers"]) if "answers" in body else None
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
@@ -588,7 +615,7 @@ class Own:
         day = self._today()
         path = plan_path(self.folder, day.isoformat())
         first_ms, last = first_entry_ms(self._log(day)), last_plan(self.folder, day)
-        close, so_far = self._close(), self._today_so_far()
+        close, so_far = self._close(), self._today_so_far(wait=first_ms is not None)
         return {
             **page_state(ceiling, locked, day, path, last, first_ms, close, so_far),
             "mode": mode_now(self._rules()[0], self._log(day), site=True),

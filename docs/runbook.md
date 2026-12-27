@@ -154,7 +154,7 @@ python -m blackbox rebuild --day 2026-12-02
   also while `record` is running (it reads what is written so far). Rerunning overwrites these files.
 - `--file PATH` rebuilds any log, also a `.jsonl.gz` one; `--out DIR` writes elsewhere.
 - A trade held across New York midnight is whole on the day it closed, if recording ran through midnight. Keep the log
-  of the day before in the same folder.
+  of the day before in the same folder. The screens add the part made since midnight, which the day's money limit counts.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
 - Then it prints the day summary, from the same rows as the CSV. Example:
   ```text
@@ -229,7 +229,7 @@ python -m blackbox alerts --replay --day 2026-12-02
   and `volume` for all of them, `<name>_mode` = `off`, `once` or `repeat` for each, and a path to your own `.wav` file
   for each of the six sounds. A change applies within a few seconds while recording. On top of `volume` the Windows
   volume of the program counts. No sound at all: `self-test` must say `sound: winsound`; then look at the volume mixer.
-- Mode Steady, `[lock] enabled = true` (D38, D176): `record` logs the settings in force at every start. After a restart on the same trading day
+- Mode Steady, `[lock] enabled = true` (D38, D179): `record` logs the settings in force at every start. After a restart on the same trading day
   it compares `alerts.toml` with them, rule by rule, once the data folder holds a trade (D140). A rule whose changes are all stricter (a lower limit, a
   longer pause or window, a rule turned on or added, a louder level, more channels) takes the new settings at once.
   A rule with any looser change (a higher limit, a shorter pause, a rule turned off or removed, a change to times,
@@ -241,7 +241,7 @@ python -m blackbox alerts --replay --day 2026-12-02
 - A rule judges while it is on (D156). A stricter rule counts from the start that took it, on the website from the save,
   not from the morning. A limit counts the whole day: one already passed is reported at that moment, and the day is over.
   A pause that has begun runs to its end with its own numbers, whatever happens to its rule.
-- Mode Flexible, `[lock] enabled = false` (D105, D176): chosen in the section Mode of the Rules page. Flexible starts on
+- Mode Flexible, `[lock] enabled = false` (D105, D179): chosen in the section Mode of the Rules page. Flexible starts on
   the next trading day, Steady again at once. In Flexible a looser rule applies at the next start (on the website within
   seconds) and from then on: alerts made before stay, a limit already reached, a session length that ran out and a
   closed day hold until midnight in New York, and "Limits loosened" on the session screen, in the report and in the
@@ -370,7 +370,7 @@ python -m blackbox app
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "End the day" once more. There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
-  is reported as a rule break (`[rules.day_closed]`: always on, `severity` is `pause` or `violation`, D161). It is a note on
+  is reported as a rule break (`[rules.day_closed]`: always on and red, D161 and D168). It is a note on
   this PC: nothing is sent to the firm, and the terminal still lets you trade. After a rule break the ended day is not green: the signal says how many rule breaks
   the day had (D97).
 - Check-out: the button on the ended day, or "check-out" beside a day report on the app page. It shows the facts of
@@ -388,7 +388,7 @@ python -m blackbox app
   To remove everything, close the app and delete that folder.
 - The app does not read `.env` or `./alerts.toml`; the commands above still do. Alert rules for the app go to
   `%APPDATA%\TradeBlackbox\alerts.toml` (same format as `alerts.example.toml`), set on the page in Rules.
-- The Rules tab (stage 9b, D45; a page of its own design since D139): the section Mode with a card for each mode (D176); four sections, Daily
+- The Rules tab (stage 9b, D45; a page of its own design since D139): the section Mode with a card for each mode (D179); four sections, Daily
   limits, Risk & stops, Hours & plan, Tilt, and the result bands. A rule is one line with its level, name, value and
   switch; a click opens its numbers, its level, "Fine tuning" where there is some, "Where it goes", and its name in the
   file. "Quick setup" has four numbers and three questions for the same rules; with no rules chosen yet the tab opens with

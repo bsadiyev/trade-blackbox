@@ -130,7 +130,7 @@ class Settings:
         }
 
 
-def parse(data: dict, source: str = "alerts.toml") -> Settings:
+def parse(data: dict, source: str = "alerts.toml", recorded: bool = False) -> Settings:
     errors: list[str] = []
     for key in data:
         if key not in SECTIONS:
@@ -183,6 +183,8 @@ def parse(data: dict, source: str = "alerts.toml") -> Settings:
             errors.append(f"{where}: {template} is a behavior pattern; use [rules.{template}]")
             continue
         settings = validate(cls.schema(), cls.read(table), where, errors)
+        if recorded:
+            settings |= cls.recorded(table)
         specs.append(RuleSpec(name, template, settings, params_id(template, settings)))
     if errors:
         raise SettingsError(f"{source}:\n  " + "\n  ".join(errors))

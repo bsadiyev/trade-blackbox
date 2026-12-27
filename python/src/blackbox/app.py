@@ -604,7 +604,7 @@ class App:
         return day, day + timedelta(days=1), log
 
     def _today_so_far(self, day):
-        """What today has so far, from the session screen, the alert file and the plan (D176)."""
+        """What today has so far, from the session screen, the alert file and the plan (D179)."""
         from .alerts.live import read_alert_rows
         from .alerts.modes import today
         from .alerts.plan import plan_path, read_plans
@@ -620,7 +620,7 @@ class App:
         return today(view, rows, plans[-1] if plans else None, closed, now)
 
     def session_view(self) -> dict[str, Any]:
-        """The day view for the session screen, with the mode in force (D176)."""
+        """The day view for the session screen, with the mode in force (D179)."""
         from .alerts.editor import current
         from .alerts.modes import session_sign
 

@@ -7,7 +7,7 @@ Every entry carries the date the change was made.
 ## [Unreleased]
 
 ### 2026-12-27 — Two modes in place of the switch "Settings lock"
-- Rules: a new first section, Mode, with two equal cards (D176). In Flexible a stricter and a looser rule apply at once. In
+- Rules: a new first section, Mode, with two equal cards (D179). In Flexible a stricter and a looser rule apply at once. In
   Steady a looser rule waits until tomorrow. Whoever had the lock on is in Steady, whoever had it off in Flexible; no rule and
   no number changes, and the page says so once.
 - Rules, Plan, the session screen and the Guide name the mode beside a small lock, open or closed, and say until when it holds.
@@ -17,6 +17,55 @@ Every entry carries the date the change was made.
 - A change of the mode alone is saved with one press. "Stay in Steady" takes back a change to Flexible that is waiting.
 - The console and the day report name the change as "Steady → Flexible". Recorded days keep the words of their time.
 - `alerts.toml` stays as it is (`[lock] enabled`), so an earlier version reads it as before.
+
+### 2026-12-27 — A pause holds on every account at every level
+- "Entry on another account" sees a pause at every level but the quiet note (D178). While a red pause, or a red break on
+  schedule, ran on one account, an entry on another one was not reported.
+- A pause with the level `limit`, which only a file edited by hand can have, holds until its countdown ends. An entry on
+  another account was reported until the end of the day.
+- When two pauses run on one account at once, an entry is told once, by the one that ends later, at every level.
+
+### 2026-12-27 — A note about the firm's daily loss limit after midnight
+- The firm counts its daily loss limit anew from the equity at midnight in New York, with open positions in it. When you hold
+  one over midnight, a quiet note says so for each account: "New trading day, position still open. Room to the firm's daily
+  loss limit at midnight: $4 000. At your stop: about $3 724 left" (D176).
+- It is amber when your stop is past the firm's limit, and says when a position has no stop. It is never a rule break and
+  counts towards nothing.
+- It comes when the firm sends the new limit, a minute and a half after midnight in the one night recorded so far. A plan
+  without a daily loss limit has no note.
+- Rules has a line for it under "Hours & plan", always on.
+
+### 2026-12-27 — A position held for many days
+- A position stays on the session screen and under its rules however many days it is held. After two weeks it was gone from
+  the screen, which then said "No open positions" (D177). One that was open before recording began no longer disappears at
+  midnight either.
+- When the log with its entry is not there, the screen says in amber that the position is not followed, and is not calm.
+- An add, a partial close or a moved stop on an old position does not make the session of that day longer. The first entry of
+  the next day was reported as one after the deadline.
+
+### 2026-12-27 — The alerts of the day before stay in their file
+- When recording starts after midnight in New York and the firm then sends trades of the day before, the alert file of that
+  day keeps its alerts and gets the new ones after them. It was written anew with the late ones only. A restart, or rules
+  saved on the website, adds nothing twice.
+- An alert about such a late trade names no trade number: the trade stands in the log of the new day, and the number belonged
+  to another trade of the day before.
+
+### 2026-12-26 — A position held over midnight in New York is watched on
+- A position that is open at midnight in New York stays on the session screen from the first second of the new day. It came
+  back only with its next fill, and until then the screen was calm, also without a stop (D168).
+- Its stop, its size and its adds are judged by the rules and the plan of the day it was opened on, until it is closed. Every
+  new entry, in any market and on any account, goes by the new day. Adding to it after a day you had ended is a rule break.
+- The new day's limits in dollars and R count only what the held trade made or lost since midnight, as the firm's daily loss
+  does. The trade stays whole in the lists, with that part beside it: "−$5.47 since midnight NY". When there is no price of
+  midnight the part is not counted, and the screens say so.
+- The session screen, the check-out and the day report count the same trades: a held one is named apart, "1 held over
+  midnight".
+- When recording began only after midnight, no rule can watch a position from before: without a stop the screen says so in
+  amber and no longer "In order".
+- After a restart the alerts of a day with a held trade, and a session that began two days before, are what they were live.
+- "Entry after you ended the day" is always red. The choice of amber is gone from Rules; recorded days keep their color.
+- Plan says that a position held past the end of the day stays under the plan of the day it was opened on.
+- The log has a `midnight` line with the open positions and the last prices.
 
 ## [0.4.20] — 2026-12-27
 

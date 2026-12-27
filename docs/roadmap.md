@@ -151,7 +151,7 @@ the trader's own, a rule that is on works in full in every mode, and recording a
 | Step | What | Status |
 |---|---|---|
 | 1. Only the rules that are on | With no rule on, the screens and the report say that they record: facts, no praise and no blame. "Kept" names only rules that are on. After "End the day" every new entry is reported (D161) | done (0.4.20) |
-| 2. Flexible and Steady | The section Mode in Rules takes the place of the switch "Settings lock", and every screen names the mode (D176). Before a save the page says what the change does today. A new built-in rule comes switched off | built 2026-12-27, not released yet |
+| 2. Flexible and Steady | The section Mode in Rules takes the place of the switch "Settings lock", and every screen names the mode (D179). Before a save the page says what the change does today. A new built-in rule comes switched off | built 2026-12-27, not released yet |
 | 3. "How you trade" | In every mode the main habits are counted from the recording, and a habit without a rule raises no alert. After five days with trades a page shows which habits repeat, in how many cases, and how those trades ended. Until then the day reports are there from the first day | planned |
 | 4. The first question | A new trader is asked whether they know their rules. "Yes" leads to Steady and the first rules (D140), "Not yet" to Flexible and the recording. Until the answer no rule is on, and the screen says so | planned |
 | 5. Strict | The week, with its last day on the screens | planned, while the small beta runs |

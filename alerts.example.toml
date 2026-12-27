@@ -94,8 +94,11 @@ timezone = "local"
 [rules.no_plan]         # the day's first entry without a day plan: a reminder, not a rule break, so never red
                         # silent when the day plan is turned off in the screen settings
 
-[rules.day_closed]      # an entry, or an add to a position, after "End the day" on the session screen. Always on:
-                        # only `severity` can be set, "violation" (red) or "pause" (amber)
+[rules.firm_limit]      # a note about the firm's daily loss limit when a position is held over midnight in
+                        # New York. Always on, never a rule break: nothing can be set here
+
+[rules.day_closed]      # an entry, or an add to a position, after "End the day" on the session screen.
+                        # Always on and always red: nothing can be set here
 
 [rules.after_violations] # the day after a day of rule breaks
 enabled = false         # off by default; turning it off or down takes effect after the marked day

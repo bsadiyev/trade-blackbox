@@ -422,7 +422,7 @@ function sentence(moments) {
 function until() {
   if (demo() || closed()) return "";
   const day = new Date(plan.next_start_ms).toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"});
-  return ` <span class="until">${planned() ? "This plan ends" : "A plan saved now ends"} with the trading day, ${day} at ${mine(plan.next_start_ms)} your time.</span>`;
+  return ` <span class="until">${planned() ? "This plan ends" : "A plan saved now ends"} with the trading day, ${day} at ${mine(plan.next_start_ms)} your time. A position held past it stays under the plan of the day it was opened on.</span>`;
 }
 const toScreen = () => closed() || !(said ? live() : planned() && (entered() || (live() && !none()))) ? ""
   : '<span class="to-screen"> <a href="../dashboard/">Open the session screen</a></span>';

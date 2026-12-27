@@ -59,12 +59,13 @@ from .accounts import Accounts, accounts_before
 from .days import trading_day
 from .files import is_file
 from .logfiles import LOST_META, day_lines, log_file
+from .midnight import META as MIDNIGHT_META
 from .price_runs import PriceRun, day_runs
 
 EPS = 1e-9
 SAME_OPEN_MS = 1000  # `opened_at` of a position is the time of its first fill (api-notes)
 PRICE_SOURCE = "mark"
-MAX_DAYS_BACK = 14  # how far back the entry of a trade open across midnight is looked for
+MAX_DAYS_BACK = 14  # how many logs without a `midnight` line are searched for an entry
 # between two steps of the firm as it closes an account and locks it: 0.4 s at most was seen
 LOCKOUT_STEP_MS = 2000
 ORDER_TIMES = {"created": "requested_at", "canceled": "canceled_at", "filled": "settled_at"}
@@ -268,6 +269,20 @@ class Trade:
     # opened while nobody watched: its time, price, size and costs come from the firm's position
     # in the next snapshot, its stop at the entry is not known (D119)
     from_position: bool = False
+    # held over the midnight this day's log began with, and the log says so (D168): the trade is in
+    # the day's table from the start, and its stop, size and adds go on being judged
+    over_midnight: bool = False
+    # its net result at midnight, the open part at the price then; None: that price is not known
+    day_base: float | None = None
+    key: int = 0  # its own in one builder and kept over midnight, unlike `no`
+
+    @property
+    def after_midnight(self) -> float | None:
+        """The part of a closed trade's net result that belongs to the day it closed on; None for a
+        trade of that day alone, and when the part is not known."""
+        if self.day_base is None or self.incomplete & {"gap", "restart"}:
+            return None
+        return self.gross - self.fees - self.day_base
 
     @property
     def entry_known(self) -> bool:
@@ -504,6 +519,7 @@ class _Builder:
         self.pending_close: dict[tuple[str, str], Trade] = {}
         self.orders: dict[tuple[str, str], dict[str, dict]] = {}
         self.order_index: dict[str, dict] = {}
+        self.made = 0  # trades so far: `Trade.key`
         self.fill_ids: set[str] = set()
         self.order_fill_count: dict[str, int] = {}
         self.ticks: dict[tuple[str, str], Ticks] = {}
@@ -534,6 +550,8 @@ class _Builder:
         self.window_wait: set[tuple[str, str]] = set()  # subscribed, no tick yet
         self.market_tick: dict[tuple[str, str], float] = {}  # newest tick by market
         self.gap_trades: list[tuple[tuple[str, str], Trade]] = []
+        # (account id, market id) open at midnight by the log, their trades in no log here (D177)
+        self.unfollowed: set[tuple[str, str]] = set()
         self.rotated: str | None = None  # day of a `rotate` just read: the next record opens it
         self.day = ""  # the day begun with the last `rotate`
         self.days = 0  # how many times a new day began
@@ -603,23 +621,49 @@ class _Builder:
             self._window(frame)
         elif src == "meta" and frame.get("type") == "rotate":
             self.rotated = _rotate_to(rec)
+        elif src == "meta" and frame.get("type") == MIDNIGHT_META:
+            self._midnight(frame.get("prices"))
+            opened = {(x[0], x[1]) for x in frame.get("open") or []}
+            self.unfollowed = opened - set(self.open)
 
     def start_day(self, day: str) -> None:
         """New York midnight: the tables start empty, the open trades, orders and gaps go on.
         Trades are numbered from 1 again, in the order of their first fill in the new day."""
         self.flush()
         self.rotated, self.day = None, day
+        self.unfollowed = set()
         self.days += 1
         self.fills, self.trades, self.gap_trades = [], [], []
         self.skipped_replays = 0
         first: dict[tuple[str, str], float] = {}  # earliest entry still open, by market
         for trade in self.open.values():
             trade.carried = trade.waiting = True
+            trade.over_midnight, trade.day_base = False, None
             key = trade.price_key
             first[key] = min(first.get(key, trade.entry_time), trade.entry_time)
         self.ticks = {k: v.since(first[k]) for k, v in self.ticks.items() if k in first}
         # the numbers start again, and so do the places of the prices
         self.excursions, self.price_ranges = {}, {}
+
+    def _midnight(self, prices: Any) -> None:
+        """The trades open at midnight enter the new day at once, each with its result by then
+        (D168). A log without this line is older: there they enter with their first change."""
+        self.flush()
+        prices = prices if isinstance(prices, dict) else {}
+        for trade in self.open.values():
+            if not trade.carried or trade.over_midnight:
+                continue  # the clock was set back over midnight: the line came before
+            self._into_day(trade)
+            trade.over_midnight = True
+            found = prices.get("|".join(map(str, trade.price_key)))
+            price = _num(found.get("price")) if isinstance(found, dict) else None
+            if price is not None and trade.entry_known:
+                open_part = (price - trade.avg_entry) * trade.direction * trade.size
+                trade.day_base = trade.gross - trade.fees + open_part
+
+    def _key(self) -> int:
+        self.made += 1
+        return self.made
 
     def _into_day(self, trade: Trade) -> None:
         """A trade open since an earlier day enters this day's table with its first change."""
@@ -648,6 +692,7 @@ class _Builder:
         for key, trade in self.gap_trades:
             self._rest_exit(key, trade)
         for trade in self.open.values():
+            self._into_day(trade)  # held since an earlier day, nothing happened to it: still open
             trade.incomplete.add("open")
         if self.market_down and self.last_tick is not None:
             self.tick_gaps.append((self.last_tick, float("inf")))  # down until the log ends
@@ -885,6 +930,8 @@ class _Builder:
         touched: dict[tuple[str, str], float] = {}
         for frame in frames:
             kind = frame.get("type")
+            if self.unfollowed:
+                self._seen_again(frame)
             if self.snapshots and kind != "snapshot":
                 if _replayed(frame):
                     self.missed.append(frame)
@@ -910,6 +957,14 @@ class _Builder:
                 trade.observe(t, self._active_stops(key, trade.direction))
                 self._event("stop", t, trade)
         self._tell()
+
+    def _seen_again(self, frame: dict) -> None:
+        """A fill or a snapshot says itself what is open."""
+        account, fill = frame.get("account_id"), frame.get("fill")
+        if frame.get("type") == "snapshot":
+            self.unfollowed = {k for k in self.unfollowed if k[0] != account}
+        elif frame.get("type") == "fill" and isinstance(fill, dict):
+            self.unfollowed.discard((fill.get("account_id") or account, fill.get("market_id")))
 
     def _tell(self) -> None:
         """Hand the events of one action to the listener, fills before stops."""
@@ -1030,6 +1085,7 @@ class _Builder:
             entry_order_id=row.order_id if known_entry else None,
             entry_time=row.time_ms,
             first_entry_price=row.price if known_entry else None,
+            key=self._key(),
         )
         trade.last_t = row.time_ms
         if known_entry:
@@ -1269,6 +1325,7 @@ class _Builder:
                 entry_order_id=None,
                 entry_time=opened,
                 first_entry_price=None,
+                key=self._key(),
             )
             self.open[key] = trade
             if carried:  # enters this day's table with its first fill, as one held over midnight
@@ -1470,6 +1527,17 @@ def _day_before(log_path: Path) -> Path | None:
     return None
 
 
+def opened_with(log_path: Path) -> set[tuple[str, str]] | None:
+    """(account, market) of the positions open as this log began (D168); None: it does not say."""
+    for rec in read_log(log_path, market=False):
+        frame = rec["frame"]
+        if rec.get("src") != "meta" or not isinstance(frame, dict):
+            return None
+        if frame.get("type") == MIDNIGHT_META:
+            return {(x[0], x[1]) for x in frame.get("open") or []}
+    return None
+
+
 def _without_prices(path: Path) -> _Builder:
     builder = _Builder(keep_ticks=False)
     for rec in read_log(path, market=False):
@@ -1480,28 +1548,41 @@ def _without_prices(path: Path) -> _Builder:
 
 def logs_before(log_path: Path) -> list[Path]:
     """The earlier logs needed for the trades open when this day began, oldest first: back to the
-    day of their entry, as long as the recorder ran through every midnight in between."""
+    day of their entry, as long as the recorder ran through every midnight in between. The
+    `midnight` lines say how long a position was held, so it may be any number of days."""
     path = _day_before(log_path)
     if path is None:
         return []
-    first: dict[tuple[str, str], Trade] = {}
-    for t in _without_prices(log_path).trades:
-        first.setdefault((t.account_id, t.market_id), t)
-    wanted = {key for key, t in first.items() if not t.entry_known or t.carried}
+    held = opened_with(log_path)
+    wanted = held or set()
+    if held is None:  # an older log: from what became of the positions
+        first: dict[tuple[str, str], Trade] = {}
+        for t in _without_prices(log_path).trades:
+            first.setdefault((t.account_id, t.market_id), t)
+        wanted = {key for key, t in first.items() if not t.entry_known or t.carried}
+    elif not held:
+        return []
     logs: list[Path] = []
-    needed = 0
-    while path is not None and len(logs) < MAX_DAYS_BACK:
+    needed = silent = 0
+    while path is not None and silent < MAX_DAYS_BACK:
         still_open = _without_prices(path).open
-        if not logs:  # also one closed unseen on the new day, in a gap: that log has no fill of it
+        if not logs and held is None:  # also one closed unseen on the new day: no fill of it there
             wanted |= set(still_open)
         logs.append(path)
         found = {k for k in wanted if k in still_open and still_open[k].entry_known}
+        opened, before = opened_with(path), _day_before(path)
+        silent += opened is None
+        if held is not None and (opened is not None or before is None):
+            # not open as this log began, or no log before it: no earlier one says more
+            ended = wanted - (opened or set())
+            found |= ended & set(still_open)
+            wanted -= ended - found
         if found:
             needed = len(logs)
             wanted -= found
         if not wanted:
             break
-        path = _day_before(path)
+        path = before
     return logs[:needed][::-1]
 
 
