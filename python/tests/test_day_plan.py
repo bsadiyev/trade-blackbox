@@ -481,7 +481,7 @@ def test_alert_file_carries_the_plan_and_the_screen_chips_follow_it(tmp_path):
     view = read_alert_file(path)
     assert view["trade_limit"] == 2.0
     chips = {c["label"]: c["value"] for c in view["plan"]}
-    assert chips["Trade limit"] == "2" and chips["Break after 45 min"] == "1 min"
+    assert chips["Trade limit"] == "2" and chips["Break"] == "1 min after 45 min"
 
 
 def test_chips_with_the_plan_start_show_the_session_and_the_break_as_times():

@@ -131,7 +131,7 @@ def test_a_copied_entry_shows_this_accounts_own_part(tmp_path):
     assert row["accounts"] == [1, 2]
     for no, size, risk in ((1, 2, "$2.00"), (2, 3, "$3.00")):
         (own,) = parts(view)[no]["positions"]
-        assert own["accounts"] == [no] and own["line"].startswith(f"{size} · ")
+        assert own["accounts"] == [no] and own["line"].startswith(f"size {size} · ")
         assert not own["differs"] and risk in own["risk"]
 
 

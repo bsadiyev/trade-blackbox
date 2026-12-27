@@ -17,7 +17,7 @@ from blackbox.chronology import chronology
 from blackbox.dashboard import LiveView
 from blackbox.presses import press_path, read_presses, record_press
 
-BEFORE_BACK = "Entry during a pause, before I'm back"
+BEFORE_BACK = "Entry during the pause, before I'm back"
 LOSSES = [  # two losses in a row: a pause of 120 s from 75 s on
     *long_trade(0, "a", 5 * S, exit_price=99.0),
     *long_trade(70 * S, "b", 5 * S, exit_price=99.0, seq=2),

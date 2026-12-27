@@ -60,7 +60,10 @@
   .chip:hover { background: #2a2a2a; }
   .chip:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
   #tz { margin-left: auto; padding: 6px 10px; font: 14px/1 var(--mono); white-space: nowrap; }
-  #theme { min-width: 56px; margin-left: -16px; padding: 7px 10px; font: 600 13px/1 var(--sans); }
+  #theme { position: relative; box-sizing: border-box; height: 28px; min-width: 56px; margin-left: -16px; padding: 0 10px; border: 1.5px solid #111111;
+           background: transparent; color: #111111; font: 600 13px/1 var(--sans); }
+  #theme:hover { background: #111111; color: #e9edf1; }
+  @media (max-width: 1023px) { #theme::after { content: ""; position: absolute; inset: -9px; } }
   .stripes { height: 6px; background: repeating-linear-gradient(-45deg, var(--brand) 0 10px, #111111 10px 20px); }
   /* one bar under it (D122): the day on the left, the environment on the right; in sight while the page scrolls */
   .daybar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px;
@@ -537,9 +540,10 @@ function flagOn(f, t) {
 // how a trade ended (D126): plus, minus, equals, in a disc so that they do not read as the sign of the number beside
 const mark = (name, cls, d) => `<span class="${cls}"><svg class="mk" viewBox="0 0 16 16" role="img" aria-label="${name}"><circle cx="8" cy="8" r="8"/><path d="${d}"/></svg></span>`;
 const MARK = {
-  win: mark("win", "win", "M8 4.5v7M4.5 8h7"),
+  win: mark("win", "flat", "M8 4.5v7M4.5 8h7"),  // not green: that says a rule was kept (D184)
   loss: mark("loss", "flat", "M4.5 8h7"),
   scratch: mark("scratch", "flat", "M4.5 6.3h7M4.5 9.7h7"),
+  open: mark("open", "flat", "M4.5 8h.01M8 8h.01M11.5 8h.01"),
 };
 
 function setTheme() {
@@ -1222,7 +1226,7 @@ function kpis(s, all, positions, feed, byTrade, rules, acc) {
     // the risk grew after an entry: dollars first, R is of the entry risk (D103)
     const v = s.net_r != null && !s.risk_grew ? rr(s.net_r) : usd(s.net_usd, true);
     const partial = s.net_r != null && s.trades_with_r < s.closed ? ` · R over ${s.trades_with_r} of ${s.closed} trades` : "";
-    const sub = s.risk_grew ? `${rr(s.net_r)} of the entry risk · ${grew(s.risk_grew)} · after fees · ${counts}${partial}` : (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
+    const sub = s.risk_grew ? `${rr(s.net_r)} of entry risk · ${grew(s.risk_grew)} · after fees · ${counts}${partial}` : (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
     const since = sinceMidnight(s);
     out.push(kpi("Day result", v, sub + (since ? ` · ${since}` : "")));
   }
@@ -1334,7 +1338,9 @@ function ruleTags(t) {
     const length = a.code === "size_vs_base" && (paused?.message || "").split(". Pause ")[1];  // as recorded: an older day has seconds (D182)
     return [level(a.severity), `${icon(level(a.severity), a.word)}${esc(a.word)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${length ? ` · pause ${esc(say(length))}` : ""}`];
   });
-  if (t.pause_entry) all.push(["pause", `${icon("pause")}Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
+  // reported already inside a countdown: an older pause without its press adds nothing (D184)
+  const told = mine.some(a => a.code === "entry_in_countdown" || a.code === "entry_in_break");
+  if (t.pause_entry && !told) all.push(["pause", `${icon("pause")}Entry during the ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
   all.sort((a, b) => GRAVE.indexOf(a[0]) - GRAVE.indexOf(b[0]));
   const said = all.map(x => tag(...x)), more = all.length > TAGS + 1 ? all.length - TAGS : 0;
   if (!more) return said;
@@ -1357,7 +1363,7 @@ function table(trades) {
       .concat(t.incomplete.filter(f => f !== "tick_gap" || !t.incomplete.includes("no_ticks")).map(f => `<span class="tag data" title="${esc((FLAG[f] || [])[1] || "")}">${esc(flagOn(f, t))}</span>`));
     const side = t.side === "long" ? "Long" : t.side === "short" ? "Short" : esc(t.side);
     const sz = t.entry_size != null && t.max_size !== t.entry_size ? `${size(t.entry_size)}<span class="arr">→</span>${size(t.max_size)}` : size(t.max_size);
-    const res = t.open ? `<span class="dim">${t.unseen ? "exit not seen" : "open"}</span>`
+    const res = t.open ? `${t.unseen ? "" : MARK.open} <span class="dim">${t.unseen ? "exit not seen" : "open"}</span>`
       : `${MARK[t.outcome] || ""} ${t.result_r == null ? '<span class="dim">no R</span>' : rr(t.result_r)}`;
     // dollars over the entry risk would read as a price that went that far past the stop (D103)
     // one unit in the column: dollars, and R under them where it is honest
@@ -1432,6 +1438,7 @@ function legendCard() {
     <div class="row">${MARK.win}<span>Win</span></div>
     <div class="row">${MARK.loss}<span>Loss</span><span class="r">never red</span></div>
     <div class="row">${MARK.scratch}<span>Scratch</span><span class="r">within the band</span></div>
+    <div class="row">${MARK.open}<span>Open</span></div>
     <div class="small"><span class="set">Blue</span> = a value you set: stop, limits.</div></article>`;
 }
 

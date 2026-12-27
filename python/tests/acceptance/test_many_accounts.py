@@ -77,7 +77,8 @@ def same_rule(tag: str, code: str, messages: list[str]) -> bool:
 def check_tags(view: dict, row: dict, seen: Counter) -> None:
     """The accounts of a tag are those the rule fired on, in the alerts themselves."""
     trades = {(t["account"], t["trade_no"]) for t in view["trades"]
-              if t["account"] in row["accounts"] and f"{t['symbol']} {t['side']} " in row["title"]
+              if t["account"] in row["accounts"]
+              and row["title"].startswith(f"{t['symbol']} · {t['side'].capitalize()} · ")
               and 0 <= t["entry_ms"] - row["entry_ms"] <= COPY_MS}  # fmt: skip
     fired: dict[str, list[dict]] = {}
     for a in view["alerts"]:

@@ -205,7 +205,7 @@ def test_tile_says_no_stop_once():
     v = view_of([position(1, has_stop=False)])
     sig = signal(v, [], {(1, 1)}, T + 600 * S)
     [tile] = account_tiles(v, sig, {(1, 1)}, T + 600 * S)
-    assert tile["state"] == "No stop" and tile["lines"] == ["XYZ100 L 0.5", ""]
+    assert tile["state"] == "No stop" and tile["lines"] == ["XYZ100 · Long · 0.5", ""]
     # before a stop rule reports it, the state is "Trading" and the line says "no stop"
     [tile] = account_tiles(v, signal(v, [], set(), T), set(), T)
     assert tile["state"] == "Trading" and tile["lines"][1] == "no stop"
@@ -221,7 +221,7 @@ def test_tile_adds_up_the_risk_of_several_positions():
     a = position(1)
     b = position(1, trade_no=2, symbol="ABC50", side="short", risk_usd=62.0)
     bare = [position(1, trade_no=n, has_stop=False, symbol=f"M{n}") for n in (3, 4)]
-    assert tile(a)["lines"] == ["XYZ100 L 0.5", "$100 at stop"]
+    assert tile(a)["lines"] == ["XYZ100 · Long · 0.5", "$100 at stop"]
     assert tile(a, b)["lines"] == tile(b, a)["lines"] == ["2 positions", "$162 at stop"]
     # without a stop the sum would be of the others only, so the line says how many have none
     assert tile(a, b, bare[0])["lines"] == ["3 positions", "1 without a stop"]
@@ -284,7 +284,7 @@ def test_a_trade_has_its_gravest_tag_first_and_its_doubts_last():
         "Position without a stop for 60 s",
         "Entry 9 s after a loss",
         "Loss of 2.1 R within 10 min",
-        "Entry during a pause, before I'm back",
+        "Entry during the pause, before I'm back",
         "recording was interrupted · the result may be incomplete",
     ]
     assert row["tags"][-1]["level"] == "data" and row["exit_reason"] == "manual, no stop"
@@ -423,7 +423,7 @@ def test_one_trade_that_starts_two_pauses_is_one_pause():
     assert p["kind"] == "streak" and p["end_ms"] == T + 300 * S
     sig = signal(view_of(feed=feed), [p], set(), T + 200 * S)
     assert sig["label"] == "Pause · loss 2 in a row"
-    assert sig["sub"][0].startswith("Loss 2 in a row. The trade risked $495 at the stop")
+    assert sig["sub"][0].startswith("The trade risked $495 at the stop")
 
 
 def test_of_two_pauses_the_later_end_holds_the_screen():
@@ -516,7 +516,7 @@ def test_trades_and_alerts_merge_the_copies():
     fast = {"time_ms": T + 2 * S, "account": 2, "code": "fast_reentry", "severity": "pause",
             "message": "Entry 18 s after a loss", "trade_no": 1}  # fmt: skip
     rows = trade_rows(trades, [fast])
-    assert [r["title"] for r in rows] == ["XYZ100 long · Account 1", "XYZ100 long · 2 accounts"]
+    assert [r["title"] for r in rows] == ["XYZ100 · Long · Account 1", "XYZ100 · Long · 2 accounts"]
     assert rows[1]["result"] == rows[1]["result_r"] == "" and rows[1]["outcome"] == "loss"
     line = {"usd": "\u2212$100", "note": "\u22121.00 R", "more": ""}  # dollars first (D90)
     assert rows[1]["each"] == [{"name": f"Account {n}"} | line for n in (1, 2)]
@@ -539,8 +539,8 @@ def test_plan_chips_show_what_was_set_before_the_session():
     }
     config = parse({"rules": rules}).config_record()
     chips = {c["label"]: c["value"] for c in plan_chips(config["rules"])}
-    assert chips["Usual risk"] == "$100" and chips["Stop within"] == "30 s"
-    assert chips["Daily limit"] == "3 R" and chips["Pause after 2 losses"] == "2 min"
+    assert chips["Usual risk"] == "$100 · alert above $150" and chips["Stop within"] == "30 s"
+    assert chips["Daily limit"] == "3 R" and chips["Pause"] == "2 min after 2 losses"
     assert rules_view([config])["plan"] == plan_chips(config["rules"])
 
 
@@ -693,8 +693,8 @@ def test_the_day_in_r_says_how_many_trades_it_covers():
         return _day_result([{"no": i + 1, "summary": dict(zip(keys, r, strict=True))}
                             for i, r in enumerate(rows)])  # fmt: skip
 
-    assert day((2, 59.07, 0.57, 2)) == "Day result: +0.57 R · +$59.07 on account 1"
-    assert day((3, 59.57, 0.57, 2)) == "Day result: +0.57 R on 2 of 3 trades · +$59.57 on account 1"
+    assert day((2, 59.07, 0.57, 2)) == "Day result: +$59.07 on account 1 · +0.57 R"
+    assert day((3, 59.57, 0.57, 2)) == "Day result: +$59.57 on account 1 · +0.57 R on 2 of 3 trades"
     assert day((1, 5.0, None, 0)) == "Day result: +$5.00 on account 1"
     assert day((0, 0.0, None, 0), (0, 0.0, None, 0)) == "Day result: no closed trades"
 
@@ -715,7 +715,7 @@ def test_the_day_of_several_accounts_is_never_summed():
     ]
     assert [(x["name"], x["usd"], x["note"]) for x in day_results(accounts)] == [
         ("Account 1", "+$250", "+0.50 R on 1 of 2 trades"),
-        ("Account 2", "\u2212$90.00", "\u22120.34 R of the entry risk · risk grew ×1.5"),
+        ("Account 2", "\u2212$90.00", "\u22120.34 R of entry risk · risk grew ×1.5"),
         ("Account 3", "—", "no closed trades"),
         ("Account 4", "\u2212$5.00", "no stop at entry"),
         ("Account 5", "+$7.00", "entry not recorded"),
@@ -730,7 +730,7 @@ def test_a_grown_risk_puts_the_dollars_first():
     """R is of the entry risk: after adds it does not say how much was at stake (D103)."""
     day = {"closed": 1, "net_usd": 29.42, "net_r": 3.42, "trades_with_r": 1, "risk_grew": 8.046}
     assert _day_result([{"no": 1, "summary": day}]) == (
-        "Day result: +$29.42 on account 1 · +3.42 R of the entry risk · risk grew ×8"
+        "Day result: +$29.42 on account 1 · +3.42 R of entry risk · risk grew ×8"
     )
     [row] = trade_rows([trade(1, 1, T, 3.42, "win") | {"risk_grew": 1.52}], [])
     assert row["result_r"] == "+3.42 R · risk grew ×1.5"
@@ -916,3 +916,15 @@ def test_one_rule_in_one_trade_is_one_break():
     assert len(rule_breaks(feed + copy)) == 5
     later = [dict(a("no_stop", 4), time_ms=T + 60 * S)]  # another trade: a break of its own
     assert len(rule_breaks(feed + later)) == 6
+
+
+def test_an_entry_reported_inside_a_pause_is_not_tagged_a_second_time():
+    """An older pause waits for its press while a newer one counts down: one tag says it (D184)."""
+    row = trade(1, 1, T, None, None) | {"pause_entry": "streak"}
+    told = {"account": 1, "trade_no": 1, "time_ms": T, "code": "entry_in_countdown",
+            "severity": "violation", "message": "Entry during the pause, 5 s before it ended",
+            "symbol": "XYZ100", "side": "long"}  # fmt: skip
+    [plain] = trade_rows([row], [])
+    [once] = trade_rows([row], [told])
+    assert [t["text"] for t in plain["tags"]] == ["Entry during the pause, before I'm back"]
+    assert [t["text"] for t in once["tags"]] == [told["message"]]

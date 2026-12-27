@@ -167,12 +167,12 @@ def test_a_time_stays_on_one_line_of_the_session_screen():
         ' "Size raised 1 min 24–27 s after entry", "59 s to 1 min 1 s"].map(words);',
         script,
     )
-    signal = piece("session.html", "const subs = ", "// ---- today (D102)")
-    assert "words(sig.phrase)" in signal and "words(x)" in signal  # the large signal too
+    signal = piece("session.html", "function subs(", "// ---- today (D102)")
+    assert "words(sig.phrase)" in signal and "map(words)" in signal  # the large signal too
     assert said == [
-        "Moved 3\u00a0min\u00a08\u00a0s after entry",
+        "Moved 3\u00a0min\u00a08\u00a0s after\u00a0entry",
         "1\u00a0h\u00a05\u00a0min",
         '2\u00a0adds: <span class="tb-keep">1 → 3,</span> 37\u00a0s',
-        "Size raised 1\u00a0min\u00a024–\u206027\u00a0s after entry",
+        "Size raised 1\u00a0min\u00a024–\u206027\u00a0s after\u00a0entry",
         "59\u00a0s to 1\u00a0min\u00a01\u00a0s",
     ]

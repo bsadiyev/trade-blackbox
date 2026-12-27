@@ -6,6 +6,21 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The session screen is easier to read
+- "Today" says what every rule break of the day was (D184). What was not kept has the color and the shape of its alert, and
+  the new line "Other rule breaks" names the rest: "Fast re-entry 2 times", "Size raised". Together they are all of "Rule
+  breaks today". That number itself is plain, and has the color and the square of a limit once your limit is reached.
+- The plan is a list with your numbers in blue. "Usual risk" says above which risk an alert comes, and a link opens all
+  the rules that are on.
+- The day's result begins with the dollars, R follows. "R of the entry risk" is now "R of entry risk".
+- With one account the block "Accounts" is not shown: the result, the position and the alerts say the same.
+- A won trade has a neutral plus, no longer a green one, and an open trade has three dots, on this screen and in the day
+  report. An entry reported during a pause has one tag for it, not two.
+- "End the day" is outlined, quieter than "Urge to enter". The theme button is outlined on every page.
+- On a phone: the text of the large signal is smaller and has its time beside the account, the result of a trade stands
+  under its name, an alert has the whole width, the range of an open position is a line under the scale, and a line no
+  longer begins or ends with a dot.
+
 ### 2026-12-27 — The day report begins with how you traded
 - At the top of the day report stands one sentence about how you traded that day, with the number of cases under it (D183):
   "After a loss you entered again twice: in 41 s and in 31 s." It is there in every mode, with and without rules. It is no
