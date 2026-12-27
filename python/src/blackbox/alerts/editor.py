@@ -356,10 +356,12 @@ def page_state(
     *,
     site: bool = False,
     day: modes.Today | None = None,
+    logs: Path | None = None,
 ) -> dict[str, Any]:
     """What the page gets of the rules: the form, the saved settings and those in force today, which
     differ while a saved change waits for the next trading day. `folder`: of the rules file, for
-    the first rules (D140); None in the demo and without a key, where there are none to choose.
+    the first rules (D187); None in the demo and without a key, where there are none to choose;
+    `logs`: of the days, where they are kept apart from it.
     `site`: saved rules apply at once, on the PC at the next start; `day`: what the day has so far,
     None while nothing is recorded."""
     effective, changes, free = _hold(saved, log_path)
@@ -378,10 +380,11 @@ def page_state(
         "default_mode": modes.mode_of(parse({}, "defaults")),
         "mode": modes.sign(effective.locked, saved, at, on),
         "modes": modes.cards(at),
+        "same": modes.SAME,
         "both": modes.every_mode(at),
         "waits": modes.waiting(waiting, effective, at, day),
         "renamed": modes.renamed(effective.locked, saved) if at.traded else None,
-        "first_rules": folder is not None and error is None and first.due(folder, saved),
+        "first_rules": folder is not None and error is None and first.due(folder, saved, logs),
     }
 
 

@@ -18,8 +18,8 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `plan_<day>.jsonl` | the day plan | implemented (stage 10b, D55) |
 | `checkout_<day>.jsonl` | the check-out | implemented (stage 10c, D56) |
 | `view.json` | the worker of the hosted version, while a page of the trader is open | implemented (stage H4 part C1, D75) |
-| `display.json` | the screen settings: `process_mode` (D79) on the website, `day_plan` (D79, D133) and `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
-| `first_rules.json` | that the trader has chosen the first rules (`chosen_ms`) and the `answers` to the three questions, each with whether it was pressed or left as offered (D140); beside `alerts.toml` | implemented |
+| `display.json` | the screen settings: `process_mode` (D79) on the website, `day_plan` (D79, D133; not there until the trader sets the switch: then it goes by the rules, D187) and `hide_accounts` (D114) on the website and in the program | implemented (stage H3 part C, D68; H4 part C1) |
+| `first_rules.json` | since when the first question waits (`offered_ms`, D187), when the trader answered it (`chosen_ms`) and the `answers` to the three questions of "Quick setup", each with whether it was pressed or left as offered (D140); beside `alerts.toml`. With `offered_ms` alone no rule is on. A folder from before the question has no file or no `offered_ms` | implemented |
 | `sounds_muted.json` | "Mute" on the session screen: the ids of the causes whose repeating sound is silenced (D134). Replaced whole; ids of causes that are gone are dropped | implemented |
 | `session_<day>.jsonl` | the worker of the hosted version, at "Start session" | implemented (stage H4 part C3, D76) |
 | `markets.json` | the worker of the hosted version, after each `GET /markets` and each read of the volumes | implemented (stage H4 part C3, D76, D144) |
@@ -494,7 +494,7 @@ are):
 | `no_session` | — | a `no_session` line of `plan_<day>.jsonl` |
 | `checkout` | `day`, `answers` (`irritation`, `note`) | a line of `checkout_<day>.jsonl` |
 | `rules` | `toml`: the text of `alerts.toml` | `alerts.toml`, then the rules in force under the settings lock |
-| `first_rules` | `answers`: `{question: {"answer": "rarely" or "happens", "chosen": bool}}`, empty for "I'll set them myself" | `first_rules.json` (D140) |
+| `first_rules` | `answers`: `{question: {"answer": "rarely" or "happens", "chosen": bool}}`, empty for the first step and "Just record" | `first_rules.json` (D140, D187) |
 | `sounds` | `values`: the settings of `[sound]` that change, without file paths | `[sound]` of `alerts.toml`, at once |
 | `mute` | `id` of the cause, `on` | `sounds_muted.json` (D134) |
 | `display` | `process_mode`, `day_plan` and/or `hide_accounts` | `display.json` |

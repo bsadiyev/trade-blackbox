@@ -77,6 +77,7 @@ class Today:
     carried: bool  # a session that began the day before goes on (D93)
     kept: dict[str, dict]  # the settings the day runs with, by rule, without the plan
     plan: dict[str, Any]
+    open: int = 0  # positions held now
 
 
 def today(
@@ -148,6 +149,7 @@ def today(
         bool(carried_sessions(view)),
         kept,
         plan or {},
+        len(view.get("positions") or []),
     )
 
 
@@ -352,7 +354,7 @@ def answer(
         elif rule in ends:
             e["when"] = "ends"
             told.add(rule)
-            _tell_end(note, ends[rule], at)
+            _tell_end(note, ends[rule], at, day)
         elif (
             at.site and rule in day.pauses and was[rule].settings["enabled"]
             and (was[rule].template != "size_vs_base" or e["param"] == "pause_sec")
@@ -366,7 +368,7 @@ def answer(
     lock = next((e for e in edits if e.get("section") == "lock"), None)
     if lock is not None and (rest := [ends[name] for name in ends if name not in told]):
         lock["when"] = "ends"
-        _tell_end(note, rest[0], at)
+        _tell_end(note, rest[0], at, day)
     return notes
 
 
@@ -401,12 +403,13 @@ def _ends(before: Settings, after: Settings, day: Today) -> dict[str, Passed]:
     }
 
 
-def _tell_end(note, found: Passed, at: Moment) -> None:
+def _tell_end(note, found: Passed, at: Moment, day: Today) -> None:
     when = "when you save" if at.site else "from the next start"
+    still = f" You can still close your open position{'s' * (day.open > 1)}." if day.open else ""
     note(
         f"{found.have}.",
         f"With {found.limit} your day is over {when}, until {TOMORROW}. "
-        "Taking the limit off again does not open it.",
+        f"Taking the limit off again does not open it.{still}",
         True,
     )
 
@@ -534,8 +537,16 @@ def _sign(mode: str, term: str, text: str, timed: bool = False, stay: bool = Fal
     }  # fmt: skip
 
 
+# under the two cards of the first step (D187)
+SAME = (
+    "Both record and count the same way, and the day report lists every change you make. "
+    "You can switch later, in Rules under Mode."
+)
+
+
 def cards(at: Moment) -> list[dict[str, str]]:
-    """The modes to choose from. The page draws as many as there are."""
+    """The modes to choose from. The page draws as many as there are. `door` and `says`: what a new
+    trader reads on the first step (D187), `text` what stands in the section Mode."""
     if at.demo:
         flexible = "On your own account a stricter and a looser rule apply at once."
         steady = (
@@ -555,9 +566,28 @@ def cards(at: Moment) -> list[dict[str, str]]:
                 "It starts when you start recording today. Until then you can change any rule. "
                 f"After that a looser one waits until {TOMORROW}."
             )
+    soon = "at once" if at.demo else at.soon
+    since = "From now on" if at.site else "From the next start on,"
+    since = since if at.traded else "From your first trade on,"
     return [
-        {"id": FLEXIBLE, "name": "Flexible", "term": "Change any time", "text": flexible},
-        {"id": STEADY, "name": "Steady", "term": "Holds until tomorrow", "text": steady},
+        {
+            "id": FLEXIBLE,
+            "name": NAMES[FLEXIBLE],
+            "term": "Change any time",
+            "text": flexible,
+            "door": "Show me how I trade",
+            "says": "Change any rule whenever you want, even at your worst moment. "
+            f"It counts {soon}.",
+        },
+        {
+            "id": STEADY,
+            "name": NAMES[STEADY],
+            "term": "Holds until tomorrow",
+            "text": steady,
+            "door": "Hold me to what I set",
+            "says": f"{since} a rule can get stricter today, looser only from tomorrow. "
+            "It holds the rules, not your entries: you can still place any trade.",
+        },
     ]
 
 

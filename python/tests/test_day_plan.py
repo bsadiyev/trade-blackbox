@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from test_alerts import S, long_trade, run, win
-from test_app import _cookie, _post, _setup, served  # noqa: F401 (pytest fixture)
+from test_app import _cookie, _post, _setup, _used, served  # noqa: F401 (pytest fixture)
 from test_live_alerts import Clock, arrived, make, run_live
 from test_rebuild import T0, heartbeat
 
@@ -382,6 +382,7 @@ def test_app_plan_screen_save_and_switch(served):  # noqa: F811 (pytest fixture)
 def test_app_no_session_today_and_start_opens_the_plan_again(served):  # noqa: F811
     app, client, run_, tmp_path = served
     _setup(app, client, tmp_path)
+    _used(app)
     r = _post(app, client, "/api/plan/no-session", {"state": {"sleep": 9}})
     assert r.status_code == 400 and "sleep" in r.json()["message"]
     r = _post(app, client, "/api/plan/no-session", {"state": {"sleep": 2}})
@@ -422,6 +423,7 @@ def test_app_the_first_start_asks_for_no_plan_on_a_day_that_is_ended(served):  #
 
     app, client, run_, tmp_path = served
     _setup(app, client, tmp_path)
+    _used(app)
     assert _post(app, client, "/api/record/start").json()["need_plan"] is True
     s = app.store.settings()
     now = int(datetime.now(UTC).timestamp() * 1000)

@@ -391,8 +391,11 @@ python -m blackbox app
 - The Rules tab (stage 9b, D45; a page of its own design since D139): the section Mode with a card for each mode (D179); four sections, Daily
   limits, Risk & stops, Hours & plan, Tilt, and the result bands. A rule is one line with its level, name, value and
   switch; a click opens its numbers, its level, "Fine tuning" where there is some, "Where it goes", and its name in the
-  file. "Quick setup" has four numbers and three questions for the same rules; with no rules chosen yet the tab opens with
-  them as "Your first rules" (D140), and `first_rules.json` beside `alerts.toml` keeps the answers. Rules with other names
+  file. "Quick setup" has four numbers and three questions for the same rules (D140), and `first_rules.json` beside
+  `alerts.toml` keeps the answers. With nothing chosen and nothing recorded yet the tab opens with "Two ways to start"
+  (D187), and no rule is on until the answer. Back to a version before it: a trader who has not answered keeps an
+  `alerts.toml` with every rule off, records without rules and finds the Rules page with all of them switched off; nothing
+  turns on by itself. With a newer version again the question is back, unless rules were set meanwhile. Rules with other names
   from a hand-edited file are listed below, as they are. The day summary and the second
   recipient are in Settings, Notifications, with their own Save and the same mode. The sounds have their own card in
   Settings, saved at once and never locked.

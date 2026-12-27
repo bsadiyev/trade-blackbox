@@ -203,7 +203,7 @@
   }
   #rulesPage .b.plain { background: none; color: var(--text-2); padding: 0 10px; }
   @media (hover: hover) { #rulesPage .b.plain:not(:disabled):hover { background: none; color: var(--text); } }
-  #rulesPage .b:disabled { background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); cursor: default; }
+  #rulesPage .b:disabled { opacity: 1; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); cursor: default; }
   #rulesPage .b.plain:disabled { background: none; border: 0; }
   #rulesPage .ln { all: unset; cursor: pointer; text-decoration: underline; }
   #rulesPage .bar .top { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
@@ -214,7 +214,7 @@
   #rulesPage .bar ul:focus-visible { outline: 2px solid var(--value); outline-offset: 4px; }
   #rulesPage .bar li { display: flex; justify-content: space-between; gap: 16px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
   #rulesPage .bar li em { font-style: normal; color: var(--text-2); white-space: nowrap; }
-  /* four numbers and three questions (D140): the first rules, and "Quick setup" */
+  /* four numbers and three questions (D140): "Quick setup"; the numbers are in the first step too */
   #rulesPage.is-first { grid-template-columns: minmax(0, 1fr); }
   #rulesPage .note.good { background: var(--value-chip); }
   #rulesPage .fr h2 { font-size: 22px; line-height: 1.35; }
@@ -234,7 +234,6 @@
   #rulesPage .pre small:empty { display: none; }
   #rulesPage .gr { margin: 22px 0 0; padding-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
   #rulesPage .lead + .gr { margin-top: 16px; }
-  #rulesPage .none { color: var(--text-2); font-size: 14px; padding: 4px 0; }
   #rulesPage .pre { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 42px; padding: 5px 0;
     box-sizing: border-box; border-top: 1px solid var(--divider); font-size: 15px; }
   #rulesPage .pre .v { font: 14px var(--font-mono); color: var(--value-ink); text-align: right; }
@@ -252,21 +251,61 @@
     .wa-light #rulesPage > .stack > .bar { border-color: var(--line); box-shadow: none; }
     #rulesPage .bar .top > span { flex-basis: 100%; }
     #rulesPage .bar .b { flex: 1 1 auto; }
-    #rulesPage.is-first .fr { --list: 460px; }
   }
-  @media (min-width: 1024px) {  /* the first rules: the questions, and beside them what they turn on and its button */
-    #rulesPage.is-first .fr { display: grid; grid-template-columns: minmax(0, 1fr) var(--list, 420px); grid-template-rows: repeat(2, auto) 1fr; gap: 0 20px; align-items: start; }
-    #rulesPage.is-first .fr > .note { grid-area: 1 / 1 / 2 / -1; margin-bottom: 18px; }
-    #rulesPage.is-first .fr > .card:nth-last-child(3) { grid-area: 2 / 1; margin-bottom: 18px; }
-    #rulesPage.is-first .fr > .card:nth-last-child(2) { grid-area: 3 / 1; }
-    #rulesPage.is-first .fr > .card:last-child { grid-area: 2 / 2 / -1 / 3; overflow: clip; }  /* not hidden: the foot would not stick */
-    /* the button stays on the screen while the list grows */
-    #rulesPage .first-foot { position: sticky; bottom: 0; margin: 14px calc(-1 * var(--space-card)) calc(-1 * var(--space-card)); padding: 14px var(--space-card) var(--space-card);
-      background: var(--surface); border-top: 1px solid var(--line); }
-    #rulesPage .first-foot .acts { margin-top: 0; }
+  /* the first rules (D187): two equal cards, then one card with the numbers */
+  #rulesPage.is-first h1 { outline: none; }
+  #rulesPage.is-first .fr { display: flex; flex-direction: column; gap: 18px; max-width: 920px; }
+  #rulesPage .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }
+  #rulesPage .way { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 24px var(--space-card) var(--space-card);
+    border-radius: var(--radius-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  #rulesPage .way .door { font-size: 21px; line-height: 1.3; font-weight: 700; }
+  #rulesPage .way .tb-mode { font-size: 15px; line-height: 22px; }
+  #rulesPage .way .tb-mode-i { margin-top: 3px; }
+  #rulesPage .way .says { color: var(--text-soft); font-size: 15px; line-height: 1.5; }
+  #rulesPage .way .pick { margin-top: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 44px; border-radius: 99px;
+    border: 1px solid var(--control-border); font-weight: 600; font-size: 15px; }
+  #rulesPage .way .says { margin-bottom: 8px; }
+  #rulesPage.is-first .fr > :is(.note, .card, p, div) { margin: 0; }
+  #rulesPage.is-first .fr > .note { align-self: flex-start; }  /* as wide as its words, not wider than the card */
+  @media (hover: hover) { #rulesPage .way:hover { box-shadow: inset 0 0 0 1px var(--control-border); } #rulesPage .way:hover .pick { background: var(--surface-2); } }
+  #rulesPage .way:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  #rulesPage .way:active .pick { transform: translateY(1px); }
+  #rulesPage .both { color: var(--text-2); font-size: 14px; }
+  #rulesPage .justly { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; padding-top: 12px; border-top: 1px solid var(--divider); }
+  #rulesPage .justly .under { flex: 1 1 320px; margin: 0; max-width: none; }
+  #rulesPage.is-first .under.err { color: var(--violation-ink); }
+  #rulesPage .card.first { max-width: 760px; box-sizing: border-box; width: 100%; }
+  #rulesPage .chosen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 8px; margin: -8px 0 18px; border-bottom: 1px solid var(--divider); }
+  #rulesPage .chosen .tb-mode { font-size: 15px; line-height: 22px; }
+  #rulesPage .chosen .tb-mode-i { margin-top: 3px; }
+  #rulesPage :is(.chosen, .justly) .ln { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border-radius: 6px; font-weight: 600; font-size: 14px; color: var(--value-ink); }
+  #rulesPage .justly .ln { padding: 0; font-size: 15px; }
+  #rulesPage :is(.chosen, .justly) .ln:focus-visible { outline: 2px solid var(--value); }
+  #rulesPage .also { margin-top: 26px; font-size: 19px; }
+  #rulesPage .warn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 20px; margin-top: 8px; }
+  #rulesPage .tick { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; min-height: 44px; padding: 8px 0; box-sizing: border-box; margin: 0; width: auto; cursor: pointer; font-size: 15px; line-height: 1.4; }
+  #rulesPage .tick small { display: block; font-size: 12px; color: var(--text-2); }
+  #rulesPage .tick input { appearance: none; width: 20px; height: 20px; margin: 0; border-radius: 6px; border: 2px solid var(--control-border); background: none; cursor: pointer; }
+  #rulesPage .tick input:checked { border-color: var(--value); background: var(--value) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M2.5 6.5 5 9l4.5-6'/%3E%3C/svg%3E") center/14px no-repeat; }
+  #rulesPage .tick input:is(::before, ::after) { content: none; }
+  #rulesPage .tick input:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  #rulesPage .first-foot { margin: 22px 0 0; padding: 18px 0 0; border-top: 1px solid var(--divider); }
+  #rulesPage .first-foot .notes { margin-bottom: 14px; }
+  #rulesPage .first-foot .notes[hidden] { display: none; }
+  #rulesPage .first-foot .tell { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 1.45; }
+  #rulesPage .first-foot .tell.is-limit { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; background: var(--limit-wash); box-shadow: inset 0 0 0 1px var(--limit-line); }
+  #rulesPage .first-foot .tell .tb-shape { margin-top: 5px; }
+  #rulesPage .first-foot .acts { margin-top: 0; }
+  #rulesPage .first-foot .acts .b { flex: 0 1 auto; min-width: 220px; }
+  @media (max-width: 700px) {
+    #rulesPage .ways { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    #rulesPage .way { padding: 18px 16px 16px; gap: 8px; }
+    #rulesPage .way .door { font-size: 19px; }
+    #rulesPage .warn { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    #rulesPage .first-foot .acts .b { flex: 1 1 100%; }
   }
   @media (max-width: 1279px) { #rulesPage:not(.is-first) > .stack { max-width: 760px; } }
-  @media (max-width: 1023px) { #rulesPage > .stack { max-width: 760px; } }
+  @media (max-width: 1023px) { #rulesPage:not(.is-first) > .stack { max-width: 760px; } }
   @media (prefers-reduced-motion: reduce) { #rulesPage .hot { animation: none; } }
   /* the mode: the cards to choose from, the sign beside the rules, the warnings over the bar (D179) */
   #rulesPage .sign { padding: 16px var(--space-card); }
@@ -466,7 +505,7 @@
     <h2>Day plan and session screen</h2>
     <p id="planLine"></p>
     <div class="sw">
-    <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen.">Show the day plan at the first Start</wa-switch>
+    <wa-switch id="dayPlanOn" hint="It opens once a trading day, before the session screen. Until you set it yourself it follows your rules: on when they have a number or a reminder for the plan, from the day after your first choice.">Show the day plan at the first Start</wa-switch>
     <wa-switch id="processMode" hint="Process over profit: big focus on your state, small day result.">Process mode on the session screen</wa-switch>
     <wa-switch id="hideAccounts" hint="Without the last digits of the account number, for a screenshot. Reports made before keep them.">Hide account numbers</wa-switch>
     </div>
@@ -621,7 +660,7 @@
         <a class="b for-pc" href="#settings">Open Settings</a></li>
       <li class="st" data-step="rules"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Choose your first rules</b>
-          <p data-if="!rules">Four numbers you already know and three questions about your habits. It takes half a minute.</p>
+          <p data-if="!rules">Two ways to start, Flexible or Steady, then up to four numbers you already know. Any of them can stay empty.</p>
           <p data-if="rules"><span id="guideRules"></span> Every rule is in its section on <em>Rules</em>. The four numbers and three questions are there too, under <em>Quick setup</em>.</p></div>
         <a class="b" href="#rules" data-if="!rules">Choose the rules</a>
         <a class="b" href="#rules" data-if="rules">Open Rules</a></li>
@@ -1261,10 +1300,11 @@ function offerPlan(day) {
   try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); return true; } catch (e) { return false; }
 }
 let siteShown = false;
-const KEYED = "tb-key-connected", FIRST = "tb-first-offered";  // set by the account page after a key; led to the first rules
+const KEYED = "tb-key-connected", FIRST = "tb-first-offered";  // set by the account page after a key; led to the first question
 let keyed = false;
+const RECORDS = {running: "recording is on", starting: "recording is starting", waiting: "recording is starting"};
 function once(key) { try { const had = sessionStorage.getItem(key); sessionStorage.removeItem(key); return !!had; } catch (e) { return false; } }
-// the first rules come before the first plan (D140), once per tab like it; opened by hand they are on the Rules tab
+// the first question comes before the first session (D187), once per tab; opened by hand it is on the Rules tab
 function leadToRules(d) {
   if (siteShown || !d.own) return;
   keyed = once(KEYED);
@@ -1274,13 +1314,15 @@ function leadToRules(d) {
     sessionStorage.setItem(FIRST, "1");
   } catch (e) { return; }
   history.replaceState(null, "", "#rules");
-  rulesPage.lead("");
 }
 function renderSite(s) {
   state = s;
   const d = s.site;
   leadToRules(d);
-  if (keyed && location.hash === "#rules") rulesPage.lead(`Key connected, recording is ${d.worker === "running" ? "on" : "starting"}.`);
+  if (d.own) {  // said above the first question
+    const now = RECORDS[d.worker] || "the recorder is not running now";
+    rulesPage.lead(keyed ? `Key connected, ${now}.` : `${now[0].toUpperCase()}${now.slice(1)}.`);
+  }
   // the trader's own recording: the session tab of a day with no plan opens the plan first (D79)
   if (d.own && d.plan_first && ["", "#session"].includes(location.hash) && offerPlan(d.day)) {
     leaving = true;
@@ -1296,7 +1338,7 @@ function renderSite(s) {
     document.body.dataset.where = d.own ? "own" : "demo";
     if (d.own) {
       $("dayPlanOn").textContent = "Show the day plan first";
-      $("dayPlanOn").setAttribute("hint", "Until the day has a plan, a session or an entry, the session screen and this page open the plan first, once per browser tab.");
+      $("dayPlanOn").setAttribute("hint", "Until the day has a plan, a session or an entry, the session screen and this page open the plan first, once per browser tab. Until you set it yourself it follows your rules: on when they have a number or a reminder for the plan, from the day after your first choice.");
     }
     $("siteCard").hidden = false;
     $("replayBtn").hidden = !!d.own;
@@ -1406,7 +1448,7 @@ function dayTitle(title, name, weekday, day, env) {
 function drawToday(t, planFirst) {
   $("todayCard").hidden = !t;
   if (!t) { $("earlierCard").hidden = true; return; }
-  const key = JSON.stringify([t, planFirst, !!rulesPage.data() && rulesPage.count()]);
+  const choose = !!state.site.choose, key = JSON.stringify([t, planFirst, choose, !!rulesPage.data() && rulesPage.count()]);
   if ($("todayList").drawn === key) return;  // asked every 2 s: a link keeps the keyboard's place
   $("todayList").drawn = key;
   dayTitle($("todayTitle"), "Today", t.weekday, t.day, t.env);
@@ -1423,6 +1465,7 @@ function drawToday(t, planFirst) {
   else if (t.no_session_ms != null) line("Day plan", "No session today, noted at ", at(t.no_session_ms));
   else if (planFirst) line("Day plan", "Not set yet");  // its button is above
   else line("Day plan", "Not set yet · ", link("set it", "plan/"));
+  if (choose) line("Rules", "Not chosen yet · ", link("choose", "#rules"));
   const ss = t.session, where = (ss.markets || []).map(m => String(m).split(":").pop()).join(", ");
   if (ss.closed) line("Session", "Ended at ", at(ss.closed_ms));
   else if (ss.on) line("Session", "Started at ", at(ss.started_ms), where ? ` · ${where}` : " · no markets · ", where ? "" : link("pick them", "plan/"));
@@ -1581,9 +1624,8 @@ const rulesPage = TbRules.page($("rulesPage"), {
   load: () => fetch("api/rules", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).catch(() => null),
   preview: (body) => post("api/rules/preview", body),
   save: (body) => post("api/rules/save", body),
-  own: () => post("api/rules/own", {}),
   opened: (part) => { if (place()[0] === "rules") history.replaceState(null, "", `#rules/${part}`); },
-  started: (done) => {  // on to the day: its plan says once that the rules are on (D140)
+  started: (done) => {  // on to the session screen; the plan, opened from there, says once that the rules are on (D140)
     try { sessionStorage.setItem("tb-first-rules", JSON.stringify({...done, at: Date.now()})); } catch (e) { /* a plan without the line */ }
     location.assign("dashboard/");
   },

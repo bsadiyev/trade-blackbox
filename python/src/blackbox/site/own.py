@@ -25,7 +25,6 @@ from typing import Any
 from .. import __version__
 from ..alerts import first, parse
 from ..alerts.editor import (
-    current,
     dumps,
     form_data,
     lock_records,
@@ -40,6 +39,7 @@ from ..alerts.live import read_alert_rows
 from ..alerts.lock import traded
 from ..alerts.modes import Today, not_read, session_sign, today
 from ..alerts.params import SettingsError
+from ..alerts.plan import asked
 from ..dashboard import mute_body
 from ..days import trading_day, trading_day_start_ms
 from ..files import is_file, read_text
@@ -218,6 +218,7 @@ class Own:
             "own": True,
             "prices": self._day_so_far(view),
             "plan_first": self.plan_first(view),
+            "choose": self.choose(),
         }
 
     def _day_so_far(self, view: dict[str, Any]) -> dict[str, Any]:
@@ -258,17 +259,22 @@ class Own:
 
     # ---- the app page
 
-    def display(self) -> dict[str, bool]:
+    def _displayed(self) -> dict[str, Any]:
         try:
             saved = json.loads(read_text(self.folder / DISPLAY_FILE))
         except (OSError, ValueError):
-            saved = {}
-        saved = saved if isinstance(saved, dict) else {}
-        out = {}
-        for key in ("process_mode", "day_plan"):  # both on unless turned off
-            out[key] = saved[key] if isinstance(saved.get(key), bool) else True
-        out["hide_accounts"] = saved.get("hide_accounts") is True
-        return out
+            return {}
+        return saved if isinstance(saved, dict) else {}
+
+    def display(self) -> dict[str, bool]:
+        """`day_plan` goes by the rules until the trader sets the switch (D187)."""
+        saved = self._displayed()
+        plan = saved.get("day_plan")
+        return {
+            "process_mode": saved.get("process_mode") is not False,
+            "day_plan": plan if isinstance(plan, bool) else asked(self._rules()[0].rules),
+            "hide_accounts": saved.get("hide_accounts") is True,
+        }
 
     def set_display(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         names = {
@@ -287,11 +293,17 @@ class Own:
 
     def plan_first(self, view: dict[str, Any] | None = None) -> bool:
         """Whether the day plan is offered before the screens (D79): the setting is on and the
-        trading day has no plan, no "No session today", no session and no entry yet. `view`: the
-        worker's day view, for the entries; without it, the last one written, if of today."""
+        trading day has no plan, no "No session today", no session and no entry yet. Not on the day
+        of the first rules, whose numbers were just given, unless the trader turned it on (D187).
+        `view`: the worker's day view, for the entries; without it, the last one written, if of
+        today."""
         from ..alerts.plan import no_session_ms, plan_path, read_plans
 
         if not self.display()["day_plan"]:
+            return False
+        if self._displayed().get("day_plan") is not True and first.chosen_on(
+            self.folder, self._today()
+        ):
             return False
         day = self._today().isoformat()
         path = plan_path(self.folder, day)
@@ -383,6 +395,7 @@ class Own:
                 "worker": worker if found is not None or not key else "unknown",
                 "plan_first": key and self.plan_first(),
                 "first_rules": self.first_rules(),
+                "choose": self.choose(),
                 "today": self.today_state() if key else None,
                 "report_due": self.report_due(found) if key else None,
                 "key_info": self.key_info() if key else None,
@@ -455,7 +468,7 @@ class Own:
 
     def _rules(self):
         path = self.folder / RULES_FILE
-        settings, error = current(path)
+        settings, error = first.current(path)
         if error is not None:
             error = error.replace(str(path), RULES_FILE)
         return settings, error
@@ -467,16 +480,21 @@ class Own:
     def _choosing(self) -> Path | None:
         """The folder of the first rules while they can still be chosen (D140): with a key, and not
         while a choice waits for the worker."""
-        return self.folder if self.has_key() and not waits(self.inputs, "first_rules") else None
+        waiting = waits(self.inputs, "first_rules") or waits(self.inputs, "rules")
+        return self.folder if self.has_key() and not waiting else None
+
+    def choose(self) -> bool:
+        """Whether the first question waits for its answer (D187)."""
+        folder = self._choosing()
+        if folder is None:
+            return False
+        settings, error = self._rules()
+        return error is None and first.due(folder, settings)
 
     def first_rules(self) -> bool:
-        """Whether the home page leads to the first rules: before the first trade only, since a
-        trader in a trade is never kept waiting."""
-        folder = self._choosing()
-        settings, error = self._rules()
-        if folder is None or error is not None or not first.due(folder, settings):
-            return False
-        return not traded(self._log(self._today()))
+        """Whether the home page leads to it: before the first trade only, since a trader in a trade
+        is never kept waiting. After it the question waits as a card."""
+        return self.choose() and not traded(self._log(self._today()))
 
     def _today_view(self, wait: bool) -> dict[str, Any] | None:
         """The day view for a page that asks what the day has. Asking makes the worker write it, as
@@ -524,7 +542,7 @@ class Own:
             ),
             "defaults": form_data(parse({}, "defaults")),
             "file": RULES_FILE,
-            "exists": is_file(self.folder / RULES_FILE),
+            "exists": is_file(self.folder / RULES_FILE) and not first.offered(self.folder),
             "error": error,
             "day": day.isoformat(),
             "next_day": next_day.isoformat(),
@@ -535,6 +553,9 @@ class Own:
         }
 
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        choice = body.get("first") is True  # the first question, answered once (D187)
+        if save and choice and not self.choose():
+            return 409, {"ok": False, "chosen": True, "message": first.CHOSEN}
         day, next_day, log = self._rules_day()
         try:
             so_far = self._today_so_far()
@@ -554,16 +575,22 @@ class Own:
             return 200, answer
         text = dumps(new, date.today().isoformat())
         done = self._hand({"kind": "rules", "toml": text, "recv_ms": self._now_ms()})
-        if answers is not None:
+        if answers is not None or first.offered(self.folder):
+            answers = answers or {}
             self._hand({"kind": "first_rules", "answers": answers, "recv_ms": self._now_ms()})
         answer["applied"] = done
         answer["message"] = self._later(done, preview["saved"] or "Saved to your account.")
         return 200, answer
 
-    def rules_own(self) -> tuple[int, dict[str, Any]]:
-        """ "I'll set them myself": the first rules are not offered again (D140)."""
+    def rules_none(self) -> tuple[int, dict[str, Any]]:
+        """ "Just record": the first question answered with no rule (D187). It is written out, so
+        nothing turns a rule on later but the trader."""
+        if not self.choose():
+            return 409, {"ok": False, "chosen": True, "message": first.CHOSEN}
+        text = dumps(first.none(self._rules()[0]), date.today().isoformat())
+        done = self._hand({"kind": "rules", "toml": text, "recv_ms": self._now_ms()})
         self._hand({"kind": "first_rules", "answers": {}, "recv_ms": self._now_ms()})
-        return 200, {"ok": True, "message": ""}
+        return 200, {"ok": True, "applied": done, "message": self._later(done, "")}
 
     # ---- sounds (D134): no rules, so nothing is held or replayed
 

@@ -54,8 +54,8 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
    **Account & Security**.
 4. Paste the key and press **Connect the key**. The key is checked with the firm by one read request.
 5. The header shows **REC**: from now on every trade is recorded, day and night, also with the browser closed.
-6. With the first key **Your first rules** opens: see [Once: your rules](#once-your-rules). Then comes the plan of the
-   day: [A trading day, step by step](#a-trading-day-step-by-step). With a later key your rules are there already, and
+6. With the first key **Two ways to start** opens: see [Once: your rules](#once-your-rules). Then comes the session
+   screen: [A trading day, step by step](#a-trading-day-step-by-step). With a later key your rules are there already, and
    the plan of the day or **Overview** opens at once.
 
 If the recording stops for more than 5 minutes, you get an email, and another one when it is back; trades that closed or
@@ -98,12 +98,19 @@ All times are New York time. The trading day changes at midnight in New York, wh
 
 ### Once: your rules
 
-With a new account **Your first rules** comes first, on the website right after the key, in the program on the tab
-**Rules**. It asks for four numbers you know already, your usual risk, the most you want to lose in a day, the most trades
-and the length of a session, and three questions about your habits. A number left empty is no limit. "It happens" lets the
-rule warn you, "Rarely" makes it a quiet note. The list beside or under them shows what you start with. Press **Start with these
-rules**, or **I'll set them myself** to go through all of them. Later the same four numbers and three questions are in
-**Rules → Quick setup**.
+With a new account **Two ways to start** comes first, on the website right after the key, in the program on the tab
+**Rules**. Your trades are recorded meanwhile, and no rule is on until you answer.
+
+1. Choose how your rules hold: **Show me how I trade** is Flexible, **Hold me to what I set** is Steady. See
+   [Once: the mode](#once-the-mode). You can change it later.
+2. Give the numbers you know already: your usual risk, the most you want to lose in a day, the most trades and the length of
+   a session. Any of them can stay empty: then there is no such rule. Tick what else you want to be warned about.
+3. Press **Start with these rules**. If your day has passed one of the limits already, the page says so first, and the
+   button says **Save and end the day**.
+
+**Just record for now** is an answer too: everything is recorded and no rule is on. If you trade before you answer, nothing
+stops you: the question waits as a card on the session screen. Later the four numbers are in **Rules → Quick setup**, with
+three questions about your habits: "It happens" lets the rule warn you, "Rarely" makes it a quiet note.
 
 To set the rules one by one:
 
@@ -129,7 +136,7 @@ in both.
 - **Steady**: a stricter rule applies at once. A looser one waits until tomorrow, so a limit cannot be lifted in the middle
   of a bad session. While it waits, its rule shows the one that holds today: "from tomorrow, today: 5 trades".
 
-You start in Steady. Before your first trade every change applies at once in both. A change from Steady to Flexible waits
+You choose it with your first rules. Before your first trade every change applies at once in both. A change from Steady to Flexible waits
 until tomorrow, as a looser rule does; back to Steady applies at once. "At once" is right away on the website, and at the
 next **Start recording** in the program. "Tomorrow" begins at midnight in New York; the page says when that is by your own
 clock. **Plan**, the session screen and the Guide name your mode beside a small lock, open or closed.
@@ -178,6 +185,10 @@ in the program and, once a key is connected, on the website.
 5. Press **Start session**, in the program **Start recording**; the button is at the foot of every section. On the
    website prices are recorded from then on. Do it before the first entry, or that trade misses its first seconds. If
    you will not trade, press **No session today**; your answers under **State** are kept.
+
+With no daily limit and no usual risk in your rules there is nothing to confirm: on the website the plan then has only the
+state and the markets, and it does not open by itself. Nor does it on the day you chose your first rules. The switch
+**Show the day plan first** on **Overview**, in the program the one on **Session**, decides once you set it yourself.
 
 A plan holds for one trading day, which ends at midnight in New York; the page says when that is by your own clock. A plan
 saved in the evening may end the next morning, and the new day needs its own.

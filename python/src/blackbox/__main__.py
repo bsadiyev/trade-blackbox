@@ -753,6 +753,9 @@ def _worker(data_dir: Path, inputs_dir: Path | None = None) -> int:
     environ = {"FP_ENV": env, "FP_API_KEY": key, "FP_DATA_DIR": str(data_dir)}
     del line, given, key
     data_dir.mkdir(parents=True, exist_ok=True)
+    from .alerts import first
+
+    first.prepare(data_dir, int(time.time() * 1000))  # a new trader: no rule before the answer
     # the trader's own rules: `alerts.toml` in the folder, saved on the website (D75)
     return _record(
         [],

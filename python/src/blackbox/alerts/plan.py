@@ -140,6 +140,12 @@ def _in_force(ceiling: list[RuleSpec]) -> list[RuleSpec]:
     return [s for s in ceiling if s.settings.get("enabled", True)]
 
 
+def asked(rules: list[RuleSpec]) -> bool:
+    """Whether a day plan has something to agree on: a rule with a number that a plan can set, or
+    the reminder of the plan (D187). Without one the plan does not come first by itself."""
+    return any(s.template == "no_plan" or _plannable(s) for s in _in_force(rules))
+
+
 def check(
     ceiling: Iterable[RuleSpec],
     body: Any,
