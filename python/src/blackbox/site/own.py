@@ -402,7 +402,8 @@ class Own:
         name = day.isoformat()
         versions = read_plans(plan_path(self.folder, name))
         session = self._session()
-        rows = read_alert_rows(self.folder / f"alerts_{name}.jsonl") or []
+        lines = read_alert_rows(self.folder / f"alerts_{name}.jsonl")
+        ran, rows = lines is not None, lines or []
         presses = read_presses(press_path(self.folder, name)) or []
         env = self.key_env() or ""
         found = {r.get("env") for r in rows if r.get("type") == "alert"}
@@ -424,6 +425,7 @@ class Own:
             "plan_ms": versions[-1]["recv_ms"] if versions else None,
             "no_session_ms": no_session_ms(plan_path(self.folder, name)),
             "session": session,
+            "alerts_ran": ran,  # false: "None" would say that nothing was wrong
             **self._env_day(rows, presses, env),
             "others": [self._env_day(rows, presses, e) for e in others],
             "checkout_ms": saved["recv_ms"] if saved else None,
@@ -633,6 +635,7 @@ class Own:
                 "max": MAX_MARKETS,
             },
             "plan_first": self.plan_first(),  # the account page leads with "Plan today" (D79)
+            "now_ms": self._now_ms(),  # the trading day turns by this clock, not by the device's
         }
 
     def _marked(self, ceiling, day: date) -> dict[str, Any] | None:

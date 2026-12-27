@@ -704,7 +704,7 @@ async function load(was) {
   const shape = () => JSON.stringify([plan.rows.map((r) => [r.key, r.inputs.map((i) => i.id), r.fixed]), entered(), closed(), planned(), live(), locked()]);
   const before = plan && shape(), first = !plan;
   plan = next;
-  if (plan.now_ms) skew = plan.now_ms - Date.now();  // the website's demo runs on its own clock
+  if (plan.now_ms) skew = plan.now_ms - Date.now();  // the server's clock: this device's may be ahead, and the demo has its own
   base = offered();
   if (first) {
     draft = copy(base);
@@ -748,12 +748,12 @@ function firstRules() {
 
 if (PANE[location.hash.slice(1)]) at = location.hash.slice(1);
 addEventListener("hashchange", () => { const to = location.hash.slice(1); if (plan && PANE[to] && to !== at) go(to); });
-let turned = 0;  // the end of the day the page was read again for
+let turned = -Infinity;  // when the page was read again for the new trading day
 function tick() {
   const now = Date.now() + skew;
   $("clock").textContent = `${clock(now, NEW_YORK, "2-digit")} NY`;
-  if (!plan || demo() || busy || now < plan.next_start_ms || turned === plan.next_start_ms) return;
-  turned = plan.next_start_ms;  // a page left open goes on to the new trading day
+  if (!plan || demo() || busy || now < plan.next_start_ms || performance.now() - turned < 5000) return;
+  turned = performance.now();  // a page left open goes on to the new trading day; asked again until it has begun
   said = failed = "";
   load(base);
 }

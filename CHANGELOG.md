@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The pages keep up with the day and say what they do not know
+- Plan: a page left open over midnight in New York goes on to the new day by the server's clock, also when the clock of your
+  device is ahead, and asks again until the new day is there. It could stay on the plan of the day before.
+- The session screen opens also when the plan page does not load. The plan is still offered first, once per tab and day.
+- Overview: "Alerts: Did not run today" on a day without an alert file. It said "None". A new day has its alert file from
+  midnight on, also before its first alert.
+- Overview leads to the sign-in page when you are signed out, as the session screen does. With unsaved changes on the page it
+  stays and says so. It showed NO LINK.
+- Plan and Check-out: the lamp in the header asks for the state of the recording at once, not after 10 seconds, so it is true
+  also when the page itself did not load.
+- Sounds: a second press on "Listen" right after the first one stops the sound before it begins.
+- What the server sends is written into the session screen and the check-out as text in every place, numbers and levels too.
+
 ### 2026-12-27 — The preview cleans up after itself
 - `scripts/preview.py` deletes the temporary folders of earlier previews that were killed, once they are a day old. They
   stayed in the system's Temp folder for good.

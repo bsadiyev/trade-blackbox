@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from test_record import handshake, idle, rest_ok, run_record, stop
 from blackbox.alerts import parse, replay
 from blackbox.alerts.live import LiveAlerts, console_line, feed, read_alert_file, read_alert_rows
 from blackbox.alerts.sound import Sound, sound_of
-from blackbox.days import trading_day
+from blackbox.days import trading_day, trading_day_start_ms
 from blackbox.logfiles import log_file
 from blackbox.rawlog import RawLog, now_ms
 from blackbox.rebuild import _Builder, read_log, rebuild
@@ -442,3 +443,17 @@ def test_trades_carry_their_outcome_with_the_file_bands():
     file = {"feed": [], "outcome": wide, "trade_limit": None, "stop_within_sec": None}
     trades = day_view(recs, "2026-12-02", alerts=file)["trades"]
     assert [t["outcome"] for t in trades] == ["scratch", "scratch"]
+
+
+def test_a_quiet_day_after_midnight_has_its_alert_file(tmp_path):
+    """Without one every screen said that the alerts had not run, until the first alert came."""
+    night = trading_day_start_ms(trading_day(T0) + timedelta(days=1))
+    days = [trading_day(night - 1).isoformat(), trading_day(night).isoformat()]
+    clock = Clock(night - 20 * S)
+    live, _ = make(tmp_path, clock=clock)
+    live.catch_up(tmp_path / f"events_{days[0]}.jsonl", days[0])
+    run_live(live, clock, [arrived(heartbeat(night - T0 + t * S)) for t in range(-15, 30, 5)])
+    live.close()
+    for day in days:
+        rows = (tmp_path / f"alerts_{day}.jsonl").read_text("utf-8").splitlines()
+        assert [json.loads(r)["type"] for r in rows] == ["config"]

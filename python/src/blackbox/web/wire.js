@@ -43,7 +43,7 @@ const TbWire = (() => {
       }
       timer = setTimeout(ask, 10000);
     }
-    timer = setTimeout(ask, 10000);
+    ask();  // at once: the page itself may not load
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ask(); });
   }
 

@@ -60,7 +60,7 @@ const $ = document.getElementById, ASSETS = "/a/", embedded = null;
 const day = {day: "2026-12-02", sound: {page: true}};
 let view = null, received = 0, sounds = null, soundsAsked = false, answer = null, timers = [];
 const setTimeout = (work, ms) => timers.push([work, ms]);
-const keepMute = () => {}, planOffered = () => true, soundBar = () => {}, busy = () => {};
+const keepMute = () => {}, offerPlan = () => false, soundBar = () => {}, busy = () => {};
 const label = () => $("rec").querySelector(".rec-label");
 const render = () => { label().textContent = "REC"; };
 const fetch = async () => answer;
@@ -284,6 +284,109 @@ def test_the_sounds_are_asked_for_again_when_they_did_not_come():
     assert ran(SESSION + function("function sound(") + test) == [1, True, 1, 2]
 
 
+STORE = """
+const kept = {}, sessionStorage = {getItem: (k) => kept[k] ?? null,
+  setItem: (k, v) => { kept[k] = String(v); }, removeItem: (k) => { delete kept[k]; }};
+"""
+
+
+def test_a_plan_that_does_not_load_does_not_hold_the_session_screen():
+    """It sent the trader to the plan page at every look, for as long as the plan did not load."""
+    test = """
+    const out = [], first = (d) => answered(200, {...day, day: d, own: true, plan_first: true});
+    for (const d of ["2026-12-02", "2026-12-02", "2026-12-03"]) {
+      answer = first(d); location.went = null; await poll();
+      out.push(location.went);
+    }
+    return out;
+    """
+    start = SESSION.replace(", offerPlan = () => false", "")
+    start += "const clockAt = String, signal = () => {};\n" + STORE
+    body = BEHIND + function("function sound(") + function("function offerPlan(")
+    seen = ran(start + body + function("async function poll(") + test)
+    assert seen == ["../plan/", None, "../plan/"]
+
+
+@pytest.mark.parametrize("ahead", [-90, 0, 90])
+def test_a_plan_page_left_open_goes_on_to_the_new_day(ahead):
+    """`ahead`: the seconds this device's clock is ahead of the server's. The page asked once, a
+    moment too early, and stayed on the day before."""
+    test = """
+    const $ = document.getElementById;
+    const END = Date.UTC(2026, 11, 26, 5), NEW_YORK = "America/New_York";
+    let server = END - 3000, busy = false, said = "", failed = "", skew = 0, plan = null;
+    let base = null, asked = 0, down = true, steps = 0;
+    Date.now = () => server + AHEAD * 1000;
+    Object.defineProperty(globalThis, "performance", {value: {now: () => steps}});
+    const clock = () => "", demo = () => false;
+    const load = () => {  // what the page takes from an answer
+      asked++;
+      if (down && plan) return;
+      plan = {now_ms: server, next_start_ms: server < END ? END : END + 86400000};
+      took();
+    };
+    load();
+    asked = 0;
+    const early = [];
+    for (; steps < 20000; steps += 1000, server += 1000) {
+      if (steps === 10000) down = false;  // no answer for the first seconds of the new day
+      tick();
+      if (server < END) early.push(asked);
+    }
+    return [early, asked, plan.next_start_ms - END];
+    """.replace("AHEAD", str(ahead))
+    skew = piece("plan.html", "  if (plan.now_ms) skew", "  base = offered();")
+    body = f"const took = () => {{\n{skew}\n}};\n"
+    body += piece("plan.html", "let turned = ", "setInterval(tick, 1000);")
+    assert ran(body + test) == [[0, 0, 0], 3, 86400000]
+
+
+OVERVIEW = """
+const $ = document.getElementById, day = [];
+const el = (tag, cls, text) => { const e = new El(tag); e.className = cls;
+  if (text) e.append(text); return e; };
+const NY_HM = {format: () => "10:00"}, dayTitle = () => {}, drawLevels = () => [];
+let count = 14;
+const rulesPage = {data: () => ({}), count: () => count};
+"""
+
+
+def test_the_overview_says_none_only_of_alerts_that_ran():
+    test = """
+    const out = [], t = {session: {}, levels: {}, alerts: 0};
+    for (const [ran, n] of [[true, 14], [false, 14], [false, 0]]) {
+      count = n;
+      drawToday({...t, alerts_ran: ran}, false);
+      const kids = $("todayList").children, at = kids.findIndex((x) => x.textContent === "Alerts");
+      out.push(at < 0 ? null : kids[at + 1].textContent);
+    }
+    return out;
+    """
+    body = piece("app.html", "function drawToday(", '$("replayBtn")')
+    assert ran(OVERVIEW + body + test) == ["None", "Did not run today", None]
+
+
+def test_the_overview_leads_to_the_sign_in_and_keeps_what_was_typed():
+    test = """
+    globalThis.fetch = async () => answered(401, {error: "Sign in first."});
+    const out = [];
+    for (const typed of [true, false]) {
+      rules = typed; await refresh();
+      out.push([location.went ?? null, $("recText").textContent, loaded]);
+    }
+    return [out, $("recInfo").textContent];
+    """
+    start = """
+    const $ = document.getElementById, TbWire = {LOST: "NO LINK"};
+    let rules = false, loaded = false, leaving = false, reportsShown = true;
+    const rulesDirty = () => rules, notifyDirty = () => false, runTape = () => {};
+    """
+    body = piece("app.html", "function noAnswer(", "async function saveBlock(")
+    out, said = ran(start + body + test)
+    assert out == [[None, "NO LINK", True], ["/signin", "NO LINK", False]]
+    assert said.startswith("You are signed out.")
+
+
 # ---- the website's Settings
 
 SITE = """
@@ -431,6 +534,25 @@ def test_the_lamp_of_the_settings_stays_true():
     ]
 
 
+def test_the_settings_ask_again_while_the_key_is_not_known():
+    """The first answer did not come: the page asks by itself, and not in a hidden tab."""
+    test = """
+    keys[0].come(answered(502, "<html>", "text/html")); await wait(20);
+    const out = [keys.length];
+    document.hidden = true; every(); await wait(5); out.push(keys.length);
+    document.hidden = false; every(); await wait(5); out.push(keys.length);
+    keys.at(-1).come(state(false).key === null ? answered(200, state(false)) : null);
+    await wait(20);
+    every(); await wait(5);
+    return [...out, keys.length, $("keyFail").hidden, $("keyForm").hidden];
+    """
+    clock = (
+        "let every = null; const setInterval = (work, ms) => { if (ms === 10000) every = work; };\n"
+    )
+    got = ran(test, clock + KEY, (WEB / "site/site.js").read_text("utf-8"))
+    assert got == [1, 1, 2, 2, True, False]  # without a key there is nothing more to ask
+
+
 # ---- what the pages ask their server (D170)
 
 
@@ -462,7 +584,9 @@ def test_the_lamp_of_a_page_is_asked_again():
     const rec = new El(), seen = () => [rec.querySelector(".rec-label").textContent,
       rec.classList.contains("is-off")];
     const out = [];
-    TbWire.lamp(rec, "../api/state");
+    globalThis.fetch = async () => answered(502, "<html>");
+    TbWire.lamp(rec, "../api/state"); await wait(5);
+    out.push(seen());  // at once: the page itself may not have loaded
     for (const a of [answered(200, {recording: {state: "recording"}}), answered(200,
       {recording: {state: "idle"}}),
       answered(401, {error: "x"}), null]) {
@@ -475,6 +599,7 @@ def test_the_lamp_of_a_page_is_asked_again():
     clock = "const timers = []; const clearTimeout = () => {};\n"
     script = WIRE.replace("setTimeout(ask, 10000)", "timers.push(ask)")
     assert ran(test, clock, script) == [
+        ["NO LINK", True],
         ["REC", False],
         ["OFF", True],
         ["NO LINK", True],
@@ -607,6 +732,20 @@ def test_a_repeat_keeps_its_gap_without_a_worker_and_mute_holds_while_a_file_loa
     return started;
     """
     assert ran(test, PLAYER, sounds) == 0
+
+
+def test_a_sound_plays_again_after_another_was_stopped():
+    test = """
+    const out = [], load = later();
+    globalThis.fetch = () => load;
+    const cut = TbSounds.listen("pause", 50); TbSounds.hush(); load.come(file); await cut;
+    out.push(started);
+    globalThis.fetch = async () => file;
+    await TbSounds.listen("pause", 50); out.push(started);
+    TbSounds.hush(); await TbSounds.listen("info", 50); out.push(started);
+    return out;
+    """
+    assert ran(test, PLAYER, (WEB / "sounds.js").read_text("utf-8")) == [0, 1, 2]
 
 
 def test_an_alert_sounds_after_the_recorders_clock_was_set_back():
