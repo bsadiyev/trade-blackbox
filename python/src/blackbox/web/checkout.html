@@ -105,6 +105,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+// the R and the times of a day's result, as in the card "Today" (D193)
+const dayNumbers = html => html.replace(/[+−]?\d[\d.]*\sR\b|×\d[\d.]*/g, x => `<b>${x}</b>`);
 const NY = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/New_York"});
 const clockAt = ms => ms == null ? "--:--:--" : NY.format(new Date(ms));
 const ANCHORS = [[0, "None."], [2, "Brief annoyance, gone in a minute."], [4, "Noticeable; came back a few times."],
@@ -180,7 +182,7 @@ function dayFacts(f) {
     // more than a few accounts in one line, each of them on a press (D149)
     + (!sum ? "" : `<div class="tb-sum"><div class="c">${sum.counts.map(x => `<span><b>${esc(x.n)}</b> ${esc(x.text)}</span>`).join(" · ")}</div><div class="s">${
       sum.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>${unfold(f, open, several.length)}`)
-    + (!several.length || (sum && !open) ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>${sum && several.length > 20 ? unfold(f, open, several.length, " data-end") : ""}`);
+    + (!several.length || (sum && !open) ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${dayNumbers(esc(x.note))}</span>`).join("")}</div>${sum && several.length > 20 ? unfold(f, open, several.length, " data-end") : ""}`);
   return `${note}${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + result + "</div>";
 }
 

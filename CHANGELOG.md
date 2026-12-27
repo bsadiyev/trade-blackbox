@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — The plan and the day's result are easier to read
+- Session screen: a value of the plan, such as "2 min after 2 losses", is in one typeface, so its spaces are equal and a
+  number stays with its unit. The trader's numbers stay blue, the words between them are quiet (D193).
+- "Day result" is set the same way: quiet words, bright numbers, also as the large line and in the lines of several
+  accounts, there and in the check-out. In the large line the sum has the size of the line; it was small.
+
 ### 2026-12-28 — A stop order that can still open a trade is named too
 - An entry stop is named wherever a waiting limit order is (D191): "BTC buy stop at 50 380.84 can still fill." It stands in
   "End the day now?", on an ended day, during a pause and in the Telegram message, and one placed then is a "Reminder". It is
