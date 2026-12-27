@@ -1076,9 +1076,20 @@ $("hideAccounts").addEventListener("change", async (e) => {
   say($("recMsg"), r.ok, r.message);
 });
 
+// "Recording your account" would stand here as if it were known
+function noAnswer(text) {
+  $("rec").classList.add("is-off");
+  $("recText").textContent = TbWire.LOST;
+  $("recInfo").textContent = text;
+}
 async function refresh() {
   try {
     const r = await fetch("api/state", {cache: "no-store"});
+    if (r.status === 401) {  // signed out: as on a reload, but what was typed here is not thrown away
+      if (!rulesDirty() && !notifyDirty()) { leaving = true; location.assign("/signin"); return; }
+      noAnswer("You are signed out. Sign in again in another tab: what you changed here stays.");
+      return;
+    }
     if (r.status === 403) { document.body.textContent = "Open the page with the link in the program window."; return; }
     if (r.status === 429 || r.status === 503) {  // the website's demo cannot start now
       $("recText").textContent = "DEMO";
@@ -1087,10 +1098,7 @@ async function refresh() {
     }
     render(await r.json());
   } catch (e) {
-    $("rec").classList.add("is-off");
-    $("recText").textContent = TbWire.LOST;
-    // "Recording your account" would stand here as if it were known
-    $("recInfo").textContent = "No connection: this page may be out of date. It tries again by itself.";
+    noAnswer("No connection: this page may be out of date. It tries again by itself.");
   } finally {
     loaded = !leaving;  // on its way to the plan the page shows nothing of its own
     runTape();
@@ -1248,7 +1256,10 @@ $("startBtn").addEventListener("click", async () => {
 // what belongs to a PC (start and stop, the key, Telegram, the folders) is hidden, the Settings tab points to
 // the account. `s.site` comes only from the website.
 // the day plan is offered once per tab and trading day (D79): the plan page marks it as offered
-function planOffered(day) { try { return sessionStorage.getItem(`tb-plan-offered-${day}`) === "1"; } catch (e) { return true; } }
+function offerPlan(day) {
+  const key = `tb-plan-offered-${day}`;
+  try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); return true; } catch (e) { return false; }
+}
 let siteShown = false;
 const KEYED = "tb-key-connected", FIRST = "tb-first-offered";  // set by the account page after a key; led to the first rules
 let keyed = false;
@@ -1271,7 +1282,7 @@ function renderSite(s) {
   leadToRules(d);
   if (keyed && location.hash === "#rules") rulesPage.lead(`Key connected, recording is ${d.worker === "running" ? "on" : "starting"}.`);
   // the trader's own recording: the session tab of a day with no plan opens the plan first (D79)
-  if (d.own && d.plan_first && !planOffered(d.day) && ["", "#session"].includes(location.hash)) {
+  if (d.own && d.plan_first && ["", "#session"].includes(location.hash) && offerPlan(d.day)) {
     leaving = true;
     location.replace("plan/");
     return;
@@ -1419,7 +1430,7 @@ function drawToday(t, planFirst) {
   else line("Session", "Not started · ", link("start it with a plan", "plan/"));
   const found = drawLevels(t.levels);
   if (found.length) line("Alerts", ...found, el("span", "dot", " · "), link(t.alerts === 1 ? "see it" : "see\u00a0all", "dashboard/"));
-  else if (rulesPage.data() && rulesPage.count()) line("Alerts", "None");  // with no rule on it would read as praise (D161)
+  else if (rulesPage.data() && rulesPage.count()) line("Alerts", t.alerts_ran ? "None" : "Did not run today");  // with no rule on it would read as praise (D161)
   const others = t.others || [];  // the other environment of the day, when both keys were used (D117)
   for (const o of others) {
     const count = drawLevels(o.levels);

@@ -472,9 +472,15 @@ class LiveAlerts:
         self._new_day(day)
 
     def _new_day(self, day: str) -> None:
-        """New York midnight while recording: take the trader's settings for the new day. The
-        lock holds within a day (D38), so a looser rule applies from here."""
+        """New York midnight while recording. The new day has its alert file from here on: a day
+        without one is a day the alerts did not run, on every screen."""
         self.day = day
+        self._take_settings(day)
+        self._file(day)
+
+    def _take_settings(self, day: str) -> None:
+        """The trader's settings for the new day. The lock holds within a day (D38), so a looser
+        rule applies from here."""
         try:
             found = self.day_settings(day) if self.day_settings is not None else None
         except Exception as exc:  # the rules go on as they are

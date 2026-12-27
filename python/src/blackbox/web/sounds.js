@@ -352,7 +352,9 @@ const TbSounds = (() => {
   // "Listen" on the website: the page plays it itself
   const FILE_OF = {no_stop: "pause", stop_moved: "violation"};
   async function listen(kind, volume) {
+    const mine = asked;
     await context().resume();
+    if (mine !== asked) return;  // stopped before it began
     const ms = await play(FILE_OF[kind] || kind, volume);
     await new Promise((done) => setTimeout(done, ms));
   }
