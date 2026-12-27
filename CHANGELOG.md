@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — A pause holds on every account at every level
+- "Entry on another account" sees a pause at every level but the quiet note (D178). While a red pause, or a red break on
+  schedule, ran on one account, an entry on another one was not reported.
+- A pause with the level `limit`, which only a file edited by hand can have, holds until its countdown ends. An entry on
+  another account was reported until the end of the day.
+- When two pauses run on one account at once, an entry is told once, by the one that ends later, at every level.
+
 ### 2026-12-27 — A note about the firm's daily loss limit after midnight
 - The firm counts its daily loss limit anew from the equity at midnight in New York, with open positions in it. When you hold
   one over midnight, a quiet note says so for each account: "New trading day, position still open. Room to the firm's daily

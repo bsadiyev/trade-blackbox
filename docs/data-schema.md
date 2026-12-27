@@ -318,7 +318,7 @@ over); `info` for `no_stop_short`. Stage 7b (D37, D40): `pause` for `size_vs_bas
 | `tilt_burst` | `tilt_burst` | `entries` entries or a loss of `loss_r` R within `window_min` (once per burst) |
 | `same_side_chain` | `same_side_chain` | the `reentries`-th re-entry after a loss on the same symbol and side, each at a worse price, each within `window_min` of the previous exit |
 | `warmup` | `warmup` | entry within `minutes` of the session start: the first fill (not the first entry itself) or a fixed `start` |
-| `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown) or reached a `limit` today |
+| `cross_account` | `cross_account` | entry while another account is in a pause (a running countdown, at every level but `info`, D178) or reached a `limit` today |
 | `risk_zone` | `risk_zone` | the account's closed result for the day reached `threshold` USD, the trader's good-day mark (once a day; off by default) |
 | `scheduled_break` | `scheduled_break` | `after_min` after the session start (the first fill or a fixed `start`): a break of `minutes` begins, with a countdown, held until "I'm back" (once a day, counted across New York midnight like the deadline, D93; off by default) |
 | `entry_in_break` | `scheduled_break` | entry during the break's countdown |
@@ -339,8 +339,8 @@ was open then, `stop_late` only later entries.
 The codes `add_…` of a limit come once per order. The rest of an order that began before the limit, the entry order
 included, is not reported.
 
-One day context across accounts (D37): every `limit` alert and every `pause` alert with a countdown
-(`loss_streak`, `risk_pause`) is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
+One day context across accounts (D37): every alert with a countdown (`loss_streak`, `risk_pause`,
+`scheduled_break`) but a quiet note, whatever its level (D178), and every other `limit` alert is noted per trading day for all accounts; `cross_account` reads it. Every other piece of rule
 state stays per account. `data` of the 7b alerts: `size_vs_base` — `risk_usd`, `base_usd`, `ratio`, `at_entry`
 (false: above it only later, by a late stop, an add or a moved stop), `day_net_usd`, `below_peak_usd`; `peak_giveback` — `unit`, `peak`,
 `result`, `giveback_pct`; `tilt_burst` — `kind` (`entries` or `loss_r`), `entries`, `loss_r`, `window_min`;

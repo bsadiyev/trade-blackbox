@@ -241,6 +241,8 @@ def test_warmup_from_a_fixed_time():
 
 # --------------------------------------------------------------------------- cross_account
 
+PAUSED = ("cross_account", "entry_in_countdown")
+
 
 def test_entry_on_another_account_during_a_pause():
     first = [*loss(0, "a"), *loss(30 * S, "b")]  # account 1: streak of 2 at 35 s, pause 120 s
@@ -252,6 +254,49 @@ def test_entry_on_another_account_during_a_pause():
     late = on_account(long_trade(200 * S, "c", 5 * S), "acc_2")  # the pause is over
     alerts = run(sorted([*first, *late], key=lambda r: r["frame"]["time"]))
     assert only(alerts, "cross_account") == []
+
+
+@pytest.mark.parametrize("level", ["info", "pause", "violation", "limit"])
+def test_a_pause_holds_on_every_account_at_every_level_but_the_quiet_note(level):
+    """The level says how loud a pause is, not how long it holds or where (D178)."""
+    streak = {"loss_streak": {"severity": level}}
+    first = [*loss(0, "a"), *loss(30 * S, "b")]  # account 1: the pause runs from 35 s to 155 s
+
+    def told(start, account, rules=streak):
+        other = on_account(long_trade(start, "c", 5 * S), account)
+        alerts = run(sorted([*first, *other], key=lambda r: r["frame"]["time"]), rules)
+        return [(a.code, a.severity) for a in alerts if a.code in PAUSED and a.trade_no == 3]
+
+    loud = level != "info"
+    assert told(60 * S, "acc_2") == ([("cross_account", "violation")] if loud else [])
+    assert told(200 * S, "acc_2") == []  # the pause is over, and the day is not
+    assert told(60 * S, "acc_1") == [("entry_in_countdown", "violation" if loud else "info")]
+
+
+@pytest.mark.parametrize("level", ["info", "pause", "violation"])
+def test_a_scheduled_break_holds_on_every_account_at_every_level_but_the_quiet_note(level):
+    rest = {"scheduled_break": {"enabled": True, "after_min": 1, "minutes": 5, "severity": level}}
+
+    def told(start):
+        other = on_account(long_trade(start, "c", 5 * S), "acc_2")
+        records = [*win(0, "a"), heartbeat(61 * S), *other]
+        alerts = run(sorted(records, key=lambda r: r["frame"]["time"]), rest)
+        return [a.data["state"] for a in only(alerts, "cross_account")]
+
+    assert told(120 * S) == ([] if level == "info" else ["pause"])
+    assert told(400 * S) == []
+
+
+def test_of_a_red_pause_and_a_longer_pause_after_a_large_risk_one_tells_the_entry():
+    rules = {
+        "loss_streak": {"severity": "violation"},
+        "size_vs_base": {"base_usd": 0.5, "k": 1, "pause_sec": 300},
+    }
+    first = [*stopped(loss(0, "a"), 0, "a"), *stopped(loss(30 * S, "b"), 30 * S, "b")]
+    alerts = run([*first, *long_trade(60 * S, "c", 5 * S)], rules)
+    assert only(alerts, "size_vs_base")  # the pause after a large risk did begin
+    told = [a.rule for a in coded(alerts, "entry_in_countdown") if a.trade_no == 3]
+    assert told == ["size_vs_base"]
 
 
 def test_entry_on_another_account_after_a_limit():
