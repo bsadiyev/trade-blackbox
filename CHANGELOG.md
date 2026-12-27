@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The preview cleans up after itself
+- `scripts/preview.py` deletes the temporary folders of earlier previews that were killed, once they are a day old. They
+  stayed in the system's Temp folder for good.
+
 ### 2026-12-27 — Two modes in place of the switch "Settings lock"
 - Rules: a new first section, Mode, with two equal cards (D179). In Flexible a stricter and a looser rule apply at once. In
   Steady a looser rule waits until tomorrow. Whoever had the lock on is in Steady, whoever had it off in Flexible; no rule and

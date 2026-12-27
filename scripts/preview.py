@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import re
 import secrets
+import shutil
 import tempfile
 import threading
 import time
@@ -62,6 +64,8 @@ LOGS = [
     ROOT / "python" / "tests" / "fixtures" / "btc_2026-12-19.jsonl.gz",
 ]
 MARKETS = ROOT / "python" / "tests" / "fixtures" / "market_stats_2026-12-24.jsonl.gz"
+PREFIX = "blackbox-preview-"  # of the temporary folder a preview works in
+OLD_SEC = 24 * 3600
 EMAIL = "preview@example.test"
 MY_START_SEC = 330  # the recording under /my/ begins here in its day: trades and a pause
 
@@ -267,6 +271,15 @@ def build(
     return app, worker
 
 
+def clear_old(root: Path) -> None:
+    """Delete the folders of previews that were killed: they had no chance to do it themselves. Only
+    those a day old, since another preview may be running."""
+    for path in root.glob(f"{PREFIX}*"):
+        with contextlib.suppress(OSError):  # another preview deletes it just now
+            if time.time() - path.stat().st_mtime > OLD_SEC:
+                shutil.rmtree(path, ignore_errors=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="The website on recorded data.")
     parser.add_argument("--port", type=int, default=8770)
@@ -276,7 +289,8 @@ def main() -> None:
     parser.add_argument("--new", action="store_true", help="a trader without rules and trades")
     args = parser.parse_args()
     start = args.my_start or (1 if args.new else MY_START_SEC)
-    with tempfile.TemporaryDirectory(prefix="blackbox-preview-", ignore_cleanup_errors=True) as tmp:
+    clear_old(Path(tempfile.gettempdir()))
+    with tempfile.TemporaryDirectory(prefix=PREFIX, ignore_cleanup_errors=True) as tmp:
         url = f"http://127.0.0.1:{args.port}"
         app, worker = build(Path(tmp), url, [*LOGS, *args.log], args.my_day, start, args.new)
         worker.start()
