@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — Nothing stays in the Temp folder
+- `scripts/preview.py` closes its files when it stops, so its temporary folder is deleted at once. The folder is named by
+  the port: what a killed preview left is deleted by the next one, not a day later. A folder that cannot be deleted is named.
+- The folders of passed tests are deleted when the tests end.
+
 ### 2026-12-27 — The pages keep up with the day and say what they do not know
 - Plan: a page left open over midnight in New York goes on to the new day by the server's clock, also when the clock of your
   device is ahead, and asks again until the new day is there. It could stay on the plan of the day before.

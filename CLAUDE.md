@@ -35,6 +35,9 @@ principles and words every screen and text follows.
 - The docs the change touches are updated in the same PR. A choice between alternatives, and every new dependency,
   gets a row in `docs/decisions.md`; prefer the standard library. Changed dependencies: run `python scripts/lock.py`.
 - A change on a screen was looked at in a browser (the `verify` skill).
+- Temporary browser profiles and test folders are deleted right after use, also after an error and also in the scratchpad:
+  `tmp_path` in tests, `TemporaryDirectory` or `try/finally` in scripts. The browser and its child processes are closed
+  first, and a folder that cannot be deleted is reported.
 - A Quantower module gets a new version header, with today's date, only when its code changes.
 
 ## Facts over guesses

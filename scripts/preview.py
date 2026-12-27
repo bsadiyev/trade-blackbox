@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
+import os
 import re
 import secrets
 import shutil
+import signal
+import socket
+import sys
 import tempfile
 import threading
 import time
@@ -64,7 +67,7 @@ LOGS = [
     ROOT / "python" / "tests" / "fixtures" / "btc_2026-12-19.jsonl.gz",
 ]
 MARKETS = ROOT / "python" / "tests" / "fixtures" / "market_stats_2026-12-24.jsonl.gz"
-PREFIX = "blackbox-preview-"  # of the temporary folder a preview works in
+PREFIX = "blackbox-preview-"  # and the port: the temporary folder a preview works in
 OLD_SEC = 24 * 3600
 EMAIL = "preview@example.test"
 MY_START_SEC = 330  # the recording under /my/ begins here in its day: trades and a pause
@@ -128,6 +131,7 @@ class Worker(threading.Thread):
     def __init__(self, day: Day, folder: Path, inputs: Path, start_sec: int, new: bool) -> None:
         super().__init__(daemon=True)
         self.folder, self.inputs = folder, inputs
+        self.over = threading.Event()
         by = int(time.time() * 1000) - day.start_ms - start_sec * 1000
         self.records = [moved(r, by) for r in day.records if r["recv_ms"] < day.end_ms]
         self.next = 0
@@ -169,12 +173,19 @@ class Worker(threading.Thread):
                 reload_rules=self.rules,
                 sound=self.alerts.sound,
             )
-            while True:
+            while not self.over.is_set():
                 self.write()
                 await screens.step()
                 await asyncio.sleep(0.5)
 
         asyncio.run(loop())
+
+    def finish(self) -> None:
+        """Stop and close the files, so that the folder can be deleted."""
+        self.over.set()
+        self.join(10)
+        self.alerts.close()
+        self.writer.close()
 
 
 def market_list(folder: Path, now: int) -> None:
@@ -271,13 +282,52 @@ def build(
     return app, worker
 
 
+def remove(folder: Path) -> bool:
+    """Delete a folder. Files may stay busy for a moment after a stop, so it is tried for five
+    seconds; one that stays is named."""
+    error: OSError | None = None
+    for _ in range(20):
+        if not folder.exists():
+            return True
+        try:
+            shutil.rmtree(folder)
+        except OSError as exc:
+            error = exc
+            time.sleep(0.25)
+    if not folder.exists():
+        return True
+    print(f"{folder} was not deleted: {error}", file=sys.stderr, flush=True)
+    return False
+
+
+def hold(port: int) -> socket.socket:
+    """The port of this preview, taken before anything else: its folder is named by it."""
+    sock = socket.socket()
+    if os.name != "nt":  # there it would let two programs take one port
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind(("127.0.0.1", port))
+        sock.listen()
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
 def clear_old(root: Path) -> None:
-    """Delete the folders of previews that were killed: they had no chance to do it themselves. Only
-    those a day old, since another preview may be running."""
-    for path in root.glob(f"{PREFIX}*"):
-        with contextlib.suppress(OSError):  # another preview deletes it just now
-            if time.time() - path.stat().st_mtime > OLD_SEC:
-                shutil.rmtree(path, ignore_errors=True)
+    """Delete the folders of previews that were killed: they had no chance to do it themselves. A
+    folder is named by the port, so it is left over when nobody holds that port."""
+    for folder in root.glob(f"{PREFIX}*"):
+        port = folder.name.removeprefix(PREFIX)
+        try:
+            left = time.time() - folder.stat().st_mtime > OLD_SEC
+            if not left and port.isdecimal() and 0 < int(port) < 65536:
+                hold(int(port)).close()
+                left = True
+        except OSError:  # that preview runs, or another one deletes the folder just now
+            continue
+        if left:
+            remove(folder)
 
 
 def main() -> None:
@@ -289,13 +339,32 @@ def main() -> None:
     parser.add_argument("--new", action="store_true", help="a trader without rules and trades")
     args = parser.parse_args()
     start = args.my_start or (1 if args.new else MY_START_SEC)
-    clear_old(Path(tempfile.gettempdir()))
-    with tempfile.TemporaryDirectory(prefix=PREFIX, ignore_cleanup_errors=True) as tmp:
+    # without a handler of our own these end the program at once, and its folder stays
+    for name in ("SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: sys.exit(0))
+    root = Path(tempfile.gettempdir())
+    clear_old(root)
+    try:
+        sock = hold(args.port)
+    except OSError as exc:
+        raise SystemExit(f"port {args.port} cannot be used, take another --port: {exc}") from None
+    home = root / f"{PREFIX}{args.port}"
+    try:
+        home.mkdir()
         url = f"http://127.0.0.1:{args.port}"
-        app, worker = build(Path(tmp), url, [*LOGS, *args.log], args.my_day, start, args.new)
-        worker.start()
-        print(f"{url}/preview", flush=True)
-        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+        app, worker = build(home, url, [*LOGS, *args.log], args.my_day, start, args.new)
+        try:
+            worker.start()
+            print(f"{url}/preview", flush=True)
+            uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[sock])
+        finally:
+            worker.finish()
+            app.state.site.demos.close()
+            app.state.site.accounts.store.close()
+    finally:
+        remove(home)
+        sock.close()
 
 
 if __name__ == "__main__":
