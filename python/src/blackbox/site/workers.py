@@ -120,8 +120,12 @@ async def _read_fd(fd: int, output: Status) -> tuple[asyncio.Task, Any]:
     """Read a worker's output from a pipe this process owns: it can be handed over by `exec`."""
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
-    pipe = os.fdopen(fd, "rb", buffering=0)
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), pipe)
+    pipe = os.fdopen(fd, "rb", buffering=0)  # from here on only `pipe` closes the descriptor
+    try:
+        await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), pipe)
+    except BaseException:
+        pipe.close()
+        raise
     return asyncio.create_task(_reader(reader, output)), pipe
 
 
@@ -271,24 +275,26 @@ class LocalLauncher:
             if own_pipe:
                 os.close(write_fd)
         assert proc.stdin is not None
+        unread = own_pipe  # `read_fd` is still this function's to close
         try:
-            proc.stdin.write(worker_input(env, key, place))
-            await proc.stdin.drain()
-        except (BrokenPipeError, ConnectionResetError):
-            pass  # it ended at once; its exit code tells why
-        finally:
-            proc.stdin.close()
-        if own_pipe:
             try:
+                proc.stdin.write(worker_input(env, key, place))
+                await proc.stdin.drain()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # it ended at once; its exit code tells why
+            finally:
+                proc.stdin.close()
+            if own_pipe:
+                unread = False
                 reader, pipe = await _read_fd(read_fd, output)
-            except BaseException:  # nobody would read or stop it
-                with contextlib.suppress(OSError):
-                    os.close(read_fd)
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
-                await proc.wait()
-                raise
-            return _Process(proc, reader, pipe)
+                return _Process(proc, reader, pipe)
+        except BaseException:  # also when stopped during the start: nobody would read or stop it
+            if unread:
+                os.close(read_fd)
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
+            raise
         assert proc.stdout is not None
         return _Process(proc, asyncio.create_task(_reader(proc.stdout, output)))
 
@@ -361,6 +367,7 @@ class Workers:
         self.urgent = False  # moved at once, whatever their positions
         # what a change of a trader's key or worker waits for: the supervisor's lock of the trader
         self.lock_of: Callable[[int], Any] = lambda _user_id: contextlib.nullcontext()
+        self.has_key: Callable[[int], bool] = lambda _user_id: True  # the supervisor's `has`
 
     def __repr__(self) -> str:
         return f"Workers(traders_dir={str(self.traders_dir)!r}, running={self.running()})"
@@ -400,11 +407,14 @@ class Workers:
     # ---- starting and stopping
 
     async def start_all(self, user_ids: list[int]) -> None:
-        """Every stored key at the start of the supervisor, a pause between them."""
+        """Every stored key at the start of the supervisor, a pause between them. A key may be
+        removed before its turn: each one waits for a change under way and is looked at again."""
         for n, user_id in enumerate(sorted(user_ids)):
             if n:
                 await self.sleep(self.start_gap_s)
-            self.start(user_id)
+            async with self.lock_of(user_id):
+                if self.has_key(user_id):
+                    self.start(user_id)
 
     def start(self, user_id: int) -> None:
         w = self.workers.get(user_id)

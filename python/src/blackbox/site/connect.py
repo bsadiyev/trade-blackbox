@@ -70,6 +70,7 @@ class KeyService:
             if root is not None:
                 guard(root, lambda text: status(f"site: {text}"))
         self.disk = disk
+        self.status = status
         self._changing: set[int] = set()  # traders whose key is being connected or removed now
         self._change_lock = threading.Lock()
 
@@ -263,6 +264,8 @@ class KeyService:
         sealed = base64.b64encode(seal(self.public, s.user_id, env, key)).decode("ascii")
         mask = masked(key)
         del key, text
+        with self.store.tx() as db:  # should this website end before both sides agree (D190)
+            db.execute("INSERT OR REPLACE INTO key_changes VALUES (?, ?)", (s.user_id, now))
         try:
             answer = self.supervisor.ask(
                 {"op": "put", "uid": s.user_id, "env": env, "sealed": sealed}
@@ -272,6 +275,7 @@ class KeyService:
             self._forget(s.user_id)
             raise AccountError(DOWN, 503) from None
         if not answer.get("ok"):
+            self._agreed(s.user_id)  # the supervisor has taken nothing
             reason = answer.get("reason")
             if reason == FULL:
                 raise self._join(s)
@@ -310,7 +314,12 @@ class KeyService:
                 "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
                 (s.user_id, env, mask, self.accounts.now()),
             )
+            db.execute("DELETE FROM key_changes WHERE user_id = ?", (s.user_id,))
         return True
+
+    def _agreed(self, user_id: int) -> None:
+        with self.store.tx() as db:
+            db.execute("DELETE FROM key_changes WHERE user_id = ?", (user_id,))
 
     def _give_back(self, s: Session, env: str, mask: str) -> AccountError:
         """A live key that came without the second step leaves the supervisor again; the error to
@@ -323,12 +332,30 @@ class KeyService:
         return AccountError(f"{off} Disconnect the key, or turn the second step on again.", 409)
 
     def _forget(self, user_id: int) -> bool:
-        """Ask the supervisor to drop a key it should not have; False when it does not answer."""
+        """Ask the supervisor to drop a key it should not have; False when it does not answer:
+        `take_back` asks again."""
         assert self.supervisor is not None
         try:
-            return bool(self.supervisor.ask({"op": "drop", "uid": user_id}).get("ok"))
+            done = bool(self.supervisor.ask({"op": "drop", "uid": user_id}).get("ok"))
         except SupervisorDown:
             return False
+        if done:
+            self._agreed(user_id)
+        return done
+
+    def take_back(self) -> None:
+        """Drop the keys whose connecting did not come to an end: the supervisor may have taken one
+        that the website knows nothing of (D190). Asked again until the supervisor confirms."""
+        for row in self.store.all("SELECT user_id FROM key_changes ORDER BY user_id"):
+            user_id = row["user_id"]
+            try:
+                with self._change(user_id):
+                    if self.store.one("SELECT 1 FROM key_changes WHERE user_id = ?", user_id):
+                        if not self._forget(user_id):
+                            return  # nor for the others now
+                        self.status(f"site: trader {user_id}: a key left half connected is removed")
+            except AccountError:
+                continue  # it is being connected now
 
     def disconnect(self, s: Session) -> dict:
         with self._change(s.user_id):
@@ -337,6 +364,9 @@ class KeyService:
     def _disconnect(self, s: Session) -> dict:
         row = self._row(s.user_id)
         if row is None:
+            left = self.store.one("SELECT 1 FROM key_changes WHERE user_id = ?", s.user_id)
+            if left and not self._forget(s.user_id):
+                raise AccountError(DOWN, 503)
             return self.state(s)
         try:
             answer = (

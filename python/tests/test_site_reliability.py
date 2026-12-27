@@ -21,7 +21,9 @@ pytest.importorskip("nacl")
 
 from starlette.testclient import TestClient  # noqa: E402
 from test_site_keys import (  # noqa: E402, F401
+    BAD,
     GOOD,
+    NOTICE_VERSION,
     PW,
     SITE,
     connect,
@@ -313,6 +315,125 @@ def test_a_key_connected_as_the_account_is_blocked_does_not_stay(env):
     assert connect(c).status_code == 403
     assert not env["supervisor"].has(ida)
     assert env["accounts"].store.one("SELECT 1 FROM api_keys WHERE user_id = ?", ida) is None
+
+
+def left(env) -> list[int]:
+    return [r[0] for r in env["accounts"].store.all("SELECT user_id FROM key_changes")]
+
+
+def test_a_key_nobody_knows_of_is_taken_back(env):
+    c = trader(env, "a@example.com")
+    ida, real = uid(env, "a@example.com"), env["direct"].ask
+
+    def ask(request):  # the supervisor takes the key and is gone before its answer
+        if request["op"] == "put":
+            real(request)
+        raise SupervisorDown
+
+    env["direct"].ask = ask
+    assert connect(c).status_code == 503
+    assert env["supervisor"].has(ida) and left(env) == [ida]
+    env["keys"].take_back()  # still gone
+    assert env["supervisor"].has(ida) and left(env) == [ida]
+    assert post(c, "key/disconnect").status_code == 503
+    env["direct"].ask = real
+    env["keys"].take_back()
+    assert not env["supervisor"].has(ida) and left(env) == []
+    # the trader connects again, and nothing takes that key away
+    assert connect(c).status_code == 200 and left(env) == []
+    env["keys"].take_back()
+    assert env["supervisor"].has(ida)
+
+
+def test_a_website_that_ended_while_connecting_takes_the_key_back(env, monkeypatch):
+    c = trader(env, "a@example.com")
+    ida = uid(env, "a@example.com")
+
+    def killed(*_a, **_kw):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(env["keys"], "_keep", killed)
+        session = env["accounts"].session(next(iter(c.cookies.values())))
+        with pytest.raises(KeyboardInterrupt):
+            env["keys"].connect(session, "sandbox", GOOD, NOTICE_VERSION, True)
+    assert env["supervisor"].has(ida) and left(env) == [ida]
+    env["keys"].take_back()
+    assert not env["supervisor"].has(ida) and left(env) == []
+
+
+def test_a_key_being_connected_is_not_taken_back(env):
+    c = trader(env, "a@example.com")
+    ida, real, seen = uid(env, "a@example.com"), env["direct"].ask, []
+
+    def ask(request):
+        answer = real(request)
+        if request["op"] == "put":
+            env["keys"].take_back()
+            seen.append(env["supervisor"].has(ida))
+        return answer
+
+    env["direct"].ask = ask
+    assert connect(c).status_code == 200
+    assert seen == [True] and env["supervisor"].has(ida)
+
+
+def test_a_refused_key_leaves_nothing_to_take_back(env):
+    c = trader(env, "a@example.com")
+    assert connect(c, BAD).status_code == 400
+    assert left(env) == []
+
+
+@pytest.mark.parametrize("how", ["block", "delete"])
+def test_a_key_connected_during_a_block_or_a_deletion_goes_too(env, how):
+    """The website connects a key right after the operator's command dropped the one before."""
+    c = trader(env, "a@example.com")
+    assert connect(c).status_code == 200
+    ida, real, answers = uid(env, "a@example.com"), env["direct"].ask, []
+    session = env["accounts"].session(next(iter(c.cookies.values())))
+
+    def ask(request):
+        answer = real(request)
+        if request["op"] == "drop" and not answers:
+            answers.append(None)
+            with env["accounts"].store.tx() as db:
+                db.execute("DELETE FROM api_keys WHERE user_id = ?", (ida,))
+            try:
+                env["keys"].connect(session, "sandbox", GOOD, NOTICE_VERSION, True)
+            except AccountError as exc:
+                answers.append(exc.status)
+        return answer
+
+    env["direct"].ask = ask
+    if how == "block":
+        assert users(env).block(ida) == f"account {ida} blocked; its key was dropped"
+    else:
+        assert users(env).remove(ida, "a@example.com") == f"account {ida} deleted"
+    assert answers == [None, 403]
+    assert not env["supervisor"].has(ida) and left(env) == []
+
+
+def test_a_block_whose_drop_was_not_confirmed_is_finished_by_the_next_one(env):
+    c = trader(env, "a@example.com")
+    assert connect(c).status_code == 200
+    ida = uid(env, "a@example.com")
+    real, state = env["direct"].ask, {"down": True}
+
+    def ask(request):
+        if state["down"] and request["op"] == "drop":
+            raise SupervisorDown
+        return real(request)
+
+    env["direct"].ask = ask
+    with pytest.raises(UsersError, match="run the command again"):
+        users(env).block(ida)
+    assert c.get("/api/key").status_code == 401 and env["supervisor"].has(ida)
+    with pytest.raises(UsersError, match="run the command again"):
+        users(env).remove(ida, "a@example.com")
+    assert uid(env, "a@example.com") == ida  # the account stays until its key is gone
+    state["down"] = False
+    assert users(env).block(ida) == f"account {ida} is blocked already; its key was dropped"
+    assert not env["supervisor"].has(ida)
 
 
 def test_the_last_places_are_kept_for_the_invited(env):

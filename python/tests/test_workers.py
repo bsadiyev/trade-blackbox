@@ -435,6 +435,39 @@ def test_every_stored_key_starts_with_the_supervisor_a_pause_apart(tmp_path):
     asyncio.run(go())
 
 
+def test_a_key_removed_while_the_others_start_gets_no_worker(tmp_path):
+    async def go():
+        sup, workers, launcher, _, _ = make(tmp_path)
+        workers.lock_of, workers.has_key = sup._lock, sup.has
+        workers_off, sup.workers = sup.workers, None
+        for uid in (7, 8):
+            await sup.handle(put(sup, uid))
+        sup.workers = workers_off
+        workers.start(7)  # as one taken over from the supervisor before
+        await settle()
+        go_on, held = asyncio.Event(), launcher.handles[0]
+        real = held.wait
+
+        async def slow() -> int:
+            await go_on.wait()
+            return await real()
+
+        held.wait = slow
+        drop = asyncio.create_task(sup.handle({"op": "drop", "uid": 7}))
+        await settle()
+        starting = asyncio.create_task(workers.start_all([7, 8]))
+        await settle()
+        go_on.set()
+        assert (await drop)["had"]
+        await starting
+        await settle()
+        assert [s[0] for s in launcher.started] == [7, 8]  # 7 only as before the drop
+        assert list(workers.workers) == [8]
+        await workers.stop_all()
+
+    asyncio.run(go())
+
+
 def test_a_worker_over_the_memory_limit_is_restarted(tmp_path):
     async def go():
         sup, workers, launcher, log, _ = make(tmp_path, memory_mb=500, memory_of=lambda pid: 800.0)
@@ -500,6 +533,33 @@ def test_the_local_launcher_hands_the_key_over_stdin_only(tmp_path, monkeypatch)
     # nothing of the supervisor's own settings reaches the worker
     assert "CREDENTIALS_DIRECTORY" not in probe["env"] and "BLACKBOX_KEYS" not in probe["env"]
     assert lines == ["probe ran"]
+
+
+def test_a_worker_stopped_during_its_start_does_not_go_on(tmp_path, monkeypatch):
+    real, made = asyncio.create_subprocess_exec, []
+
+    async def spawn(*args, **kw):
+        made.append(await real(*args, **kw))
+        return made[-1]
+
+    async def go() -> None:
+        reached = asyncio.Event()
+
+        async def stuck(_self) -> None:
+            reached.set()
+            await asyncio.sleep(60)
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+        monkeypatch.setattr(asyncio.StreamWriter, "drain", stuck)
+        launcher = LocalLauncher([sys.executable, "-c", "import time; time.sleep(60)"])
+        start = asyncio.create_task(launcher.start(7, "sandbox", KEY, tmp_path, print))
+        await asyncio.wait_for(reached.wait(), 20)
+        start.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await start
+        assert made[0].returncode is not None
+
+    asyncio.run(go())
 
 
 # ---- the turn to close a day (D131)
