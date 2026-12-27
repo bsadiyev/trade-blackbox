@@ -5,7 +5,7 @@ Every response is written to the raw log as ``src = rest`` with the frame
 Request headers (they carry the key) are never logged. Of the response headers only the rate limit
 ones are, as ``limits``, and only when the firm sends them (D60).
 
-The firm limits GET requests per user: 60 per rolling hour on the sandbox, 120 live (api-notes,
+The firm limits GET requests per user: 300 per rolling hour on the sandbox, 600 live (api-notes,
 request budgets). `GetBudget` counts what this run sent and holds the pause after an HTTP 429.
 """
 

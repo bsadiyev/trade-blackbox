@@ -6,13 +6,14 @@ Responses go to the raw log like every REST call; nothing here parses them.
 When a snapshot is requested for an account:
 - once after each `snapshot_end` (start-up and every new stream);
 - about 1 s after a `position` event (entry, add, partial or full exit), one read per burst.
-There is no periodic read while a position is open (D60): the firm allows 60 GET requests per
-rolling hour on the sandbox and 120 live, for all keys of the user together.
+There is no periodic read while a position is open (D60): the firm allows 300 GET requests per
+rolling hour on the sandbox and 600 live, for all keys of the user together (60 and 120 before
+2026-12-27).
 
 Limits (api-notes, request budgets): at least 6 s between reads of one account, at most 20 reads
 per rolling minute, no reads during the pause after an HTTP 429, and none once the run has sent
-two thirds of the hourly limit (`HOURLY_CAP`, all GET requests counted). The rest is left for the
-fills pages that repair an outage.
+`HOURLY_CAP` GET requests of any kind, two thirds of the limits before 2026-12-27. The rest is
+left for the fills pages that repair an outage.
 
 Fields read from account frames (confirmed in the 2026-12-02 scenario fixture):
 `type`, `event`, `account_id`.

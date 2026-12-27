@@ -134,8 +134,8 @@ python -m blackbox record --market binance:BTCUSDT
   account ids or the key.
 - Account risk snapshots (`GET /v1/accounts/{id}`) are read after start-up and after each position change. They
   print nothing while they succeed; a failure prints `REST GET /accounts/{id}: HTTP …`.
-- The firm limits `GET` requests per hour (60 sandbox, 120 live, all your default keys together). The recorder keeps
-  its snapshots below it: `risk snapshots: hourly request limit, next in N min` means only the snapshots wait.
+- The firm limits `GET` requests per hour (300 sandbox, 600 live, all your default keys together). The recorder stops its
+  snapshots well below it, at 40 and 80: `risk snapshots: hourly request limit, next in N min` means only they wait.
   Trades, prices and alerts come over WebSocket and do not count.
 - On a lost connection it reconnects by itself and resumes the account stream. It stops by itself only
   when the key is refused (close `4001`, HTTP `401`/`403`), with exit code 3.
@@ -479,7 +479,7 @@ still apply: raw logs and CSV output are never committed, test fixtures contain 
 | `account stream: disconnected (watchdog: no frames for 45 s ...)` | The link died without an error | Nothing to do: it resumes by itself |
 | `trades_<day>.csv` row with `incomplete = tick_gap` | Market data dropped while the trade was open; on the website also: the market was not recorded yet at the entry (no "Start session", or not among its markets) | Expected after a disconnect. On the website start the day with "Start session" (D125). The trade may have moved further against you or your way in that stretch (MAE/MFE) |
 | `trades_<day>.csv` row with `incomplete = gap` | An outage hid part of the trade (e.g. closed on the phone while the PC was offline) | Expected. The exit comes from REST if the recorder ran after the outage; how far the trade moved against you or your way (MAE/MFE) covers only the time it was watching |
-| HTTP `429` | Too many connections or `GET` requests (30/min and 60/hour sandbox, 60/min and 120/hour live, shared by all your default keys) | Nothing to do: `record` waits and reads the fills again. If it repeats, stop other programs that poll the API with your keys |
+| HTTP `429` | Too many connections or `GET` requests (30/min and 300/hour sandbox, 60/min and 600/hour live, shared by all your default keys) | Nothing to do: `record` waits and reads the fills again. If it repeats, stop other programs that poll the API with your keys |
 | `git pull` / `git push` to GitHub hangs or times out | GitHub unreachable on this network | Connect through a VPN and retry |
 | Server `time` in the log is ~14 s ahead of the PC's receive time | Windows clock behind | Harmless: rebuild uses server time. To fix: Settings → Time & language → Date & time → Sync now |
 | `ZoneInfoNotFoundError` | `tzdata` missing | `pip install -e .\python` again |

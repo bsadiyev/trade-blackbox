@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The firm's new hourly request limits
+- The firm allows 600 `GET` requests an hour live and 300 on the sandbox, five times as many as before. `docs/api-notes.md`,
+  the runbook and the architecture page say so. The program works as before and stays far below these limits.
+
 ### 2026-12-27 — An alert says a long time in minutes
 - An alert says a time of a minute or more in minutes, as the day report and the check-out do: "Size raised 6 min 10 s
   after entry" and "Pause 5 min", not 370 s and 300 s (D182). Shorter times stay in seconds. The same holds in Telegram and
