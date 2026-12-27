@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.21] — 2026-12-27
+
+### 2026-12-27 — New pictures, and the guides for 0.4.21
+- The pictures of the README, the guide and the website's start page are taken again: the plan and the session screen name
+  the mode (D179).
+- `docs/docker.md`: what the update to 0.4.21 needs, and what the day of the update counts after it. Going back to 0.4.20
+  needs no step. `docs/runbook.md` says the same for the Windows program.
+- `docs/testing.md`: a row for the pause on every account (D178), which had none.
+
 ### 2026-12-27 — The demo opens right after a loss
 - The demo of the website joins its recorded day at 15:08 New York, 25 seconds after the first loss, not a minute before the
   first trade. The first alert that speaks up, a fast re-entry, comes after about 15 seconds and the first red one within a

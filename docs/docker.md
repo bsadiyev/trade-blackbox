@@ -177,7 +177,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.20      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.21      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -190,7 +190,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.20 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.21 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -215,6 +215,17 @@ cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 super
 
 It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
 the alerts and the day being recorded alone. It prints a summary of each day.
+
+**From 0.4.20 (or any version from 0.4.2) to 0.4.21.** The usual update above, no `--force` needed: no new folder or
+setting, and `setup.sh` is not needed. The supervisor's container is kept. The website restarts; each worker moves to the
+new code once its trader has no open position, or at midnight in New York. Whoever had the settings lock on is in the mode
+Steady, whoever had it off in Flexible, and no rule or number changes (D179). A worker reads its day again when it moves, and
+the number of rule breaks of that day can change: an entry on another account during a red pause is one (D178). "Entry after
+you ended the day" is red for everybody (D168). A position is watched over
+midnight when the new version recorded that midnight: the first one after the worker has moved. Going back to 0.4.20 needs
+no step on the server: it reads the days, the plans and the rules written by 0.4.21, and Flexible is the settings lock turned
+off. It counts the day in its own way again, and a position held over midnight leaves the session screen until its next fill.
+Coming from a version before 0.4.20, read the next paragraphs too.
 
 **From 0.4.19 (or any version from 0.4.2) to 0.4.20.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. The supervisor's container is kept. The website restarts and adds a table to its
