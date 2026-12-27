@@ -87,7 +87,7 @@ failure.
 1. **Record and count the same way in every mode.**
 2. **Judge only by the rules that are on.** Without a rule there is no reproach and no praise.
 3. **Say facts, with the number of cases behind them.** Money is named only when there are enough cases; until then
-   the answer is "too few to say".
+   the answer is "too few to say", or the cases themselves, one by one.
 4. **What the trader promised holds until midnight in New York**, in every mode: a limit that was reached, a day that
    was ended.
 5. **Nothing switches itself on**, not with an update and not by a recommendation. The trader does.

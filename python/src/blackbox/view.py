@@ -56,8 +56,9 @@ class _Status:
         self.markets: list[str] = []
         self.server_time: float | None = None  # newest server time seen
         self.server_time_recv: int | None = None  # `recv_ms` of the frame that carried it
-        self.settings_changes: list[dict[str, Any]] = []  # settings lock (D38), PC time
-        self.alerts_off: list[int] = []  # starts with --no-alerts, PC time
+        # by the PC clock, as the two lists after it; `view_of` gives them the server time
+        self.settings_changes: list[dict[str, Any]] = []  # settings lock (D38)
+        self.alerts_off: list[int] = []  # starts with --no-alerts
         self.second_unreachable: list[int] = []  # stage 8: second recipient on, not reachable
 
     def feed(self, rec: dict | PriceRun) -> None:
@@ -190,6 +191,7 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     out["entry_ms"] = t.entry_time
     out["exit_ms"] = t.exit_time
     out["add_ms"] = sorted(t.add_orders.values())  # the first fill of every adding order
+    out["first_stop_sec"] = _first_stop_sec(t)
     out["open"] = t.exit_time is None
     # closed while nobody watched: an outage (D26) or the key of another environment (D114)
     out["unseen"] = t.exit_time is None and "gap" in t.incomplete and t.size <= EPS
@@ -202,6 +204,11 @@ def _trade_dict(row: dict[str, str], account_no: int, t, outcome: dict) -> dict[
     # win / loss / scratch with the bands of the alert settings (D30, D33); "unknown" when flagged
     out["outcome"] = None if out["open"] else classify(t, outcome).kind
     return out
+
+
+def _first_stop_sec(t) -> int | None:
+    """How long after the entry the first stop came, as the alerts say it; None without one."""
+    return None if t.first_stop is None else max(0, round((t.first_stop[2] - t.entry_time) / 1000))
 
 
 def _price_range(b: _Builder, key, t, ticks) -> tuple[float, float] | None:
@@ -244,9 +251,9 @@ def _price_r(
         base_stop = t.stop_at_entry
         unit = abs(t.first_entry_price - base_stop)
     elif t.first_stop is not None:
-        base_stop, avg, set_at = t.first_stop
+        base_stop, avg, _ = t.first_stop
         unit = (avg - base_stop) * t.direction
-        late_sec = max(0, round((set_at - t.entry_time) / 1000))  # as the alert says it
+        late_sec = _first_stop_sec(t)
     else:
         return None
     if unit <= EPS:
@@ -499,9 +506,10 @@ def view_of(
         "alerts": feed,
         "presses": presses,  # those of this environment
         "settings": {
-            "changes": status.settings_changes,
-            "alerts_off": status.alerts_off,
-            "second_unreachable": status.second_unreachable,
+            # by the server clock, as every other time of the day
+            "changes": [{**c, "time_ms": c["time_ms"] + offset} for c in status.settings_changes],
+            "alerts_off": [ms + offset for ms in status.alerts_off],
+            "second_unreachable": [ms + offset for ms in status.second_unreachable],
             # limits made looser during the day, by the settings or the plan (D105)
             "loosened": [
                 {"time_ms": c["recv_ms"] + offset, "by": c["by"], "text": c["text"]}

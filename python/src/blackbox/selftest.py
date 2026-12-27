@@ -44,6 +44,7 @@ MODULES = (
     "blackbox.companion",
     "blackbox.config",
     "blackbox.dashboard",
+    "blackbox.day_fact",
     "blackbox.days",
     "blackbox.inbox",
     "blackbox.files",

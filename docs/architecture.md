@@ -128,6 +128,9 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   days, and a day of several accounts one more chronology with the moments of the trader and nothing summed. The page
   shows all accounts or one of them, chosen in its address (`#account-2`), and counts nothing itself. Over the common chart
   the trader chooses whose lines have a name (D155); the choice is of the open page only.
+- `day_fact.py` (D183) writes the sentence at the top of the report, one for each account and one for all of them: the turn of
+  the day chooses one of five questions, and each is a function of the day view. It is counted anew each time and never
+  stored. The page only puts the time of day in and keeps a time or a sum on one line.
 - `test_report_page.py` runs the script of the report in Node on real days, without a browser.
 - `chronology.py` (stage 10d, D58) makes these parts, each time anew and never stored: `chronology` (closed result over
   time, entries, pauses, events, the facts after a daily limit, urges against entries, the trades that count under the
