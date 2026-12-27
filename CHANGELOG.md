@@ -15,6 +15,14 @@ Every entry carries the date the change was made.
   needs no step. `docs/runbook.md` says the same for the Windows program.
 - `docs/testing.md`: a row for the pause on every account (D178), which had none.
 
+### 2026-12-27 — The demo opens right after a loss
+- The demo of the website joins its recorded day at 15:08 New York, 25 seconds after the first loss, not a minute before the
+  first trade. The first alert that speaks up, a fast re-entry, comes after about 15 seconds and the first red one within a
+  minute; it took more than 5 minutes. The trades, the day result and the alerts from before that moment are on the screen.
+- The banner of the session screen says when you joined. "Replay from the start" beside it shows the day from its beginning,
+  as "Replay the day" on Overview does.
+- "Try it online" in the README opens the session screen of the demo.
+
 ### 2026-12-27 — Nothing stays in the Temp folder
 - `scripts/preview.py` closes its files when it stops, so its temporary folder is deleted at once. The folder is named by
   the port: what a killed preview left is deleted by the next one, not a day later. A folder that cannot be deleted is named.

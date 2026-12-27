@@ -3,8 +3,11 @@
 The day is a raw log in the package (`demo/`): a copy of the anonymized test fixture of that day.
 It is read once and shared. Each open demo has its own clock and its own folder, and nothing else:
 
-- the clock starts a minute before the first fill of the day and runs at the real pace; the
-  records received before it are given to the rules at once, as `record` replays a day on start;
+- the day starts a minute before its first fill and runs at the real pace; the records received
+  before it are given to the rules at once, as `record` replays a day on start;
+- a new demo joins that day right after its first loss (D180), shortly before the first alert that
+  speaks up. The first request plays the day up to there, step by step as any other stretch, so the
+  alerts are those of a day watched from its start. A replay starts at the start of the day;
 - every request moves the demo to its time: the records received by then go to the same
   `LiveAlerts` that `record` runs, in steps of `TICK_SEC`, and the timers fire on time;
 - the session screen gets the same day view as on the PC, with `demo` added for its banner;
@@ -67,7 +70,8 @@ DEMO_DAY = "2026-12-02"
 DEMO_LOG = f"demo/scenario_{DEMO_DAY}.jsonl.gz"  # the test fixture of that day
 # a usual risk, so that the plan and the risk limit show one; the other rules are at their defaults
 DEMO_RULES = {"rules": {"size_vs_base": {"base_usd": 100}}}
-LEAD_MS = 60_000  # the demo starts this long before the first fill
+LEAD_MS = 60_000  # the day starts this long before the first fill
+AFTER_LOSS_MS = 25_000  # and a new demo joins it this long after the first exit at a loss
 STEP_MS = int(TICK_SEC * 1000)
 LEASE_SEC = 90  # a background tab asks about once a minute
 MAX_DEMOS = 30  # the recorded day is read once and shared; a demo holds its own replay state only
@@ -108,8 +112,10 @@ class Day:
 
     day: str
     records: list[dict]
-    start_ms: int  # PC time (`recv_ms`) the demo begins at
+    start_ms: int  # PC time (`recv_ms`) the day begins at
     end_ms: int  # PC time of the recorder's stop after that: the demo ends there
+    join_ms: int  # PC time a new demo joins it at; the start for a day without a loss
+    join_shown_ms: int | None  # the same by the firm's clock, which the screen shows
 
 
 def load_day() -> Day:
@@ -124,6 +130,11 @@ def _is_fill(rec: dict) -> bool:
     return rec.get("src") == "account" and isinstance(frame, dict) and frame.get("type") == "fill"
 
 
+def _is_loss(rec: dict) -> bool:
+    """A fill that closes at a loss."""
+    return _is_fill(rec) and float(rec["frame"]["fill"].get("realized_pnl") or 0) < 0
+
+
 def _is_stop(rec: dict) -> bool:
     frame = rec.get("frame")
     return rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == "stop"
@@ -136,7 +147,12 @@ def day_from(day: str, records: list[dict]) -> Day:
         (r["recv_ms"] for r in records if r["recv_ms"] > start and _is_stop(r)),
         records[-1]["recv_ms"],
     )
-    return Day(day, records, start, end)
+    loss = next((r for r in records if start < r["recv_ms"] < end and _is_loss(r)), None)
+    if loss is None:
+        return Day(day, records, start, end, start, None)
+    wait = min(AFTER_LOSS_MS, end - loss["recv_ms"])
+    shown = int(loss["frame"]["fill"]["time"]) + wait
+    return Day(day, records, start, end, loss["recv_ms"] + wait, shown)
 
 
 def demo_rules():
@@ -199,7 +215,9 @@ class Demo:
         user_id: int | None = None,
         settings_dir: Path | None = None,
         reports: DayReports | None = None,
+        join: bool = False,
     ) -> None:
+        """`join`: the first request finds the day at `day.join_ms`, not at its start."""
         self.day = day
         self.folder = folder  # the demo's own; deleted when it ends
         self.data = folder / "day"  # the replay's files, started anew at each replay
@@ -213,6 +231,8 @@ class Demo:
         if not self.rules_path.is_file():
             write(demo_rules(), self.rules_path, date.today().isoformat())
         self._begin(started)
+        if join:
+            self.from_ms = day.join_ms  # played by the first request, not here: see `Demos.start`
 
     @property
     def signed_in(self) -> bool:
@@ -232,6 +252,7 @@ class Demo:
 
     def _begin(self, started: float) -> None:
         self.started = started
+        self.from_ms = self.day.start_ms  # the demo's PC time at `started`
         if self.data.exists():
             shutil.rmtree(self.data)
         self.data.mkdir(parents=True)
@@ -266,7 +287,7 @@ class Demo:
 
     def advance(self, mono: float) -> None:
         """Move the demo to its time at monotonic `mono`, step by step as `record` would."""
-        target = min(self.day.end_ms, self.day.start_ms + int((mono - self.started) * 1000))
+        target = min(self.day.end_ms, self.from_ms + int((mono - self.started) * 1000))
         while self.vnow < target:
             self.vnow = min(target, self.vnow + STEP_MS)
             self._receive(self.vnow)
@@ -305,6 +326,8 @@ class Demo:
                 "ended": self.ended,
                 "signed_in": self.signed_in,
                 "start_ms": self.day.start_ms,
+                # None for a replay from the start
+                "joined_ms": self.day.join_shown_ms if self.from_ms != self.day.start_ms else None,
                 "end_ms": self.day.end_ms,
             },
         }
@@ -655,9 +678,10 @@ class Demos:
                                 429, LEASE_SEC)  # fmt: skip
             if len(self._open) >= self.max_demos:
                 raise DemoError("The demo is full right now. Try again in a minute.", 503, 60)
+            # the stretch before it joins is played by its first request, under its own lock only
             demo = Demo(
-                day, self.root / key[:32], self.clock(), user_id, settings, self.reports
-            )  # fmt: skip
+                day, self.root / key[:32], self.clock(), user_id, settings, self.reports, join=True
+            )
             self._open[key] = demo
             self._address[key] = ip
         return token, demo
