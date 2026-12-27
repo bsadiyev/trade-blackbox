@@ -19,7 +19,7 @@ The goal is to see the changed screen with your own eyes, on recorded data, with
    one or say why it stays.
 6. Try one thing that should be refused, for example a looser rule on a recorded day.
 7. A check script of your own deletes its temporary folders when it ends, the browser's profile too, after the browser
-   is closed: `tempfile.mkdtemp()` alone leaves them for good, about 40 MB for each Chrome profile.
+   and its child processes are closed: `tempfile.mkdtemp()` alone leaves them for good, about 40 MB for each profile.
 8. Stop the preview. Report what you looked at, with a screenshot, and what you could not reach.
 
 The setup pages of the PC program are not in the preview: run `python -m blackbox app --no-browser` with `BLACKBOX_HOME`

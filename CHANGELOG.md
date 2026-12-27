@@ -6,6 +6,11 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — Nothing stays in the Temp folder
+- `scripts/preview.py` closes its files when it stops, so its temporary folder is deleted at once. The folder is named by
+  the port: what a killed preview left is deleted by the next one, not a day later. A folder that cannot be deleted is named.
+- The folders of passed tests are deleted when the tests end.
+
 ### 2026-12-27 — The preview cleans up after itself
 - `scripts/preview.py` deletes the temporary folders of earlier previews that were killed, once they are a day old. They
   stayed in the system's Temp folder for good.

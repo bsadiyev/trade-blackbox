@@ -42,6 +42,7 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-q"
+tmp_path_retention_policy = "failed"  # the folders of passed tests are deleted at once
 
 [tool.ruff]
 line-length = 100

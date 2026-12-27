@@ -43,12 +43,29 @@ def test_a_moment_is_shown_and_the_trader_pages_are_open(tmp_path):
     assert 0 <= time.time() * 1000 - newest < 60_000  # the recording has reached now
 
 
-def test_folders_of_killed_previews_are_deleted_after_a_day(tmp_path):
-    old, running, other = (tmp_path / n for n in ("blackbox-preview-a", "blackbox-preview-b", "x"))
-    for folder in (old, running, other):
+def test_folders_of_killed_previews_are_deleted(tmp_path):
+    sock = preview.hold(0)  # any free port: a preview that runs
+    other = preview.hold(0)
+    port, killed = sock.getsockname()[1], other.getsockname()[1]
+    other.close()
+    names = [f"blackbox-preview-{n}" for n in (port, killed, "a1b2c3", "d4e5f6")]
+    running, left, day_old, fresh = (tmp_path / n for n in names)
+    foreign = tmp_path / "x"
+    for folder in (running, left, day_old, fresh, foreign):
         folder.mkdir()
         (folder / "app.db").write_text("x", "utf-8")
-    for folder in (old, other):
+    for folder in (day_old, foreign):
         os.utime(folder, (time.time() - 2 * preview.OLD_SEC,) * 2)
-    preview.clear_old(tmp_path)
-    assert sorted(tmp_path.iterdir()) == [running, other]
+    with sock:
+        preview.clear_old(tmp_path)
+    assert set(tmp_path.iterdir()) == {running, fresh, foreign}
+
+
+def test_a_folder_that_stays_is_named(tmp_path, monkeypatch, capsys):
+    def busy(_folder):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(preview.shutil, "rmtree", busy)
+    monkeypatch.setattr(preview.time, "sleep", lambda _sec: None)
+    assert not preview.remove(tmp_path)
+    assert f"{tmp_path} was not deleted: in use" in capsys.readouterr().err
