@@ -378,7 +378,9 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 @media (max-width: 1023px) {  /* for a finger, without moving the title */
   .tb-crumb a { position: relative; }
   .tb-crumb a::after { content: ""; position: absolute; inset: -12px -8px; }
-  .tb-theme-btn::after, .tb-q::after { content: ""; position: absolute; inset: -9px; }
+  .tb-chip-btn { position: relative; }
+  .tb-theme-btn::after, .tb-chip-btn::after, .tb-q::after { content: ""; position: absolute; inset: -9px; }
+  .tb-chip-btn::after, .tb-chip-btn + .tb-theme-btn::after { inset: -9px -4px; }  /* they stand 8px apart */
 }
 /* A page opens in one step (D151): the casing and the menu stand still, and `main` shows itself with the first
    answer (`is-loading`), not as empty cards that jump. An answer that takes longer than half a second is waited for

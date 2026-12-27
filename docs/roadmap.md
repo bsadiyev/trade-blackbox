@@ -3,13 +3,14 @@
 Status values: `done`, `in progress`, `next`, `planned`. The details of each stage are in the decisions it names
 ([decisions.md](decisions.md)) and in [CHANGELOG.md](../CHANGELOG.md).
 
-## Now (2026-12-27)
+## Now (2026-12-28)
 
 - **Testing.** The author tests the released version (0.4.23) on the sandbox, on the website and in the Windows
   program (stage 10). What the tests find is fixed in short releases.
 - **Next: the three modes**, steps 1 to 4 of "Three modes" below. Steps 1, 2 and 4 are released: a day is judged only by
   the rules that are on (D161, 0.4.20), Flexible and Steady take the place of the settings lock (D179, 0.4.21), and a new
-  trader is asked first how the rules hold (D187, 0.4.23). The start page of the website comes next, then "How you trade".
+  trader is asked first how the rules hold (D187, 0.4.23). The start page of the website shows one trading day from the
+  next release on (D192); then comes "How you trade".
 - **Then: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the
   website. What it needs has been in the program since 0.4.15 ("Releases" below). It opens after the modes, so that
   the first thing a new trader meets is the choice of a mode, and the rules of the beta do not change on the way. The

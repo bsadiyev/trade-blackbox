@@ -91,7 +91,41 @@
 
   const day = (ms) => new Date(ms).toLocaleDateString("en-CA");  // 2026-12-26, in the time of this browser
 
+  // The film on the start page (D192). It plays by itself, without sound, while it is on the screen; not for a visitor
+  // who asked for less motion or less data. "Pause" holds, also after scrolling away and back. Without this script the
+  // browser's own controls stay.
+  function film() {
+    const video = $("filmVideo"), big = $("filmBig"), play = $("filmPlay"), sound = $("filmSound");
+    if (!video) return;  // no film yet: its still
+    let wanted = !matchMedia("(prefers-reduced-motion: reduce)").matches && !(navigator.connection && navigator.connection.saveData);
+    let begun = false, seen = false;
+    const name = (button, on, text) => { button.classList.toggle("is-on", on); button.querySelector("b").textContent = text; };
+    const show = () => {  // on the events of the film only: a button that is redrawn all the time loses clicks
+      if (!video.paused) begun = true;
+      big.hidden = begun;
+      name(play, !video.paused, video.paused ? "Play" : "Pause");
+      name(sound, !video.muted, video.muted ? "Unmute" : "Mute");
+    };
+    const go = () => video.play().catch((e) => { if (e.name !== "AbortError") { wanted = false; show(); } });  // the browser said no
+    const press = () => { wanted = video.paused; if (wanted) go(); else video.pause(); };
+    play.addEventListener("click", press);
+    big.addEventListener("click", () => { press(); play.focus(); });
+    sound.addEventListener("click", () => { video.muted = !video.muted; if (!video.muted && video.paused) press(); });
+    for (const type of ["play", "pause", "volumechange"]) video.addEventListener(type, show);
+    video.controls = false;
+    play.hidden = sound.hidden = false;
+    show();
+    new IntersectionObserver((all) => {
+      const now = all[all.length - 1].isIntersecting;
+      if (now === seen) return;
+      seen = now;
+      if (wanted) { if (seen) go(); else video.pause(); }
+    }, {threshold: 0.4}).observe(video);
+  }
+
   const pages = {
+    start: film,
+
     create() {
       onSubmit("form", "go", async () => {
         const email = val("email");

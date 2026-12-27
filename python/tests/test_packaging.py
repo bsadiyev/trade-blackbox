@@ -58,6 +58,11 @@ def test_pages_carry_the_icon_as_favicon():
         assert text.count(link) == 1, f"{page}: run python packaging/icon.py and update the link"
 
 
+def test_the_film_of_the_website_is_not_in_the_windows_program():
+    spec = (PACKAGING / "blackbox.spec").read_text(encoding="utf-8")
+    assert 'collect_data_files("blackbox", excludes=["web/site/film.mp4"])' in spec
+
+
 def test_ico_holds_every_size_as_png_and_matches_the_drawing():
     icon = _load("icon")
     entries = _ico_entries((PACKAGING / "blackbox.ico").read_bytes())

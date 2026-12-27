@@ -27,6 +27,7 @@ import re
 from functools import cache
 from html import escape
 from importlib import resources
+from pathlib import Path
 from typing import Any
 
 from starlette.applications import Starlette
@@ -34,10 +35,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from .. import __version__, assets
+from .. import __released__, __version__, assets
+from ..alerts import modes
 from ..dashboard import ASSETS, session_page
 from ..presses import KINDS
 from .accounts import AccountError, Accounts, Session, is_day
@@ -60,13 +62,15 @@ SECURITY = {
 }
 
 
-def csp(script: str = "") -> str:
-    """`script`: a source added to `script-src`, the hash of the demo page's inline script."""
+def csp(script: str = "", film: bool = False) -> str:
+    """`script`: a source added to `script-src`, the hash of the demo page's inline script.
+    `film`: the page plays a film of this site, which only the start page does."""
     return (
         "default-src 'none'; "
         f"script-src 'self'{' ' + script if script else ''}; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+        f"{"media-src 'self'; " if film else ''}"
         "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     )
 
@@ -76,11 +80,23 @@ SITE_ASSETS = {
     "site.js": "text/javascript; charset=utf-8",
     "casing.js": "text/javascript; charset=utf-8",
     "nav.js": "text/javascript; charset=utf-8",
-    "screen.png": "image/png",  # the start page (D110), copies of docs/images
-    "screen-phone.png": "image/png",
+    "film.webp": "image/webp",  # the start page (D192): the still of the film, and one invented day
+    "day-plan.webp": "image/webp",
+    "day-pause.webp": "image/webp",
+    "day-signal.webp": "image/webp",
+    "day-report.webp": "image/webp",
     "social-preview.png": "image/png",  # for links to the site (D181), a copy too
 }
+FILM = "film.mp4"  # the start page plays it when the file is there, else its still stands alone
 MARK = re.compile(r"[0-9a-f]{12}")
+
+
+def site_file(name: str) -> Path:
+    return Path(str(resources.files("blackbox").joinpath(f"web/site/{name}")))
+
+
+if site_file(FILM).is_file():
+    SITE_ASSETS[FILM] = "video/mp4"
 
 
 def site_asset(route: str) -> tuple[str, bytes] | None:
@@ -88,7 +104,7 @@ def site_asset(route: str) -> tuple[str, bytes] | None:
     name = route[len(assets.PREFIX) :] if route.startswith(assets.PREFIX) else ""
     if name not in SITE_ASSETS:
         return None
-    return SITE_ASSETS[name], resources.files("blackbox").joinpath(f"web/site/{name}").read_bytes()
+    return SITE_ASSETS[name], site_file(name).read_bytes()
 
 
 @cache
@@ -154,6 +170,22 @@ def with_card(html: str, origin: str, path: str) -> str:
     ]
     lines = "".join(f'\n<meta {kind}="{key}" content="{escape(v)}">' for kind, key, v in tags)
     return html.replace("</title>", f"</title>{lines}", 1)
+
+
+VISITOR = modes.Moment(site=True, demo=False, traded=False, recorded=False)
+
+
+def start_page(html: str) -> str:
+    """The start page: the two doors in the words of a new trader's first step (D187), the day of
+    the release, and the film, whose markup leaves the page while there is no file."""
+    for card in modes.cards(VISITOR):
+        words = {**card, "term": card["term"][:1].lower() + card["term"][1:]}  # after "Steady · "
+        for key in ("door", "name", "term", "says"):
+            html = html.replace(f"__{card['id'].upper()}_{key.upper()}__", escape(words[key]))
+    html = html.replace("__MODES_SAME__", escape(modes.SAME))
+    html = html.replace("__BLACKBOX_RELEASED__", __released__)
+    kept = r"\1" if FILM in SITE_ASSETS else ""
+    return re.sub(r"<!--film-->(.*?)<!--/film-->", kept, html, flags=re.S)
 
 
 def page_text(name: str) -> str:
@@ -462,7 +494,10 @@ class Site:
             return self._secure(RedirectResponse("/signin", 303))
         if name in ("start", "create", "signin") and session is not None:
             return self._secure(RedirectResponse(self._home(session), 303))
-        html = page_text(name).replace(ASSETS, asset_base())
+        html = page_text(name)
+        if name == "start":
+            html = start_page(html)
+        html = html.replace(ASSETS, asset_base())
         html = with_card(html, self.origin, "/" if name == "start" else f"/{name}")
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         html = html.replace("__BLACKBOX_VERSION__", __version__)
@@ -480,7 +515,7 @@ class Site:
         if env is not None:
             html = html.replace('id="rec" hidden>', 'id="rec">', 1)
         response = Response(html, media_type="text/html; charset=utf-8")
-        response.headers["Content-Security-Policy"] = csp()
+        response.headers["Content-Security-Policy"] = csp(film=name == "start")
         return self._secure(response)
 
     async def asset(self, request: Request) -> Response:
@@ -491,11 +526,16 @@ class Site:
         marked = MARK.fullmatch(mark) is not None
         route = assets.PREFIX + name if marked else request.url.path
         keep = "public, max-age=31536000, immutable" if mark == asset_mark() else "no-store"
-        found = site_asset(route) or assets.asset(route)
-        if found is None:
-            return self._secure(Response("Not found", 404, media_type="text/plain"))
-        ctype, data = found
-        response = Response(data, media_type=ctype)
+        response: Response
+        if route == assets.PREFIX + FILM and FILM in SITE_ASSETS:
+            # in parts: a browser asks for the ranges it needs, and Safari plays nothing without
+            response = FileResponse(site_file(FILM), media_type=SITE_ASSETS[FILM])
+        else:
+            found = site_asset(route) or assets.asset(route)
+            if found is None:
+                return self._secure(Response("Not found", 404, media_type="text/plain"))
+            ctype, data = found
+            response = Response(data, media_type=ctype)
         response.headers["Cache-Control"] = keep if marked else "public, max-age=3600"
         for name, value in SECURITY.items():
             response.headers[name] = value
