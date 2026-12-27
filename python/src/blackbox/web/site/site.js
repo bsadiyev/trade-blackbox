@@ -498,7 +498,12 @@
         $("keyOn").hidden = !keyed;
         // with a key this page is the trader's Settings tab (D88): the recording and the demo are on the
         // overview, the bar to the trader's own pages is shown
-        $("demoCard").hidden = keyed;
+        // while a key can be connected it is the one thing to do here, and the demo is a line under it (D187)
+        const open = !keyed && k.allowed.length > 0, first = open && !k.rules;
+        $("demoCard").hidden = keyed || open;
+        $("demoLine").hidden = !open;
+        $("hKey").textContent = first ? "Your account is ready. One step is left: your key" : "API key";
+        $("keyFirst").hidden = !first;
         if ($("siteNav")) $("siteNav").hidden = !keyed;
         // the casing, as on the pages under /my/ (D86): REC, home; the environment in the account menu
         const env = $("acctEnv");
@@ -508,7 +513,7 @@
           env.textContent = `${kind}v${env.dataset.version}`;
         }
         $("home").setAttribute("href", keyed ? "/my/" : "/app");
-        $("keyForm").hidden = keyed || k.allowed.length === 0;
+        $("keyForm").hidden = !open;
         if (keyed) {
           $("keyEnv").textContent = k.key.env === "live" ? "Live" : "Sandbox";
           $("keyMask").textContent = k.key.masked;

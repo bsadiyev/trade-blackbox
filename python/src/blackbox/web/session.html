@@ -39,6 +39,23 @@
   @media (max-width: 640px) {
     #positions .tb-ic { display: none; }
   }
+  /* the first question, until it is answered (D187) */
+  .page .tb-first { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+  .page .tb-first[hidden] { display: none; }
+  .tb-first h2 { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.35; }
+  .tb-first p { margin: 2px 0 0; color: var(--text-2); font-size: 14px; max-width: 56ch; }
+  .tb-first .bad { color: var(--violation-ink); } .tb-first .bad:empty { display: none; }
+  .tb-first > div:first-child { flex: 1 1 280px; }
+  .tb-first .do { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tb-first .b { font: 600 15px/1 var(--font-sans); display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; box-sizing: border-box; border-radius: 99px; cursor: pointer; white-space: nowrap;
+    border: 1px solid var(--control-border); background: none; color: var(--text); text-decoration: none; }
+  @media (hover: hover) { .tb-first .b:hover { background: var(--surface-2); } }
+  .tb-first .b:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+  @media (max-width: 700px) { .tb-first .do, .tb-first .b { flex: 1 1 auto; } }
+  /* right under the signal; with an open position under it and the day, on a phone below "Urge to enter" too */
+  .main:has(#first.is-late) #trades { order: 1; } #first.is-late { order: 1; }
+  @media (max-width: 1180px) { #first { order: 1; } #first.is-late { order: 5; } .main:has(#first.is-late) #trades { order: 7; } }
+  .page .tb-first p b { color: var(--text); } .page .tb-first p:focus { outline: none; }
   :is(#posHead, #today, #accHead):focus { outline: none; }  /* the focus is put there, nothing is pressed */
 </style>
 </head>
@@ -65,6 +82,7 @@
         <div id="posList"></div>
         <p class="tb-s tb-legend" id="legend" hidden>Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report tracks how far each trade moved against you or your way.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
       </section>
+      <section class="tb-card tb-first" id="first" aria-labelledby="firstH" hidden></section>
       <section class="tb-card tb-today" id="today" tabindex="-1" aria-label="Today"></section>
       <section class="tb-card" id="trades" aria-label="Trades today"></section>
     </div>
@@ -157,15 +175,15 @@ function clock() {
   $("clock").textContent = `${clockAt(nowMs() ?? own)} NY`;
 }
 
-// ---- no session on the website: what to press, by the name the plan page has for it (D166)
-const toStart = p => p.entered && !p.planned ? '<a href="../plan/">Save the plan</a>' : '<a href="../plan/">Start session</a>';
+// ---- no session on the website: what to press, by the name the plan page has for it (D166, D187)
+const toStart = '<a href="../plan/">Start session</a>';
 function noSession(p) {
   const was = p.before || {}, ended = [was.plan && "plan", was.session && "session"].filter(Boolean);
   // a plan saved in the evening is for the day that ends at midnight in New York, not for the trader's next morning
   const fresh = !p.planned && ended.length > 0;
   const at = fresh ? new Date(p.day_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) : "";
-  const start = p.entered ? `${toStart(p)} turns the prices of your markets on.`
-    : `Start the day with ${toStart(p)}, before the first entry: it turns the prices of your markets on.`;
+  const start = p.entered ? `${toStart} turns the prices of your markets on.`
+    : `Start the day with ${toStart}, before the first entry: it turns the prices of your markets on.`;
   return (fresh ? `<b>A new trading day began at <span class="m">${at}</span> your time</b><span>Yesterday's ${ended.join(" and ")} ended with the old one. `
     : "<b>No session started</b><span>") + `${start}${p.entered ? "" : " Without it they start a few seconds after your first entry."}</span>`;
 }
@@ -706,7 +724,7 @@ $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts
 const LATE_PRICES = 'Prices of a market were not on yet when you entered, so its first trade may have moved further against you or your way than it shows.';
 // what to do about it, only while there is something to press (D166)
 const lateAdvice = p => !p || p.closed ? "" : p.on ? (p.markets || []).length ? " The session is on now: the prices of its markets are recorded." : ""
-  : ` Pick your markets on the plan page and press ${toStart(p)}: their prices are then on before the next entry.`;
+  : ` Pick your markets on the plan page and press ${toStart}: their prices are then on before the next entry.`;
 function trades() {
   const a = alone(), rows = (a || view.session).trades;
   const why = view.own && rows.some(t => t.late_prices) ? `<p class="tb-why">${LATE_PRICES}${lateAdvice(view.prices)}</p>` : "";
@@ -806,10 +824,44 @@ async function replay() {
   await poll(false);
 }
 
+// ---- the first question waits here as a card once the trader is past it: it never stands before the screen (D187)
+function firstCard() {
+  const card = $("first");
+  card.classList.toggle("is-late", !!(view.positions || []).length);  // an open position and its day come first
+  if (card.done) return;
+  card.hidden = !view.choose;
+  if (card.hidden || card.childElementCount) return;
+  card.innerHTML = '<div><h2 id="firstH">Choose how to start</h2><p>Your day is recorded either way. Set a few rules, or none.</p><p class="bad" id="firstBad" role="alert"></p></div>'
+    + '<div class="do"><a class="b" href="../#rules">Choose rules</a><button type="button" class="b" id="firstJust">Just record</button></div>';
+  $("firstJust").addEventListener("click", justRecord);
+}
+async function justRecord() {
+  const card = $("first"), button = $("firstJust");
+  button.disabled = true;
+  let r = {ok: false, message: "Not saved: the recorder's page did not answer. Try again."};
+  try {
+    const a = await fetch("../api/rules/none", {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json", "X-Blackbox": "1"}, body: "{}",
+    });
+    const said = await a.json();
+    r = {...said, ok: a.ok && said.ok !== false, message: said.message || said.error || r.message};
+  } catch (e) { /* said in the card */ }
+  if (!r.ok && !r.chosen) {
+    button.disabled = false;
+    $("firstBad").textContent = r.message;
+    return;
+  }
+  card.done = true;  // the same place says what happened, nothing else on the screen moves
+  card.innerHTML = !r.ok ? `<p role="status" tabindex="-1"><b>${esc(r.message)}</b> <a href="../#rules">See the rules</a></p>`
+    : '<p role="status" tabindex="-1"><b>Just recording.</b> No rule is on. Add rules in <a href="../#rules">Rules</a> whenever you want.</p>';
+  card.firstElementChild.focus({preventScroll: true});
+}
+
 function render() {
   if (!view || !view.session) return;
   if (!alone()) only = null;  // first of all: one account left, a new day, another key
-  casing(); signal(); onlyLine(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
+  casing(); firstCard(); signal(); onlyLine(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
   $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
     : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Updating from events_${view.day}.jsonl`;
 }

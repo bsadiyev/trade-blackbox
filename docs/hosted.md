@@ -148,7 +148,7 @@ browser ── web ──reads──────────── traders/<id>/
   the log every minute while no page is open, so a page opened again shows at once (D87).
 - Rules saved on the website apply at once by the mode, as on the PC (D179). In Steady: stricter now, looser from the next
   trading day. That starts with the trader's first trade, so the first rules, chosen right after the key is connected,
-  apply at once (D140). In Flexible a looser rule applies at once too (D105). A changed rule counts
+  apply at once (D140); before they are chosen the worker records with every rule off (D187). In Flexible a looser rule applies at once too (D105). A changed rule counts
   from the moment of saving on, stricter or looser (D156). The worker replays the day with them without restarting the
   recording.
   What the page says before a save goes by the day so far: Rules and Plan ask the worker for the day view, as the

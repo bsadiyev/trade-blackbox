@@ -11,8 +11,8 @@ as by a worker, and the report of an earlier day.
 
 The days are the demo's, the sample's and the fixtures'; `--log` adds one, for example synthetic
 frames for a state that none of them has. `--my-day` and `--my-start` choose the day under /my/ and
-the second it starts at. `--new`: the trader under /my/ has just connected a key, with no rules and
-no trade yet.
+the second it starts at. `--new`: the trader under /my/ has just connected a key, with no trade yet
+and the first question not answered.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ from nacl.public import PrivateKey
 from starlette.responses import HTMLResponse, RedirectResponse
 from starlette.routing import Route
 
+from blackbox.alerts import first
 from blackbox.alerts.editor import write
 from blackbox.alerts.live import LiveAlerts, read_alert_rows
 from blackbox.alerts.lock import lock_for_day
@@ -138,7 +139,9 @@ class Worker(threading.Thread):
         today = trading_day(int(time.time() * 1000)).isoformat()
         self.log = folder / f"events_{today}.jsonl"
         self.writer = RawLog(folder)  # the files of a real recording, the prices apart (D128)
-        if not new:
+        if new:  # as the worker does: no rule is on before the answer
+            first.prepare(folder, int(time.time() * 1000))
+        else:
             write(demo_rules(), folder / "alerts.toml", today)
         settings = load_rules(folder / "alerts.toml")
         sound = Sound(page=True, folder=folder)  # the session screen plays the alerts (D134)

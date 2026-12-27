@@ -154,6 +154,13 @@ def _setup(app, client, tmp_path, **extra):
     return _post(app, client, "/api/setup", body)
 
 
+def _used(app):
+    """A home from before the first question (D187): days are recorded, no rules file."""
+    data = app.store.settings().data_path()
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "events_2026-12-01.jsonl").write_text("", "utf-8")
+
+
 def test_start_link_sets_a_strict_cookie_and_drops_the_token(served):
     app, client, _, _ = served
     assert client.get("/").status_code == 403
@@ -240,6 +247,7 @@ def test_record_start_and_stop(served):
     assert r.status_code == 409 and "FP_API_KEY" in r.json()["message"]
 
     _setup(app, client, tmp_path)
+    _used(app)
     r = _post(app, client, "/api/record/start")  # the first start of a day asks for the plan
     assert r.status_code == 409 and r.json()["need_plan"] is True and not run.calls
     assert _post(app, client, "/api/plan/save", {"rules": {}, "record": True}).json()["ok"] is True
@@ -546,6 +554,7 @@ def test_import_skips_alert_rules_that_do_not_load(served, monkeypatch):
 def test_rules_state_and_save_through_the_page(served):
     app, client, _, tmp_path = served
     _setup(app, client, tmp_path)
+    _used(app)
     state = client.get("/api/rules", headers=_cookie(app)).json()
     assert state["exists"] is False and state["error"] is None
     assert state["current"] == state["defaults"]

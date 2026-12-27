@@ -1080,7 +1080,9 @@ def test_the_day_plan_comes_first_until_the_day_has_one(own):
     from blackbox.inbox import VIEW_FILE
 
     a, folder_a = recording(own, "a@example.com")
-    b, _ = recording(own, "b@example.com")
+    b, folder_b = recording(own, "b@example.com")
+    for folder in (folder_a, folder_b):
+        (folder / "alerts.toml").write_text("", "utf-8")  # rules with numbers for the plan (D187)
     first = lambda c: c.get("/my/api/plan").json()["plan_first"]  # noqa: E731
     assert first(a) and first(b)
     assert a.get("/my/api/state").json()["site"]["plan_first"] is True
