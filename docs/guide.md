@@ -13,7 +13,7 @@ This guide is for traders. Setup details and troubleshooting for the Windows pro
 
 | Way | What you get now | Good for |
 |---|---|---|
-| [Demo](https://traderbox.norm.kz/demo/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
+| [Demo](https://traderbox.norm.kz/demo/dashboard/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
 | [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. With a read-only key also the recording of your own account, around the clock: a small beta with a limited number of places | Trading with it on any computer or phone, nothing to install |
 | [Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) | Everything: recording your account, live alerts, the day plan, the check-out and the report | Trading with it every day; the key stays on your PC |
 

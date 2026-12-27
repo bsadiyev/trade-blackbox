@@ -78,6 +78,7 @@ SITE_ASSETS = {
     "nav.js": "text/javascript; charset=utf-8",
     "screen.png": "image/png",  # the start page (D110), copies of docs/images
     "screen-phone.png": "image/png",
+    "social-preview.png": "image/png",  # for links to the site (D181), a copy too
 }
 MARK = re.compile(r"[0-9a-f]{12}")
 
@@ -105,6 +106,54 @@ def asset_base() -> str:
     """Where the pages of the website load their files from. A folder and not a `?v=`: the scripts
     find each other by the end of their own address."""
     return f"{assets.PREFIX}{asset_mark()}/"
+
+
+SAYS = (
+    "You decide while calm. "
+    "It reminds you under pressure and shows afterwards what really happened."
+)
+_WHAT = f"{SAYS} For traders on MyFundedPerps, with a read-only key."
+_DEMO = f"{SAYS} The demo is a recorded sandbox day on the real screens, no account or key needed."
+# What a chat, X or a search shows for a link to a public page (D181): its title and a sentence.
+# The same for every visitor. Any other page, a trader's own ones first of all, gets no tags.
+CARDS = {
+    "/": ("A flight recorder for your trading day", _WHAT),
+    "/demo/": ("Demo: a flight recorder for your trading day", _DEMO),
+    "/demo/dashboard/": ("Demo: a flight recorder for your trading day", _DEMO),
+    "/signin": ("Sign in", _WHAT),
+    "/create": ("Create account", _WHAT),
+    "/privacy": (
+        "Privacy and beta terms",
+        "What Trade Blackbox keeps, who can see it, and how to have it deleted.",
+    ),
+}
+CARD_ALT = (
+    "Trade Blackbox, a flight recorder for your trading day. The session screen after two losses "
+    "in a row: a countdown and the words: Pause. Step away from the desk."
+)
+
+
+def with_card(html: str, origin: str, path: str) -> str:
+    """`html` with the tags for a link to it. The addresses are full ones: who reads the tags is not
+    on this site. The picture's address changes with its content, as that of every file here."""
+    if path not in CARDS:
+        return html
+    title, text = CARDS[path]
+    tags = [
+        ("name", "description", text),
+        ("property", "og:type", "website"),
+        ("property", "og:site_name", "Trade Blackbox"),
+        ("property", "og:title", title),
+        ("property", "og:description", text),
+        ("property", "og:url", f"{origin}{path}"),
+        ("property", "og:image", f"{origin}{asset_base()}social-preview.png"),
+        ("property", "og:image:width", "1280"),
+        ("property", "og:image:height", "640"),
+        ("property", "og:image:alt", CARD_ALT),
+        ("name", "twitter:card", "summary_large_image"),
+    ]
+    lines = "".join(f'\n<meta {kind}="{key}" content="{escape(v)}">' for kind, key, v in tags)
+    return html.replace("</title>", f"</title>{lines}", 1)
 
 
 def page_text(name: str) -> str:
@@ -414,6 +463,7 @@ class Site:
         if name in ("start", "create", "signin") and session is not None:
             return self._secure(RedirectResponse(self._home(session), 303))
         html = page_text(name).replace(ASSETS, asset_base())
+        html = with_card(html, self.origin, "/" if name == "start" else f"/{name}")
         html = html.replace("__NOTICE_VERSION__", str(NOTICE_VERSION))
         html = html.replace("__BLACKBOX_VERSION__", __version__)
         env = None
@@ -494,6 +544,7 @@ class Site:
         if not request.url.path.endswith("/"):  # the relative links between the pages need it
             return self._secure(RedirectResponse(f"/demo/{name}/", 308))
         html, script = screen(name, DEMO)
+        html = with_card(html, self.origin, request.url.path)
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(script)
         return self._secure(response)
