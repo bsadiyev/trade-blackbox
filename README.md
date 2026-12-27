@@ -16,7 +16,7 @@ firm's terminal as usual, and the decisions stay yours.
 > recorded sandbox day on the session screen, no account needed. Registration is open. Recording your own account is a
 > small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
 >
-> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.20 (2026-12-27); new
+> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.21 (2026-12-27); new
 > ones have come out several times a week ([changelog](CHANGELOG.md)).
 
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
@@ -103,7 +103,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*The pictures: v0.4.20, taken on 2026-12-27. The day, the prices and the account are synthetic: no real account is
+*The pictures: v0.4.21, taken on 2026-12-27. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">
@@ -252,7 +252,7 @@ website: the demo, open to everyone, and recording with a connected key, a small
 **Now:** the author tests every version on sandbox accounts; what the tests find is fixed in short releases.
 
 **Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Steady*: a looser
-rule waits for the next trading day. Both are built. *Strict*: you keep your word for a week. With them comes "How you
+rule waits for the next trading day. Both are in 0.4.21. *Strict*: you keep your word for a week. With them comes "How you
 trade": which habits repeat in your own trades and how those trades ended, in every mode.
 
 **Then, other traders in the small beta:** up to 20, with their own keys and feedback from the website. **After it,
