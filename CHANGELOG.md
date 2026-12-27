@@ -6,6 +6,17 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — Accounts of the website: numbers, limits, a reset link, large files
+- New accounts are numbered after the accounts there are, never after the folders of `--check-isolation`. A count that
+  followed those folders goes back at the next start of the website.
+- The limit of codes for the second step holds however many other addresses are tried in the meantime, and a visitor over
+  the limit of confirmation mails adds nothing to what is counted (D188).
+- A link to reset the password still works when the server was too busy to take the new password.
+- The website reads a trader's file whole only up to 16 MB, and a log only up to a line longer than 32 MB; a larger file
+  counts as missing and is named once in the log (D188).
+- With a `secret.key` that is not the one of `app.db` the website does not start and says why, as with a missing one. When
+  only some accounts do not open with it, it starts and names their numbers; such a trader is asked for a recovery code.
+
 ### 2026-12-27 — An entry order that can still fill when no entry is allowed
 - "End the day now?" names the limit orders that can still open or enlarge a position (D186): "XYZ100 buy limit at
   26 780.00 can still fill. Blackbox does not cancel orders. A fill today counts as an entry after you ended the day."

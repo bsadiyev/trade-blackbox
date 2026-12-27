@@ -35,6 +35,7 @@ from urllib.parse import urlsplit
 
 from ..config import ConfigError, default_data_dir
 from .disk import STOP_GB, WARN_GB, DiskGuard
+from .isolation import LAST_ID
 
 DEFAULT_PORT = 8770
 SMTP_SECURITY = ("tls", "starttls", "none")
@@ -243,10 +244,26 @@ def accounts_of(cfg: SiteConfig, *, background: bool = True, status=print):
             f"{cfg.key_path} is missing, and accounts have a second step sealed with it: put the "
             "file back. A new one would lock their owners out"
         )
+    try:
+        box = Box(load_key(cfg.key_path))
+    except ValueError as exc:
+        store.close()
+        raise ConfigError(str(exc)) from None
+    sealed = store.all("SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL")
+    unread = [row["id"] for row in sealed if not box.opens(row["totp_secret"])]
+    if unread and len(unread) == len(sealed):
+        store.close()
+        raise ConfigError(
+            f"{cfg.key_path} is not the key the second steps of the accounts are sealed with: put "
+            "the right file back"
+        )
+    if unread:
+        numbers = ", ".join(map(str, unread))
+        status(f"site: the second step of these accounts does not open with secret.key: {numbers}")
     accounts = Accounts(
         store,
         MailQueue(mailer_of(cfg, status), background=background, status=status),
-        Box(load_key(cfg.key_path)),
+        box,
         cfg.url,
         owner_email=cfg.owner_email,
     )
@@ -256,12 +273,14 @@ def accounts_of(cfg: SiteConfig, *, background: bool = True, status=print):
 
 
 def _highest_number(folder: Path) -> int:
-    """The highest account number a folder in here has, 0 without one."""
+    """The highest account number a folder in here has, 0 without one. The folders of the check
+    of the isolation are no account's."""
     try:
         names = os.listdir(folder)
     except OSError:
         return 0
-    return max((int(n) for n in names if re.fullmatch(r"[0-9]{1,9}", n)), default=0)
+    numbers = (int(n) for n in names if re.fullmatch(r"[0-9]{1,9}", n))
+    return max((n for n in numbers if n <= LAST_ID), default=0)
 
 
 def build(cfg: SiteConfig, *, status=print):

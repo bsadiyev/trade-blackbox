@@ -41,6 +41,10 @@ def write_whole(path: Path, text: str, mode: int = 0o666) -> None:
 # opened without following a link, and what was opened is looked at, not the name. Everything else
 # there counts as a file that does not exist. Folders not named so, all of them on a PC, are read as
 # the system opens them.
+#
+# What is read whole has at most `WHOLE_MAX` bytes there, and a line of a log, which is read line by
+# line and may be of any size, at most `LINE_MAX`: one trader's file never takes the memory of the
+# process that serves all of them.
 
 Report = Callable[[str], None]
 _NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -48,12 +52,15 @@ _FOLDER = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | _NO_FOLLOW
 _FILE = os.O_RDONLY | _NO_FOLLOW | getattr(os, "O_NONBLOCK", 0)  # a pipe does not wait
 _BY_FOLDER = bool(_NO_FOLLOW) and os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd
 _REPORTED_MAX = 1000
+WHOLE_MAX = 16 * 1024 * 1024  # over a hundred times a day's report
+LINE_MAX = 32 * 1024 * 1024  # twice the largest message the recorder takes
 _guarded: dict[Path, Report | None] = {}
 _reported: set[Path] = set()
 
 
 class NotPlain(FileNotFoundError):
-    """Under a guarded folder: a link, a folder or a pipe where a file should be."""
+    """Under a guarded folder: a link, a folder or a pipe where a file should be, or a file too
+    large to be read whole."""
 
 
 def guard(root: Path, report: Report | None = None) -> None:
@@ -72,12 +79,12 @@ def _guard_of(path: Path) -> tuple[Path, tuple[str, ...]] | None:
     return None
 
 
-def _refused(root: Path, path: Path) -> NotPlain:
+def _refused(root: Path, path: Path, why: str = "is not a plain file: not read") -> NotPlain:
     report = _guarded.get(root)
     if report is not None and path not in _reported and len(_reported) < _REPORTED_MAX:
         _reported.add(path)
-        report(f"{str(path.relative_to(root))!r} is not a plain file: not read")
-    return NotPlain(errno.ENOENT, "not a plain file", str(path))
+        report(f"{str(path.relative_to(root))!r} {why}")
+    return NotPlain(errno.ENOENT, why, str(path))
 
 
 @contextlib.contextmanager
@@ -101,8 +108,9 @@ def _in_folder(root: Path, parts: tuple[str, ...], path: Path) -> Iterator[int]:
         os.close(fd)
 
 
-def open_file(path: Path) -> IO[bytes]:
-    """Open a file to read. Raises FileNotFoundError also for what `guard` does not allow."""
+def open_file(path: Path, whole: bool = True) -> IO[bytes]:
+    """Open a file to read. Raises FileNotFoundError also for what `guard` does not allow.
+    `whole=False`: a log, of any size; read its lines with `lines_of`."""
     path = Path(path)
     found = _guard_of(path)
     if found is None:
@@ -118,7 +126,28 @@ def open_file(path: Path) -> IO[bytes]:
     if not stat.S_ISREG(os.fstat(fd).st_mode):
         os.close(fd)
         raise _refused(root, path)
-    return os.fdopen(fd, "rb")
+    fh = os.fdopen(fd, "rb")
+    if not whole:
+        return fh
+    with fh:  # read here: the file may grow after a look at its size
+        data = fh.read(WHOLE_MAX + 1)
+    if len(data) > WHOLE_MAX:
+        raise _refused(root, path, "is too large: not read")
+    return io.BytesIO(data)
+
+
+def lines_of(fh: IO[bytes], path: Path) -> Iterator[bytes]:
+    """The lines of a log opened from `path`. Under a guarded folder it ends before a line longer
+    than `LINE_MAX`, as a log that was cut there."""
+    found = _guard_of(Path(path))
+    if found is None:
+        yield from fh
+        return
+    while line := fh.readline(LINE_MAX + 1):
+        if len(line) > LINE_MAX:
+            _refused(found[0], Path(path), "has a line that is too long: read up to it")
+            return
+        yield line
 
 
 def open_text(path: Path, errors: str = "strict", newline: str | None = None) -> IO[str]:

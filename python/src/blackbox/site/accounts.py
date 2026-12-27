@@ -21,7 +21,8 @@ from datetime import date
 from typing import Any
 
 from . import totp
-from .box import Box
+from .box import Box, Unreadable
+from .isolation import LAST_ID
 from .limits import Limited, Limits
 from .mail import Mailer
 from .passwords import Hasher, PasswordError, check_new
@@ -330,20 +331,31 @@ class Accounts:
     def _next_id(self, db: Any) -> int:
         """An account number that no account ever had: the trader's folders are named by it."""
         last = db.execute(
-            "SELECT MAX((SELECT last FROM ids), COALESCE((SELECT MAX(id) FROM users), 0))"
+            "SELECT MAX((SELECT last FROM ids), "
+            "COALESCE((SELECT MAX(id) FROM users WHERE id <= ?), 0))",
+            (LAST_ID,),
         ).fetchone()[0]
+        if last >= LAST_ID:
+            raise AccountError("No new accounts can be made right now.", 503)
         db.execute("UPDATE ids SET last = ?", (last + 1,))
         return last + 1
 
     def skip_ids(self, highest: int) -> None:
-        """New accounts get numbers above `highest`: the highest a folder on the disk has."""
+        """New accounts get numbers above `highest`: the highest a folder on the disk has. A count
+        past the numbers of accounts was taken from folders that are no account's: it goes back to
+        the highest number in use."""
         with self.store.tx() as db:
+            db.execute(
+                "UPDATE ids SET last = (SELECT COALESCE(MAX(id), 0) FROM users WHERE id <= ?) "
+                "WHERE last > ?",
+                (LAST_ID, LAST_ID),
+            )
             db.execute("UPDATE ids SET last = MAX(last, ?)", (highest,))
 
     def resend(self, email_text: str, ip: str) -> None:
         email = normal_email(email_text)
+        self._limit(f"resend-ip:{ip}", 10, 3600)  # first: only counted visitors add addresses
         self._limit(f"resend:{email}", 1, 45)
-        self._limit(f"resend-ip:{ip}", 10, 3600)
         user = self.store.one("SELECT * FROM users WHERE email = ?", email)
         if user is not None and user["confirmed_ms"] is None:
             self._send_confirm(user["id"], email)
@@ -509,7 +521,13 @@ class Accounts:
             return False
         if "-" in code or len(code.replace(" ", "")) > totp.DIGITS:
             return self._use_recovery(user["id"], code)
-        step = totp.check(self.box.open(user["totp_secret"]), code, self.clock(), user["totp_last"])
+        try:
+            secret = self.box.open(user["totp_secret"])
+        except Unreadable:
+            raise AccountError(
+                "The code from the app cannot be checked right now. Use a recovery code.", 503
+            ) from None
+        step = totp.check(secret, code, self.clock(), user["totp_last"])
         if step is None:
             return False
         with self.store.tx() as db:
@@ -683,9 +701,9 @@ class Accounts:
             check_new(password, user["email"])
         except PasswordError as exc:
             raise AccountError(str(exc)) from None
-        row = self._take_link(token, ("reset",))
-        pw_hash = self.hasher.hash(password)
+        pw_hash = self.hasher.hash(password)  # before the link is used: a busy server says no here
         with self.store.tx() as db:
+            row = self._take_link(token, ("reset",))
             db.execute(
                 "UPDATE users SET pw_hash = ?, confirmed_ms = COALESCE(confirmed_ms, ?) WHERE id "
                 "= ?",
@@ -771,18 +789,28 @@ class Accounts:
 
     def totp_uri(self, s: Session) -> str | None:
         user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
+        secret = self._pending(user)
+        return None if secret is None else totp.uri(secret, user["email"])
+
+    def _pending(self, user: Any) -> str | None:
+        """The key that waits for its first code; None without one, or with one that does not open:
+        the trader starts again and gets a new one."""
         if user["totp_pending"] is None:
             return None
-        return totp.uri(self.box.open(user["totp_pending"]), user["email"])
+        try:
+            return self.box.open(user["totp_pending"])
+        except Unreadable:
+            return None
 
     def totp_enable(self, s: Session, password: str, code: str) -> list[str]:
         self._limit(f"totp:{s.user_id}", 10, 900)
         user = self.store.one("SELECT * FROM users WHERE id = ?", s.user_id)
         if not self.hasher.verify(user["pw_hash"], password):
             raise AccountError("The password is wrong.", 401)
-        if user["totp_pending"] is None:
+        secret = self._pending(user)
+        if secret is None:
             raise AccountError("Start again: no key is waiting for a code.", 409)
-        step = totp.check(self.box.open(user["totp_pending"]), code, self.clock())
+        step = totp.check(secret, code, self.clock())
         if step is None:
             raise AccountError(
                 "That code does not work. Check the time on the phone and try the next one."

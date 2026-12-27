@@ -38,7 +38,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ..files import is_file, open_file, open_text, stat_file
+from ..files import is_file, lines_of, open_file, open_text, stat_file
 from ..logfiles import open_log
 from ..marked import RULE as MARK_RULE
 from ..marked import alerts_before, mark
@@ -413,7 +413,7 @@ def lock_records(log_path: Path):
     if not is_file(log_path):
         return
     with open_log(log_path) as fh:
-        for line in fh:
+        for line in lines_of(fh, log_path):
             if b'"alert_settings"' not in line:
                 continue
             try:

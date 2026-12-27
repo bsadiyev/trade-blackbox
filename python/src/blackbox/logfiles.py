@@ -28,7 +28,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import IO
 
-from .files import is_file, open_file
+from .files import is_file, lines_of, open_file
 
 CHUNK = 1 << 20
 BLOCK = 1 << 17  # prices read at a time; a damaged file loses at most this before the damage
@@ -85,7 +85,7 @@ class _Packed(gzip.GzipFile):
 
 
 def open_log(path: Path) -> IO[bytes]:
-    fh = open_file(path)
+    fh = open_file(path, whole=False)
     return _Packed(fh) if path.suffix == ".gz" else fh
 
 
@@ -290,7 +290,7 @@ def day_lines(log: Path, market: bool = True) -> Iterator[bytes]:
             reader = PriceReader(log)
             yield from in_order(with_ends(fh), reader.read(), reader)
         else:
-            for line in fh:
+            for line in lines_of(fh, log):
                 if MARKET not in line[:48]:
                     yield line
 

@@ -33,6 +33,7 @@ from typing import Any
 DEFAULT_BASE = 300_000
 SPAN = 100_000  # ids base .. base + SPAN - 1 belong to traders; none may be an account of the host
 PROBES = (SPAN - 2, SPAN - 1)  # trader ids the check uses; a real trader's id stays below them
+LAST_ID = PROBES[0] - 1  # the highest number an account may have
 UMASK = 0o027
 
 
