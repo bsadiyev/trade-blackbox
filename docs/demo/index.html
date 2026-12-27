@@ -132,8 +132,8 @@ const MARKS = {
   scratch: mark("scratch", '<path d="M2 5h10M2 9h10"/>'),
   open: mark("open", '<circle cx="7" cy="7" r="4.5"/>'),
 };
-// a number stays on one line with its unit, and so does "3 min 8 s"
-const words = text => esc(text).replace(/(\d) (s|min|h|R|adds|trades|rule breaks)\b/g, "$1\u00a0$2").replace(/(\d\u00a0(?:h|min)) (?=\d)/g, "$1\u00a0");
+// a number stays on one line with its unit, and so do "3 min 8 s" and "1 min 24–27 s"; "2.5 → 3.5" does where it fits
+const words = text => esc(text).replace(/(\d) (s|min|h|R|adds|trades|rule breaks)\b/g, "$1\u00a0$2").replace(/(\d\u00a0(?:h|min)) (?=\d)/g, "$1\u00a0").replace(/(\d–)(?=\d+\u00a0s\b)/g, "$1\u2060").replace(/\d[\d.,]* → \d[\d.,]*/g, '<span class="tb-keep">$&</span>');
 // the level of an alert is its colour and its shape, one set for every screen (D138)
 const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};
 // read aloud unless the text says it already
@@ -256,7 +256,7 @@ function zone(sig) {
   const money = z.threshold != null ? ` (<span class="m">${usd(z.threshold, z.threshold < 100)}</span>)` : "";
   return `<div class="tb-zone"><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true">${INFO}</svg><span>Past your good-day mark${money}${at}. Risk zone.</span></div>`;
 }
-const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${esc(x)}</div>`).join("");
+const subs = sig => (sig.sub || []).filter(Boolean).map(x => `<div class="tb-sub">${words(x)}</div>`).join("");
 
 // "Mute" (D134) is there only while a sound repeats, and silences this one case
 const MUTED = '<svg class="tb-ico" slot="start" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8zM13 8l4 4M17 8l-4 4"/></svg>';
@@ -308,7 +308,7 @@ function signal() {
   } else if (sig.at_ms != null) at = ` · <span class="m">${clockAt(sig.at_ms)}</span>`;
   const size = sig.level === "limit" ? "signal-xl" : sig.level === "pause" && !closedBroken ? "signal-m" : "signal-l";
   el.innerHTML = `${left}<div class="tb-copy"><div class="signal-label tb-label">${esc(sig.label)}</div>
-    <div class="${size} tb-phrase">${esc(sig.phrase)}${at}</div>${next}${subs(sig)}${reached}${sig.level === "limit" ? "" : zone(sig)}${act}${muteRow()}</div>${when}`;
+    <div class="${size} tb-phrase">${words(sig.phrase)}${at}</div>${next}${subs(sig)}${reached}${sig.level === "limit" ? "" : zone(sig)}${act}${muteRow()}</div>${when}`;
   if (ring) $("back").addEventListener("click", () => press("back"));
   if (focused && $(focused)) $(focused).updateComplete.then(() => $(focused) && $(focused).focus());
 }

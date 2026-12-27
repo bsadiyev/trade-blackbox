@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — A time in an alert stays on one line
+- "6 min 10 s", "1 min 24–27 s" and a size change such as "2.5 → 3.5" no longer break across lines in the large signal and in
+  "Alerts today" on the session screen, nor in the alerts and the trade tags of the day report. A size change wider than the
+  line of the large signal still breaks at the arrow. The texts in the alert file, in Telegram and on the console are the
+  same as before.
+- The two pictures of this signal, in the README, the guide and on the start page, are taken again.
+
 ## [0.4.22] — 2026-12-27
 
 ### 2026-12-27 — New pictures, and the guides for 0.4.22

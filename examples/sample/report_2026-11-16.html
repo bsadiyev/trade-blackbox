@@ -509,8 +509,9 @@ const SHAPES = {
 // read aloud unless the word beside it says it already
 const icon = (lv, word) => `<svg class="lv" viewBox="0 0 12 12" fill="currentColor" ${
   word === LEVEL_NAME[lv] ? 'aria-hidden="true"' : `role="img" aria-label="${LEVEL_NAME[lv]}"`}>${SHAPES[lv]}</svg>`;
-// "->" and "2x" in signs, as on the session screen
-const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of");
+// "->" and "2x" in signs, as on the session screen; a time and a size before and after stay on one line
+const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of")
+  .replace(/(\d) (s|min|h)\b/g, "$1\u00a0$2").replace(/(\d\u00a0(?:h|min)) (?=\d)/g, "$1\u00a0").replace(/(\d) → (?=\d)/g, "$1\u00a0→\u00a0");
 // why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {
   no_entry: ["entry not recorded", "Opened while nothing was recorded. Its time, price and costs come from the firm: no R, max move unknown."],
@@ -1316,7 +1317,7 @@ function ruleTags(t) {
   const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
   const all = mine.filter(a => a !== paused).map(a => {
     const length = a.code === "size_vs_base" && (paused?.message || "").split(". Pause ")[1];  // as recorded: an older day has seconds (D182)
-    return [level(a.severity), `${icon(level(a.severity), a.word)}${esc(a.word)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${length ? ` · pause ${esc(length)}` : ""}`];
+    return [level(a.severity), `${icon(level(a.severity), a.word)}${esc(a.word)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${length ? ` · pause ${esc(say(length))}` : ""}`];
   });
   if (t.pause_entry) all.push(["pause", `${icon("pause")}Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
   all.sort((a, b) => GRAVE.indexOf(a[0]) - GRAVE.indexOf(b[0]));

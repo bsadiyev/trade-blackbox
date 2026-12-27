@@ -415,6 +415,9 @@ a.tb-name:focus-visible { outline: 2px solid var(--casing-ink); outline-offset: 
 .tb-shape.is-xl { width: 44px; height: 44px; }
 .tb-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
 
+/* a size before and after goes to the next line whole, and breaks only where it is wider than the line */
+.tb-keep { display: inline-block; }
+
 /* ---- The large signal (process mode): one per screen ---- */
 .tb-signal { border-radius: var(--radius-signal); padding: 24px var(--space-signal); display: flex; align-items: center; gap: 22px; }
 .tb-signal > .tb-shape { flex: none; }
