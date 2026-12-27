@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — A position held for many days
+- A position stays on the session screen and under its rules however many days it is held. After two weeks it was gone from
+  the screen, which then said "No open positions" (D177). One that was open before recording began no longer disappears at
+  midnight either.
+- When the log with its entry is not there, the screen says in amber that the position is not followed, and is not calm.
+- An add, a partial close or a moved stop on an old position does not make the session of that day longer. The first entry of
+  the next day was reported as one after the deadline.
+
 ### 2026-12-26 — A position held over midnight in New York is watched on
 - A position that is open at midnight in New York stays on the session screen from the first second of the new day. It came
   back only with its next fill, and until then the screen was calm, also without a stop (D168).
