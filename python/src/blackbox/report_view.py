@@ -13,6 +13,7 @@ from typing import Any
 
 from .breaks import breaks
 from .chronology import account_days, chronology, day_ends, limit_set, on_accounts, own_feed
+from .day_fact import day_fact
 from .many import folded, line, lowest_first
 from .session import (
     _closed_line,
@@ -46,11 +47,14 @@ def add_report(
             a["breaks"] = a["breaks"] or None
         a["days"] = ends["days"][no] if ends else []
         a["days_elsewhere"] = ends["others"][no] if ends else 0
+        mine = {**view, "accounts": [a], "trades": [t for t in trades if t["account"] == no]}
+        a["fact"] = day_fact(mine, own[no], _days_before(view, [a]), rows)
     view["days_missing"] = ends["missing"] if ends else []
     # None: the alerts did not run, so nobody knows whether a limit was reached
     view["limit_set"] = None if rows is None else limit_set(rows)
     several = len(accounts) > 1
-    view["chronology"] = chronology(view, feed, presses) if several else None
+    view["chronology"] = whole = chronology(view, feed, presses) if several else None
+    view["fact"] = day_fact(view, whole, _days_before(view, accounts), rows) if several else None
     view["day_summary"] = day_summary(accounts)
     view["session"] = {k: view["session"][k] for k in SESSION}
     if several:
@@ -60,6 +64,11 @@ def add_report(
             {"flag": f, "on": on_accounts([t for t in trades if f in t["incomplete"]])}
             for f in flags
         ]
+
+
+def _days_before(view: dict[str, Any], accounts: list[dict]) -> int:
+    """The recorded days with a closed trade on these accounts before the one of the report."""
+    return len({d["day"] for a in accounts for d in a["days"]} - {view["day"]})
 
 
 def _open_copies(rows: list[dict], trades: list[dict]) -> None:

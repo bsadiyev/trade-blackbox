@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The day report begins with how you traded
+- At the top of the day report stands one sentence about how you traded that day, with the number of cases under it (D183):
+  "After a loss you entered again twice: in 41 s and in 31 s." It is there in every mode, with and without rules. It is no
+  rule break and no judgement, and it is about that day alone.
+- Each day answers another of five questions: how soon you entered after a loss, how much you risked after one, how long you
+  held winning and losing trades, how many trades came after the peak, and how many had a stop within a minute. A rule made
+  looser within 10 minutes after a loss, or an attempt to, comes first. A day without an answer has no line.
+- With several accounts each has its own sentence, and "All accounts" has one that counts a copied entry once.
+- "Settings changed" in the report gives the times by the server clock, as the limits loosened, the alerts and the trades
+  have them. It had those of the PC, so one change could stand there with two times when the clock of the PC was off. The
+  starts without alerts and the second recipient beside it are corrected too.
+- A report written before keeps its look until its day is rebuilt.
+
 ### 2026-12-27 — A time in an alert stays on one line
 - "6 min 10 s", "1 min 24–27 s" and a size change such as "2.5 → 3.5" no longer break across lines in the large signal and in
   "Alerts today" on the session screen, nor in the alerts and the trade tags of the day report. A size change wider than the

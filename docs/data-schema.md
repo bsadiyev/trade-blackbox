@@ -377,6 +377,11 @@ each with `on`, the accounts it was on ("" for all of them). It has no result, n
 a trade how many trades it is on and where, and `partly` of a row in `session.trades` which copies are closed while others
 are still open. `limit_set` is whether a daily limit was on, null when the alerts did not run. No account id is in the page.
 
+`fact` of an account, and of the view with several accounts, is the sentence at the top (D183), or null: `key`
+(`after_loss`, `risk`, `held`, `peak`, `stop`, `looser`), `text`, `note` with the number of cases ("" for none) and `time_ms`,
+which the page puts in place of `{t}`. `first_stop_sec` of a trade is how long after the entry its first stop came, null
+without one. The times in `settings` are by the server clock.
+
 How the values are defined:
 
 | Value | Definition |

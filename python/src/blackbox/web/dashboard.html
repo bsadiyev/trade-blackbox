@@ -123,6 +123,12 @@
   /* what a press scrolls to stops under the bars that stay */
   .card, .ent > li, .acc { scroll-margin-top: calc(var(--bars, 0px) + 12px); }
 
+  /* the day fact (D183): a sentence, no card and no color, because colors are the alert levels and the trader's numbers */
+  .dayfact { padding: 2px 0 4px; } .dayfact h2 { margin: 0 0 4px; font-weight: 400; }
+  .dayfact p { margin: 0; font-size: 21px; line-height: 1.4; font-weight: 600; max-width: 62ch; text-wrap: pretty; }
+  .dayfact small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--dim); max-width: 100ch; text-wrap: pretty; }
+  @media (max-width: 520px) { .dayfact p { font-size: 18px; } }
+
   /* panels */
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; min-width: 0; }
   .card.alert { border-color: var(--violation); }
@@ -415,6 +421,7 @@
 <div class="stripes"></div>
 <div class="daybar"><nav class="days" aria-label="Days"><b id="date"></b></nav><span class="one" id="one"></span><div class="envs" id="envs" role="group" aria-label="Environment" hidden></div><div class="accs" id="accs" role="group" aria-label="Account" hidden></div></div>
 <main class="wrap">
+  <section class="dayfact" id="fact" aria-labelledby="fact-h" hidden></section>
   <section class="card acct" id="accounts" aria-label="Accounts" hidden></section>
   <section class="grid5" id="kpis" aria-label="Day summary"></section>
   <section id="day" aria-label="Chronology of the day"></section>
@@ -509,9 +516,9 @@ const SHAPES = {
 // read aloud unless the word beside it says it already
 const icon = (lv, word) => `<svg class="lv" viewBox="0 0 12 12" fill="currentColor" ${
   word === LEVEL_NAME[lv] ? 'aria-hidden="true"' : `role="img" aria-label="${LEVEL_NAME[lv]}"`}>${SHAPES[lv]}</svg>`;
-// "->" and "2x" in signs, as on the session screen; a time and a size before and after stay on one line
+// "->" and "2x" in signs, as on the session screen; a time, a sum and a size before and after stay on one line
 const say = s => String(s || "").replace(/ -> /g, " → ").replace(/(\d)x(?= )/g, "$1×").replace(/^a loss of\b/, "Loss of")
-  .replace(/(\d) (s|min|h)\b/g, "$1\u00a0$2").replace(/(\d\u00a0(?:h|min)) (?=\d)/g, "$1\u00a0").replace(/(\d) → (?=\d)/g, "$1\u00a0→\u00a0");
+  .replace(/(\d) (s|min|h)\b/g, "$1\u00a0$2").replace(/(\d\u00a0(?:h|min)) (?=\d)/g, "$1\u00a0").replace(/(\d) → (?=\$?\d)/g, "$1\u00a0→\u00a0").replace(/(\$\d{1,3}) (?=\d{3}\b)/g, "$1\u00a0");
 // why a trade's numbers cannot be fully trusted (`incomplete`), as session.FLAG_TEXT
 const FLAG = {
   no_entry: ["entry not recorded", "Opened while nothing was recorded. Its time, price and costs come from the firm: no R, max move unknown."],
@@ -567,6 +574,7 @@ function render() {
   // a position still open at the end of the log: a word in the lists of all accounts, its scale on its account
   $("live").hidden = !positions.length;
   $("live").innerHTML = positions.map(p => position(p, trades.find(t => t.trade_no === p.trade_no))).join("");
+  dayFact(all ? view.fact : acc?.fact);
   $("accounts").innerHTML = all ? accountsCard() : "";
   $("entries").innerHTML = all ? entriesCard() : "";
   if (all) {
@@ -585,6 +593,13 @@ function render() {
   bars();
   drawn = shape();
   placeList();
+}
+
+// one sentence about the day, counted by the server; the page puts the time of day in
+function dayFact(f) {
+  $("fact").hidden = !f;
+  $("fact").innerHTML = !f ? "" : `<h2 class="cap" id="fact-h">How you traded</h2><p>${esc(say(f.text)).replace("{t}", hm(f.time_ms))}</p>${
+    f.note ? `<small>${esc(say(f.note))}</small>` : ""}`;
 }
 
 // ---- which account: a switch for up to three, a way back and to the next one for more
@@ -1385,7 +1400,7 @@ function sessionCard(st, trades, alerts, flagged) {
     ["Flagged trades", flagged],
     ["Behavior alerts", view.alerts == null ? "off" : `<span class="m">${alerts}</span>`],
   ];
-  // settings lock (D38): changes during the trading day and starts without alerts (PC clock)
+  // settings lock (D38): changes during the trading day and starts without alerts
   const set = view.settings || {changes: [], alerts_off: []};
   // lists of the day: the card's full width, read from the left, the time in its own column
   const log = (name, list) => list.length ? `<div class="log"><div class="cap">${name}</div><ul>${list.map(([ms, text]) =>

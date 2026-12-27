@@ -265,7 +265,13 @@ If your session ran past midnight, the screen says **Session over** until 4 hour
 
 ![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](images/screen-day-report.png)
 
-Open a day on **Reports**. It shows the result over time with its moments numbered: the peak, the first rule break,
+Open a day on **Reports**. It begins with one sentence about how you traded that day, for example "After a loss you
+entered again twice: in 41 s and in 31 s." From three cases on it is the median, with the number of cases under it. It
+is a fact and no rule break, it needs no rule, and each day answers another question: the entries after a loss, the
+risk after a loss, the time in winning and losing trades, the trades after the peak, the stops within a minute. If you
+made a rule looser soon after a loss, or tried to, the sentence says that. A day with too little to count has none.
+
+Under it is the result over time with its moments numbered: the peak, the first rule break,
 the last entry, the limit. Below are every trade and every alert, and links to the day before and after.
 
 If you traded on several accounts, the report opens on all of them, each with its own result: the results are never added

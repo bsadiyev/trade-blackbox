@@ -152,20 +152,25 @@ def values(name: str, old: Any, new: Any, kind: str | None = None) -> str:
 def change_text(c: dict[str, Any]) -> str:
     """A change of the settings against those in force, as the pages and the report show it."""
     when = "now" if c["applied"] else "from the next trading day"
-    tail = f": {when}" if c["direction"] == FREE else f" ({c['direction']}): {when}"
+    plain = c["direction"] == FREE or c.get("section") == "lock"
+    return change_what(c) + (f": {when}" if plain else f" ({c['direction']}): {when}")
+
+
+def change_what(c: dict[str, Any]) -> str:
+    """The same without its direction and from when it counts: "Max trades per day: 2 → 5"."""
     section, rule, name = c.get("section"), c["rule"], c["param"]
     if section == "lock":
-        return ("Flexible → Steady" if c["new"] else "Steady → Flexible") + f": {when}"
+        return "Flexible → Steady" if c["new"] else "Steady → Flexible"
     title = rule_title(rule) if rule else "Telegram" if section == "telegram" else BANDS[1]
     if name is None:
-        return f"{title}: {c['new']}{tail}"
+        return f"{title}: {c['new']}"
     if name == "template":
-        return f"{title}: another kind of rule{tail}"
+        return f"{title}: another kind of rule"
     if section is None:
-        return f"{title}{setting_text(rule, name, c['old'], c['new'])}{tail}"
+        return f"{title}{setting_text(rule, name, c['old'], c['new'])}"
     p = _param(section, rule, name)
     what = f", {_lower(param_title(name))}"
-    return f"{title}{what}: {values(name, c['old'], c['new'], p.kind if p else None)}{tail}"
+    return f"{title}{what}: {values(name, c['old'], c['new'], p.kind if p else None)}"
 
 
 def setting_text(
