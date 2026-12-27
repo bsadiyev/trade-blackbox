@@ -11,7 +11,8 @@
 
 On start the day's log so far is replayed silently, so a restart does not repeat alerts and the
 rules see the whole day. `alerts_<day>.jsonl` is rewritten from the start of the day and then
-appended to. Any error in the engine stops the alerts, never the recording.
+appended to. The file of an earlier day, for which trades came late, keeps its lines and gets the
+new ones once. Any error in the engine stops the alerts, never the recording.
 """
 
 from __future__ import annotations
@@ -122,7 +123,9 @@ class LiveAlerts:
         self.day_plan_told: bool | None = None
         self.day = trading_day(self.clock()).isoformat()
         self._files: dict[str, TextIO] = {}
-        self._begun: set[str] = set()  # days whose file this run has written from the start
+        self._begun: set[str] = set()  # days whose file this run has opened
+        self.whole_from = self.day  # the first day this run reads from its start
+        self._there: dict[str, set] = {}  # earlier day -> what its file had when it was opened
 
     def _begin(self, settings: Settings, versions: Iterable[tuple[int, Settings]] = ()) -> None:
         """A session that starts with `settings`; `versions` take effect later in the day."""
@@ -154,9 +157,7 @@ class LiveAlerts:
 
     def _settings_applied(self, settings: Settings, row: dict) -> None:
         self.file_settings = settings
-        fh = self._file(row["trading_day"])
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        fh.flush()
+        self._write(row["trading_day"], row)
         if self.notify_from is not None:
             self._tell_marks(row["loosened"])
 
@@ -184,6 +185,7 @@ class LiveAlerts:
             self.met.clear()
             self.told = {self._key(r) for r in rows if r.get("type") == "alert"}
         self.met.clear()
+        self.whole_from = day
         self._day_so_far(log_path)
         self._file(day)
         before = self.count
@@ -322,9 +324,7 @@ class LiveAlerts:
             "action": self.mark_action,
             "message": self.mark_action == "message" and told,
         }
-        fh = self._file(day)
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        fh.flush()
+        self._write(day, row)
         if env == (self.env or env):
             self.status(
                 f"today is marked: yesterday {reason(found)}; {consequence(self.mark_action)}"
@@ -353,14 +353,10 @@ class LiveAlerts:
             "last_exit_ms": s.last_exit,
             "open": bool(s.open),
         }
-        fh = self._file(day)
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        fh.flush()
+        self._write(day, row)
 
     def _plan_applied(self, version: dict, applied: dict, marks: list[dict]) -> None:
-        fh = self._file(version["day"])
-        fh.write(json.dumps(alert_row(version, applied, marks), ensure_ascii=False) + "\n")
-        fh.flush()
+        self._write(version["day"], alert_row(version, applied, marks))
         if self.notify_from is not None:
             values = ", ".join(
                 f"{rule}.{param} {_amount(value) if isinstance(value, (int, float)) else value}"
@@ -505,10 +501,10 @@ class LiveAlerts:
 
     def _sink(self, alert: Alert) -> None:
         row = alert.as_dict()
+        if row["trading_day"] < self.whole_from:
+            row["trade_no"] = None  # numbered in this log: another trade of that day has the number
         key = self._key(row)
-        fh = self._file(row["trading_day"])
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        fh.flush()
+        self._write(row["trading_day"], row, key)
         self.count += 1
         if alert.code == "daily_limit" and alert.data.get("count") == "breaks":
             self._close_by_limit(alert, row["trading_day"])
@@ -523,13 +519,14 @@ class LiveAlerts:
             if self.telegram is not None:
                 self.telegram.marked_day(alert.time)
 
-    def _key(self, row: dict) -> tuple:
+    def _key(self, row: dict, met: Counter[tuple] | None = None) -> tuple:
         """What an alert is known by when the day is read again: after a restart, or when a rule
         changes. Not its text, which a new version may word anew (D158). Two of one moment that
         have all of this in common are told apart by their order."""
         key = tuple(row.get(k) for k in ("time_utc", "account", "rule", "code", "trade_no"))
-        self.met[key] += 1
-        return (*key, self.met[key])
+        met = self.met if met is None else met
+        met[key] += 1
+        return (*key, met[key])
 
     def _tell(self, alert: Alert, key: tuple) -> bool:
         """Notify of an alert, once and only while it is news."""
@@ -547,9 +544,19 @@ class LiveAlerts:
             self.telegram.alert(alert, to_trader="telegram" in channels, names=names)
         return True
 
+    def _write(self, day: str, row: dict, key: tuple | None = None) -> None:
+        """One line into the file of `day`; `key`: of an alert (`_key`)."""
+        fh = self._file(day)
+        line = json.dumps(row, ensure_ascii=False)
+        if (line if key is None else key) in self._there.get(day, ()):
+            return  # from a run before this one, which read the same late trades
+        fh.write(line + "\n")
+        fh.flush()
+
     def _file(self, day: str) -> TextIO:
         """First use in this run rewrites the file: the catch-up replays the day from its start.
-        A day that comes again (a late row after midnight) goes on where it was."""
+        A day that comes again (a late row after midnight) goes on where it was, and so does an
+        earlier day: this run sees only the trades of it that came late."""
         fh = self._files.get(day)
         if fh is None:
             for old in self._files.values():
@@ -557,14 +564,30 @@ class LiveAlerts:
             self._files.clear()
             self.data_dir.mkdir(parents=True, exist_ok=True)
             path = self.data_dir / f"alerts_{day}.jsonl"
-            begun = day in self._begun
-            fh = open(path, "a" if begun else "w", encoding="utf-8", newline="\n")
+            goes_on = day in self._begun or (day < self.whole_from and self._keep(day, path))
+            fh = open(path, "a" if goes_on else "w", encoding="utf-8", newline="\n")
             self._files[day] = fh
-            if not begun:
-                self._begun.add(day)
+            self._begun.add(day)
+            if not goes_on:
                 fh.write(json.dumps(self.file_settings.config_record(), ensure_ascii=False) + "\n")
                 fh.flush()
         return fh
+
+    def _keep(self, day: str, path: Path) -> bool:
+        """Note what the file of an earlier day has; False when there is nothing to keep."""
+        rows = read_alert_rows(path)
+        if not rows:
+            return False
+        met: Counter[tuple] = Counter()
+        self._there[day] = {
+            self._key(r, met) if r.get("type") == "alert" else json.dumps(r, ensure_ascii=False)
+            for r in rows
+        }
+        with open(path, "rb+") as fh:  # a line cut short by a crash must not swallow the next one
+            fh.seek(-1, 2)
+            if fh.read(1) != b"\n":
+                fh.write(b"\n")
+        return True
 
     def _fail(self, exc: Exception) -> None:
         self.failed = True

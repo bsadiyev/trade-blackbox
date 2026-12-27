@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The alerts of the day before stay in their file
+- When recording starts after midnight in New York and the firm then sends trades of the day before, the alert file of that
+  day keeps its alerts and gets the new ones after them. It was written anew with the late ones only. A restart, or rules
+  saved on the website, adds nothing twice.
+- An alert about such a late trade names no trade number: the trade stands in the log of the new day, and the number belonged
+  to another trade of the day before.
+
 ## [0.4.20] — 2026-12-27
 
 ### 2026-12-27 — New pictures, and the guides for 0.4.20
