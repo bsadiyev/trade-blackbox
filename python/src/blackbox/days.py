@@ -34,6 +34,18 @@ def lasted(ms: float) -> str:
     return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
 
 
+def in_words(sec: float) -> str:
+    """A length of time as the alerts and the day report say it: "45 s", "1 min 25 s", "5 min",
+    "1 h 5 min"."""
+    sec = max(0, round(sec))
+    if sec < 60:
+        return f"{sec} s"
+    minutes, s = divmod(sec, 60)
+    if minutes < 60:
+        return f"{minutes} min {s} s" if s else f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60} min"
+
+
 def next_day_start_local(day: date, tz=None) -> str:
     """When the trading day after ``day`` opens, in this PC's time zone (or ``tz``), as
     "YYYY-MM-DD HH:MM". A trader far from New York sees the reset in their own clock."""

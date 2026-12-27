@@ -280,7 +280,7 @@ def test_a_stop_moved_away_names_the_distance():
     first = stop_order(0, 2 * S, "s", "buy", 1.0, 101.0)
     far = stop_order(0, 60 * S, "s", "buy", 1.0, 103.0, "updated")
     (a,) = widened(entry, first, far)
-    assert a.message == "Stop moved away 60 s after entry: 3.00x the first distance"
+    assert a.message == "Stop moved away 1 min after entry: 3.00x the first distance"
     assert (a.data["first_stop"], a.data["stop"], a.data["times"]) == (101.0, 103.0, 3.0)
     assert widened(entry, first, far, tolerance_pct=100) != []
     near = stop_order(0, 60 * S, "s", "buy", 1.0, 101.04, "updated")

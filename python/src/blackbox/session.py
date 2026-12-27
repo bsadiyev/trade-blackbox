@@ -54,6 +54,7 @@ from .days import NEW_YORK, trading_day, trading_day_start_ms
 from .many import (
     FEW,
     LINES,
+    TIME,
     Result,
     common_text,
     count_text,
@@ -62,6 +63,7 @@ from .many import (
     line,
     lowest_first,
     one_text,
+    one_time,
     timeless,
 )
 from .marked import CODE as MARKED_CODE
@@ -182,7 +184,8 @@ def say(text: str | None) -> str:
 
 def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One trade's alerts with its "Size raised" alerts as one: "10 adds: 22.4 → 33 (×1.5),
-    37–246 s after entry". The alert file keeps each one; only the trade's tags are folded."""
+    37 s to 4 min 6 s after entry". The times are those the alerts say, so a day recorded before
+    D182 keeps its seconds. The alert file keeps each one; only the trade's tags are folded."""
     adds = [a for a in rows if a.get("code") == "size_increase"]
     if len(adds) < 2:
         return rows
@@ -194,16 +197,9 @@ def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         text += f": {fmt_size(before)} → {fmt_size(after)}"
         if before > 0:
             text += f" (×{after / before:.1f})"
-    secs = [
-        a["data"]["after_sec"] for a in adds if (a.get("data") or {}).get("after_sec") is not None
-    ]
-    if secs:
-        span = (
-            f"{min(secs):.0f}"
-            if round(min(secs)) == round(max(secs))
-            else f"{min(secs):.0f}–{max(secs):.0f}"
-        )
-        text += f", {span} s after entry"
+    times = [m[0] for a in adds if (m := TIME.search(a.get("message") or ""))]
+    if times:
+        text += f", {one_time(times)} after entry"
     folded = {**first, "message": text}
     return [
         folded if a is first else a for a in rows if a.get("code") != "size_increase" or a is first
@@ -637,7 +633,7 @@ def _in_common(code: str | None, texts: list[str]) -> str | None:
 
 def _rule_tags(copies: list[dict], by_trade: dict[tuple, list[dict]]) -> list[dict[str, Any]]:
     """The rules a trade fired, with the accounts when not all of its copies did. Messages that
-    differ between the accounts in their seconds only are one tag. On more than `FEW` accounts a
+    differ between the accounts in their times only are one tag. On more than `FEW` accounts a
     rule with more than two texts has one tag, with what they share (D149)."""
     seen: dict[tuple, dict[str, Any]] = {}
     on: dict[tuple, set[int]] = {}  # rule and level -> the accounts it fired on

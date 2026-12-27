@@ -21,6 +21,7 @@ from typing import Any
 
 from .breaks import BROKEN_TEXT, breaks, by_rules
 from .checkout import closing_limit, facts, limit_text
+from .days import in_words
 from .many import FEW, count_text
 from .one_account import OWN_KEPT
 from .session import (
@@ -49,16 +50,6 @@ SAME_MS = 2000  # a limit and the close it caused, written a moment apart, are o
 def _gap(a_ms: float, b_ms: float) -> float:
     """Seconds between two moments as their clocks show them: whole seconds, never rounded up."""
     return float(b_ms // 1000 - a_ms // 1000)
-
-
-def _words(sec: float) -> str:
-    sec = max(0, round(sec))
-    if sec < 60:
-        return f"{sec} s"
-    minutes, s = divmod(sec, 60)
-    if minutes < 60:
-        return f"{minutes} min {s} s" if s else f"{minutes} min"
-    return f"{minutes // 60} h {minutes % 60} min"
 
 
 def _net(trades: Iterable[dict]) -> float:
@@ -147,9 +138,9 @@ def _sign_text(a: dict) -> str:
     data = a.get("data") or {}
     after = data.get("after_sec")
     if a["code"] == "fast_reentry":
-        return "fast re-entry" + (f", {_words(after)} after a loss" if after is not None else "")
+        return "fast re-entry" + (f", {in_words(after)} after a loss" if after is not None else "")
     if a["code"] == "size_increase":
-        tail = f", {_words(after)} after the entry" if after is not None else ""
+        tail = f", {in_words(after)} after the entry" if after is not None else ""
         return "size increase" + tail
     ratio = data.get("ratio")
     return f"{ratio:.1f}× your usual risk" if ratio is not None else "above your usual risk"
@@ -298,7 +289,7 @@ def chronology(
         )
         if len(limits) > 1 and events[-1]["on"]:
             events[-1]["on"] = f"the first of {events[-1]['on']}"
-    text = f"{_words(_gap(limit['time_ms'], last))} after {the_limit}" if after else ""
+    text = f"{in_words(_gap(limit['time_ms'], last))} after {the_limit}" if after else ""
     event(last, "last", "flat", "Last entry", text, True, {t["account"] for t in groups[-1]})
     if last_add is not None:
         past = _gap(limit["time_ms"], last_add) if limit else 0
@@ -306,7 +297,7 @@ def chronology(
               if any(0 <= ms - last_add <= COPY_MS for ms in t.get("add_ms") or [])}  # fmt: skip
         event(
             last_add, "last_add", "flat", "Last add",
-            f"{_words(past)} after {the_limit}" if past > 0 else "", True, on,
+            f"{in_words(past)} after {the_limit}" if past > 0 else "", True, on,
         )  # fmt: skip
     closed_ms = (view.get("session") or {}).get("closed_ms")
     if closed_ms is not None:

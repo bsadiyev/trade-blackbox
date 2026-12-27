@@ -6,7 +6,7 @@ import pytest
 from test_session import S, T, alert, position, trade, view_of
 
 from blackbox.accounts import AccountNo
-from blackbox.many import Result, common_text, day_counts, folded, one_text
+from blackbox.many import Result, common_text, day_counts, folded, one_text, timeless
 from blackbox.session import (
     account_tiles,
     accounts_text,
@@ -132,6 +132,45 @@ def test_messages_that_differ_in_their_seconds_are_one():
     sizes = ["Size raised 85 s after entry: 6 → 8", "Size raised 84 s after entry: 3 → 4"]
     assert common_text(sizes, "Size raised") == "Size raised 84–85 s after entry"
     assert common_text(["2 adds: 3 → 5", "3 adds: 3 → 6"], "Size raised") == "Size raised"
+
+
+@pytest.mark.parametrize(
+    "times, one",
+    [
+        (("1 min 27 s", "1 min 24 s", "1 min 25 s"), "1 min 24–27 s"),
+        (("1 min", "1 min 2 s"), "1 min 0–2 s"),
+        (("1 min 1 s", "59 s"), "59 s to 1 min 1 s"),
+        (("6 min 59 s", "7 min"), "6 min 59 s to 7 min"),
+        (("59 min 58 s", "1 h 0 min"), "59 min 58 s to 1 h 0 min"),
+        (("1 h 5 min", "1 h 5 min"), "1 h 5 min"),
+        (("41 s", "43 s"), "41–43 s"),
+        (("119 s", "121 s"), "119–121 s"),  # a day recorded before D182
+    ],
+)
+def test_copies_apart_in_minutes_and_seconds_are_one(times, one):
+    texts = [f"Size raised {x} after entry: 6 → 8" for x in times]
+    assert len({timeless(t) for t in texts}) == 1
+    assert one_text(texts) == f"Size raised {one} after entry: 6 → 8"
+    assert tags(len(texts), dict(enumerate(texts, 1))) == [one_text(texts)]
+
+
+def test_the_adds_of_copies_are_one_span():
+    texts = [
+        "3 adds: 6 → 9, 37 s to 4 min 6 s after entry",
+        "3 adds: 6 → 9, 38 s to 4 min 7 s after entry",
+    ]
+    assert one_text(texts) == "3 adds: 6 → 9, 37 s to 4 min 7 s after entry"
+    close = ["3 adds: 6 → 9, 1 min 4–8 s after entry", "3 adds: 6 → 9, 1 min 5–9 s after entry"]
+    assert one_text(close) == "3 adds: 6 → 9, 1 min 4–9 s after entry"
+
+
+def test_the_rounded_minutes_of_a_session_are_no_such_time():
+    """They are said as before: a day recorded earlier has them too."""
+    for text in ("Entry {} min after the session deadline", "Entry {} min into the session"):
+        assert timeless(text.format(12)) == text.format(12)
+        assert len(tags(2, {1: text.format(12), 2: text.format(13)}, "warmup")) == 2
+    limits = "a loss of 2.1 R within 2.5 min"
+    assert one_text([limits, limits]) == limits
 
 
 def test_more_than_three_names_are_a_number():

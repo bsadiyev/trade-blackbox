@@ -13,7 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ..breaks import COPY_MS
-from ..days import trading_day
+from ..days import in_words, trading_day
 from ..rebuild import EPS, Trade, TradeEvent
 from ..sessions import Session, next_session, ny_time
 from .engine import Alert, Context, FirmLimit, Pause, Rule, register
@@ -71,7 +71,7 @@ class FastReentry(Rule):
                 ctx,
                 ev.time,
                 "fast_reentry",
-                f"Entry {dt:.0f} s after a loss",
+                f"Entry {in_words(dt)} after a loss",
                 ev.trade,
                 after_sec=dt,
                 loss_trade_no=last.no,
@@ -115,7 +115,7 @@ class LossStreak(Rule):
             self.pauses.append(Pause(ev.time + sec * 1000, severity, self.params_id))
             self.alert(
                 ctx, ev.time, "loss_streak",
-                f"Loss {ctx.loss_streak} in a row. Pause {sec} s", ev.trade,
+                f"Loss {ctx.loss_streak} in a row. Pause {in_words(sec)}", ev.trade,
                 streak=ctx.loss_streak, countdown_sec=sec,
             )  # fmt: skip
 
@@ -125,7 +125,7 @@ class LossStreak(Rule):
             left = (pause.until - ev.time) / 1000
             self.alert(
                 ctx, ev.time, "entry_in_countdown",
-                f"Entry during the pause, {left:.0f} s before it ended", ev.trade,
+                f"Entry during the pause, {in_words(left)} before it ended", ev.trade,
                 severity=pause.severity, params_id=pause.params_id,
                 left_sec=left, streak=ctx.loss_streak,
             )  # fmt: skip
@@ -178,7 +178,7 @@ class NoStop(Rule):
         sec = (ev.time - since) / 1000
         if sec >= self.p["quiet_sec"]:
             self.alert(
-                ctx, ev.time, "no_stop_short", f"{sec:.0f} s without a stop", ev.trade,
+                ctx, ev.time, "no_stop_short", f"{in_words(sec)} without a stop", ev.trade,
                 severity="info", no_stop_sec=sec,
             )  # fmt: skip
 
@@ -196,7 +196,7 @@ class NoStop(Rule):
                 self.fired.add(no)
                 sec = (due - self.bare[no]) / 1000
                 self.alert(
-                    ctx, t, "no_stop", f"Position without a stop for {sec:.0f} s",
+                    ctx, t, "no_stop", f"Position without a stop for {in_words(sec)}",
                     ctx.open.get(no), no_stop_sec=sec,
                 )  # fmt: skip
 
@@ -288,7 +288,7 @@ class StopWidened(Rule):
         times = (first[1] + moved) / first[1]
         self.alert(
             ctx, ev.time, "stop_widened",
-            f"Stop moved away {after_sec:.0f} s after entry: {times:.2f}x the first distance",
+            f"Stop moved away {in_words(after_sec)} after entry: {times:.2f}x the first distance",
             trade, first_stop=first[0], stop=stop, times=times, after_sec=after_sec,
         )  # fmt: skip
 
@@ -344,7 +344,7 @@ class SizeIncrease(Rule):
         size_before = ev.trade.path[-1][2]
         self.alert(
             ctx, ev.time, "size_increase",
-            f"Size raised {after_sec:.0f} s after entry: {size_before:g} -> {size_after:g}",
+            f"Size raised {in_words(after_sec)} after entry: {size_before:g} -> {size_after:g}",
             ev.trade, size_before=size_before, size_after=size_after, after_sec=after_sec,
         )  # fmt: skip
 
@@ -636,7 +636,7 @@ class SizeVsBase(Rule):
             left = (pause.until - ev.time) / 1000
             self.alert(
                 ctx, ev.time, "entry_in_countdown",
-                f"Entry during the pause, {left:.0f} s before it ended", ev.trade,
+                f"Entry during the pause, {in_words(left)} before it ended", ev.trade,
                 severity=pause.severity, params_id=pause.params_id, left_sec=left,
             )  # fmt: skip
 
@@ -676,7 +676,7 @@ class SizeVsBase(Rule):
             return
         self.pauses.append(Pause(ev.time + sec * 1000, "pause", self.params_id))
         self.alert(
-            ctx, ev.time, "risk_pause", f"Above your usual risk. Pause {sec} s", ev.trade,
+            ctx, ev.time, "risk_pause", f"Above your usual risk. Pause {in_words(sec)}", ev.trade,
             severity="pause", countdown_sec=sec, risk_usd=over[0], base_usd=over[1],
         )  # fmt: skip
 
@@ -984,7 +984,7 @@ class CrossAccount(Rule):
                 self.alert(
                     ctx, ev.time, "cross_account",
                     f"Entry on account {ctx.account} during a pause on account {other}, "
-                    f"{left:.0f} s left",
+                    f"{in_words(left)} left",
                     ev.trade, other_account=other, state="pause", other_rule=rule, left_sec=left,
                 )  # fmt: skip
                 return
@@ -1132,7 +1132,7 @@ class ScheduledBreak(Rule):
             left = (pause.until - ev.time) / 1000
             self.alert(
                 ctx, ev.time, "entry_in_break",
-                f"Entry during the scheduled break, {left:.0f} s before it ended", ev.trade,
+                f"Entry during the scheduled break, {in_words(left)} before it ended", ev.trade,
                 severity=pause.severity, params_id=pause.params_id, left_sec=left,
             )  # fmt: skip
 
@@ -1516,7 +1516,7 @@ class StopWithin(Rule):
                 sec = round((due - self.waiting.pop(no)) / 1000)
                 self.late.add(no)
                 self.alert(
-                    ctx, t, "stop_late", f"No stop {sec} s after the entry",
+                    ctx, t, "stop_late", f"No stop {in_words(sec)} after the entry",
                     ctx.open.get(no), seconds=sec,
                 )  # fmt: skip
 

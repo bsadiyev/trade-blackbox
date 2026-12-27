@@ -132,8 +132,8 @@ const MARKS = {
   scratch: mark("scratch", '<path d="M2 5h10M2 9h10"/>'),
   open: mark("open", '<circle cx="7" cy="7" r="4.5"/>'),
 };
-// a number stays on one line with its unit
-const words = text => esc(text).replace(/(\d) (s|min|h|R|adds|trades|rule breaks)\b/g, "$1\u00a0$2");
+// a number stays on one line with its unit, and so does "3 min 8 s"
+const words = text => esc(text).replace(/(\d) (s|min|h|R|adds|trades|rule breaks)\b/g, "$1\u00a0$2").replace(/(\d\u00a0(?:h|min)) (?=\d)/g, "$1\u00a0");
 // the level of an alert is its colour and its shape, one set for every screen (D138)
 const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};
 // read aloud unless the text says it already

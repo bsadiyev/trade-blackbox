@@ -5,7 +5,7 @@ The results of two accounts are never summed (D147), and that holds here too: ac
 result share a line that says "each", accounts with different ones a range from the lowest to the
 highest. What a single line had to say is said in the range as well, with the accounts it is about.
 Up to `FEW` accounts nothing here is used. Everything is counted from the numbers of the accounts,
-not from the texts, except the seconds inside an alert's message (`one_text`).
+not from the texts, except the times inside an alert's message (`one_text`).
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
+
+from .days import in_words
 
 FEW = 3  # up to this many accounts each has a line and a name of its own
 LINES = 4  # more different results than this become ranges
@@ -153,26 +155,54 @@ def day_counts(results: list[Result]) -> dict[str, list[dict[str, Any]]] | None:
 
 # --------------------------------------------------------------------------- the tags of a trade
 
-_SECONDS = re.compile(r"(\d+)(?:–(\d+))? s\b")
+# A time as `days.in_words` writes it, or two of them as `one_time` does. The minutes of a session
+# ("8 min after the session deadline") are rounded by their rule: they are words like the others.
+_LENGTH = r"(?:\d+ h \d+ min|\d+ min \d+ s|\d+ min|\d+ s)"
+TIME = re.compile(
+    rf"(?<![\d.])(?:(?:\d+ min )?\d+–\d+ s|{_LENGTH}(?: to {_LENGTH})?)\b"
+    r"(?! (?:after|into) the session)"
+)
+_PARTS = re.compile(r"(?:(\d+) h ?)?(?:(\d+) min ?)?(?:(\d+)(?:–(\d+))? s)?")
+
+
+def _ends(time: str) -> list[int]:
+    """The seconds of a time in a message; of "1 min 24–27 s" both."""
+    out = []
+    for part in time.split(" to "):
+        h, m, a, b = _PARTS.fullmatch(part).groups()
+        whole = int(h or 0) * 3600 + int(m or 0) * 60
+        out += [whole + int(s) for s in (a or 0, b) if s is not None]
+    return out
+
+
+def one_time(times: list[str]) -> str:
+    """Times as one, from the shortest to the longest: "1 min 24–27 s", "58 s to 1 min 2 s". The
+    alerts of an older day have them in seconds only (D182), and there it stays "84–87 s"."""
+    if len(set(times)) == 1:
+        return times[0]
+    ends = [sec for time in times for sec in _ends(time)]
+    low, high = min(ends), max(ends)
+    if not any("min" in time for time in times):
+        return f"{low}–{high} s"
+    if low // 60 == high // 60 < 60:
+        return f"{low // 60} min {low % 60}–{high % 60} s"
+    first, last = in_words(low), in_words(high)
+    return first if first == last else f"{first} to {last}"
 
 
 def timeless(text: str) -> str:
-    """The message without its seconds: copies of one entry are a second or two apart."""
-    return _SECONDS.sub("# s", text)
+    """The message without its times: copies of one entry are a second or two apart."""
+    return TIME.sub("#", text)
 
 
 def one_text(texts: list[str]) -> str:
-    """Messages with the same words (`timeless`) as one: "Size raised 84–87 s after entry"."""
-    spans = []
-    for place in zip(*(_SECONDS.findall(t) for t in texts), strict=True):
-        sec = [int(x) for pair in place for x in pair if x]
-        spans.append(f"{min(sec)}–{max(sec)}" if min(sec) < max(sec) else f"{min(sec)}")
-    span = iter(spans)
-    return _SECONDS.sub(lambda _: f"{next(span)} s", texts[0])
+    """Messages with the same words (`timeless`) as one: "Size raised 1 min 24–27 s after entry"."""
+    times = iter([one_time(list(x)) for x in zip(*map(TIME.findall, texts), strict=True)])
+    return TIME.sub(lambda _: next(times), texts[0])
 
 
 def common_text(texts: list[str], short: str | None) -> str | None:
-    """One rule that says something else on every account, as the part they share: "Size raised 85 s
+    """One rule that says something else on every account, as the part they share: "Size raised 45 s
     after entry" of "...: 6 -> 8" and "...: 3 -> 4". Else the rule in a few words (`short`)."""
     heads = [t.split(": ")[0] for t in texts]
     if all(": " in t for t in texts) and len({timeless(h) for h in heads}) == 1:
