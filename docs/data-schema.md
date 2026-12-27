@@ -460,6 +460,14 @@ stop now), `alerted` (those of them already reported) and `risk` (USD at the sto
 stop). `common` has the `facts` and `kept` that count over all accounts. A line that closed the day is in the alerts of
 every account.
 
+## What was not kept in the view
+
+`today.kept` and the `kept` of an account have `key`, `label`, `value` and `missed`; a missed one also has `level`: the
+gravest level of its rule breaks, `limit`, `violation` or `pause` (D184). `others` beside `kept` has the rule breaks that no
+missed item is about, one item for each rule: `text` ("Fast re-entry"), `count` (breaks, as in "Rule breaks today") and
+`level`. The breaks of the missed items and these together are the number of "Rule breaks today". The items of
+`plan` have a `label` and a `value`, and every number the trader set is in the value.
+
 ## The rule after a loss in the view
 
 `today.facts` of the session screen's view has the item "Since the last loss" with `since_ms`. While the trader's rule
@@ -534,7 +542,8 @@ newest frame in the raw log maps `recv_ms` to server time; the alert rule for a 
 A pause from `loss_streak`, `risk_pause` or `scheduled_break` ends at the first `back` press no earlier than 2 s before the countdown's end (counted
 from the end), or when the day is over: at its first limit or its close, at the countdown's end at the earliest (D142).
 An entry from the end of the countdown to that moment gets `pause_entry` in the report view: `"streak"` or `"risk"`
-("Entry during a pause, before I'm back") or `"break"` ("Entry during a break, before I'm back"), else `false`. The live session screen creates the file, empty, at the first
+("Entry during the pause, before I'm back") or `"break"` ("Entry during the break, before I'm back"), else `false`. The
+screens leave this tag out on a trade that has `entry_in_countdown` or `entry_in_break` (D184). The live session screen creates the file, empty, at the first
 pause of the day, so a pause waits for the press even when nothing was pressed before it. With no presses file for
 the day (recorded before stage 10a, or the live screen was not open) no entry is tagged: the countdown alone ends
 the pause, as in `alerts`. Urge presses are counted and shown with the time of the last one.

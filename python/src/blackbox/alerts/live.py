@@ -673,9 +673,10 @@ def _hhmm(start: str, minutes: float) -> str:
 
 
 def plan_chips(rules: dict) -> list[dict[str, str]]:
-    """What the trader set before the session, for the chips at the foot of the large signal
-    (stage 10a; the order of the 10b mock-ups): usual risk, the daily limit, the pause after
-    losses, the stop rule, the session, the break, the risk zone, the trade limit."""
+    """What the trader set before the session, a name and a value each, for the plan in the card
+    "Today" (stage 10a; the order of the 10b mock-ups): usual risk, the daily limit, the pause after
+    losses, the stop rule, the session, the break, the risk zone, the trade limit. Every number is
+    in the value (D184): the page marks the numbers there as the trader's own."""
     out: list[dict[str, str]] = []
     nums = (int, float)
     by_template: dict[str, list[dict]] = {}
@@ -685,7 +686,10 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
             by_template.setdefault(r.get("template"), []).append(params)
     for p in by_template.get("size_vs_base", []):
         if isinstance(p.get("base_usd"), nums) and p["base_usd"] > 0:
-            out.append({"label": "Usual risk", "value": f"${_amount(p['base_usd'])}"})
+            value = f"${_amount(p['base_usd'])}"
+            if isinstance(p.get("k"), nums):  # where "Risk within" and the alert begin (D171)
+                value += f" · alert above ${_amount(p['base_usd'] * p['k'])}"
+            out.append({"label": "Usual risk", "value": value})
             break
     limits = {
         k: [p["max"] for p in by_template.get("daily_limit", [])
@@ -700,8 +704,8 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
         if isinstance(p.get("losses"), nums) and isinstance(p.get("countdown_sec"), nums):
             out.append(
                 {
-                    "label": f"Pause after {p['losses']:g} losses",
-                    "value": duration(p["countdown_sec"]),
+                    "label": "Pause",
+                    "value": f"{duration(p['countdown_sec'])} after {p['losses']:g} losses",
                 }
             )
     stops = [
@@ -718,7 +722,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
             if isinstance(p.get("alert_sec"), nums)
         ]
         if naked:
-            out.append({"label": "No stop alert at", "value": duration(min(naked))})
+            out.append({"label": "No stop alert", "value": f"{duration(min(naked))} after entry"})
     timed = [
         p for t in ("session_deadline", "scheduled_break", "warmup")
         for p in by_template.get(t, []) if p.get("mode") == "time"
@@ -742,7 +746,7 @@ def plan_chips(rules: dict) -> list[dict[str, str]]:
                 begin = _hhmm(p["start"], after)
                 out.append({"label": "Break", "value": f"{begin}–{_hhmm(begin, minutes)}"})
             else:
-                out.append({"label": f"Break after {after:g} min", "value": f"{minutes:g} min"})
+                out.append({"label": "Break", "value": f"{minutes:g} min after {after:g} min"})
     for p in by_template.get("risk_zone", [])[:1]:
         if isinstance(p.get("threshold"), nums):
             out.append({"label": "Risk zone", "value": f"${_amount(p['threshold'])}"})

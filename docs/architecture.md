@@ -115,7 +115,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the stop, or the open risk when a position is left; time without a stop, day result, trades within the rules, trades against
   the limit); open positions as a tape in R;
   the trades table with rule tags; every alert of the day in a folded list (since stage 10d, D58). Light by
-  default, with a switch. A loss stays neutral, a gain is green; other colour means an alert level or a value the trader
+  default, with a switch. A loss stays neutral, a gain is green, the sign of a won trade is neutral too (D184); other colour means an alert level or a value the trader
   set. One bar under the casing has the day on the left and the environment on the right; a day with two has a switch
   between them (D121, D122).
 - The tags of a trade come from `session.fold_alerts`, for the report and the session screen: one for a rule that fired
@@ -149,7 +149,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   trade that broke a rule (D94) > calm), the account tiles sorted attention first, open positions and trades with entries
   copied across accounts (same market and side within 5 s) as one row with the result of each account on its own line
   (D147), or in the few lines of `many.py` when there are more than three (D149), the alerts grouped the same way, the plan
-  chips from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
+  as names and values from the alert settings (with the day plan's values on top) and the urge count. Pauses come from
   `loss_streak`, `risk_pause` (D104) and `scheduled_break` alerts and the presses; the one that ends last is shown. `today` holds the day's figures and what was kept, the
   same in every state of the signal (D102). `_after_loss` puts the trader's rule beside the time since the last loss while
   `fast_reentry` would report a new entry on one of the accounts (D160); the page hides it at `until_ms` by itself. `say` turns an alert's message into the screen's text ("→", "×"); the

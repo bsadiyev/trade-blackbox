@@ -39,6 +39,7 @@ from .accounts import account_text
 from .alerts.layout import duration
 from .breaks import (
     ADD_CODES,
+    BROKEN_TEXT,
     COPY_MS,
     PAUSE_CODES,
     alert_label,
@@ -46,6 +47,7 @@ from .breaks import (
     breaks,
     by_rules,
     copy_of,
+    gravest,
     holds_pause,
     is_break,
     rule_breaks,
@@ -113,6 +115,15 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "warmup": "Warm-up entry",
     "no_plan": "No day plan",
 }
+# the rules a fact of "Kept" is about (`kept.kept`): once it is missed, it names their breaks
+KEPT_CODES = {
+    "stop": ("no_stop", "stop_late"),
+    "pause": ("entry_in_countdown", "entry_in_break"),
+    "size": ("size_vs_base",),
+    "limit": (),
+    "closed": (),
+}
+IN_PAUSE_CODES = KEPT_CODES["pause"]
 # an entry while another account had one of these (`cross_account`), by the state in its data
 ELSEWHERE_TEXT = {"limit": "Limit elsewhere", "pause": "Pause elsewhere"}
 _ELSEWHERE = re.compile(
@@ -404,6 +415,10 @@ def _row_key(first: dict) -> str:
     return f"{first['symbol']}:{first['side']}:{first['entry_ms']:.0f}"
 
 
+def _trade_key(t: dict) -> tuple:
+    return (t["account"], t["trade_no"])
+
+
 def _side(side: str) -> str:
     return {"long": "Long", "short": "Short"}.get(side, side)
 
@@ -526,7 +541,7 @@ def position_rows(
             if all(abs(s - common) < EPS for s in sizes)
             else f"{_span(sizes, fmt_size)} ({fmt_size(sum(sizes))} in all)"
         )  # fmt: skip
-        parts = [size_text]
+        parts = [f"size {size_text}"]
         entries = [p["avg_entry"] for p in g if p["avg_entry"] is not None]
         if entries:
             parts.append(f"entry {_span(entries, fmt_price)}")
@@ -693,13 +708,19 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
                 lines = _results(g, _closed_line)
         exits = [t["exit_ms"] for t in closed if t["exit_ms"] is not None]
         tags = _rule_tags(g, by_trade)
-        if any(t.get("pause_entry") for t in g):
-            on = [t["account"] for t in g if t.get("pause_entry")]
+        # reported already inside a countdown: an older pause without its press adds nothing
+        told = {
+            t["account"] for t in g
+            if any(a.get("code") in IN_PAUSE_CODES for a in by_trade.get(_trade_key(t), ()))
+        }  # fmt: skip
+        waiting = [t for t in g if t.get("pause_entry") and t["account"] not in told]
+        if waiting:
+            on = [t["account"] for t in waiting]
             prefix = f"{accounts_text(on)}: " if len(g) > 1 and len(on) < len(g) else ""
             during = (
-                "Entry during a break, before I'm back"
-                if any(t.get("pause_entry") == "break" for t in g)
-                else "Entry during a pause, before I'm back"
+                "Entry during the break, before I'm back"
+                if any(t["pause_entry"] == "break" for t in waiting)
+                else "Entry during the pause, before I'm back"
             )
             tags.append({"level": "pause", "text": prefix + during})
         tags.sort(key=lambda x: GRAVE.index(x["level"]))  # as in the day report (D121, D126)
@@ -719,7 +740,7 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
         rows.append(
             {
                 "key": _row_key(first),
-                "title": f"{first['symbol']} {first['side']} · "
+                "title": f"{first['symbol']} · {_side(first['side'])} · "
                 + (accounts_text(nos) if len(g) == 1 else f"{len(g)} accounts"),
                 "entry_ms": first["entry_ms"],
                 "exit_ms": max(exits) if exits and len(closed) == len(g) else None,
@@ -843,15 +864,15 @@ def _day_r(s: dict) -> str:
     cover = f" on {s['trades_with_r']} of {s['closed']} trades"
     return (
         fmt_r(s["net_r"])
-        + " of the entry risk" * bool(s.get("risk_grew"))
+        + " of entry risk" * bool(s.get("risk_grew"))
         + cover * (s["trades_with_r"] < s["closed"])
     )
 
 
 def _day_result(accounts: list[dict], named: bool = True) -> str:
-    """The day in one line, in R and dollars. When the risk of a trade grew after its entry, the
-    dollars come first: R is of the entry risk, less than what was at stake (D103). `named`: say on
-    which account. Several accounts are named one by one (`day_results`)."""
+    """The day in one line, the dollars first and then R (D184). When the risk of a trade grew after
+    its entry, the line says so: R is of the entry risk, less than what was at stake (D103).
+    `named`: say on which account. Several accounts are named one by one (`day_results`)."""
     if many := day_summary(accounts):
         return "Day result: " + ", ".join(f"{x['n']} {x['text']}" for x in many["counts"])
     if several := day_results(accounts):
@@ -863,10 +884,9 @@ def _day_result(accounts: list[dict], named: bool = True) -> str:
     usd = fmt_usd(s["net_usd"], plus=True)
     if named:
         usd += f" on {account_text(acc['no'], capital=False)}"
-    in_r = _day_r(s)
-    parts = [in_r, usd]
+    parts = [usd, in_r := _day_r(s)]
     if in_r and s.get("risk_grew"):
-        parts = [usd, in_r, f"risk grew {fmt_times(s['risk_grew'])}"]
+        parts.append(f"risk grew {fmt_times(s['risk_grew'])}")
     return "Day result: " + " · ".join(x for x in (*parts, _since_midnight(s)) if x)
 
 
@@ -874,8 +894,9 @@ def _stop_rule(plan: list[dict]) -> str:
     for chip in plan:
         if chip["label"] == "Stop within":
             return f"your rule: a stop within {chip['value']} of the entry"
-        if chip["label"] == "No stop alert at":
-            return f"your rule: no position without a stop for {chip['value']}"
+        if chip["label"] == "No stop alert":
+            after = chip["value"].removesuffix(" after entry")
+            return f"your rule: no position without a stop for {after}"
     return ""
 
 
@@ -920,6 +941,28 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
         most = (view.get("rules") or {}).get("break_limit")  # the daily limit on them (D99)
         value = _of_limit(len(breaks), most) if most else str(len(breaks))
         out.append({"label": BREAKS_TODAY, "value": value})
+    return out
+
+
+def with_levels(facts: list[dict], feed: list[dict] | None) -> list[dict[str, Any]]:
+    """The facts of "Kept" with the level of what was missed, as in the list of alerts (D184)."""
+    out = []
+    for k in facts:
+        about = [a for a in feed or [] if a.get("code") in KEPT_CODES.get(k["key"], ())]
+        out.append(k | {"level": gravest(a for a in about if is_break(a))} if k["missed"] else k)
+    return out
+
+
+def other_breaks(facts: list[dict], feed: list[dict] | None) -> list[dict[str, Any]]:
+    """The rule breaks that no missed fact of `facts` is about, each rule once with its number of
+    breaks, in the order of the day: with the facts they are all of "Rule breaks today" (D184)."""
+    covered = {c for k in facts if k["missed"] for c in KEPT_CODES.get(k["key"], ())}
+    count = Counter(b["code"] for b in breaks(feed) if b["code"] not in covered)
+    out = []
+    for code, n in count.items():
+        level = gravest(a for a in feed or [] if a.get("code") == code and is_break(a))
+        text = TILE_TEXT.get(code) or BROKEN_TEXT.get(code) or code.replace("_", " ")
+        out.append({"text": text[:1].upper() + text[1:], "count": n, "level": level})
     return out
 
 
@@ -1084,10 +1127,10 @@ def signal(
                 elif p.get("kind") == "risk":
                     first, label = _over_base(p), "Pause · above your usual risk"
                 else:
-                    first = f"Loss {streak} in a row." if streak else "A losing streak."
+                    first = (
+                        _over_base(p) if p.get("risk_usd") is not None else ""
+                    )  # the label says the rest
                     label = f"Pause · loss {streak} in a row" if streak else "Pause · losing streak"
-                    if p.get("risk_usd") is not None:
-                        first += f" {_over_base(p)}"
                 return base | {
                     "level": "pause",
                     "label": label,
@@ -1647,7 +1690,7 @@ def _tile_lines(mine: list[dict], reported: bool) -> list[str]:
         return ["no position", ""]
     n = len(mine)
     p = mine[0]
-    what = f"{p['symbol']} {p['side'][:1].upper()} {fmt_size(p['size'])}"
+    what = f"{p['symbol']} · {_side(p['side'])} · {fmt_size(p['size'])}"
     bare = sum(1 for p in mine if not p["has_stop"])
     risks = [p["risk_usd"] for p in mine if p["risk_usd"] is not None]
     if 0 < bare < n:
@@ -1810,7 +1853,8 @@ def session_view(
     rule = _after_loss(view, pause_list)
     if rule is not None:
         facts = [f | {"rule": rule} if "since_ms" in f else f for f in facts]
-    today = {"facts": facts, "kept": [k for k in day if k["key"] != "rules"]}
+    shown = with_levels([k for k in day if k["key"] != "rules"], view["alerts"])
+    today = {"facts": facts, "kept": shown, "others": other_breaks(shown, view["alerts"])}
     if not process_mode and calm:
         sig["label"] = (
             "Day ended" if closed_ms is not None

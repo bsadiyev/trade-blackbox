@@ -210,7 +210,9 @@ firm's terminal.
   day**: everything is recorded, and nothing counts as a rule break.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
-- **Today:** the day's result, what was kept, the rule breaks and the plan. With two or more accounts each has its own
+- **Today:** the day's result, what was kept, the rule breaks and the plan. What was not kept has the color and the shape
+  of its alert, and **Other rule breaks** names the rest, so together they are all of **Rule breaks today**. In the plan
+  the numbers you set are blue, and a link opens all the rules that are on. With two or more accounts each has its own
   result, on a line of its own: they are never added up, here and in the lists of positions and trades. With more than
   three the card says how many are up and down, the lowest and the highest. After a loss the time since then runs there,
   with your own rule beside it, "your rule: no new entry for 1 min", for as long as the rule asks. It is a reminder and
@@ -234,7 +236,7 @@ firm's terminal.
   | Red alert | red diamond | no stop, size added, an entry after the limit |
   | Limit | magenta square | a daily limit, the end of the session |
 - **Accounts:** `Live ··4821` is the environment and the last digits of the account number. **Hide account numbers** in
-  the screen settings turns them into "Account 1", for a screenshot. With two or more accounts, press a block to see
+  the screen settings turns them into "Account 1", for a screenshot. The block is there with two or more accounts. Press one to see
   that account alone: its positions, trades, alerts and figures. A blue line says which account is shown and what is
   open on the others. The big signal and the sounds stay for all accounts, and so do the pause and the limit on rule
   breaks, under **All accounts together**. Press the block again or **Show all accounts** to go back; a reload also

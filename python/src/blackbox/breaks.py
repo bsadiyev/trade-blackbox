@@ -273,6 +273,12 @@ def _in_order(feed: list[dict] | None) -> _Breaks:
     return out
 
 
+def gravest(alerts: Iterable[dict]) -> str:
+    """The gravest level among rule breaks, for the shape beside what they are about (D184)."""
+    levels = {a.get("severity") for a in alerts}
+    return next((lv for lv in ("limit", "violation") if lv in levels), "pause")
+
+
 def rule_breaks(feed: list[dict] | None) -> list[set[tuple[Any, Any]]]:
     """The day's rule breaks, each as the set of (account, trade) it touched."""
     return [b["touched"] for b in breaks(feed)]

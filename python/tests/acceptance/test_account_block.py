@@ -48,7 +48,7 @@ def test_the_risk_of_another_account_is_not_in_the_sum(tmp_path):
     view = day(tmp_path, [*BOTH, *on_account(held("c", 9 * S, 4.0, 99.0), "acc_2")], 30 * S, {})
     assert open_risk(view) == "$9.00 · 3 positions"
     assert block(view, 1)["lines"] == ["2 positions", "$5.00 at stop"]
-    assert block(view, 2)["lines"] == ["X L 4", "$4.00 at stop"]
+    assert block(view, 2)["lines"] == ["X · Long · 4", "$4.00 at stop"]
 
 
 def test_one_of_two_positions_without_a_stop(tmp_path):

@@ -18,8 +18,10 @@ from .session import (
     alert_rows,
     carried_sessions,
     fmt_usd,
+    other_breaks,
     position_rows,
     trade_rows,
+    with_levels,
 )
 
 OWN_KEPT = ("stop", "size")  # kept or missed trade by trade; the rest is of the whole day
@@ -88,7 +90,8 @@ def _part(
         "open": _open(mine["positions"], naked_alerted),
         "day": _day_result([acc], named=False),
         "facts": facts,
-        "kept": [k for k in day if k["key"] in OWN_KEPT],
+        "kept": with_levels([k for k in day if k["key"] in OWN_KEPT], mine["alerts"]),
+        "others": other_breaks(day, mine["alerts"]),
         "positions": position_rows(mine["positions"], mine["trades"], naked_alerted, now),
         "trades": trade_rows(mine["trades"], mine["alerts"]),
         "alerts": alerts,
