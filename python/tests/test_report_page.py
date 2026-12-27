@@ -11,9 +11,11 @@ from collections import Counter
 import pytest
 import test_env_accounts
 from test_env_accounts import DAY, entry, live, rules, trade
+from test_rebuild import fill, stop_order
 from test_report_view import BOTH, LOSS, M, copied, report
 
 from blackbox.dashboard import page
+from blackbox.view import day_view
 
 # what the script asks of a browser; an element keeps what is written into it
 BROWSER = """
@@ -188,6 +190,57 @@ def test_nobody_is_out_yet(tmp_path):
     html, _ = report(tmp_path, live(0, *entries, accounts=BOTH))
     card = run(html)
     assert "no account has a closed trade" in card and 'class="pick"' not in card
+
+
+def day_result(v, hash=""):
+    """The card "Day result": its large figure and its small line, each number beside its word."""
+    [cards] = script(page(v), "const out = [el('kpis').innerHTML];", hash=hash)
+    found = re.search(
+        r'Day result</div><div class="v">(.*?)</div><div class="s">(.*?)</div>', cards
+    )
+    big, small = (re.sub(r"<[^>]+>", "", part) for part in found.groups())
+    assert not re.search(r"\d (won|lost|scratch|trades)|grew ×", small)
+    return big, small.replace("\u00a0", " ")
+
+
+def test_the_day_result_begins_with_the_dollars():
+    """In every case, as on the session screen (D184, D185): R stands in the small line."""
+    bare = [  # no stop, so no R
+        fill(1, 0, "f1", "buy", 1.0, 100.0, "long", 1.0, fee=0.0),
+        fill(2, 60_000, "f2", "sell", 1.0, 98.0, "flat", 0.0, pnl=-2.0, fee=0.0),
+    ]
+    stopped = [
+        stop_order(3, 120_000, "s1", "sell", 1.0, 99.0),
+        fill(4, 120_000, "f3", "buy", 1.0, 100.0, "long", 1.0, fee=0.0),
+    ]
+    out = fill(7, 180_000, "f5", "sell", 1.0, 101.5, "flat", 0.0, pnl=1.5, fee=0.0)
+    grown = [
+        stop_order(5, 140_000, "s2", "sell", 3.0, 99.0),
+        fill(6, 140_000, "f4", "buy", 3.0, 100.0, "long", 4.0, fee=0.0),
+        fill(7, 180_000, "f5", "sell", 4.0, 101.0, "flat", 0.0, pnl=4.0, fee=0.0),
+    ]
+
+    def card(*records):
+        return day_result(day_view(list(records), DAY))
+
+    assert card(*bare) == ("−$2.00", "after fees · 0 won · 1 lost")
+    assert card(*stopped, out) == ("+$1.50", "+1.50 R · after fees · 1 won · 0 lost")
+    assert card(*stopped, *grown) == (
+        "+$4.00",
+        "+4.00 R of entry risk · risk grew ×4 · after fees · 1 won · 0 lost",
+    )
+    # a day that lost dollars with a plus in R: the large figure is the one that counts all trades
+    assert card(*bare, *stopped, out) == (
+        "−$0.50",
+        "+1.50 R · after fees · 1 won · 1 lost · R over 1 of 2 trades",
+    )
+
+
+def test_the_day_result_of_one_account_of_several(tmp_path):
+    records = live(0, *copied(1 * M, "a", -5.0, 4.0), accounts=BOTH)
+    _, v = report(tmp_path, records, rules(""))
+    for a, usd in zip(v["accounts"], ("−$5.00", "+$4.00"), strict=True):
+        assert day_result(v, f"#account-{a['no']}")[0] == usd
 
 
 def test_a_class_has_one_rule():
