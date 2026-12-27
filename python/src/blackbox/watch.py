@@ -25,10 +25,13 @@ SIGN_WORDS = {
 
 
 def rules_on(rules: dict[str, dict]) -> list[tuple[str, dict]]:
-    """The rules of a config line that are on, as (template, settings), without the one that is
+    """The rules of a config line that are on, as (template, settings), without those that are
     always on."""
+    from .alerts.engine import TEMPLATES
+
+    always = {name for name, rule in TEMPLATES.items() if rule.always}
     found = [(r.get("template") or "", r.get("params") or {}) for r in rules.values()]
-    return [(name, p) for name, p in found if p.get("enabled", True) and name != "day_closed"]
+    return [(name, p) for name, p in found if p.get("enabled", True) and name not in always]
 
 
 def watched(

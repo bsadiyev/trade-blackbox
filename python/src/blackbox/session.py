@@ -1141,6 +1141,8 @@ def signal(
                     " · ".join(x for x in (where, trade) if x),
                     "Not a rule break. You can still set today's plan."
                     if a.get("code") == "no_plan"
+                    else "Not a rule break."
+                    if a.get("code") == "firm_limit"
                     else resume_text(a.get("data") or {}),
                 ],
                 "since_ms": a["time_ms"],

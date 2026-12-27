@@ -316,7 +316,7 @@ def test_defaults_run_every_behavior_pattern_and_no_own_rule():
         "fast_reentry", "loss_streak", "no_stop", "stop_widened", "size_increase",
         "state_counter", "session_deadline", "size_vs_base", "peak_giveback", "tilt_burst",
         "same_side_chain", "warmup", "cross_account", "risk_zone", "scheduled_break",
-        "no_plan", "day_closed", "after_violations",
+        "no_plan", "firm_limit", "day_closed", "after_violations",
     ]  # fmt: skip
     assert s.outcome == DEFAULT_OUTCOME
 

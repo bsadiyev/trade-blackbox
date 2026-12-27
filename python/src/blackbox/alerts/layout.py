@@ -359,6 +359,13 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                         "no_plan",
                         text="Once a day. A reminder, not counted as a rule break.",
                     ),
+                    Line(
+                        "firm_limit",
+                        text="The firm counts its daily loss limit anew at midnight in New York. A "
+                        "note says how much room there is and what is left at your stop. Not "
+                        "counted as a rule break.",
+                        level=False,
+                    ),
                 ),
             ),
         ),

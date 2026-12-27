@@ -30,7 +30,7 @@ from ..accounts import AccountNo, Accounts
 from ..breaks import COPY_MS, BreakCount
 from ..days import trading_day
 from ..midnight import META as MIDNIGHT
-from ..rebuild import EPS, Trade, TradeEvent, _Builder
+from ..rebuild import EPS, Trade, TradeEvent, _Builder, _num
 from ..sessions import Session
 from .params import Param, common_params
 from .signals import kind_of, repeats
@@ -330,6 +330,28 @@ def register(cls: type[Rule]) -> type[Rule]:
 
 
 @dataclass(frozen=True)
+class FirmLimit:
+    """What the firm says of an account's daily loss limit, in USD (D176)."""
+
+    floor: float  # the equity at which the account fails
+    balance: float  # without the open positions
+    allowance: float  # from the equity at midnight down to the floor
+
+
+def firm_limit(account: Any) -> FirmLimit | None:
+    """The daily loss limit in an account of the stream; None for one that has no such limit."""
+    limits = account.get("risk_limits") if isinstance(account, dict) else None
+    needs = limits.get("requirements") if isinstance(limits, dict) else None
+    if not isinstance(needs, dict):
+        return None
+    floor, balance = _num(limits.get("daily_loss_floor")), _num(account.get("balance"))
+    start, pct = _num(account.get("starting_balance")), _num(needs.get("daily_loss_pct"))
+    if floor is None or balance is None or not start or not pct:
+        return None
+    return FirmLimit(floor, balance, start * pct / 100)
+
+
+@dataclass(frozen=True)
 class Pause:
     """A pause that has begun. It keeps its own numbers to its end, whatever becomes of its rule
     meanwhile: made shorter or quieter, turned off, turned on again (D156)."""
@@ -409,6 +431,10 @@ class Rule:
     def on_result(self, t: float, ctx: Context, trade: Trade) -> None:
         """A trade held over midnight closed: its part of the day is in the day's result now, and
         nothing else of it counts today (D168)."""
+
+    def on_floor(self, t: float, ctx: Context, limit: FirmLimit, trades: list[Trade]) -> None:
+        """The firm's daily loss limit of a new day, on an account whose positions `trades` were
+        held over midnight, or some of them (D176)."""
 
     def held(self, ev: TradeEvent, ctx: Context) -> None:
         """In place of `on_event` while the rule is off: a pause that had begun goes on."""
@@ -815,6 +841,19 @@ class Engine:
             if self.days.get(trade.account_id) is home:
                 del self.days[trade.account_id]
 
+    def new_floor(self, account_id: str, t: float, limit: FirmLimit, trades: list[Trade]) -> None:
+        """The firm has set the daily loss limit of a new day (D176)."""
+        if not any(trade.over_midnight for trade in trades):
+            return
+        self.advance(t)
+        day = self._day(account_id, t)
+        day.ctx.now = max(day.ctx.now, t)
+        for rule in day.rules:
+            with rule.as_of(t, day.ctx):
+                if rule.on:
+                    rule.on_floor(t, day.ctx, limit, trades)
+            self._drain(day, rule)
+
     def advance(self, now: float) -> None:
         """Move the clock to `now`, running every due timer in time order. An account keeps its
         last day until it trades again; a timer of that day's session ends at New York midnight
@@ -959,6 +998,11 @@ class AlertSession:
         self.connected = False  # the account stream tells what happens now, nothing is missed
         self.offset: float | None = None  # PC time - server time of the latest account frame
         self.recv: float | None = None  # PC time of the latest account frame
+        # the firm's daily loss limit of each account as last said, and those that changed but whose
+        # action is still open: (account id, server time, limit) (D176)
+        self.limits: dict[str, FirmLimit] = {}
+        self.new_limits: list[tuple[str, float, FirmLimit]] = []
+        self.first_limits: dict[str, FirmLimit] = {}  # of a snapshot, which has no time of its own
         self.changing = False  # a change of the rules is being applied: its alerts are news
         self.add_plans(plans)
 
@@ -976,6 +1020,7 @@ class AlertSession:
         self.engine.raised, self.engine.now = old.raised, old.now
         self.engine.tell_from = old.tell_from
         self.offset, self.recv = before.offset, before.recv
+        self.limits = before.limits
         self.hold_until, self.connected = before.hold_until, before.connected
 
     def next_day(
@@ -1116,6 +1161,9 @@ class AlertSession:
         if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == MIDNIGHT:
             for trade in self.builder.trades:  # in the day's table from its start (D168)
                 self.engine.numbers.setdefault(trade.account_id, len(self.engine.numbers) + 1)
+        if rec.get("src") == "account" and isinstance(frame, dict):
+            self._see_limit(frame)
+            self._tell_limits()
         self._hold(rec)
         if known and rec.get("src") == "account":
             self.recv = recv
@@ -1132,6 +1180,35 @@ class AlertSession:
         A replay closes it only when the next account frame arrives, up to a heartbeat later."""
         if self.builder.batch:
             self.builder.flush()
+        self._tell_limits()
+
+    def _see_limit(self, frame: dict) -> None:
+        kind, account_id, t = frame.get("type"), frame.get("account_id"), _num(frame.get("time"))
+        if kind == "snapshot_end" and t is not None:
+            found, self.first_limits = self.first_limits, {}
+        elif kind in ("snapshot", "account") and isinstance(account_id, str):
+            limit = firm_limit(frame.get("account"))
+            found = {account_id: limit} if limit is not None else {}
+            if kind == "snapshot":
+                self.first_limits |= found
+                return
+        else:
+            return
+        for name, limit in found.items():
+            before = self.limits.get(name)
+            self.limits[name] = limit
+            if t is not None and before is not None and before.floor != limit.floor:
+                self.new_limits.append((name, t, limit))
+
+    def _tell_limits(self) -> None:
+        """Once the action a new limit came with is over: its fills and stops count."""
+        while self.new_limits:
+            account_id, t, limit = self.new_limits[0]
+            if self.builder.batch and self.builder.batch_time == t:
+                return
+            del self.new_limits[0]
+            trades = [x for (name, _), x in self.builder.open.items() if name == account_id]
+            self.engine.new_floor(account_id, t, limit, trades)
 
     def _hold(self, rec: dict) -> None:
         """Time stands still from a restart or a broken connection until the new stream has told
@@ -1169,6 +1246,7 @@ class AlertSession:
 
     def finish(self) -> list[Alert]:
         self.builder.flush()
+        self._tell_limits()
         if self.builder.last_stream_time is not None:
             self.engine.advance(float(self.builder.last_stream_time))
         self.apply_plans(float("inf"))  # saved after the log's last frame

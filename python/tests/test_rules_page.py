@@ -55,8 +55,9 @@ def test_every_setting_of_every_rule_is_on_the_page_once():
             missing = {p.name for p in cls.schema()} - set(shown) - {"enabled"}
             missing -= set(r["fixed"])
             # what ends the day has one level: a Limit, or red after the press (D168)
-            ends_day = cls.template in ("daily_limit", "session_deadline", "day_closed")
-            assert missing == ({"severity"} if ends_day else set()), r["name"]
+            # the firm's limit is a note (D176)
+            one_level = cls.always or cls.template in ("daily_limit", "session_deadline")
+            assert missing == ({"severity"} if one_level else set()), r["name"]
             assert len(shown) == len(set(shown)), r["name"]
     bands = [f["param"] for f in form_schema()["bands"]["fields"]]
     assert sorted(bands) == sorted(p.name for p in OUTCOME_PARAMS)

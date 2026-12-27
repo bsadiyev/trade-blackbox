@@ -175,7 +175,8 @@ A position you hold over midnight stays under the plan of the day you opened it 
 and every add. Every new entry, in any market and on any account, goes by the new day. Of the held trade the new day's
 limits count only the money made or lost since midnight, as the firm's daily loss does; the trade shows that part beside
 its whole result. Your limit goes by closed trades. The firm's daily loss counts an open loss too, so it can be reached
-first.
+first. When the firm sends its new limit after midnight, a note says how much room there is and what is left of it at your
+stop. The note is always on and is never a rule break.
 
 After the first entry the plan can only be made stricter, unless the settings
 lock is off. Once the day is ended, by you or by a limit, the plan is read only and shows what held.

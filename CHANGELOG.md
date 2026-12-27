@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — A note about the firm's daily loss limit after midnight
+- The firm counts its daily loss limit anew from the equity at midnight in New York, with open positions in it. When you hold
+  one over midnight, a quiet note says so for each account: "New trading day, position still open. Room to the firm's daily
+  loss limit at midnight: $4 000. At your stop: about $3 724 left" (D176).
+- It is amber when your stop is past the firm's limit, and says when a position has no stop. It is never a rule break and
+  counts towards nothing.
+- It comes when the firm sends the new limit, a minute and a half after midnight in the one night recorded so far. A plan
+  without a daily loss limit has no note.
+- Rules has a line for it under "Hours & plan", always on.
+
 ### 2026-12-26 — A position held over midnight in New York is watched on
 - A position that is open at midnight in New York stays on the session screen from the first second of the new day. It came
   back only with its next fill, and until then the screen was calm, also without a stop (D168).
