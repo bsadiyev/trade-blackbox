@@ -169,7 +169,15 @@ A plan holds for one trading day, which ends at midnight in New York; the page s
 saved in the evening may end the next morning, and the new day needs its own.
 
 Until the first entry the plan can be changed, from the card **Today** on the session screen. Closing a trade you held over
-midnight is not an entry of the new day. After the first entry the plan can only be made stricter, unless the settings
+midnight is not an entry of the new day.
+
+A position you hold over midnight stays under the plan of the day you opened it on until you close it: its stop, its size
+and every add. Every new entry, in any market and on any account, goes by the new day. Of the held trade the new day's
+limits count only the money made or lost since midnight, as the firm's daily loss does; the trade shows that part beside
+its whole result. Your limit goes by closed trades. The firm's daily loss counts an open loss too, so it can be reached
+first.
+
+After the first entry the plan can only be made stricter, unless the settings
 lock is off. Once the day is ended, by you or by a limit, the plan is read only and shows what held.
 
 A first entry without a plan gets a reminder, **Entry without a day plan**. It is not a rule break and counts towards no
@@ -229,7 +237,8 @@ If your session ran past midnight, the screen says **Session over** until 4 hour
 
 1. To end the day early, press **End the day**, and once more to confirm. There is no undo that day. Recording goes on,
    an open position stays yours to manage, and a new entry is reported as a rule break. That holds with every other rule
-   off too: in **Rules** this one has no switch, you choose only whether it is amber or red.
+   off too: in **Rules** this one has no switch and is always red. An add to a position you still hold after midnight is
+   reported as well.
 2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
    summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
    after midnight in New York, and until then **Reports** says that it is being prepared.

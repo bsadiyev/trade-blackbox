@@ -469,6 +469,7 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-today-h .tb-sec { margin: 0; }
 .tb-today .tb-day { font: 13px/1.4 var(--font-mono); color: var(--text-soft); }
 .tb-today .tb-dayl { font: 600 32px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); margin-top: 10px; }
+.tb-today .tb-sum { white-space: nowrap; }
 /* the day of every account on its own line (D147), also in the check-out; on a phone the words go under it */
 .tb-res { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px 16px; align-items: baseline;
           margin-top: 10px; font-size: 14px; color: var(--text); }

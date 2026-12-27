@@ -9,7 +9,8 @@ Frames from the sockets are embedded as their **original text**, not parsed and 
 so numbers keep their exact spelling (`1.10` stays `1.10`). A price line also says how long the
 events file was when it was written (`"at": <bytes>`, after `src`). The file follows the New York
 trading day of each line's `recv_ms`; at the boundary a `rotate` meta frame closes the old file
-and opens the new one. Format: `docs/data-schema.md`.
+and opens the new one, and a `midnight` one says what was open then and at which prices
+(`midnight.py`). Format: `docs/data-schema.md`.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from .logfiles import (
     part_path,
     price_parts,
 )
+from .midnight import Watch
 
 SOURCES = ("account", "market", "rest", "meta")
 HEARD_MAX_MS = 300_000  # `last_heard`: the firm replays about 100 s, older times are of no use
@@ -170,6 +172,7 @@ class RawLog:
         # `meta` frames repeated at the top of every new day file after a rotation (D38: the
         # alert settings in force, so a restart on the new day locks against them).
         self._kept: dict[str, dict[str, Any]] = {}
+        self._watch = Watch()  # what the first lines of a new day say of midnight (D168)
 
     @property
     def path(self) -> Path | None:
@@ -188,6 +191,9 @@ class RawLog:
         if recv_ms is None:
             recv_ms = self.clock()
         self._ensure_file(recv_ms)
+        if src in ("market", "account"):
+            parsed = json.loads(frame_text) if parsed is None else parsed
+            self._watch.see(src, parsed)
         if src == "market":
             self._price(frame_text, recv_ms, parsed)
         else:
@@ -315,3 +321,5 @@ class RawLog:
             self._line("meta", rotate, recv_ms)
             for frame in self._kept.values():
                 self._line("meta", json.dumps(frame, ensure_ascii=False), recv_ms)
+            midnight = json.dumps(self._watch.line(self._day_start), ensure_ascii=False)
+            self._line("meta", midnight, recv_ms)

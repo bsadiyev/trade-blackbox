@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from ..accounts import AccountNo, Accounts
 from ..breaks import COPY_MS, BreakCount
 from ..days import trading_day
+from ..midnight import META as MIDNIGHT
 from ..rebuild import EPS, Trade, TradeEvent, _Builder
 from ..sessions import Session
 from .params import Param, common_params
@@ -104,6 +105,8 @@ class Alert:
     # server time at which an entry nobody watched was found (D119): it is announced then
     seen: float | None = None
     side: str | None = None  # "long" or "short", of its trade
+    trade: Trade | None = field(default=None, repr=False, compare=False)
+    channels: tuple[str, ...] = ()  # those of its rule
 
     def as_dict(self) -> dict[str, Any]:
         stamp = datetime.fromtimestamp(self.time / 1000, UTC).isoformat(timespec="milliseconds")
@@ -238,7 +241,7 @@ class Context:
     day: str
     shared: DayShared
     now: float = 0.0
-    began: float = 0.0  # the account's first judged event of the day
+    began: float = 0.0  # the first event of a trade of the day
     session: Session | None = None  # the session of the latest entry, maybe yesterday's (D93)
     first_fill: float | None = None
     entries: int = 0  # known entries today, reversals included
@@ -249,9 +252,11 @@ class Context:
     closed_r: float = 0.0  # sum over trades with a known R
     peak_net_usd: float = 0.0  # highest closed result of the day so far (0 before any trade)
     peak_r: float = 0.0
-    open: dict[int, Trade] = field(default_factory=dict)  # by trade no
-    has_stop: dict[int, bool] = field(default_factory=dict)  # by trade no, last observed
-    last_entry: int | None = None  # trade no
+    results: int = 0  # closed trades in the two sums, with those held over midnight (D168)
+    # these three by `Trade.key`: a trade held over midnight gets another number
+    open: dict[int, Trade] = field(default_factory=dict)
+    has_stop: dict[int, bool] = field(default_factory=dict)  # last observed
+    last_entry: int | None = None
     adding: set[str] = field(default_factory=set)  # the orders that added to a position so far
     new_add: bool = False  # this event is the first fill of an order that adds to a position
     told: Counter[str] = field(default_factory=Counter)  # the day's alerts by code
@@ -267,12 +272,37 @@ class Context:
     def update(self, ev: TradeEvent, outcome: Outcome | None) -> None:
         trade = ev.trade
         if (ev.fill is not None or ev.kind == "entry") and self.first_fill is None:
-            self.first_fill = ev.time
+            self.first_fill = self.began = ev.time
         if ev.kind == "entry":
             self.entries += 1
-            self.open[trade.no] = trade
-            self.last_entry = trade.no
+            self.last_entry = trade.key
             self.shared.entries.append((ev.time, self.account, trade.symbol, trade.direction))
+        self.follow(ev)
+        if ev.kind == "exit":
+            assert outcome is not None
+            self.closed.append(
+                ClosedTrade(trade.no, trade.symbol, trade.entry_time, ev.time, outcome)
+            )
+            self.add_result(outcome.net, outcome.r)
+            if outcome.kind == "loss":
+                self.loss_streak += 1
+                self.losses += 1
+            elif outcome.kind == "win":
+                self.loss_streak = 0
+
+    def add_result(self, net: float, r: float | None) -> None:
+        self.results += 1
+        self.closed_net_usd += net
+        if r is not None:
+            self.closed_r += r
+        self.peak_net_usd = max(self.peak_net_usd, self.closed_net_usd)
+        self.peak_r = max(self.peak_r, self.closed_r)
+
+    def follow(self, ev: TradeEvent) -> None:
+        """The open position after the event: its stop and the orders that added to it."""
+        trade = ev.trade
+        if ev.kind == "entry":
+            self.open[trade.key] = trade
         self.new_add = False
         if ev.kind == "add" and ev.fill is not None:
             # the rest of an entry order is no add, nor are more fills of an order that adds (D133)
@@ -280,24 +310,10 @@ class Context:
             self.new_add = order != trade.entry_order_id and order not in self.adding
             self.adding.add(order)
         if ev.kind in ("entry", "add", "reduce", "stop"):
-            self.has_stop[trade.no] = ev.has_stop
+            self.has_stop[trade.key] = ev.has_stop
         if ev.kind == "exit":
-            self.open.pop(trade.no, None)
-            self.has_stop.pop(trade.no, None)
-            assert outcome is not None
-            self.closed.append(
-                ClosedTrade(trade.no, trade.symbol, trade.entry_time, ev.time, outcome)
-            )
-            self.closed_net_usd += outcome.net
-            if outcome.r is not None:
-                self.closed_r += outcome.r
-            self.peak_net_usd = max(self.peak_net_usd, self.closed_net_usd)
-            self.peak_r = max(self.peak_r, self.closed_r)
-            if outcome.kind == "loss":
-                self.loss_streak += 1
-                self.losses += 1
-            elif outcome.kind == "win":
-                self.loss_streak = 0
+            self.open.pop(trade.key, None)
+            self.has_stop.pop(trade.key, None)
 
 
 # --------------------------------------------------------------------------- rules
@@ -345,6 +361,10 @@ class Rule:
     default_severity: ClassVar[str] = "violation"
     default_enabled: ClassVar[bool] = True
     day_timer: ClassVar[bool] = False  # counted from the session start: ends at midnight (D92)
+    # the events of a trade held over midnight it goes on judging, by the settings of the day the
+    # trade was opened on (D168)
+    after_midnight: ClassVar[tuple[str, ...]] = ()
+    ends_day: ClassVar[bool] = False  # is about "End the day": also for a trade of the day before
     always: ClassVar[bool] = False  # on in every setting: the trader chooses only how loud (D161)
 
     def __init__(self, name: str, settings: dict, params_id: str) -> None:
@@ -366,6 +386,11 @@ class Rule:
         """The settings of a file, or of the day's record, as this version understands them."""
         return table
 
+    @classmethod
+    def recorded(cls, table: dict) -> dict:
+        """What a day was recorded with and could be chosen then, no longer now: it stays so."""
+        return {}
+
     # ---- hooks: override what the rule needs
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
@@ -380,6 +405,10 @@ class Rule:
 
     def on_alert(self, alert: Alert, ctx: Context) -> None:
         """Another rule's alert on the same account and day."""
+
+    def on_result(self, t: float, ctx: Context, trade: Trade) -> None:
+        """A trade held over midnight closed: its part of the day is in the day's result now, and
+        nothing else of it counts today (D168)."""
 
     def held(self, ev: TradeEvent, ctx: Context) -> None:
         """In place of `on_event` while the rule is off: a pause that had begun goes on."""
@@ -495,6 +524,7 @@ class Rule:
                 symbol=trade.symbol if trade is not None else None,
                 side=("long" if trade.direction > 0 else "short") if trade is not None else None,
                 data={k: _round(v) for k, v in data.items()},
+                trade=trade,
             )
         )
 
@@ -521,7 +551,8 @@ class RuleSpec:
 
 
 class _Day:
-    def __init__(self, ctx: Context, rules: list[Rule]) -> None:
+    def __init__(self, account_id: str, ctx: Context, rules: list[Rule]) -> None:
+        self.account_id = account_id
         self.ctx = ctx
         self.rules = rules
         self.looks: list[float] = []  # the changes of the rules not looked at yet, in order
@@ -552,6 +583,9 @@ class Engine:
         self.now = 0.0
         self.numbers: dict[str, int] = {}
         self.days: dict[str, _Day] = {}  # by account id: the current trading day
+        # by account id: earlier days that a trade held over midnight goes on by (D168)
+        self.earlier: dict[str, list[_Day]] = {}
+        self.tell_from = float("-inf")  # server time: what an earlier day's log told is known
         self.shared: dict[tuple[str, str], DayShared] = {}  # by trading day and environment
         self.closes: dict[tuple[str, str | None], float] = {}  # days closed by the trader
         self.day_plan = False  # the trader plans the day before the session (D133)
@@ -676,15 +710,22 @@ class Engine:
             specs = [s for s in timeline[first][1] if s.settings["enabled"]]
             rules = [TEMPLATES[s.template](s.name, s.settings, s.params_id) for s in specs]
             shared = self._shared(day, env)
-            session = self.sessions.get(account_id)
-            current = _Day(Context(no, day, shared, now=t, began=t, session=session), rules)
+            if current is not None and current.ctx.open:
+                self.earlier.setdefault(account_id, []).append(current)
+            current = _Day(account_id, Context(no, day, shared, now=t, began=t), rules)
             self.days[account_id] = current
             for at, specs in timeline[first + 1 :]:  # that event is learned after a change
                 self._change(current, specs, at)
                 current.looks.append(at)
-            if current.ctx.carried_session and self.on_session is not None:
-                self.on_session(day, no, session)
         return current
+
+    def _all_days(self) -> list[_Day]:
+        return [*self.days.values(), *(d for days in self.earlier.values() for d in days)]
+
+    def _home(self, trade: Trade) -> _Day | None:
+        """The day an open trade was entered on, with the rules that judge it."""
+        days = [self.days.get(trade.account_id), *self.earlier.get(trade.account_id, ())]
+        return next((d for d in days if d is not None and trade.key in d.ctx.open), None)
 
     def handle(self, ev: TradeEvent) -> None:
         trade = ev.trade
@@ -699,7 +740,8 @@ class Engine:
 
     def _judge(self, ev: TradeEvent) -> None:
         trade = ev.trade
-        if trade.carried:  # opened on an earlier trading day: numbered, never judged
+        if trade.carried and not trade.over_midnight:
+            # an older log does not say what was open at midnight: numbered, never judged
             if ev.fill is not None or ev.gap:
                 self.numbers.setdefault(trade.account_id, len(self.numbers) + 1)
             self.advance(ev.time)
@@ -713,12 +755,20 @@ class Engine:
             return  # entry before this log (restart): nothing is known to judge
         self.advance(ev.time)
         self._run_due(ev.time)  # an event replayed late (D120): the timers due before it come first
-        day = self._day(trade.account_id, ev.time)
-        if ev.kind != "entry" and trade.no not in day.ctx.open:
-            return  # opened on an earlier trading day or before a reset
+        if ev.kind != "entry" or trade.carried:
+            home = self._home(trade)
+            if home is None or home.ctx.day != trading_day(int(ev.time)).isoformat():
+                self._after_midnight(ev, home)
+                return
+            day = home
+        else:
+            day = self._day(trade.account_id, ev.time)
         outcome = classify(trade, self.outcome) if ev.kind == "exit" else None
         day.ctx.now = max(day.ctx.now, ev.time)
+        first = day.ctx.first_fill is None
         day.ctx.session = self.sessions.get(trade.account_id)
+        if first and day.ctx.carried_session and self.on_session is not None:
+            self.on_session(day.ctx.day, day.ctx.account, day.ctx.session)
         # by its time: a replay sees an entry only with the next frame, maybe after a later plan
         planned = self.planned.get(day.ctx.day, float("inf")) <= ev.time
         day.ctx.shared.plan_missing = self.day_plan and not planned
@@ -731,6 +781,40 @@ class Engine:
         if later:  # the event is older than they are: they look again
             day.looks = sorted(later.union(day.looks))
 
+    def _after_midnight(self, ev: TradeEvent, home: _Day | None) -> None:
+        """A trade of an earlier day (D168). Its stop, its size and its adds are judged by the rules
+        of the day it was opened on, `home`; None: nothing is known of that day. To the new day it
+        brings the part of its result made after midnight, and no trade, loss or entry."""
+        trade = ev.trade
+        if home is not None:
+            home.ctx.now = max(home.ctx.now, ev.time)
+            home.ctx.follow(ev)
+            for rule in home.rules:
+                if rule.on and ev.kind in rule.after_midnight:
+                    rule.on_event(ev, home.ctx)
+                    self._drain(home, rule, ev.seen)
+        if ev.kind == "add" and (home is None or home.ctx.shared.closed_at is None):
+            today = self._day(trade.account_id, ev.time)
+            for rule in today.rules:
+                if rule.on and rule.ends_day:  # pressed after midnight: it is for every position
+                    rule.on_event(ev, today.ctx)
+                    self._drain(today, rule)
+        part = trade.after_midnight if ev.kind == "exit" and trade.over_midnight else None
+        if part is not None and not ev.gap:
+            today = self._day(trade.account_id, ev.time)
+            risk = trade.initial_risk if trade.initial_risk and trade.initial_risk > EPS else None
+            today.ctx.now = max(today.ctx.now, ev.time)
+            today.ctx.add_result(part, part / risk if risk else None)
+            for rule in today.rules:
+                if rule.on:
+                    rule.on_result(ev.time, today.ctx, trade)
+                    self._drain(today, rule)
+        if home is not None and not home.ctx.open:  # its last trade: the day is over for good
+            rest = [d for d in self.earlier.get(trade.account_id, ()) if d is not home]
+            self.earlier[trade.account_id] = rest
+            if self.days.get(trade.account_id) is home:
+                del self.days[trade.account_id]
+
     def advance(self, now: float) -> None:
         """Move the clock to `now`, running every due timer in time order. An account keeps its
         last day until it trades again; a timer of that day's session ends at New York midnight
@@ -739,20 +823,22 @@ class Engine:
             return
         self._run_due(now)
         self.now = now
-        for day in self.days.values():
+        for day in self._all_days():
             day.ctx.now = max(day.ctx.now, now)
 
     def _run_due(self, now: float, day_timers: bool = False) -> None:
         """`day_timers`: only the timers that no position can stop."""
         while True:
             best = None
-            for day in self.days.values():
+            for day in self._all_days():
                 if day.looks and day.looks[0] <= now and not day_timers:
                     if best is None or day.looks[0] < best[0]:
                         best = (day.looks[0], day, None)
                 for rule in day.rules:
                     if day_timers and not rule.day_timer:
                         continue
+                    if rule.day_timer and day.ctx.first_fill is None:
+                        continue  # only a trade held over midnight so far: no session of the day
                     due = rule.next_due(day.ctx)
                     if due is None or due > now or (best is not None and due >= best[0]):
                         continue
@@ -776,37 +862,44 @@ class Engine:
             self._drain(day, rule)
 
     def _drain(self, day: _Day, source: Rule, seen: float | None = None) -> None:
-        pending = [(a, source) for a in source.out]
+        """Tell the alerts of `source`. One of a trade held over midnight belongs to the day it
+        happens on: there it is told and counted (D168)."""
+        pending = [(a, source, day) for a in source.out]
         source.out.clear()
         while pending:
-            alert, origin = pending.pop(0)
+            alert, origin, of = pending.pop(0)
+            if trading_day(int(alert.time)).isoformat() != of.ctx.day:
+                day = self._day(of.account_id, alert.time)
+                alert.account = day.ctx.account
+            else:
+                day = of
             alert.env, alert.seen = day.ctx.shared.env, seen
-            self.alerts.append(alert)
+            alert.channels = tuple(origin.p["channels"])
             day.ctx.told[alert.code] += 1
             day.ctx.shared.note(alert, day.ctx.session)
             if "dashboard" in origin.p["channels"]:  # what the session screen shows and counts
                 day.ctx.shared.add_break(alert)
-            if self.sink is not None:
-                self.sink(alert)
-            self._raise(day, origin, alert)
+            if alert.time >= self.tell_from:
+                self.alerts.append(alert)
+                if self.sink is not None:
+                    self.sink(alert)
+            self._raise(of, origin, alert)
             for rule in day.rules:
                 if rule is not origin:
                     with rule.as_of(alert.time, day.ctx):
                         if rule.on:
                             rule.on_alert(alert, day.ctx)
-                    pending.extend((a, rule) for a in rule.out)
+                    pending.extend((a, rule, day) for a in rule.out)
                     rule.out.clear()
 
     # ---- what the trader can still put right (D134)
 
     def _raise(self, day: _Day, rule: Rule, alert: Alert) -> None:
         kind = kind_of(alert.code, alert.severity, alert.data)
-        self.causes()  # forgets the closed trades: their numbers are given again after midnight
-        # by its number when the day began: after midnight the trade may have a new one
-        no = next((n for n, t in day.ctx.open.items() if t.no == alert.trade_no), None)
-        if no is None or not repeats(kind):
+        self.causes()  # forgets the closed trades
+        if alert.trade is None or alert.trade.key not in day.ctx.open or not repeats(kind):
             return
-        key = (kind, alert.account, no)
+        key = (kind, alert.account, alert.trade.key)
         if key not in self.raised or self._since(key) is None:  # an add is no new cause
             self.raised[key] = (day, rule, alert)
 
@@ -820,7 +913,7 @@ class Engine:
         """What still needs a hand in the environment of the key in use, as things are now."""
         out = []
         for key, (day, rule, alert) in list(self.raised.items()):
-            known = any(day is d for d in self.days.values())
+            known = any(day is d for d in self._all_days())
             off = not rule.on or rule not in day.rules
             if not known or key[2] not in day.ctx.open or off:
                 del self.raised[key]  # closed, or its rule was turned off
@@ -872,6 +965,30 @@ class AlertSession:
     def know(self, accounts: Accounts) -> None:
         """What is known of the accounts before the first record (`accounts.accounts_before`)."""
         self.engine.accounts = self.builder.accounts = accounts
+
+    def go_on_from(self, before: AlertSession) -> None:
+        """The trades open when the day began and the rules of their days (D168), as a recorder that
+        ran through midnight has them. `before` has read the logs up to then."""
+        self.builder, old = before.builder, before.engine
+        self.builder.listener = self.engine.handle
+        self.engine.accounts = self.builder.accounts
+        self.engine.days, self.engine.earlier = old.days, old.earlier
+        self.engine.raised, self.engine.now = old.raised, old.now
+        self.engine.tell_from = old.tell_from
+        self.offset, self.recv = before.offset, before.recv
+        self.hold_until, self.connected = before.hold_until, before.connected
+
+    def next_day(
+        self, settings: Settings, versions: Iterable[tuple[int, Settings]], plans: Iterable[dict]
+    ) -> None:
+        """What the log read next was recorded with: another day, its settings and its plans."""
+        self.flush_batch()
+        self.locked = settings.locked
+        self.engine.outcome = settings.outcome
+        self.engine.specs = [s for s in settings.rules if s.settings["enabled"]]
+        self.versions = sorted(versions, key=lambda v: v[0])
+        self.plans = []
+        self.add_plans(plans)
 
     def add_plans(self, versions: Iterable[dict]) -> None:
         self.plans = sorted([*self.plans, *versions], key=lambda v: v["recv_ms"])
@@ -996,6 +1113,9 @@ class AlertSession:
         self.builder.feed(rec)
         if self.builder.days != days:  # past midnight: accounts are numbered per day, as trades are
             self.engine.numbers.clear()
+        if rec.get("src") == "meta" and isinstance(frame, dict) and frame.get("type") == MIDNIGHT:
+            for trade in self.builder.trades:  # in the day's table from its start (D168)
+                self.engine.numbers.setdefault(trade.account_id, len(self.engine.numbers) + 1)
         self._hold(rec)
         if known and rec.get("src") == "account":
             self.recv = recv
