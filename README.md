@@ -9,7 +9,7 @@ decision stays yours.
 
 ### [Try it online](https://traderbox.norm.kz/demo/dashboard/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
-![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
+![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
 
 *Adding to a losing position. The screen says so while the trade is still open: rule break 2 of the 3 you allow yourself a
 day. Synthetic data.*
@@ -75,7 +75,7 @@ chime: the flight is over. [Every sound, and the reason for it](docs/sounds.md)
 *Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
 before that is recorded as an entry during a pause.
 
-![Session screen: a pause after two losses in a row, a countdown at 3:41 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
+![Session screen: a pause after two losses in a row, a countdown at 3:40 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
 
 *Not stopping on a bad day:* at the number of rule breaks you chose, the day is over. The program cannot block an order;
 every new entry that day is reported as a rule break.
@@ -104,7 +104,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*The pictures: v0.4.21, taken on 2026-12-27. The day, the prices and the account are synthetic: no real account is
+*The pictures: v0.4.22, taken on 2026-12-27. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">
