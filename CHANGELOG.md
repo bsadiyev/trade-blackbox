@@ -6,6 +6,9 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — The README plays a film of one trading day
+- Under the first picture: 30 seconds on the real screens with an invented day, in a wide format, with music (D195).
+
 ## [0.4.24] — 2026-12-28
 
 ### 2026-12-28 — New pictures, and the guides for 0.4.24

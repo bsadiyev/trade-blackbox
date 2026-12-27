@@ -14,6 +14,10 @@ decision stays yours.
 *Adding to a losing position. The screen says so while the trade is still open: rule break 2 of the 3 you allow yourself a
 day. Synthetic data.*
 
+https://github.com/user-attachments/assets/5b8aeb80-c37b-4223-a6ce-9048f9cb4ef1
+
+*One trading day in 30 seconds: the real screens with an invented day. With music and the sounds of the program.*
+
 | In short | See for yourself |
 |---|---|
 | **Useful in the trading day** | It speaks up when you re-enter right after a loss, hold a position without a stop, or go past your daily limit. In the evening the report shows where the day turned: [an example](https://bsadiyev.github.io/trade-blackbox/demo/report.html) |
