@@ -21,12 +21,16 @@ The screens are in English; the names of buttons below are as they appear on the
 
 ### The demo
 
-1. Open [traderbox.norm.kz/demo](https://traderbox.norm.kz/demo/), or press **Try the demo** on the start page.
-2. Watch the recorded day play: trades, alerts and pauses as they happened. The day begins with its plan saved, with
-   the numbers of your rules; under **Plan** you can look at it and change it.
+1. Open the [session screen of the demo](https://traderbox.norm.kz/demo/dashboard/), or press **Try the demo** on the
+   start page.
+2. Watch the recorded day play: trades, alerts and pauses as they happened. You join it at 15:08 New York, right after a
+   loss, and the first alert comes about 15 seconds later. **Replay from the start** on that screen shows the day from its
+   beginning. Its plan is saved already, with the numbers of your rules; under **Plan** you can look at it and, after the
+   first entry, make it stricter.
 3. The report of the same day, complete, is on **Reports** from the start. When the replay is over, the report of your
    own replay is there, with the check-out.
-4. Change a rule on **Rules**, then press **Replay the day** on **Overview** to see what it would have said.
+4. Change a rule on **Rules**, then press **Replay the day** on **Overview**: the day starts from its beginning, and you
+   see what your rule would have said.
 
 If the website is down, the same screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 

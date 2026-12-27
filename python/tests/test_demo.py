@@ -19,13 +19,16 @@ from blackbox.alerts.plan import body_values, plan_path, read_plans
 from blackbox.presses import press_path, read_presses
 from blackbox.site import demo as demo_mod
 from blackbox.site.demo import (
+    AFTER_LOSS_MS,
     DEMO_RULES,
     LEASE_SEC,
     MARK,
     MAX_PER_ADDRESS,
     STARTS_PER_MINUTE,
+    Demo,
     DemoError,
     Demos,
+    day_from,
     load_day,
 )
 
@@ -54,6 +57,13 @@ def demos(tmp_path, day):
     found.close()
 
 
+def _from_the_start(found, clock, *who):
+    """A new demo joins the day after its first loss (D180): this one replays it from the start."""
+    _token, demo = found.start(*who or ("10.0.0.1",))
+    demo.restart(clock())
+    return demo
+
+
 def test_the_packaged_day_is_the_anonymized_fixture():
     """No new data: the demo plays a fixture that is already anonymized and documented."""
     name = "scenario_2026-12-02.jsonl.gz"
@@ -73,11 +83,12 @@ def test_the_demo_plays_from_before_the_first_fill_to_the_recorder_stop(day):
 def test_the_demo_fires_what_a_replay_of_the_day_fires(demos, day):
     """The live loop of `record` on the demo's clock gives the alerts of `alerts --replay`."""
     found, clock = demos
-    _token, demo = found.start("10.0.0.1")
+    demo = _from_the_start(found, clock)
     first = demo.view(clock())
     assert first["trades"] == [] and first["alerts"] == []
     assert first["demo"] == {
-        "ended": False, "signed_in": False, "start_ms": day.start_ms, "end_ms": day.end_ms,
+        "ended": False, "signed_in": False, "start_ms": day.start_ms, "joined_ms": None,
+        "end_ms": day.end_ms,
     }  # fmt: skip
     for _ in range(40):  # polls every half minute, the timers in between fire on time
         clock.t += 30
@@ -95,10 +106,124 @@ def test_the_demo_fires_what_a_replay_of_the_day_fires(demos, day):
     assert {a["code"] for a in view["alerts"]} >= {"fast_reentry", "loss_streak", "no_stop_short"}
 
 
+def _alert_file(demo) -> list[str]:
+    """The lines of the alert file, without the folder of the demo in the first one."""
+    text = (demo.data / f"alerts_{demo.day.day}.jsonl").read_text("utf-8")
+    return text.replace(json.dumps(str(demo.rules_path)), '"alerts.toml"').splitlines()
+
+
+def test_a_new_demo_joins_the_day_right_after_its_first_loss(demos, day):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    assert demo.vnow == day.start_ms  # the start plays nothing: it holds the lock of all demos
+    view = demo.view(clock())
+    first, lost = sorted(view["trades"], key=lambda t: t["trade_no"])
+    assert first["result_usd_net"] > 0 > lost["result_usd_net"] and view["positions"] == []
+    assert view["now_ms"] - lost["exit_ms"] == pytest.approx(AFTER_LOSS_MS, abs=1000)
+    assert view["demo"]["joined_ms"] == pytest.approx(view["now_ms"], abs=1000)
+    assert day.join_ms < demo.day.end_ms and not view["demo"]["ended"] and view["can_close"]
+    # what came before is there, and nothing of it holds the large signal
+    assert [a["code"] for a in view["alerts"]] == ["no_stop_short"]
+    assert view["session"]["signal"]["phrase"] == "In order"
+    assert "rule" in view["session"]["today"]["facts"][-1]  # "no new entry for 1 min" (D160)
+    came = {}
+    for second in range(1, 91):
+        clock.t += 1
+        for alert in demo.view(clock())["alerts"][1:]:
+            came.setdefault(alert["code"], (second, alert["severity"]))
+    assert came["fast_reentry"][1] == "pause" and 10 <= came["fast_reentry"][0] <= 20
+    assert came["size_increase"][1] == "violation" and came["size_increase"][0] <= 60
+    assert demo.view(clock())["demo"]["joined_ms"] == view["demo"]["joined_ms"]  # it stays
+
+
+def test_the_alerts_are_the_same_joined_or_watched_from_the_start(demos):
+    found, clock = demos
+    _token, trader = found.start("10.0.0.2", 7)
+    trader.rules_action(True, _tightened(trader))
+    clock.t += LEASE_SEC + 1
+    _token, trader = found.start("10.0.0.2", 7)  # joins with the rules kept with the account
+    _token, joined = found.start("10.0.0.1")
+    watched = _from_the_start(found, clock)
+    own = _from_the_start(found, clock, "10.0.0.2", 7)
+    plans = [read_plans(plan_path(d.data, d.day.day)) for d in (joined, watched)]
+    assert plans[0] == plans[1] and plans[0][0]["recv_ms"] == joined.day.start_ms
+    for n in range(1, 140):  # requests come at any moment, not at the steps of the replay
+        clock.t += 7.13
+        for demo in (joined, trader, watched, own):
+            demo.view(clock()) if n % 5 == 0 else demo.advance(clock())
+    assert watched.ended and own.ended
+    assert _alert_file(joined) == _alert_file(watched) and len(_alert_file(joined)) > 10
+    assert _alert_file(trader) == _alert_file(own) != _alert_file(watched)
+    name = watched.report_name
+    assert joined.report(name, clock()) == watched.report(name, clock())
+    assert trader.report(name, clock()) == own.report(name, clock())
+
+
+def test_a_replay_starts_at_the_start_of_the_day(demos, day):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    assert demo.view(clock())["demo"]["joined_ms"] is not None
+    demo.restart(clock())
+    view = demo.view(clock())
+    assert view["trades"] == view["alerts"] == [] and view["demo"]["joined_ms"] is None
+    assert demo.vnow == day.start_ms
+    clock.t += 10
+    demo.view(clock())
+    assert demo.vnow == day.start_ms + 10_000
+
+
+def test_the_plan_of_a_joined_day_was_saved_at_its_start(demos, day):
+    found, clock = demos
+    _token, demo = found.start("10.0.0.1")
+    plan = demo.plan_state(clock())
+    assert plan["source"] == "today" and plan["saved_ms"] == day.start_ms
+    assert plan["entered"] and body_values(plan["rows"])["size_vs_base"] == {"base_usd": 100}
+
+
+def test_other_demos_go_on_while_a_new_one_plays_up_to_its_moment(demos, monkeypatch):
+    """The stretch before a demo joins is played under its own lock, not under that of the site."""
+    found, clock = demos
+    token, other = found.start("10.0.0.1")
+    other.view(clock())
+    begun, go = threading.Event(), threading.Event()
+    advance = Demo.advance
+
+    def slow(self, mono):
+        if self is not other:
+            begun.set()
+            assert go.wait(10)
+        advance(self, mono)
+
+    monkeypatch.setattr(Demo, "advance", slow)
+    new = threading.Thread(target=lambda: found.start("10.0.0.2")[1].view(clock()))
+    new.start()
+    assert begun.wait(10)
+    done = threading.Event()
+
+    def ask() -> None:
+        assert found.find(token) is other and other.view(clock())["trades"]
+        found.start("10.0.0.3")
+        done.set()
+
+    asking = threading.Thread(target=ask)
+    asking.start()
+    assert done.wait(5) and not go.is_set()
+    go.set()
+    for t in (new, asking):
+        t.join(10)
+
+
+def test_a_day_without_a_loss_is_joined_at_its_start(day):
+    won = [r for r in day.records if r.get("src") != "account" or r["frame"].get("type") != "fill"
+           or float(r["frame"]["fill"]["realized_pnl"]) >= 0]  # fmt: skip
+    found = day_from(day.day, won)
+    assert found.join_ms == found.start_ms == day.start_ms and found.end_ms == day.end_ms
+
+
 def test_an_alert_comes_while_the_page_watches(demos):
     """Timers fire at their time, not at the next frame: the no-stop note of the first trade."""
     found, clock = demos
-    _token, demo = found.start("10.0.0.1")
+    demo = _from_the_start(found, clock)
     seen_at = None
     for second in range(0, 400, 2):
         clock.t = 1000.0 + second
@@ -370,7 +495,7 @@ def _plan_holds_the_rules(demo, clock) -> dict:
 
 def test_a_replay_begins_with_a_day_plan_that_has_the_numbers_of_its_rules(demos):
     found, clock = demos
-    _token, demo = found.start("10.0.0.1")
+    demo = _from_the_start(found, clock)
     assert _plan_holds_the_rules(demo, clock)["size_vs_base"] == {"base_usd": 100}
     assert demo.rules_action(True, _tightened(demo))[0] == 200
     assert _plan_holds_the_rules(demo, clock)["size_vs_base"] == {"base_usd": 100}  # this replay's
@@ -390,7 +515,7 @@ def test_the_plan_of_a_signed_in_trader_is_never_looser_than_the_kept_rules(demo
     _token, demo = found.start("10.0.0.1", 7)
     assert demo.rules_action(True, _tightened(demo))[0] == 200
     clock.t += LEASE_SEC + 1
-    _token, again = found.start("10.0.0.1", 7)
+    again = _from_the_start(found, clock, "10.0.0.1", 7)
     values = _plan_holds_the_rules(again, clock)
     assert values["size_vs_base"] == {"base_usd": 50} and values["max_trades"] == {"max": 4}
     assert values["loss_streak"]["countdown_sec"] == 300
@@ -410,7 +535,7 @@ def test_an_untouched_replay_has_no_entry_without_a_day_plan(demos):
 
 def test_the_day_plan_of_the_demo_applies_and_tightens_after_the_first_entry(demos):
     found, clock = demos
-    _token, demo = found.start("10.0.0.1")
+    demo = _from_the_start(found, clock)
     plan = demo.plan_state(clock())
     assert not plan["entered"] and plan["recording"]
     assert plan["now_ms"] == demo.day.start_ms and plan["site"] is True
@@ -434,7 +559,7 @@ def test_the_day_plan_of_the_demo_applies_and_tightens_after_the_first_entry(dem
 
 def test_the_check_out_and_the_report_of_the_demo(demos, day):
     found, clock = demos
-    _token, demo = found.start("10.0.0.1")
+    demo = _from_the_start(found, clock)
     status, out = demo.checkout_state(None, clock())
     assert status == 200 and out["day"] == day.day and out["facts"]["trades"] == 0
     with pytest.raises(DemoError):
@@ -467,7 +592,7 @@ def test_the_report_of_the_whole_day_is_open_from_the_first_second(demos, day, t
     assert len(_report_view(early)["trades"]) == 9
     assert str(tmp_path) not in early and "whole-day/" not in early  # no path of the server
     assert demo.report("report_2026-12-01.html", clock()) is None
-    assert demo.view(clock())["trades"] == []  # the replay itself goes on at its pace
+    assert len(demo.view(clock())["trades"]) == 2  # the replay itself goes on at its pace
     _play(demo, clock)
     late = demo.report(name, clock())
     assert late == early.replace(MARK, "")  # untouched, the replay ends as the report said

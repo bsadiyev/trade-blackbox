@@ -639,7 +639,7 @@
     <ol class="steps for-demo">
       <li class="st next-step"><span class="no"><i>1</i></span>
         <div><b>Watch the day</b>
-          <p>Trades, alerts and pauses come as they happened, on the same screen you would have beside your terminal. The day begins with its plan saved.</p></div>
+          <p>Trades, alerts and pauses come as they happened, on the same screen you would have beside your terminal. You join the day right after a loss; its plan is saved already.</p></div>
         <a class="b" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>2</i></span>
         <div><b>Read the report</b>
@@ -651,7 +651,7 @@
         <a class="b" href="#rules">Open Rules</a></li>
       <li class="st"><span class="no"><i>4</i></span>
         <div><b>Replay the day</b>
-          <p>On <em>Overview</em> press <em>Replay the day</em>. It starts again, now with your rule.</p></div>
+          <p>On <em>Overview</em> press <em>Replay the day</em>. It starts from the beginning, now with your rule.</p></div>
         <a class="b" href="#session">Open Overview</a></li>
       <li class="st"><span class="no"><i>5</i></span>
         <div><b>Record your own trades</b>
@@ -1338,8 +1338,8 @@ function renderSite(s) {
     timeZone: "America/New_York"}).format(new Date(ms));
   $("recInfo").textContent = d.ended
     ? "The recorded sandbox day " + d.day + " is over. Replay it to see it again with your rules."
-    : "A recorded sandbox day, " + d.day + ", replayed from " + hm(d.start_ms) + " to " + hm(d.end_ms) +
-      " New York; now " + hm(d.now_ms) + ". Rules saved on the Rules tab apply when the day is replayed.";
+    : "A recorded sandbox day, " + d.day + ", from " + hm(d.start_ms) + " to " + hm(d.end_ms) + " New York; now " +
+      hm(d.now_ms) + ". “Replay the day” starts it from the beginning, with the rules saved on the Rules tab.";
   // the report is open from the start (D157); the check-out is of the replay, so it comes when that is over
   drawReports(s.reports, null, d.ended);
   $("reportsNote").textContent = d.ended

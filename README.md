@@ -7,7 +7,7 @@
 Trade Blackbox brings them back when the pressure is on, and shows afterwards what really happened. You trade in the
 firm's terminal as usual, and the decisions stay yours.
 
-### [Try it online](https://traderbox.norm.kz/demo/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
+### [Try it online](https://traderbox.norm.kz/demo/dashboard/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
 > **In the [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.**
 > Thank you to the MyFundedPerps team for this opportunity ([more below](#thank-you-myfundedperps)).
