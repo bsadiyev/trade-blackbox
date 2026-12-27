@@ -41,7 +41,8 @@ an open loss was to move the stop further away. On the Chicago futures floor pro
 more often after a losing morning. [Sources, and what they do not show](docs/vision.md#what-research-shows)
 
 It is for discretionary traders on prop-firm accounts whose entries are fine, but who give back days through how they
-execute.
+execute. It is also for a trader who has no rules yet and wants to see first how they trade: with no rule on, it records
+and shows the day, without a reproach.
 
 A pilot answers for the lives on board, a trader for the life of an account. The stakes are not the same, but the
 moment is similar: real risk, little time, and a decision to make under pressure.

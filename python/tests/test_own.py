@@ -1115,19 +1115,15 @@ def test_the_day_plan_comes_first_until_the_day_has_one(own):
     assert not first(b)
 
 
-def test_the_start_page_shows_the_session_screen(own):
-    """A visitor sees the screen and what the website does today (D110)."""
-    from pathlib import Path
-
+def test_the_start_page_shows_one_day_on_the_real_screens(own):
+    """A visitor sees four moments of a day and what the website does today (D110, D192)."""
     c = trader(own, "a@example.com")
     c.cookies.clear()
     html = c.get("/").text
     assert "small beta" in html and "read-only key" in html
     assert "Telegram" not in html  # the website has none
-    images = Path(__file__).parents[2] / "docs" / "images"
-    for name, source in (("screen", "session-violation"), ("screen-phone", "session-phone")):
-        assert f"{asset_base()}{name}.png" in html
-        r = c.get(f"{asset_base()}{name}.png")
-        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-        # new pictures at a release: copy them to web/site as well
-        assert r.content == (images / f"{source}.png").read_bytes()
+    for name in ("film", "day-plan", "day-pause", "day-signal", "day-report"):
+        assert f"{asset_base()}{name}.webp" in html
+        r = c.get(f"{asset_base()}{name}.webp")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
+        assert r.content[:4] == b"RIFF" and r.content[8:12] == b"WEBP" and len(r.content) < 60_000

@@ -47,7 +47,7 @@ version_info = VSVersionInfo(
 
 a = Analysis(  # noqa: F821
     [str(HERE / "launcher.py")],
-    datas=collect_data_files("blackbox") + collect_data_files("tzdata"),
+    datas=collect_data_files("blackbox", excludes=["web/site/film.mp4"]) + collect_data_files("tzdata"),
     hiddenimports=collect_submodules("blackbox"),
     excludes=["tkinter", "pytest", "ruff"],
     noarchive=False,
