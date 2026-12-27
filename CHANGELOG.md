@@ -10,6 +10,18 @@ Every entry carries the date the change was made.
 - `scripts/preview.py` deletes the temporary folders of earlier previews that were killed, once they are a day old. They
   stayed in the system's Temp folder for good.
 
+### 2026-12-27 — Two modes in place of the switch "Settings lock"
+- Rules: a new first section, Mode, with two equal cards (D179). In Flexible a stricter and a looser rule apply at once. In
+  Steady a looser rule waits until tomorrow. Whoever had the lock on is in Steady, whoever had it off in Flexible; no rule and
+  no number changes, and the page says so once.
+- Rules, Plan, the session screen and the Guide name the mode beside a small lock, open or closed, and say until when it holds.
+- Before a save the page says what the change does today: which part applies now, which from tomorrow, which after the pause
+  or the session that is running. If the day has already passed a new limit, it says so with the numbers, and the button is
+  "Save and end the day".
+- A change of the mode alone is saved with one press. "Stay in Steady" takes back a change to Flexible that is waiting.
+- The console and the day report name the change as "Steady → Flexible". Recorded days keep the words of their time.
+- `alerts.toml` stays as it is (`[lock] enabled`), so an earlier version reads it as before.
+
 ### 2026-12-27 — A pause holds on every account at every level
 - "Entry on another account" sees a pause at every level but the quiet note (D178). While a red pause, or a red break on
   schedule, ran on one account, an entry on another one was not reported.

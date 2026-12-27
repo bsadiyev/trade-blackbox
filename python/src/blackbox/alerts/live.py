@@ -33,6 +33,7 @@ from ..accounts import (
     read_accounts,
     with_names,
 )
+from ..breaks import rules_on
 from ..days import trading_day, trading_day_start_ms
 from ..files import open_text
 from ..marked import CODE as MARKED_CODE
@@ -849,6 +850,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
         # during the day (D156)
         "judged_since": {k: at for k, (limit, at) in since.items() if limit and at is not None},
         "day_closed": closing,  # an entry after "End the day" is reported (stage 10c)
+        # how many rules are on: with none there is nothing a mode could hold (D179)
+        "on": rules_on((r.get("template"), r.get("params") or {}) for r in rules.values()),
         "watch": watched(steps, bool(marks)),  # when something could be broken (D161)
         # no new entry this soon after a loss, shown beside the time since it (D160)
         "reentry_sec": reentry if isinstance(reentry, nums) else None,

@@ -222,6 +222,11 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
 - `lock.in_force` is the one place that applies the settings lock: against the day's last `alert_settings` record,
   or, at a day's first start, against the settings of the day before when that marks the day. Nothing is held before the
   first trade in the trader's folder: `lock.traded` looks for it in the tables of fills, then in the logs (D140).
+- `alerts/modes.py` (D179) says in words what the lock does. `mode_of` turns `[lock] enabled` into a mode and back. `today`
+  reads the day so far from the alert file and the day view, `answer` gives every edit one of now, tomorrow, after this
+  pause, after this session or "ends your day", with the notes above the button. A test compares these answers with the
+  alerts of random days. The sentences of the pages, the sign and the cards come from there, `web/theme.js` (`TbMode`) draws
+  the sign.
 
 ### page assets (v0.2, stage 10a, `assets.py`, `web/theme.css`, `web/vendor/webawesome/`, D52)
 - Web Awesome 3.16 (MIT), the free components the pages use, vendored as a built file: one classic script, one

@@ -2,7 +2,7 @@
 # Without the file, every behavior pattern runs with the defaults shown here and there are no own rules.
 # `python -m blackbox alerts --list-rules` prints every rule with its settings and allowed values.
 #
-# Settings lock: after a restart on the same trading day a stricter change applies at once, from that start on; a looser
+# In the mode Steady ([lock] below): after a restart on the same trading day a stricter change applies at once, from that start on; a looser
 # one (higher limit, shorter pause, rule turned off) waits until the next trading day. Every change is logged.
 #
 # Every rule also takes:
@@ -146,7 +146,7 @@ timezone = "America/New_York"   # or "local" for this PC's time zone
 
 # ---------------------------------------------------------------- sound
 
-# The alert sounds (docs/sounds.md). A change applies at once, also while recording and under the settings lock.
+# The alert sounds (docs/sounds.md). A change applies at once, also while recording and in every mode.
 # "repeat" is for what can still be fixed: it sounds until the cause is gone or "Mute" on the session screen.
 [sound]
 on = true
@@ -168,10 +168,10 @@ no_plan = ""
 limit = ""
 info = ""
 
-# ---------------------------------------------------------------- settings lock
+# ---------------------------------------------------------------- mode
 
-# A change that loosens a rule waits for the next trading day. Turned off (from the next trading day), a looser
-# rule applies at once, from then on, and the day's record shows it.
+# true is Steady: a change that loosens a rule waits for the next trading day. false is Flexible (from the next
+# trading day): a looser rule applies at once, from then on, and the day's record shows it.
 [lock]
 enabled = true
 
@@ -181,4 +181,4 @@ enabled = true
 [telegram]
 summary = true             # the day summary to you when `record` stops
 second_recipient = false   # `limit` alerts and the day summary to TG_SECOND_CHAT_ID as well;
-                           # turning it off takes effect on the next trading day (settings lock)
+                           # turning it off takes effect on the next trading day, in every mode

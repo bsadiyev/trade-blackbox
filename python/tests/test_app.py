@@ -554,14 +554,15 @@ def test_rules_state_and_save_through_the_page(served):
     form = state["current"]
     form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 3}
     r = _post(app, client, "/api/rules/preview", {"settings": form}).json()
-    edits = [{"rule": "max_trades", "text": "Max trades per day: on", "waits": False}]
+    edit = {"rule": "max_trades", "param": "enabled", "text": "Max trades per day: on"}
     assert r["ok"] is True
     free = {"first": True, "traded": False, "locked": True, "changes": []}
-    assert r["preview"] == {**free, "edits": edits}
+    said = {"notes": [], "saved": "Saved. It applies at the next start."}
+    assert r["preview"] == {**free, **said, "edits": [{**edit, "waits": False, "when": "now"}]}
     assert not app.store.alerts_path.exists()  # a preview writes nothing
 
     r = _post(app, client, "/api/rules/save", {"settings": form}).json()
-    assert r["ok"] is True and "Saved to" in r["message"]
+    assert r["ok"] is True and r["message"] == "Saved. It applies at the next start."
     from blackbox.alerts.settings import load
 
     saved = load(app.store.alerts_path)

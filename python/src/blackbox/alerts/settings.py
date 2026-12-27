@@ -82,7 +82,7 @@ TELEGRAM_PARAMS = (
         "bool",
         False,
         "Send limit alerts and the day summary to a second person you chose. "
-        "Turning it off takes effect on the next trading day.",
+        "Turning it off takes effect tomorrow.",
         tighter="higher",
     ),
 )
@@ -92,8 +92,8 @@ LOCK_PARAMS = (
         "enabled",
         "bool",
         True,
-        "Hold a change that loosens a rule back until the next trading day. Turning the lock off "
-        "takes effect on the next trading day; turning it on, at once.",
+        "Steady: a change that loosens a rule waits until tomorrow. Off is Flexible: it applies at "
+        "once. Turning it off takes effect tomorrow; turning it on, at once.",
         tighter="higher",
     ),
 )

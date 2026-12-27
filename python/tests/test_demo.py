@@ -304,7 +304,7 @@ def test_saved_rules_apply_when_the_day_is_replayed(demos):
     found, clock = demos
     _token, demo = found.start("10.0.0.1")
     status, answer = demo.rules_action(True, _rules_without(demo, "fast_reentry"))
-    assert status == 200 and "replayed" in answer["message"]
+    assert status == 200 and "Replay the day" in answer["message"]
     assert not demo.rules_state()["current"]["rules"]["fast_reentry"]["enabled"]
     view = _play(demo, clock)
     assert "fast_reentry" in {a["code"] for a in view["alerts"]}  # this replay kept its rules

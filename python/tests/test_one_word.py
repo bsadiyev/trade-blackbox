@@ -22,6 +22,9 @@ OLD = {
     "trades within your rules": r"\bclean (trades?|ones)\b|\btrades by your rules\b",
     "too many alerts": r"\bstate counter\b|\bwarnings that count\b|\b(many|a|the|\d+) warnings?\b",
     "good-day mark": r"\btypical good day\b",
+    # the mode has a name (D179); the note after the update quotes the old switch once
+    "your mode, Steady or Flexible": r"(?<!“)\bsettings lock\b|\bthe lock\b"
+    r"|\block (is )?(on|off)\b",
     # the short names may stand in brackets beside the words
     "went against you, went your way": r"(?<!\()(?<!\(MAE / )\b(?-i:M[AF]E)\b",
 }

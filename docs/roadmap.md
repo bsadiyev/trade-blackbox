@@ -141,8 +141,8 @@ cycle in [vision.md](vision.md), and the lockout in Strict is a part of it. Whic
 the trader's own, a rule that is on works in full in every mode, and recording and counting are the same in all three.
 
 - **Flexible**: every change applies at once. For a trader who wants to see first how they trade, and for one who
-  wants no lock. A limit that was reached and a day that was ended still hold until midnight in New York.
-- **Steady**: the settings lock as it is today. A stricter rule applies at once, a looser one waits for the next
+  does not want to be held. A limit that was reached and a day that was ended still hold until midnight in New York.
+- **Steady**: a stricter rule applies at once, a looser one waits for the next
   trading day. The mode has no minimum time.
 - **Strict**: for a trader who wants the rules to hold. It is turned on for a week at least, so that nobody jumps
   between modes. The account lockout (below) is a required part of it once it is built. From then on Strict needs a
@@ -151,7 +151,7 @@ the trader's own, a rule that is on works in full in every mode, and recording a
 | Step | What | Status |
 |---|---|---|
 | 1. Only the rules that are on | With no rule on, the screens and the report say that they record: facts, no praise and no blame. "Kept" names only rules that are on. After "End the day" every new entry is reported (D161) | done (0.4.20) |
-| 2. Flexible and Steady | The mode takes the place of the switch of the settings lock. A new built-in rule comes switched off | next |
+| 2. Flexible and Steady | The section Mode in Rules takes the place of the switch "Settings lock", and every screen names the mode (D179). Before a save the page says what the change does today. A new built-in rule comes switched off | built 2026-12-27, not released yet |
 | 3. "How you trade" | In every mode the main habits are counted from the recording, and a habit without a rule raises no alert. After five days with trades a page shows which habits repeat, in how many cases, and how those trades ended. Until then the day reports are there from the first day | planned |
 | 4. The first question | A new trader is asked whether they know their rules. "Yes" leads to Steady and the first rules (D140), "Not yet" to Flexible and the recording. Until the answer no rule is on, and the screen says so | planned |
 | 5. Strict | The week, with its last day on the screens | planned, while the small beta runs |

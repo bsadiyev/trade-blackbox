@@ -520,6 +520,7 @@ def view_of(
             "reentry_sec": alerts.get("reentry_sec") if alerts else None,
             # when something could be broken; None: not known (D161)
             "watch": said(alerts.get("watch"), offset) if alerts else None,
+            "on": alerts.get("on", 0) if alerts else 0,
             "marked": rows["marks"][-1] if rows["marks"] else None,
             "session_minutes": alerts.get("session_minutes") if alerts else None,
             "sessions": rows["sessions"],

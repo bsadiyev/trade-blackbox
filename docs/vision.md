@@ -25,7 +25,7 @@ that gap far more often than from bad entries.
 
 What follows for the tool: a quiet reminder is not enough, so it does more than remind.
 
-- With the settings lock, later the modes Steady and Strict, a rule cannot be loosened in the middle of a loss.
+- In the mode Steady, later in Strict too, a rule cannot be loosened in the middle of a loss.
 - After two losses in a row the screen holds a pause until the trader comes back, and a limit that was reached stays
   reached until midnight in New York.
 - A broken rule is loud and is written down, and the day report shows it at its time.
@@ -66,14 +66,14 @@ Step 5 leads back to step 1. A trader who does not know their rules yet starts w
 Where it goes: discipline that can be seen and practiced, at any firm and in any terminal. It is proven on one firm's
 data first (MyFundedPerps).
 
-## Three modes (planned)
+## Three modes
 
 A mode answers one question: for how long do I give myself my word? It changes only step 2. Recording, counting and
-review are the same in all three.
+review are the same in all three. Flexible and Steady are built, Strict is planned.
 
 | Mode | The promise | For a trader who |
 |---|---|---|
-| **Flexible** | I change any rule when I want | wants to see first how they trade, or wants no lock |
+| **Flexible** | I change any rule when I want | wants to see first how they trade, or does not want to be held |
 | **Steady** | I keep it until tomorrow: a rule can get stricter today, looser only from the next trading day | knows their rules and loosens them under pressure |
 | **Strict** | I keep it for a week | has tested their rules and does not want to argue with themselves every day |
 
@@ -101,7 +101,6 @@ failure.
 |---|---|
 | Mode | How firmly the rules hold: Flexible, Steady, Strict |
 | Process mode | A toggle on the session screen, not one of the three modes. Process over profit: big focus on your state, small day result |
-| Settings lock | How Steady and Strict hold a rule. Until the modes are built, it has a switch of its own |
 | Rule | What the trader switched on |
 | Rule break | A rule that is on was broken. An entry after you ended the day always is one: ending it is your word |
 | Habit | What the trader does again and again, with or without a rule |

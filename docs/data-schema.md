@@ -106,6 +106,7 @@ The settings lock reads the last `alert_settings` of the day's log. `alerts --re
 them (D105): the day starts with the first `effective` settings, and each record with an applied change begins a version
 that applies from its `recv_ms`, stricter or looser (D156). A record with `first` or `new_day`, and one that changed only
 sounds or `[telegram]`, replaces the settings of the version before it. A record without `lock` was made with the lock on.
+The pages call the lock by the mode: on is Steady, off is Flexible (D179); what is stored is the same as before.
 
 ## Fills: `fills_<day>.csv`
 

@@ -38,6 +38,7 @@
     #positions .tb-ic { display: none; }
   }
   :is(#posHead, #today, #accHead):focus { outline: none; }  /* the focus is put there, nothing is pressed */
+  .tb-plan + .tb-mode-line { margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -404,15 +405,15 @@ function plan(sig) {
   const over = view.session.closed_ms != null || (sig.level === "limit" && !("resume_ms" in sig));
   const locked = (view.settings || {}).locked !== false;  // without the lock the plan may also be looser (D105)
   const link = view.plan_page && !embedded && !over
-    ? `<a href="../plan/" title="${!locked ? "The settings lock is off: a looser value is kept on the day's record" : entered ? "After your first entry the plan can only be made stricter" : "Free to change until your first entry"}">${
+    ? `<a href="../plan/" title="${!locked ? "In Flexible a looser value is kept on the day's record" : entered ? "In Steady the plan can only get stricter after your first entry" : "Free to change until your first entry"}">${
       !chips.length ? "Set today's plan" : entered && locked ? "Make stricter" : "Change"}</a>` : "";
-  if (!chips.length && !link) return "";
+  if (!chips.length && !link && !view.settings?.mode && !view.settings?.loosened?.length) return "";
   // a limit made looser during the day (D105): said as it is, not counted as a rule break
   const loose = (view.settings || {}).loosened || [];
   const marks = loose.length ? `<div class="tb-loose"><span>Limits loosened</span>${loose.map(c =>
     `<div><span class="m">${clockAt(c.time_ms).slice(0, 5)}</span> ${esc(c.text)}${c.by === "plan" ? " · day plan" : ""}</div>`).join("")}</div>` : "";
   return `<div class="tb-plan-h"><span>Plan</span>${link}</div>${chips.length ? `<div class="tb-plan">${chips.map(c =>
-    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>` : ""}${marks}`;
+    `<span class="chip">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join("")}</div>` : ""}${view.settings.mode ? `<div class="tb-mode-line">${TbMode.sign(view.settings.mode)}</div>` : ""}${marks}`;
 }
 
 // ---- one account alone (D143): a press on its block; the server counts each account's part, the page picks one

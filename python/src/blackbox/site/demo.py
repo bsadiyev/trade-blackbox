@@ -45,9 +45,10 @@ from typing import Any
 
 from .. import __version__
 from ..alerts import parse
-from ..alerts.editor import current, form_data, page_state, read_page, write
+from ..alerts.editor import current, form_data, mode_now, page_state, read_page, write
 from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
+from ..alerts.modes import Today, session_sign, today
 from ..alerts.params import SettingsError
 from ..alerts.settings import Settings
 from ..breaks import holds_pause
@@ -294,6 +295,8 @@ class Demo:
             self.day.records[: self.next], day, pc_now_ms=self.vnow, alerts=alerts,
             presses=self._presses(alerts), process_mode=self.display()["process_mode"], replay=True,
         )  # fmt: skip
+        mode = session_sign(view, self._rules()[0], True, demo=True)
+        view["settings"]["mode"] = mode
         return {
             **view,
             "can_close": not self.ended,
@@ -409,6 +412,17 @@ class Demo:
             },
         }
 
+    def _so_far(self) -> Today | None:
+        """What the replayed day has by now, for the numbers of the plan it has passed."""
+        from ..alerts.plan import plan_path, read_plans
+
+        day = self.day.day
+        rows, view = read_alert_rows(self.data / f"alerts_{day}.jsonl"), self._view()
+        if rows is None or view["now_ms"] is None:
+            return None
+        plans = read_plans(plan_path(self.data, day))
+        return today(view, rows, plans[-1] if plans else None, bool(self._close()), view["now_ms"])
+
     def rules_state(self) -> dict[str, Any]:
         settings, error = self._rules()
         next_day = date.fromisoformat(self.day.day) + timedelta(days=1)
@@ -438,8 +452,7 @@ class Demo:
                 write(new, self.rules_path, date.today().isoformat())
             except (SettingsError, OSError):
                 return 500, {"ok": False, "message": "Not saved: try again."}
-        where = "to your account" if self.signed_in else "for this demo"
-        answer["message"] = f"Saved {where}. The rules apply when the day is replayed."
+        answer["message"] = preview["saved"]
         return 200, answer
 
     def _ceiling(self):
@@ -457,7 +470,17 @@ class Demo:
             day, path = date.fromisoformat(self.day.day), plan_path(self.data, self.day.day)
             first_ms, locked = self._first_entry_ms(), self.alerts.settings.locked
             return {
-                **page_state(self._ceiling(), locked, day, path, None, first_ms, self._close()),
+                **page_state(
+                    self._ceiling(),
+                    locked,
+                    day,
+                    path,
+                    None,
+                    first_ms,
+                    self._close(),
+                    self._so_far(),
+                ),
+                "mode": mode_now(self._rules()[0], None, demo=True),
                 "enabled": True,
                 "last_note": None,
                 "marked": None,
