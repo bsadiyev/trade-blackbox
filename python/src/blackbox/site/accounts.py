@@ -39,6 +39,7 @@ RESET_MS = 30 * MINUTE
 EMAIL_MS = DAY
 TICKET_MS = 5 * MINUTE
 TICKET_TRIES = 5
+WRONG_CODES_TOLD = 10  # wrong codes within a day after which the trader is told by mail
 RECOVERY_CODES = 10
 DEVICE_NEW_AFTER_MS = 90 * DAY
 FEEDBACK_MAX = 3000  # characters; with 4 bytes each it still fits the largest request body
@@ -504,6 +505,7 @@ class Accounts:
         if user is None:
             raise AccountError(EXPIRED, 410)
         if not self._second_factor_ok(user, code):
+            self._wrong_code(user)
             raise AccountError("That code does not work. Try the next one from the app.", 401)
         with self.store.tx() as db:
             # gone when the password was changed while the code was looked at
@@ -514,6 +516,22 @@ class Accounts:
         self.limits.clear(f"code:{user['id']}")
         keep = bool(row["keep"])
         return (*self._new_session(user, keep, row["device"]), keep)
+
+    def _wrong_code(self, user: Any) -> None:
+        """A code is asked only after the right password: many wrong ones mean that somebody else
+        may know it. The trader gets one mail a day about it (D189)."""
+        if self.limits.allow(f"code-wrong:{user['id']}", WRONG_CODES_TOLD - 1, 86400):
+            return
+        if self.limits.allow(f"mail-codes:{user['id']}", 1, 86400):
+            self.mail.send(
+                user["email"],
+                "Wrong codes at the sign-in to Trade Blackbox",
+                f"Within a day your password was entered and then {WRONG_CODES_TOLD} wrong codes "
+                "for the second step. None of these codes let anyone in.\n\n"
+                "If it was you, nothing to do. If not, someone knows your password: choose a new "
+                f"one now: {self.site_url}/reset\n"
+                "A new password signs out every device.",
+            )
 
     def _second_factor_ok(self, user: Any, code: str) -> bool:
         code = (code or "").strip()

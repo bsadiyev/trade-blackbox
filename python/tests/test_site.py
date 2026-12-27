@@ -746,6 +746,39 @@ def test_second_step_at_sign_in_and_codes_work_once(env):
     assert third.get("/api/me").json()["recovery_left"] == 9
 
 
+def test_many_wrong_codes_are_told_by_mail_once_a_day(env):
+    accounts, box, clock, app = env
+    c = client(app)
+    register_and_confirm(c, box, "t@example.com")
+    _, recovery = _turn_on(c, accounts, clock)
+
+    def told() -> list:
+        return [m for m in box.to("t@example.com") if m[1].startswith("Wrong codes")]
+
+    def wrong(times: int) -> None:
+        for n in range(times):
+            if n % 5 == 0:  # a ticket takes five tries
+                body = {"email": "t@example.com", "password": PW}
+                ticket = post(c, "signin", body).json()["ticket"]
+            r = post(c, "signin/code", {"ticket": ticket, "code": "no-such-code"})
+            assert r.status_code == 401
+
+    wrong(9)
+    assert told() == []
+    wrong(1)
+    assert len(told()) == 1 and "/reset" in told()[0][2]
+    clock.t += 901  # the limit of 20 codes in 15 minutes is another one
+    wrong(10)
+    assert len(told()) == 1
+    clock.t += 86401
+    wrong(10)
+    assert len(told()) == 2
+    # a sign-in with the right code sends none
+    ticket = post(c, "signin", {"email": "t@example.com", "password": PW}).json()["ticket"]
+    assert post(c, "signin/code", {"ticket": ticket, "code": recovery[0]}).status_code == 200
+    assert len(told()) == 2
+
+
 def test_two_requests_with_one_code_let_one_in(env):
     accounts, box, clock, app = env
     c = client(app)

@@ -16,6 +16,8 @@ Every entry carries the date the change was made.
   counts as missing and is named once in the log (D188).
 - With a `secret.key` that is not the one of `app.db` the website does not start and says why, as with a missing one. When
   only some accounts do not open with it, it starts and names their numbers; such a trader is asked for a recovery code.
+- After 10 wrong codes of the second step within a day the trader gets a mail, at most one a day (D189): the code is asked
+  only after the right password, so somebody else may know it. The mail leads to a new password.
 
 ### 2026-12-27 — A new trader starts with one question
 - After the first key the page "Two ways to start" opens (D187): "Show me how I trade" is the mode Flexible, "Hold me to what
