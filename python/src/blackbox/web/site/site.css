@@ -20,7 +20,8 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 /* the start page */
 .hero { max-width: 1080px; margin: 0 auto; padding: 72px var(--space-page) 32px; box-sizing: border-box; }
 .hero h1 { margin: 0 0 14px; font-size: 44px; line-height: 1.1; max-width: 760px; }
-.hero .lead { font-size: 18px; max-width: 720px; }
+.hero .lead { font-size: 22px; line-height: 1.45; color: var(--text); max-width: 760px; }
+.hero .what { margin: 12px 0 0; font-size: 16px; line-height: 1.55; color: var(--text-2); max-width: 720px; }
 .hero .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .cards { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 48px; box-sizing: border-box;
          display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
@@ -30,6 +31,13 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .shot { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 32px; box-sizing: border-box; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--divider); border-radius: 14px; box-sizing: border-box; }
 .shot figcaption { margin-top: 10px; font-size: 14px; color: var(--text-2); }
+.modes { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 48px; box-sizing: border-box; width: 100%; }
+.modes h2 { margin: 0 0 14px; font-size: 19px; } .modes > p { margin: 14px 0 0; color: var(--text-2); }
+.modes .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.modes .tb-card { gap: 6px; } .modes .tb-card p { margin: 0; color: var(--text-2); }
+.modes h3 { margin: 0; font-size: 17px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.modes h3 span { font-weight: 400; font-size: 15px; color: var(--text-2); }
+.modes h3 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .control { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-page) 48px; box-sizing: border-box; width: 100%; }
 .control h2 { margin: 0 0 6px; font-size: 19px; }
 .control p { margin: 0; max-width: 720px; color: var(--text-2); }
@@ -92,7 +100,7 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   .auth .tb-card { padding: 24px 20px; }
   /* the top of the phone picture: the signal and the open position */
   .shot img { aspect-ratio: 780 / 1380; object-fit: cover; object-position: top; }
-  .hero { padding-top: 40px; } .hero h1 { font-size: 32px; }
+  .hero { padding-top: 40px; } .hero h1 { font-size: 32px; } .hero .lead { font-size: 19px; }
   .wide { padding: 18px 16px; }
   .set-line { grid-template-columns: minmax(0, 1fr) auto; }
   .set-line .v { grid-row: 2; grid-column: 1; } .set-line .act { grid-row: 1 / 3; grid-column: 2; align-self: center; }

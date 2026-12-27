@@ -401,6 +401,8 @@ def test_own_pages_are_the_app_pages(own):
             r.status_code == 200
             and "script-src 'self' 'sha256-" in r.headers["content-security-policy"]
         )
+        head = r.text.split("</head>")[0]  # nothing about a trader for a chat or a search (D181)
+        assert "og:" not in head and "twitter:" not in head and 'name="description"' not in head
     assert c.get("/my/plan", follow_redirects=False).status_code == 308
     assert c.get("/my/other/").status_code == 404
 

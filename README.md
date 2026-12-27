@@ -3,26 +3,27 @@
 [![CI](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bsadiyev/trade-blackbox)](https://github.com/bsadiyev/trade-blackbox/releases/latest)
 
-**A flight recorder and live discipline alerts for traders on MyFundedPerps.** You set your limits while you are calm.
-Trade Blackbox brings them back when the pressure is on, and shows afterwards what really happened. You trade in the
-firm's terminal as usual, and the decisions stay yours.
+**A flight recorder for your trading day on MyFundedPerps.** You decide while calm. It reminds you under pressure and
+shows afterwards what really happened. It only reads your account: you trade in the firm's terminal as usual, and the
+decision stays yours.
 
 ### [Try it online](https://traderbox.norm.kz/demo/dashboard/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
-> **In the [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.**
-> Thank you to the MyFundedPerps team for this opportunity ([more below](#thank-you-myfundedperps)).
->
-> **On the website (beta), nothing to install:** [traderbox.norm.kz](https://traderbox.norm.kz/). The demo replays a
-> recorded sandbox day on the session screen, no account needed. Registration is open. Recording your own account is a
-> small beta with a limited number of places ([privacy and beta terms](https://traderbox.norm.kz/privacy)).
->
-> **As a Windows program:** unzip, double-click, paste a read-only key. The latest version is v0.4.21 (2026-12-27); new
-> ones have come out several times a week ([changelog](CHANGELOG.md)).
-
 ![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
 
-*Adding to a losing position. The screen says so while the trade is still open and the choice is still yours, and
-counts it: 2 rule breaks of the 3 you allow yourself a day.*
+*Adding to a losing position. The screen says so while the trade is still open: rule break 2 of the 3 you allow yourself a
+day. Synthetic data.*
+
+| In short | See for yourself |
+|---|---|
+| **Useful in the trading day** | It speaks up when you re-enter right after a loss, hold a position without a stop, or go past your daily limit. In the evening the report shows where the day turned: [an example](https://bsadiyev.github.io/trade-blackbox/demo/report.html) |
+| **Works today** | [The demo](https://traderbox.norm.kz/demo/dashboard/) plays a recorded sandbox day on the real screens, no account needed. [The Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) records your own account with a read-only key. [The website](https://traderbox.norm.kz/) does it with nothing to install: a small beta with a limited number of places ([terms](https://traderbox.norm.kz/privacy)) |
+| **Open source** | [MIT license](LICENSE), [decisions](docs/decisions.md) with their reasons, [tests](python/tests) that [run](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml) on every change |
+| **In active development** | New versions have come out several times a week: [changelog](CHANGELOG.md), [releases](https://github.com/bsadiyev/trade-blackbox/releases), [what comes next](docs/roadmap.md) |
+
+> **In the [MyFundedPerps Builders Program](https://myfundedperpetuals.com/builders) since December 2026.** Thank you to
+> the MyFundedPerps team for this opportunity ([more below](#thank-you-myfundedperps)). An independent project, not the
+> firm's software.
 
 ## What problem it solves
 
@@ -136,7 +137,7 @@ program also encourages tools that serve traders at other firms, and other firms
 
 ## Quick start (website)
 
-1. Look around first: the [demo](https://traderbox.norm.kz/demo/) needs no account and saves nothing.
+1. Look around first: the [demo](https://traderbox.norm.kz/demo/dashboard/) needs no account and saves nothing.
 2. Press **Create account** on [traderbox.norm.kz](https://traderbox.norm.kz/), open the link in the confirmation email
    and sign in.
 3. To record your own account, read the notice in **Settings** and connect a **read-only** key, sandbox or live. A

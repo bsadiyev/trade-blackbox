@@ -363,6 +363,17 @@ def test_the_demo_page_runs_only_its_own_script(web):
     assert "__Host-tbdemo" not in r.headers.get("set-cookie", "")  # the page itself starts nothing
 
 
+def test_a_link_to_the_demo_has_a_sentence_and_a_picture(web):
+    """D181: "Try it online" is the link that is passed on. Its other pages have no tags."""
+    c = web[0]()
+    for path in ("/demo/", "/demo/dashboard/"):
+        html = c.get(path).text
+        assert f'<meta property="og:url" content="{SITE}{path}">' in html
+        assert f'<meta property="og:image" content="{SITE}/assets/' in html
+        assert '<meta name="description" content="You decide while calm.' in html
+    assert "og:" not in c.get("/demo/plan/").text.split("</head>")[0]
+
+
 def test_each_browser_gets_its_own_demo(web):
     client, found, clock = web
     a, b = client(), client()

@@ -15,6 +15,16 @@ Every entry carries the date the change was made.
 - Days recorded before keep their texts, also in a report opened again. The day of the update has the new texts from its
   start, and no alert is told twice.
 
+### 2026-12-27 — The first look says what it is and what works
+- A link to the website in a chat or in a search has a title, a sentence and a picture (D181): the start page, the demo, the
+  sign-in, the registration and the privacy page. The pages of a trader have none.
+- `docs/images/social-preview.png` is a new picture: the pause after two losses, large enough to read in a chat.
+- The start page begins with what the tool is for, "You decide while calm. It reminds you under pressure and shows
+  afterwards what really happened.", and names the two modes, Flexible and Steady. The text under the buttons is shorter.
+- README: the picture stands right under the links. A short table says what is useful in the trading day, what works today,
+  that the code is open and that it goes on, each with a link to see it.
+- README and guide: every link to the demo opens its session screen.
+
 ## [0.4.21] — 2026-12-27
 
 ### 2026-12-27 — New pictures, and the guides for 0.4.21

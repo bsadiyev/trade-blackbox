@@ -159,6 +159,8 @@ browser ── web ──reads──────────── traders/<id>/
 - The alert sounds (D134) are played by the open session screen, also in a background tab; the worker writes the view at
   once when an alert comes or a cause is gone. The card "Sounds" is on `/app#sounds` once a key is connected; its choices
   reach the worker as an input and replay nothing. The demo is silent.
+- The public pages (start, demo, sign-in, registration, privacy) carry a title, a sentence and a picture for a link to them in a
+  chat or a search (D181). The website adds them when it serves the page; the pages of a trader get none.
 - Every route is tested with a second trader, who sees and changes nothing of the first.
 - The website adds a bar of links under the casing and its stripes on every page under `/my/` and `/demo/`, and on
   the day reports: session screen, overview, plan, rules, reports, settings. A page opened from a tab marks
