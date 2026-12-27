@@ -444,7 +444,10 @@ def view_of(
 
     known = result.accounts
     env = known.env if env is None else env
-    names = known.names([t.account_id for t in result.trades], hide_accounts)
+    unfollowed = sorted(k for k in builder.unfollowed if known.env_of(k[0]) == env)
+    names = known.names(
+        [*(t.account_id for t in result.trades), *(k[0] for k in unfollowed)], hide_accounts
+    )
     shown = [t for t in result.trades if known.env_of(t.account_id) == env]
     trades, positions = [], []
     waits: list[float] = []  # seconds without a price, by open position
@@ -487,6 +490,11 @@ def view_of(
         "accounts": accounts,
         "trades": trades,
         "positions": positions,
+        # open at midnight, but the log of the entry is not here (D177)
+        "unfollowed": [
+            {"account": names[account_id], "symbol": market.partition("|")[2] or market}
+            for account_id, market in unfollowed
+        ],
         "fills": sum(1 for f in result.fills if known.env_of(f.account_id) == env),
         "alerts": feed,
         "presses": presses,  # those of this environment

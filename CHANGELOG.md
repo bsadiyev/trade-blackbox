@@ -16,6 +16,14 @@ Every entry carries the date the change was made.
   without a daily loss limit has no note.
 - Rules has a line for it under "Hours & plan", always on.
 
+### 2026-12-27 — A position held for many days
+- A position stays on the session screen and under its rules however many days it is held. After two weeks it was gone from
+  the screen, which then said "No open positions" (D177). One that was open before recording began no longer disappears at
+  midnight either.
+- When the log with its entry is not there, the screen says in amber that the position is not followed, and is not calm.
+- An add, a partial close or a moved stop on an old position does not make the session of that day longer. The first entry of
+  the next day was reported as one after the deadline.
+
 ### 2026-12-27 — The alerts of the day before stay in their file
 - When recording starts after midnight in New York and the firm then sends trades of the day before, the alert file of that
   day keeps its alerts and gets the new ones after them. It was written anew with the late ones only. A restart, or rules

@@ -1247,6 +1247,22 @@ def signal(
             "sub": lines,
             "facts": facts,
         }
+    if lost := view.get("unfollowed"):
+        one = len(lost) == 1
+        where = accounts_text(sorted({p["account"] for p in lost}))
+        return base | {
+            "level": "pause",
+            "label": "Open position · not followed",
+            "phrase": "A position from an earlier day is not followed."
+            if one
+            else "Positions from an earlier day are not followed.",
+            "sub": [
+                " · ".join([", ".join(sorted({p["symbol"] for p in lost})), where]),
+                f"{'It was' if one else 'They were'} open at midnight NY and the recording of the "
+                f"entry is not here. No alert will come for {'it' if one else 'them'}.",
+            ],
+            "facts": facts,
+        }
     rules = view.get("rules") or {}
     asks = rules.get("no_stop_alert_sec") or rules.get("stop_within_sec")
     if asks and (bare := [p for p in positions if p.get("unwatched") and not p["has_stop"]]):
@@ -1696,6 +1712,9 @@ def account_tiles(
         mine = [p for p in view["positions"] if p["account"] == no]
         level, state = ("ok", "Trading") if mine else ("flat", "Flat")
         since = None
+        lost = not mine and any(p["account"] == no for p in view.get("unfollowed") or [])
+        if lost:
+            level, state = "pause", "Not followed"
         naked = [
             p
             for p in mine
@@ -1741,7 +1760,7 @@ def account_tiles(
                 "level": level,
                 "state": state,
                 "since_sec": since,
-                "lines": _tile_lines(mine, bool(naked)),
+                "lines": ["position open", ""] if lost else _tile_lines(mine, bool(naked)),
             }
         )
     weight = {"violation": 0, "limit": 1, "pause": 2}
@@ -1753,6 +1772,8 @@ def account_tiles(
     for t in tiles:
         mine = [p for p in view["positions"] if p["account"] == t["no"]]
         t["row"] = _table_row(day[t["no"]], mine, t["level"] in weight, t["since_sec"] is not None)
+        if t["lines"][0] == "position open":
+            t["row"]["risk"] = "open"  # not followed: its risk is not known
     tiles.sort(
         key=lambda t: (
             weight.get(t["level"], 3),

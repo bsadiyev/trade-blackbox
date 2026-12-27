@@ -761,7 +761,8 @@ class Engine:
             env = self.accounts.env_of(trade.account_id)
             self.sessions[trade.account_id] = session = Session(ev.time, env=env)
         self._judge(ev)
-        if session is not None:
+        # what happens to a trade opened before the session does not make it longer (D93, D177)
+        if session is not None and (ev.kind == "exit" or trade.entry_time >= session.start):
             session.touch(ev)  # after the rules: they see the rest before this entry
 
     def _judge(self, ev: TradeEvent) -> None:
