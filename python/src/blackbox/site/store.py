@@ -121,6 +121,11 @@ STEPS = [
     CREATE TABLE ids (last INTEGER NOT NULL);
     INSERT INTO ids SELECT COALESCE(MAX(id), 0) FROM users;
     """,
+    # a key on its way to the supervisor (D190): noted before it is handed over, gone once both
+    # sides agree. It outlives the account on purpose: the key of a deleted one is taken back too
+    """
+    CREATE TABLE key_changes (user_id INTEGER PRIMARY KEY, since_ms INTEGER NOT NULL);
+    """,
 ]
 
 

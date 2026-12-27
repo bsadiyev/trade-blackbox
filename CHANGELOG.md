@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — A removed key leaves everywhere
+- A key whose connecting did not come to an end, because an answer was lost or the website stopped, is removed from the
+  recording service by itself: the website asks once a minute until that is confirmed (D190).
+- `blackbox users block` and `delete` block the account first and drop the key after it. When the drop is not confirmed, the
+  account stays blocked and the command says to run it again; `block` on a blocked account drops a key that is still there.
+- After an update or a restart of the supervisor a worker starts only when its key is still stored, and never while that key
+  is being removed.
+- A worker stopped in the middle of its start ends with it.
+
 ### 2026-12-27 — Accounts of the website: numbers, limits, a reset link, large files
 - New accounts are numbered after the accounts there are, never after the folders of `--check-isolation`. A count that
   followed those folders goes back at the next start of the website.

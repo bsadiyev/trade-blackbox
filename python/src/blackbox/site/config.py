@@ -308,7 +308,6 @@ def build(cfg: SiteConfig, *, status=print):
     supervisor = SupervisorClient(cfg.supervisor)
     if cfg.keys:
         disk.start()
-        RecordingWatch(accounts, supervisor, status=status).start()
     keys = KeyService(
         accounts,
         cfg.keys,
@@ -319,5 +318,7 @@ def build(cfg: SiteConfig, *, status=print):
         disk=disk,
         status=status,
     )
+    if cfg.keys:
+        RecordingWatch(accounts, supervisor, status=status, also=keys.take_back).start()
     status(f"site: API keys {', '.join(cfg.keys) if cfg.keys else 'off'}")
     return create_app(accounts, cfg.url, demos, keys)

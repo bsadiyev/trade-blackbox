@@ -38,12 +38,18 @@ def _when(ms: int, now: int) -> str:
 
 class RecordingWatch:
     def __init__(
-        self, accounts: Accounts, supervisor: Any, *, status: Callable[[str], None] = print
+        self,
+        accounts: Accounts,
+        supervisor: Any,
+        *,
+        status: Callable[[str], None] = print,
+        also: Callable[[], None] = lambda: None,
     ) -> None:
-        """`supervisor`: the `SupervisorClient`."""
+        """`supervisor`: the `SupervisorClient`. `also`: done before each look."""
         self.accounts = accounts
         self.supervisor = supervisor
         self.status = status
+        self.also = also
         # when a trader was first seen not recording: for a supervisor that is down or started
         # again and does not know since when
         self.first: dict[int, int] = {}
@@ -190,10 +196,11 @@ class RecordingWatch:
 
         def run() -> None:
             while True:
-                try:
-                    self.look()
-                except Exception as exc:  # the next look comes all the same
-                    self.status(f"site: recordings: {type(exc).__name__}")
+                for step in (self.also, self.look):
+                    try:
+                        step()
+                    except Exception as exc:  # the next one comes all the same
+                        self.status(f"site: recordings: {type(exc).__name__}")
                 time.sleep(every_s)
 
         thread = threading.Thread(target=run, name="recordings", daemon=True)

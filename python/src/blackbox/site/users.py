@@ -50,20 +50,38 @@ class Users:
             raise UsersError(f"there is no account {user_id}")
         return row
 
-    def _drop_key(self, user_id: int) -> bool:
-        """Stop the trader's recording and forget the key; True when there was one."""
+    def _close(self, user_id: int) -> bool:
+        """Block the account, then stop the recording and forget the key; True when there was one.
+        In this order: from the block on the website keeps no key for the account, so none that
+        is being connected now can come after the drop (D190)."""
         had = self.store.one("SELECT 1 FROM api_keys WHERE user_id = ?", user_id) is not None
+        asks = self.supervisor is not None
         if self.supervisor is not None:
             try:
-                answer = self.supervisor.ask({"op": "drop", "uid": user_id})
+                self.supervisor.ask({"op": "ping"})
             except SupervisorDown:
                 if self.keys_on or had:
                     raise UsersError(
                         "the supervisor does not answer: nothing was changed"
                     ) from None
-                return False  # keys are off and this account has none: there is no supervisor
+                asks = False  # keys are off and this account has none: there is no supervisor
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE users SET blocked_ms = COALESCE(blocked_ms, ?) WHERE id = ?",
+                (self.accounts.now(), user_id),
+            )
+            for table in ("sessions", "tickets", "waitlist", "links"):
+                db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        if self.supervisor is not None and asks:
+            try:
+                answer = self.supervisor.ask({"op": "drop", "uid": user_id})
+            except SupervisorDown:
+                answer = {}
             if not answer.get("ok"):
-                raise UsersError("the supervisor refused to drop the key: nothing was changed")
+                raise UsersError(
+                    f"account {user_id} is blocked, but the supervisor did not confirm that its "
+                    "key is dropped: run the command again"
+                )
             had = had or bool(answer.get("had"))
         with self.store.tx() as db:
             db.execute("DELETE FROM api_keys WHERE user_id = ?", (user_id,))
@@ -168,20 +186,10 @@ class Users:
 
     def block(self, user_id: int) -> str:
         """No sign-in, every session ended, the key dropped. The recorded data stays."""
-        u = self._user(user_id)
-        if u["blocked_ms"]:
-            return f"account {user_id} is blocked already"
-        had = self._drop_key(user_id)
-        with self.store.tx() as db:
-            db.execute(
-                "UPDATE users SET blocked_ms = ? WHERE id = ?", (self.accounts.now(), user_id)
-            )
-            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-            db.execute("DELETE FROM tickets WHERE user_id = ?", (user_id,))
-            db.execute("DELETE FROM waitlist WHERE user_id = ?", (user_id,))
-            db.execute("DELETE FROM links WHERE user_id = ?", (user_id,))
-            db.execute("DELETE FROM api_keys WHERE user_id = ?", (user_id,))  # one just connected
-        return f"account {user_id} blocked" + ("; its key was dropped" if had else "")
+        already = self._user(user_id)["blocked_ms"]
+        had = self._close(user_id)  # also when blocked: the drop may have failed the last time
+        said = "is blocked already" if already else "blocked"
+        return f"account {user_id} {said}" + ("; its key was dropped" if had else "")
 
     def unblock(self, user_id: int) -> str:
         u = self._user(user_id)
@@ -224,7 +232,7 @@ class Users:
         u = self._user(user_id)
         if (email or "").strip().lower() != u["email"]:
             raise UsersError(f"account {user_id} has another address: nothing was deleted")
-        self._drop_key(user_id)
+        self._close(user_id)
         with self.store.tx() as db:
             db.execute("DELETE FROM users WHERE id = ?", (user_id,))
         if self.home is not None:

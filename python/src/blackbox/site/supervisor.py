@@ -433,7 +433,7 @@ class Supervisor:
         self.status(f"supervisor: {self.count()} keys, listening on {address}")
         helpers: list[asyncio.Task] = []
         if self.workers is not None:
-            self.workers.lock_of = self._lock
+            self.workers.lock_of, self.workers.has_key = self._lock, self.has
             if handoff is not None:
                 await self._adopt(handoff)
             helpers.append(asyncio.create_task(self.workers.start_all(self.stored())))
