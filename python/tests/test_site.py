@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -30,6 +31,7 @@ from blackbox.site.passwords import Hasher, PasswordError, check_new  # noqa: E4
 from blackbox.site.store import Store  # noqa: E402
 from blackbox.site.web import COOKIE, asset_base, create_app  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[2]
 SITE = "https://blackbox.example"
 UA_PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
 UA_PHONE = (
@@ -904,6 +906,47 @@ def test_pages_headers_and_redirects(env):
     assert c.get("/nowhere").status_code == 404
     assert c.get("/assets/site.js").status_code == 200
     assert c.get("/assets/../store.py").status_code == 404
+
+
+def link_tags(html: str) -> dict[str, str]:
+    """What a page says about itself to a chat, X or a search."""
+    found = re.findall(r'<meta (?:name|property)="([^"]+)" content="([^"]*)">', html)
+    return {k: v for k, v in found if k.startswith(("description", "og:", "twitter:"))}
+
+
+def test_a_link_to_a_public_page_has_a_sentence_and_a_picture(env):
+    """D181. The addresses are full ones, made of the site's own: who reads them is elsewhere."""
+    accounts, box, clock, app = env
+    c = client(app)
+    for path in ("/", "/signin", "/create", "/privacy"):
+        html = c.get(path).text
+        tags = link_tags(html)
+        assert tags["og:url"] == SITE + path and tags["twitter:card"] == "summary_large_image"
+        assert tags["description"] == tags["og:description"] and tags["og:title"], path
+        assert tags["og:image"] == f"{SITE}{asset_base()}social-preview.png", path
+        assert html.index("og:image") < html.index("</head>")
+        # the page itself still loads nothing from anywhere else
+        loads = re.findall(r'<(?:link|script|img|source)\b[^>]*?(?:src|srcset|href)="([^"]*)', html)
+        assert len(loads) > 5 and all(x.startswith((asset_base(), "data:")) for x in loads), path
+    picture = c.get(tags["og:image"])
+    assert picture.status_code == 200 and picture.headers["content-type"] == "image/png"
+    size = [int.from_bytes(picture.content[n : n + 4], "big") for n in (16, 20)]
+    assert size == [int(tags["og:image:width"]), int(tags["og:image:height"])]
+    assert picture.content == (ROOT / "docs/images/social-preview.png").read_bytes()
+
+    # a page that opens from a mail, and the account, are no pages to share
+    assert not link_tags(c.get("/reset").text) and not link_tags(c.get("/confirm").text)
+    before = link_tags(c.get("/privacy").text)
+    register_and_confirm(c, box, "t@example.com")
+    assert "t@example.com" in c.get("/app").text and not link_tags(c.get("/app").text)
+    assert link_tags(c.get("/privacy").text) == before  # the same signed in
+
+
+def test_the_first_sentence_is_the_same_everywhere(env):
+    page = client(env[3]).get("/").text
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    assert f'<p class="lead">{web.SAYS}</p>' in page and web.SAYS in readme
+    assert web.SAYS in link_tags(page)["description"]
 
 
 def test_the_address_of_a_file_changes_with_its_content(env, monkeypatch):
