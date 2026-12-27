@@ -938,6 +938,11 @@ def test_the_overview_has_the_trading_day(own):
     today = site["today"]
     assert today["plan_ms"] is None and today["checkout_ms"] is None and today["alerts"] == 0
     assert today["session"]["on"] is False and today["open_checkout"] is None
+    assert today["alerts_ran"] is False  # no alert file: "None" would be praise
+    (folder / f"alerts_{today['day']}.jsonl").write_text('{"type": "config"}\n', encoding="utf-8")
+    assert a.get("/my/api/state").json()["site"]["today"]["alerts_ran"] is True
+    before = int(time.time() * 1000)
+    assert before <= a.get("/my/api/plan").json()["now_ms"] <= int(time.time() * 1000)
     assert set(site["key_info"]) == {"env", "masked", "added_ms"}  # never the key itself
 
 

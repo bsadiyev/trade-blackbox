@@ -122,7 +122,7 @@ const SHAPES = {
   limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
   flat: '<circle class="o" cx="6" cy="6" r="4.5"/>',
 };
-const shape = (lv, xl) => `<svg class="tb-shape is-${lv}${xl ? " is-xl" : ""}" viewBox="0 0 12 12" aria-hidden="true">${SHAPES[lv] || SHAPES.flat}</svg>`;
+const shape = (lv, xl) => `<svg class="tb-shape is-${esc(lv)}${xl ? " is-xl" : ""}" viewBox="0 0 12 12" aria-hidden="true">${SHAPES[lv] || SHAPES.flat}</svg>`;
 // how a trade ended: a sign of money, not of the side (a triangle up on a won short read as "long") nor of an
 // alert's level, and no check mark, which would praise a win with rule breaks (D126)
 const mark = (name, o) => `<svg class="tb-mark is-${name}" viewBox="0 0 14 14" role="img" aria-label="${name}">${o}</svg>`;
@@ -351,7 +351,7 @@ const everyone = (r, key) => !isMany(r) || !opened.has(key) ? "" :
   `<div class="tb-every" role="group" aria-label="Result on each account" style="--a:${widest(r.each.map(x => x.name))}ch;--u:${widest(r.each.map(x => x.usd))}ch">${r.each.map(x =>
     `<div><span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}</div>`).join("")}${
     r.each.length > 20 ? unfold(key, true, "Hide the list", " data-end") : ""}</div>`;
-const summed = m => `<div class="tb-sum"><div class="c">${m.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div>
+const summed = m => `<div class="tb-sum"><div class="c">${m.counts.map(x => `<span><b>${esc(x.n)}</b> ${esc(x.text)}</span>`).join(" · ")}</div>
   <div class="s">${m.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>`;
 // nothing is drawn anew or changes its place under a press, for 3 s at most, and the keyboard stays on the button
 let pressedAt = -Infinity;
@@ -874,8 +874,11 @@ async function press(kind) {
 }
 $("urge").addEventListener("click", () => press("urge"));
 
-// the day plan is offered once per tab and trading day (D79): the plan page marks it as offered
-function planOffered(day) { try { return sessionStorage.getItem(`tb-plan-offered-${day}`) === "1"; } catch (e) { return true; } }
+// the day plan is offered once per tab and trading day (D79): noted before it opens, so a plan page that does not load never holds the screen
+function offerPlan(day) {
+  const key = `tb-plan-offered-${day}`;
+  try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); return true; } catch (e) { return false; }
+}
 
 async function poll(again = true) {
   let wait = 2000;
@@ -885,7 +888,7 @@ async function poll(again = true) {
       view = await r.json(); received = Date.now(); lost = "";
       keepMute();
       // the website's own recording: a trading day with no plan, no session and no entry opens the plan first
-      if (view.own && view.plan_first && !planOffered(view.day)) { location.replace("../plan/"); return; }
+      if (view.own && view.plan_first && offerPlan(view.day)) { location.replace("../plan/"); return; }
       $("stripes").classList.remove("is-loading");
       render();
       sound();

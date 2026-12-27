@@ -144,7 +144,7 @@ function dayFacts(f) {
   // the rules of that day (D161): without one that could be broken there is no "0" to be proud of
   const judged = !w || w.ever, out = w && w.outside;
   const note = !judged ? `<p class="tb-cf-note"><b>${esc(w.day)}</b> ${b.count ? "Only an entry after you ended the day counts as a rule break." : "Nothing here counts as a rule break."}</p>`
-    : w && w.when ? `<p class="tb-cf-note"><b>${esc(w.head)}</b>${out ? ` The ${out === 1 ? "trade" : `${out} trades`} ${w.where} ${out === 1 ? "is" : "are"} not in the count.` : ""}</p>` : "";
+    : w && w.when ? `<p class="tb-cf-note"><b>${esc(w.head)}</b>${out ? ` The ${out === 1 ? "trade" : `${out} trades`} ${esc(w.where)} ${out === 1 ? "is" : "are"} not in the count.` : ""}</p>` : "";
   // counted by the alerts: a day they did not run has no "0" either
   const some = (name, list) => (!judged || !f.alerts_known) && !list.length ? "" : row(name, list.length, times(list));
   const calm = f.urges_calm, over = f.urges_over;  // the presses whose 10 minutes have passed
@@ -154,7 +154,7 @@ function dayFacts(f) {
   const keptBox = !kept.length ? "" : '<h3 class="tb-cf-h">Kept</h3><dl class="tb-cf">' + kept.map(k => row(esc(k.label), k.value != null ? `<span class="${k.missed ? "tb-cf-missed" : "tb-cf-ok"}">${esc(k.value)}</span>${k.note ? `<small>${esc(k.note)}</small>` : ""}`
     : `<span class="tb-cf-ok">no entry since <span class="m">${clockAt(k.since_ms).slice(0, 5)}</span></span>`)).join("") + '</dl><h3 class="tb-cf-h">Counted</h3>';
   const broken = !f.alerts_known ? unknown : String(b.count);
-  const counted = row("Trades", f.trades, esc(f.trades_on))
+  const counted = row("Trades", esc(f.trades), esc(f.trades_on))
     + (!judged && !b.count ? "" : row("Rule breaks", broken, f.alerts_known ? b.text.map(esc).join(" · ") : "Alerts did not run that day, so entries during a pause or a break are not checked either."))
     + some("Entries during a pause", f.pause_entries) + some("Entries during a break", f.break_entries)
     + row("Urge presses", f.urges.length, urged)
@@ -178,7 +178,7 @@ function dayFacts(f) {
   const several = f.results || [], sum = f.summary, open = opened.has(f.env || "");
   const result = `<div class="tb-s"${lines.length ? "" : ' style="margin-top:0"'}>${several.length ? "Day result" : esc(f.result)}</div>`
     // more than a few accounts in one line, each of them on a press (D149)
-    + (!sum ? "" : `<div class="tb-sum"><div class="c">${sum.counts.map(x => `<span><b>${x.n}</b> ${esc(x.text)}</span>`).join(" · ")}</div><div class="s">${
+    + (!sum ? "" : `<div class="tb-sum"><div class="c">${sum.counts.map(x => `<span><b>${esc(x.n)}</b> ${esc(x.text)}</span>`).join(" · ")}</div><div class="s">${
       sum.ends.map(x => `<span>${esc(x.text)} <b>${esc(x.usd)}</b></span>`).join(" · ")}</div></div>${unfold(f, open, several.length)}`)
     + (!several.length || (sum && !open) ? "" : `<div class="tb-res" role="group" aria-label="Day result, each account">${several.map(x => `<b>${esc(x.name)}</b><span class="v">${esc(x.usd)}</span><span class="s">${esc(x.note)}</span>`).join("")}</div>${sum && several.length > 20 ? unfold(f, open, several.length, " data-end") : ""}`);
   return `${note}${keptBox}<dl class="tb-cf">${counted}</dl><div class="tb-cf-end">` + lines.map(x => `<div>${x}</div>`).join("") + result + "</div>";
