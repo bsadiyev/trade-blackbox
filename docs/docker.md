@@ -177,7 +177,7 @@ firm refused stops a container on purpose (state `exited (0)`, the reason in its
 As a member of the group `docker`, without sudo:
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.22      # a release tag, or a commit
+/opt/blackbox/src/docker/update.sh v0.4.23      # a release tag, or a commit
 ```
 
 It moves the code to that version (git runs as the owner of `/opt/blackbox/src`, also when the script is run with
@@ -190,7 +190,7 @@ trade is cut by the update; a worker whose trader keeps a position moves at the 
 latest, and that trade is flagged. A worker that ends for any other reason starts again on the new release.
 
 ```bash
-/opt/blackbox/src/docker/update.sh v0.4.22 --now   # an urgent fix: every worker moves at once, open trades flagged
+/opt/blackbox/src/docker/update.sh v0.4.23 --now   # an urgent fix: every worker moves at once, open trades flagged
 cd /opt/blackbox/src/docker && docker compose exec -T supervisor blackbox-keeper ctl '{"op": "state"}'
 ```
 
@@ -215,6 +215,16 @@ cd /opt/blackbox/src/docker && docker compose exec -T --user 300001:300001 super
 
 It runs as that trader's own user, writes only the reports and the tables of fills and trades, and leaves the raw logs,
 the alerts and the day being recorded alone. It prints a summary of each day.
+
+**From 0.4.22 (or any version from 0.4.2) to 0.4.23.** The usual update above, no `--force` needed: no new folder or
+setting, and `setup.sh` is not needed. The supervisor's container is kept. The website restarts and adds a table to its
+database (D190); each worker moves to the new code once its trader has no open position, or at midnight in New York. No
+number of a day changes. Whoever has rules or recorded days keeps the rules and the mode and is asked nothing; the first
+question (D187) is for a trader without both. Day reports written before keep their look; write them again as above for the
+sentence at the top (D183) and the dollars first (D185). Going back to 0.4.22 needs no step on the server: it leaves the new
+table alone and reads the days and the rules written by 0.4.23. A trader who has not answered the first question then
+records with no rule on and is not asked; the reminder about a waiting order (D186) is gone. Coming from a version before
+0.4.22, read the next paragraphs too.
 
 **From 0.4.21 (or any version from 0.4.2) to 0.4.22.** The usual update above, no `--force` needed: no new folder or
 setting, and `setup.sh` is not needed. The supervisor's container is kept. The website restarts; each worker moves to the

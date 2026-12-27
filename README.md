@@ -9,7 +9,7 @@ decision stays yours.
 
 ### [Try it online](https://traderbox.norm.kz/demo/dashboard/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
-![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](docs/images/session-violation.png)
+![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3" with both of them named](docs/images/session-violation.png)
 
 *Adding to a losing position. The screen says so while the trade is still open: rule break 2 of the 3 you allow yourself a
 day. Synthetic data.*
@@ -75,26 +75,27 @@ chime: the flight is over. [Every sound, and the reason for it](docs/sounds.md)
 *Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
 before that is recorded as an entry during a pause.
 
-![Session screen: a pause after two losses in a row, a countdown at 3:40 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
+![Session screen: a pause after two losses in a row, a countdown at 3:41 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
 
 *Not stopping on a bad day:* at the number of rule breaks you chose, the day is over. The program cannot block an order;
 every new entry that day is reported as a rule break.
 
-![Session screen: "Day over.", the daily limit of 3 rule breaks reached at 10:41:02](docs/images/session-day-over.png)
+![Session screen: "Day over.", the daily limit of 3 rule breaks reached at 10:41:02, and which rules were broken](docs/images/session-day-over.png)
 
 **3. After: the check-out.** What you kept and what you broke, from the recording and not from memory, and two optional
 answers.
 
 ![Check-out: what was kept, and what was counted: 5 trades, 3 rule breaks, one entry during a pause](docs/images/screen-check-out.png)
 
-**4. The day report.** Where the day turned: the peak, the first rule break, the last entry, the limit.
+**4. The day report.** One sentence about how you traded that day, then where the day turned: the peak, the first rule
+break, the last entry, the limit.
 
-![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
+![Day report: the sentence "After a loss you entered again twice", the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
 
-**You choose how firmly your rules hold.** In *Steady*, the mode you start in, a change that tightens a rule applies at the
-next start of recording, on the website at once; one that loosens it waits until tomorrow, so a limit cannot be lifted in
-the middle of a bad session. That starts with your first trade. In *Flexible* both apply at once. The change from Steady to
-Flexible waits until tomorrow too. Every change is logged and shown in the day report.
+**You choose how firmly your rules hold.** It is the first question after you connect a key. In *Steady* a change that
+tightens a rule applies at the next start of recording, on the website at once; one that loosens it waits until tomorrow,
+so a limit cannot be lifted in the middle of a bad session. That starts with your first trade. In *Flexible* both apply at
+once. The change from Steady to Flexible waits until tomorrow too. Every change is logged and shown in the day report.
 
 ## On the website and on a phone
 
@@ -104,7 +105,7 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*The pictures: v0.4.22, taken on 2026-12-27. The day, the prices and the account are synthetic: no real account is
+*The pictures: v0.4.23, taken on 2026-12-27. The day, the prices and the account are synthetic: no real account is
 shown.*
 
 <br clear="right">
@@ -143,8 +144,9 @@ program also encourages tools that serve traders at other firms, and other firms
 3. To record your own account, read the notice in **Settings** and connect a **read-only** key, sandbox or live. A
    live key needs the second step at sign-in, under **Account & Security**. When every place is taken, you join a
    waiting list.
-4. Choose your first rules: four numbers and three questions. Then the plan of the day opens: choose the markets and
-   press **Start session**. The page **Guide** shows the next step.
+4. Choose how to start: "Show me how I trade" or "Hold me to what I set", then the numbers you know already, or **Just
+   record for now**. Recording is on from the key, and no rule is on until you answer. The page **Guide** shows the next
+   step.
 
 If the website is down, the session screen also runs as a
 [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
@@ -253,8 +255,9 @@ website: the demo, open to everyone, and recording with a connected key, a small
 **Now:** the author tests every version on sandbox accounts; what the tests find is fixed in short releases.
 
 **Next, three modes: how firmly your rules hold.** *Flexible*: you change any rule when you want. *Steady*: a looser
-rule waits for the next trading day. Both are in 0.4.21. *Strict*: you keep your word for a week. With them comes "How you
-trade": which habits repeat in your own trades and how those trades ended, in every mode.
+rule waits for the next trading day. Both are there, and a new trader chooses between them first. *Strict*: you keep your
+word for a week. With them comes "How you trade": which habits repeat in your own trades and how those trades ended, in
+every mode.
 
 **Then, other traders in the small beta:** up to 20, with their own keys and feedback from the website. **After it,
 ready for many users:** alerts in Telegram through one shared bot, a download of your data, "Delete everything",
@@ -262,8 +265,8 @@ encrypted backups, and a beta with a wide circle of traders.
 
 **After that:**
 
-1. **Rules from a questionnaire.** The first rules from four numbers and three questions are there. Next: rules
-   suggested from your answers and from your own recording, each with the reason for it.
+1. **Rules from a questionnaire.** The first rules from four numbers are there. Next: rules suggested
+   from your answers and from your own recording, each with the reason for it.
 2. **Daily review.** The result of trades that broke a rule vs. trades within your rules, history over all days.
 3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
    from the API, and recommended rules from your own behavior, each accepted by you.
