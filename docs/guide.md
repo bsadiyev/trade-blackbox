@@ -6,7 +6,7 @@ loser, a day past its own limit. Afterwards it shows what really happened. It on
 cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.21. The short form is the page
+[runbook.md](runbook.md). Everything here is for version 0.4.22. The short form is the page
 **Guide** of the program and the website: the first steps, the trading day, the signals and common questions.
 
 ## Three ways to start
@@ -200,7 +200,7 @@ limit. It does not come when the switch **Show the day plan …** in the screen 
 
 ### 2. During: the session screen
 
-![Session screen: the signal "Size raised 370 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](images/session-violation.png)
+![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](images/session-violation.png)
 
 Open it with **Open the session screen** in the program, or **Session screen** on the website. Trade as usual in the
 firm's terminal.

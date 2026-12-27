@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.22] — 2026-12-27
+
+### 2026-12-27 — New pictures, and the guides for 0.4.22
+- The pictures of the README, the guide, the website's start page and the links are taken again: the alerts on them say
+  "6 min 10 s", not 370 s (D182).
+- `docs/docker.md`: what the update to 0.4.22 needs. Going back to 0.4.21 needs no step. `docs/runbook.md` says the same for
+  the Windows program.
+- `docs/testing.md`: a row for the links to the website (D181), which had none.
+
 ### 2026-12-27 — The firm's new hourly request limits
 - The firm allows 600 `GET` requests an hour live and 300 on the sandbox, five times as many as before. `docs/api-notes.md`,
   the runbook and the architecture page say so. The program works as before and stays far below these limits.
