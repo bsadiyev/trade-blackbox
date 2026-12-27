@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — The start page plays a film of one trading day
+- 30 seconds on the real screens with an invented day: the plan, the pause after two losses, the signal while the trade is
+  open, the limit after the third rule break, the report in the evening. With the sound on, the pause, the rule break and
+  the limit sound as in the program (D194).
+- The picture that stands there before the film has the time as the film has it, "10:38 NY".
+
 ### 2026-12-28 — The plan and the day's result are easier to read
 - Session screen: a value of the plan, such as "2 min after 2 losses", is in one typeface, so its spaces are equal and a
   number stays with its unit. The trader's numbers stay blue, the words between them are quiet (D193).
