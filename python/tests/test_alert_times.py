@@ -143,17 +143,36 @@ def test_the_tag_of_a_large_risk_has_its_pause_as_recorded(length):
         """,
         REPORT,
     )
-    assert len(said) == 1 and f"Risk $300, 3.0× your usual $100 · pause {length}</span>" in said[0]
+    whole = length.replace(" ", "\u00a0")  # on one line
+    assert len(said) == 1 and f"Risk $300, 3.0× your usual $100 · pause {whole}</span>" in said[0]
+
+
+def test_a_time_stays_on_one_line_of_the_report():
+    said = ran(
+        'return ["Size raised 6 min 10 s after entry: 2.5 -> 3.5", "Pause 5 min",'
+        ' "1 h 5 min"].map(say);',
+        piece("dashboard.html", "const say = ", "\nconst "),
+    )
+    assert said == [
+        "Size raised 6\u00a0min\u00a010\u00a0s after entry: 2.5\u00a0→\u00a03.5",
+        "Pause 5\u00a0min",
+        "1\u00a0h\u00a05\u00a0min",
+    ]
 
 
 def test_a_time_stays_on_one_line_of_the_session_screen():
     script = "const esc = (x) => x;" + piece("session.html", "const words = ", "\n")
     said = ran(
-        'return ["Moved 3 min 8 s after entry", "1 h 5 min", "2 adds: 1 → 3, 37 s"].map(words);',
+        'return ["Moved 3 min 8 s after entry", "1 h 5 min", "2 adds: 1 → 3, 37 s",'
+        ' "Size raised 1 min 24–27 s after entry", "59 s to 1 min 1 s"].map(words);',
         script,
     )
+    signal = piece("session.html", "const subs = ", "// ---- today (D102)")
+    assert "words(sig.phrase)" in signal and "words(x)" in signal  # the large signal too
     assert said == [
         "Moved 3\u00a0min\u00a08\u00a0s after entry",
         "1\u00a0h\u00a05\u00a0min",
-        "2\u00a0adds: 1 → 3, 37\u00a0s",
+        '2\u00a0adds: <span class="tb-keep">1 → 3,</span> 37\u00a0s',
+        "Size raised 1\u00a0min\u00a024–\u206027\u00a0s after entry",
+        "59\u00a0s to 1\u00a0min\u00a01\u00a0s",
     ]
