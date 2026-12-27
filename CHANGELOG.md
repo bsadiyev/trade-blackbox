@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — The day result in the report begins with the dollars
+- The large figure of "Day result" in the day report is the result in dollars in every case, as on the session screen
+  (D185). R follows in the small line: "+2.87 R", or "+3.42 R of entry risk · risk grew ×8". It was the large figure
+  before, unless the risk had grown after an entry.
+- A report written before keeps its look until its day is rebuilt.
+
 ### 2026-12-27 — The session screen is easier to read
 - "Today" says what every rule break of the day was (D184). What was not kept has the color and the shape of its alert, and
   the new line "Other rule breaks" names the rest: "Fast re-entry 2 times", "Size raised". Together they are all of "Rule

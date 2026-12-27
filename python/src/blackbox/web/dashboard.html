@@ -1223,12 +1223,13 @@ function kpis(s, all, positions, feed, byTrade, rules, acc) {
   else {
     const o = s.outcomes || {};
     const counts = `${o.win || 0} won · ${o.loss || 0} lost` + (o.scratch ? ` · ${o.scratch} scratch` : "");
-    // the risk grew after an entry: dollars first, R is of the entry risk (D103)
-    const v = s.net_r != null && !s.risk_grew ? rr(s.net_r) : usd(s.net_usd, true);
+    // the dollars first, then R (D185); when the risk grew after an entry, R is of the entry risk (D103)
+    const r = s.net_r == null ? "" : `<span class="m">${rr(s.net_r)}</span>${s.risk_grew ? ` of entry risk · ${grew(s.risk_grew)}` : ""} · `;
     const partial = s.net_r != null && s.trades_with_r < s.closed ? ` · R over ${s.trades_with_r} of ${s.closed} trades` : "";
-    const sub = s.risk_grew ? `${rr(s.net_r)} of entry risk · ${grew(s.risk_grew)} · after fees · ${counts}${partial}` : (s.net_r != null ? `<span class="m">${usd(s.net_usd, true)}</span> · ` : "after fees · ") + counts + partial;
+    // a number and its word stay on one line
+    const sub = `${r}after fees · ${counts}${partial}`.replace(/(\d) (won|lost|scratch|trades)\b/g, "$1\u00a0$2").replace(/grew (?=×)/, "grew\u00a0");
     const since = sinceMidnight(s);
-    out.push(kpi("Day result", v, sub + (since ? ` · ${since}` : "")));
+    out.push(kpi("Day result", usd(s.net_usd, true), sub + (since ? ` · ${since}` : "")));
   }
   // trades within the rules
   if (feed == null) out.push(kpi("Trades within your rules", DASH, "alerts did not run"));
