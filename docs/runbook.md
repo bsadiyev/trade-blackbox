@@ -154,7 +154,7 @@ python -m blackbox rebuild --day 2026-12-02
   also while `record` is running (it reads what is written so far). Rerunning overwrites these files.
 - `--file PATH` rebuilds any log, also a `.jsonl.gz` one; `--out DIR` writes elsewhere.
 - A trade held across New York midnight is whole on the day it closed, if recording ran through midnight. Keep the log
-  of the day before in the same folder.
+  of the day before in the same folder. The screens add the part made since midnight, which the day's money limit counts.
 - Columns and definitions: `docs/data-schema.md`. Rows with a non-empty `incomplete` column cannot be fully trusted.
 - Then it prints the day summary, from the same rows as the CSV. Example:
   ```text
@@ -370,7 +370,7 @@ python -m blackbox app
   alert rules (`[rules.risk_zone]`, `[rules.scheduled_break]`).
 - End the day (0.2.3, D56): "End the day" on the session screen, then "End the day" once more. There is no undo that trading
   day. Recording goes on and an open position stays yours to manage and close; a new entry on any account, or an add,
-  is reported as a rule break (`[rules.day_closed]`: always on, `severity` is `pause` or `violation`, D161). It is a note on
+  is reported as a rule break (`[rules.day_closed]`: always on and red, D161 and D168). It is a note on
   this PC: nothing is sent to the firm, and the terminal still lets you trade. After a rule break the ended day is not green: the signal says how many rule breaks
   the day had (D97).
 - Check-out: the button on the ended day, or "check-out" beside a day report on the app page. It shows the facts of

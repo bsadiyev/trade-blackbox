@@ -230,7 +230,8 @@ def test_day_without_a_frame_since_midnight_leaves_the_old_file(tmp_path):
     assert "no trades" in box.sent[0][1]  # the summary comes on a day without trades too
     old = [r["frame"]["type"] for r in read_log(log_file(tmp_path, DAY1))]
     new = [r["frame"]["type"] for r in read_log(log_file(tmp_path, DAY2))]
-    assert (old, new) == (["unattended", "rotate"], ["rotate", "unattended", "later"])
+    assert old == ["unattended", "rotate"]
+    assert new == ["rotate", "unattended", "midnight", "later"]
 
 
 # --------------------------------------------------------------------------- trouble

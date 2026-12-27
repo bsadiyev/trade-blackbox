@@ -65,10 +65,13 @@ def closing_limit(
 def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0) -> dict[str, Any]:
     """The facts of the day, from its day view. Copies of one entry count as one trade."""
     trades, feed = view["trades"], view["alerts"]
-    groups = _group_copies(trades)
-    nos = sorted({t["account"] for t in trades})
+    own = [t for t in trades if not t.get("carried")]  # opened on this day (D62)
+    groups = _group_copies(own)
+    nos = sorted({t["account"] for t in own})
     everywhere = len(nos) > 1 and all(len(g) == len(nos) for g in groups)
     where = accounts_text(nos, capital=False) if nos else ""
+    everyone = len({t["account"] for t in trades})  # with a position held over midnight
+    held_on = accounts_text(sorted({t["account"] for t in trades}), capital=False) if trades else ""
 
     broken = breaks(feed)  # the count of the session screen (D100)
     counts: dict[str, tuple[int, int]] = {}  # rule -> (breaks, how often it fired)
@@ -96,8 +99,7 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
     # the day's time with something to break (D161); `outside`: trades that are not in the count
     watch = watch_of(view) if feed is not None else None
     if watch is not None:
-        own = [t for t in trades if not t.get("carried")]
-        apart = len(_group_copies(own)) - len(judged_groups(view, feed or []))
+        apart = len(groups) - len(judged_groups(view, feed or []))
         watch = {k: watch[k] for k in ("ever", "day", "when", "head", "where")} | {"outside": apart}
     calm, over = urges_calm(view, presses, offset, view.get("now_ms"))
     return {
@@ -119,8 +121,8 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
         "urges": sorted(press_time(p, offset) for p in presses or [] if p["kind"] == "urge"),
         "urges_over": over,  # their 10 minutes are over, `urges_calm` of them without an entry
         "urges_calm": calm,
-        "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in groups),
-        "no_stop_on": f"in all, {where}" if len(nos) > 1 else "",
+        "no_stop_sec": sum(max(t["no_stop_sec"] or 0.0 for t in g) for g in _group_copies(trades)),
+        "no_stop_on": f"in all, {held_on}" if everyone > 1 else "",
         "closed_ms": closes.get("closed_ms"),
         "closed_by": closes.get("closed_by"),
         "closed_limit": limit_text(closing),

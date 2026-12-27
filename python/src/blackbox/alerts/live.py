@@ -43,6 +43,7 @@ from ..rebuild import read_log
 from ..sessions import Session, sessions_before
 from ..watch import watched
 from .engine import HOLD_MS, MARGIN_MS, QUIET_MS, Alert, AlertSession
+from .held import held_before
 from .layout import duration
 from .lock import LOCK_META, day_versions, lock_records
 from .params import SettingsError
@@ -197,6 +198,13 @@ class LiveAlerts:
             self.session.engine.sessions = sessions_before(self.data_dir, day)
         except (OSError, EOFError) as exc:  # a damaged old log must not stop today's rules
             self.status(f"alerts: the day before not read ({type(exc).__name__})")
+        try:
+            open_then = held_before(log_path, self.settings)
+        except (OSError, EOFError) as exc:
+            self.status(f"alerts: a trade held over midnight not read ({type(exc).__name__})")
+        else:
+            if open_then is not None:
+                self.session.go_on_from(open_then)
         self._note_sessions(day)
         if log_path.is_file():
             for rec in read_log(log_path, market=False):
@@ -537,7 +545,8 @@ class LiveAlerts:
         if (alert.seen or alert.time) < self.notify_from or key in self.told:
             return False
         self.told.add(key)
-        channels = self.channels.get(alert.rule, set())
+        # a rule of yesterday, no longer there today, may still judge a held trade (D168)
+        channels = self.channels.get(alert.rule, set(alert.channels))
         names = self.session.engine.names(hide=accounts_hidden(self.data_dir))
         if "console" in channels:
             self.status(console_line(alert, names))

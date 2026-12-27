@@ -966,6 +966,7 @@ def _alerts(args: argparse.Namespace) -> int:
     if settings is None:
         return 2
     from .accounts import account_text, accounts_before, accounts_hidden, read_accounts, with_names
+    from .alerts.held import held_before
     from .alerts.plan import plan_path, read_plans
     from .marked import mark
     from .presses import close_times, press_path, read_presses
@@ -980,7 +981,10 @@ def _alerts(args: argparse.Namespace) -> int:
     rows: list = []
     before = accounts_before(log_path)
     records = read_log(log_path, market=False)  # no rule reads a price
-    alerts = replay(records, settings, plans, closes, marks, sessions, versions, rows, before)
+    alerts = replay(
+        records, settings, plans, closes, marks, sessions, versions, rows, before,
+        held_before(log_path, settings),
+    )  # fmt: skip
     hide = accounts_hidden(log_path.parent)
     names = {int(n): n for n in before.names(before.traded, hide).values()}
     out_dir = Path(args.out) if args.out else data_dir

@@ -71,9 +71,8 @@ def test_the_rules_page_offers_the_levels_by_the_same_names():
             assert words == {**LEVEL_WORDS, "limit": "End the day"}
     # a rule without a switch is never quiet (D161)
     (always,) = [r for r in rules if r["always"]]
-    (level,) = [f for f in always["fields"] if f["param"] == "severity"]
     assert always["name"] == "day_closed"
-    assert [said for _, said, _ in level["choices"]] == ["Red alert", "Amber alert"]
+    assert not [f for f in always["fields"] if f["param"] == "severity"]  # always red (D168)
 
 
 def test_no_text_calls_a_rule_break_or_a_level_by_an_old_word():

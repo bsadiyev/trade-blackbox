@@ -135,13 +135,13 @@ def test_a_limit_already_reached_stays_for_the_day():
 
 
 def test_a_closed_day_stays_closed():
-    """The rule on it has no switch (D161): turned off in the file before the press it still
-    reports, in amber; after the press nothing makes it quieter."""
+    """The rule on it has no switch (D161): turned off in the file it still reports, in red
+    (D168)."""
     off = parse({**OFF, "rules": {"day_closed": {"enabled": False}}})
     closes = {DAY: T0 + 50 * S}
-    for at, level in ((45, "pause"), (55, "violation")):
+    for at in (45, 55):
         found = replay(four_trades(), parse(OFF), closes=closes, versions=[(T0 + at * S, off)])
-        assert [a.severity for a in only(found, "day_closed")] == [level] * 3
+        assert [a.severity for a in only(found, "day_closed")] == ["violation"] * 3
 
 
 def test_a_rule_turned_off_stops_and_what_it_reported_stays():

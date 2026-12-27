@@ -183,6 +183,7 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                         text="Every new trade and every add after you pressed End the day. "
                         "Closing a position is not one. This rule has no switch: the press is your "
                         "word for the day.",
+                        level=False,
                     ),
                     Line(
                         "cross_account",
