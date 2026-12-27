@@ -113,7 +113,6 @@ LATER = " (looser): from the next trading day"
         (change("trading_hours", "end", "16:00", "17:00"), "Trading hours, to: 16:00 → 17:00"),
         (change(None, "second_recipient", True, False, section="telegram"),
          "Telegram, second recipient: on → off"),
-        (change(None, "enabled", True, False, section="lock"), "Settings lock off"),
         (change(None, "r_band", 0.1, 0.2), "Result bands, with a stop: ±0.1 R → ±0.2 R"),
     ],
 )  # fmt: skip

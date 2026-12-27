@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 from test_alerts import long_trade, loss
 from test_live_alerts import Clock, arrived, file_alerts
+from test_rebuild import T0
 
 from blackbox import inbox
 from blackbox.alerts import parse
@@ -533,6 +534,73 @@ def test_trading_hours_go_by_the_clock_of_the_browser(own):
     saved = a.get("/my/api/rules").json()["current"]["rules"]
     assert saved["trading_hours"]["timezone"] == "Europe/Berlin"
     assert saved["session_deadline"]["timezone"] == "local"  # counted from the first fill
+
+
+def three_losses(folder: Path, state: str) -> tuple[Own, float, dict]:
+    """A day with three losses at `at`, its page and a view the worker wrote a minute before."""
+    from test_modes import DAY, MIN
+    from test_modes import day as day_of
+    from test_modes import settings as rules_of
+
+    from blackbox.alerts import write_alerts
+    from blackbox.alerts.lock import lock_for_day
+    from blackbox.view import day_view
+
+    log, at = folder / f"events_{DAY}.jsonl", T0 + 15 * MIN
+    lines = day_of(loss(0, "a"), loss(4 * MIN, "b"), loss(8 * MIN, "c"))
+    _, record = lock_for_day(rules_of(), log)
+    lines.append({"recv_ms": T0, "src": "meta", "frame": {"type": "alert_settings", **record}})
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), "utf-8")
+    write_alerts(folder / f"alerts_{DAY}.jsonl", rules_of(), [])
+    (folder / "alerts.toml").write_text(dumps(rules_of(), DAY), "utf-8")
+    page = Own(
+        1, folder, folder / "inputs", lambda: {"state": state}, lambda: "sandbox",
+        clock=lambda: at / 1000, wait=2.0,
+    )  # fmt: skip
+    seen = [r for r in lines if r["recv_ms"] <= at]
+    view = day_view(seen, DAY, pc_now_ms=int(at)) | {"written_ms": int(at)}
+    stale = [r for r in lines if r["recv_ms"] <= at - 8 * MIN]
+    old = day_view(stale, DAY, pc_now_ms=int(at)) | {"written_ms": int(at) - MIN}
+    write_view(folder, old)
+    return page, at, view
+
+
+def one_trade_a_day(page: Own) -> dict:
+    form = page.rules_state()["current"]
+    form["rules"]["max_trades"] = {"template": "daily_limit", "count": "trades", "max": 1}
+    status, answer = page.rules_action(False, {"settings": form})
+    assert status == 200, answer
+    return answer["preview"]
+
+
+def test_the_rules_page_asks_the_worker_for_the_day(tmp_path):
+    """Nobody has the session screen open: the last view is old. The answer before a save waits
+    for a new one, and does not count the trades of the old one (D179)."""
+    page, _, view = three_losses(tmp_path, "running")
+    page.rules_state()
+    assert watched(tmp_path / "inputs")  # the worker is asked as soon as the page opens
+    threading.Timer(0.3, write_view, (tmp_path, view)).start()
+    preview = one_trade_a_day(page)
+    assert [e["when"] for e in preview["edits"]] == ["ends"]
+    assert preview["notes"][0]["head"] == "You already have 3 trades today."
+
+
+def test_a_day_that_cannot_be_read_is_said(tmp_path):
+    page, _, _ = three_losses(tmp_path, "running")
+    page.wait = 0.1  # the worker does not answer
+    preview = one_trade_a_day(page)
+    assert [e["when"] for e in preview["edits"]] == ["now"]
+    (note,) = preview["notes"]
+    assert note["head"] == "What your day has so far could not be read." and not note["limit"]
+
+
+def test_a_stopped_recorder_has_the_whole_day_in_its_last_view(tmp_path):
+    page, _, view = three_losses(tmp_path, "stopped")
+    write_view(tmp_path, view | {"written_ms": view["written_ms"] - 60 * 60 * S})
+    began = time.monotonic()
+    preview = one_trade_a_day(page)
+    assert time.monotonic() - began < 1.5  # nobody to wait for
+    assert [e["when"] for e in preview["edits"]] == ["ends"]
 
 
 def test_the_sounds_of_each_trader_stay_apart(own):

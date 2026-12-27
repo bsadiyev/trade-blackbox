@@ -272,7 +272,6 @@ def test_the_pages_say_what_the_program_does():
         "Start with these rules",
         "I'll set them myself",
         "Quick setup",
-        "Starts with your first trade",
     ):
         assert words in script, words
     # one flag from the account page to the home page, one line from the rules to the plan

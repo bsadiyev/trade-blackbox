@@ -67,6 +67,11 @@
   #planPage .seg { grid-auto-columns: auto; }
   #planPage .seg button { padding: 0 14px; font-size: 14px; }
   @media (hover: hover) { #planPage .seg button:not([aria-pressed="true"]):hover { color: var(--text); } }
+  .ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 16px; margin-bottom: 2px; }
+  .ph .tb-mode { margin-block: 3px; }
+  .say > svg { stroke: var(--text-2); }
+  .r small.is-end { color: var(--text); }
+  .r small.is-end .tb-shape, .bar .tb-shape { margin-right: 6px; vertical-align: -1px; }
   .ln { all: unset; cursor: pointer; text-decoration: underline; color: var(--text); font-weight: 600; border-radius: 4px; }
   :is(.sub, .bar, .lead) a { font-weight: 600; border-radius: 4px; }
   :is(.oh, .op, .mo, .sub a, .bar a, .lead a, .note a, .back a):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
@@ -320,9 +325,15 @@ function status(row) {
   if (loose) return {text: led(`Looser than ${who()}, ${want}.`) + `${closed() ? "" : " The day report will say so."}`, look: "is-loose", kind: "looser"};
   const tail = !start ? "" : row.key === "session" ? ` · until ${later(start, a)} your time`
     : row.key === "break" ? ` · ${later(start, a)}–${later(start, a + b)} your time` : "";
+  const over1 = row.inputs.find(passed);
+  if (tight && over1 && !closed()) return {text: `${over1.have}. Saving ends your day`, look: "is-end", kind: "stricter"};
   if (tight) return {text: led(row.inputs.every((i) => isOff(i, against(i))) ? "For today only: your rules have no number here" : `Stricter than ${who()}, ${want}${tail}`), look: "is-set", kind: "stricter"};
   return {text: led((row.inputs.some((i) => isOff(i, draft.v[i.id])) ? "No number in your rules: you can set one for today" : `As in ${whose()}`) + tail)};
 }
+const passed = (i) => i.have && typeof draft.v[i.id] === "number" && !isOff(i, draft.v[i.id]) && draft.v[i.id] !== against(i) && draft.v[i.id] <= i.used;
+let sure = "";  // the number whose end of the day was asked about
+const ending = () => closed() ? [] : plan.rows.flatMap((r) => r.inputs).filter(passed);
+const endKey = () => ending().map((i) => i.id + draft.v[i.id]).join();
 const wrongRow = () => plan.rows.find((r) => status(r).bad);
 const count = (kind) => plan.rows.filter((r) => status(r).kind === kind).length;
 const some = (n) => `${n} ${n === 1 ? "number" : "numbers"}`;
@@ -355,7 +366,7 @@ const line = (r) => `<div class="r" data-row="${esc(r.key)}"><div class="n"><b>$
 function says() {
   const mark = plan.marked, note = plan.last_note;
   return (mark && !entered() && !closed() ? `<section class="say is-limit">${LIMIT}<div><b>Yesterday ${esc(mark.reason)}</b><p>Today is marked: ${esc(mark.consequence)}.</p></div></section>` : "")
-    + (entered() && locked() && plan.rows.length && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>That holds to the end of the day.</p></div></section>` : "")
+    + (entered() && locked() && plan.rows.length && !closed() ? `<section class="say">${LOCK}<div><b>From the first entry on, a number can only get stricter</b><p>Until tomorrow, ${timed(esc(mine(plan.next_start_ms)))} your time.</p></div></section>` : "")
     + (note && !planned() && !entered() && !closed() ? `<section class="say is-note"><p>From your last check-out, ${esc(note.weekday)}</p><q>${esc(note.note)}</q></section>` : "");
 }
 
@@ -363,8 +374,8 @@ const PANE = {
   numbers() {
     const any = plan.rows.length;
     const lead = !any ? 'None of your rules has a number yet. <a href="../#rules">Set them in Rules</a>' : closed() ? "What held today."
-      : `For today only. ${locked() ? `Each can equal ${who()} or be stricter.` : `The settings lock is off: a number may also be looser than ${who()}.`}`;
-    return `<section class="card list"><h2 tabindex="-1">Numbers</h2><p class="lead">${lead}</p>${plan.rows.map(line).join("")}</section>`;
+      : `For today only. ${locked() ? `Each can equal ${who()} or be stricter.` : `In Flexible a number may also be looser than ${who()}.`}`;
+    return `<section class="card list"><div class="ph"><h2 tabindex="-1">Numbers</h2>${any && plan.mode ? TbMode.sign(plan.mode) : ""}</div><p class="lead">${lead}</p>${plan.rows.map(line).join("")}</section>`;
   },
   state() {
     const fast = entered() || closed();
@@ -445,7 +456,12 @@ function barText() {
   }
   if (!n && planned() && !failed) return "";
   const how = !planned() ? (demo() && !entered() ? "The recorded day goes on while you plan." : "The plan holds from the moment you save it.") + (prices ? ` ${prices}.` : "")
-    : `${n === 1 ? "It applies" : "They apply"} at once.${entered() && locked() && editedRows() ? " A stricter number can't be loosened today." : editedRows() && count("looser") ? " The day report will say what is looser." : ""}`;
+    : `${n === 1 ? "It applies" : "They apply"} at once.${entered() && locked() && editedRows() ? " In Steady a stricter number can't be loosened today." : editedRows() && count("looser") ? " The day report will say what is looser." : ""}`;
+  const last = ending();
+  if (last.length && !stop) {
+    const now = sure === endKey();  // two presses, as to end the day on the session screen
+    return `<p><b>${LIMIT}${now ? "End the day now?" : last.map((i) => `${esc(i.have)}.`).join(" ")}</b> With ${last.length > 1 ? "these numbers" : "this number"} your day is over when you save, until tomorrow, ${timed(esc(mine(plan.next_start_ms)))} your time. Changing ${last.length > 1 ? "them" : "it"} back does not open the day.</p><div class="bs">${now ? button("Not now", "wait") + button("Save and end the day", "save", true) : button("Undo", "undo") + button("Save", "ending", true)}</div>`;
+  }
   return `<p>${stop || `<b>${planned() ? `${n} ${n === 1 ? "change" : "changes"}` : "No plan saved yet"}</b>${how}`}</p><div class="bs">`
     + `${n && planned() ? button("Undo", "undo") : ""}${n || !planned() ? button(n && planned() ? "Save" : "Save the plan", "save", true, !!wrong) : ""}</div>`;
 }
@@ -595,7 +611,9 @@ document.addEventListener("click", (e) => {
     marketsChanged();
     focus(`[data-off="${CSS.escape(b.dataset.on)}"]`);  // not the search: a phone would open its keyboard
   } else if ((b = on("do"))) {
-    ({undo, none: noSession, start: () => save(true), save: () => save(false)})[b.dataset.do]();
+    if (e.detail > 1) return;  // the second press of a double click would fall on the button that took this one's place
+    const ask = (yes) => { sure = yes ? endKey() : ""; update(); $("bar").querySelector(yes ? "[data-do=wait]" : ".main")?.focus({preventScroll: true}); };
+    ({undo, none: noSession, start: () => save(true), save: () => save(false), ending: () => ask(true), wait: () => ask(false)})[b.dataset.do]();
   }
 });
 

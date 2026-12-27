@@ -155,7 +155,7 @@ def change_text(c: dict[str, Any]) -> str:
     tail = f": {when}" if c["direction"] == FREE else f" ({c['direction']}): {when}"
     section, rule, name = c.get("section"), c["rule"], c["param"]
     if section == "lock":
-        return f"Settings lock {'on' if c['new'] else 'off'}{tail}"
+        return ("Flexible → Steady" if c["new"] else "Steady → Flexible") + f": {when}"
     title = rule_title(rule) if rule else "Telegram" if section == "telegram" else BANDS[1]
     if name is None:
         return f"{title}: {c['new']}{tail}"

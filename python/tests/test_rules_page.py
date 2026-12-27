@@ -136,7 +136,7 @@ def test_the_bands_and_the_lock_wait(tmp_path):
     _, preview = read_page({"settings": form}, saved, day_log(tmp_path, saved))
     assert [(e["text"], e["waits"]) for e in preview["edits"]] == [
         ("Result bands, with a stop: ±0.1 R → ±0.2 R", True),
-        ("Settings lock: off", True),
+        ("Steady → Flexible", True),
     ]
     assert preview["locked"]  # today it still holds
 

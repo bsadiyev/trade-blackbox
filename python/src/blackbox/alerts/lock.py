@@ -429,7 +429,7 @@ def describe_change(c: dict[str, Any]) -> str:
     what = c["rule"] or c.get("section") or "outcome"
     if what == "lock":
         when = "now" if c["applied"] else "from the next trading day"
-        return f"settings lock {'on' if c['new'] else 'off'} ({c['direction']}): {when}"
+        return f"mode {'Flexible -> Steady' if c['new'] else 'Steady -> Flexible'}: {when}"
     if c["param"]:
         what += f".{c['param']}"
     if c["param"] is None and c["rule"]:
