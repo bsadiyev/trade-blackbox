@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.24] — 2026-12-28
+
+### 2026-12-28 — New pictures, and the guides for 0.4.24
+- The pictures of the README and the guide show the plan and the day's result in one typeface (D193).
+- `docs/docker.md`: what the update to 0.4.24 needs. Going back to 0.4.23 needs no step on the server. `docs/runbook.md` says
+  what holds for the Windows program.
+
 ### 2026-12-28 — The start page plays a film of one trading day
 - 30 seconds on the real screens with an invented day: the plan, the pause after two losses, the signal while the trade is
   open, the limit after the third rule break, the report in the evening. With the sound on, the pause, the rule break and
