@@ -312,7 +312,7 @@ def test_reports_route_serves_only_report_files(served):
     assert client.get("/reports/events_2026-12-09.jsonl", headers=h).status_code == 404
     assert client.get("/reports/..%2Fhome%2Fsecrets.json", headers=h).status_code == 404
     assert client.get("/api/state", headers=h).json()["reports"] == ["report_2026-12-09.html"]
-    assert client.get("/api/reports", headers=h).json() == {"reports": ["report_2026-12-09.html"]}
+    assert client.get("/api/reports", headers=h).json()["reports"] == ["report_2026-12-09.html"]
     assert client.get("/api/reports").status_code == 403
 
 
@@ -669,7 +669,7 @@ def test_assets_are_served_with_their_types_and_the_page_headers(served):
 def test_app_page_is_in_the_base_style_without_outside_requests(served):
     app, client, _, _ = served
     page = client.get("/", headers=_cookie(app)).text
-    assert 'class="wa-light tb-theme"' in page and "__BLACKBOX_ASSETS__" not in page
+    assert 'class="wa-dark tb-theme"' in page and "__BLACKBOX_ASSETS__" not in page
     loaded = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(/[^"]+|https?:[^"]+)"', page)
     assert sorted(loaded) == [
         "/assets/rules.js",
@@ -677,6 +677,7 @@ def test_app_page_is_in_the_base_style_without_outside_requests(served):
         "/assets/theme.js",
         "/assets/webawesome/webawesome.css",
         "/assets/webawesome/webawesome.js",
+        "/assets/wire.js",
     ]
     for path in loaded:
         assert client.get(path, headers=_cookie(app)).status_code == 200

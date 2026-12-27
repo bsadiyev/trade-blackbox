@@ -23,7 +23,8 @@ The large signal shows the most pressing state across all accounts, in this orde
    session can start, then "Ready for a new session." It does not hold the day, as a limit does;
 7. an open trade that broke a rule (D94), until it is closed: "In order" would deny it;
 8. calm: "In order", or "Day ended" from the trader's close on; "Recording your day" while no
-   rule could be broken (D161): then nothing is in order or out of it.
+   rule could be broken (D161): then nothing is in order or out of it; "Your day so far" while
+   today is not recorded (D170): nobody checks the rules then.
 """
 
 from __future__ import annotations
@@ -44,6 +45,8 @@ from .breaks import (
     alert_word,
     breaks,
     by_rules,
+    copy_of,
+    holds_pause,
     is_break,
     rule_breaks,
 )
@@ -318,7 +321,7 @@ def pauses(
     started: dict[tuple, list[dict]] = {}  # alerts that started a pause, by the trade that did
     for i, a in enumerate(feed or []):
         sec = (a.get("data") or {}).get("countdown_sec")
-        if a.get("code") not in PAUSE_CODES or a.get("time_ms") is None or not sec:
+        if not holds_pause(a) or a.get("time_ms") is None or not sec:
             continue
         no = a.get("trade_no")
         key = (a.get("account"), no, a["time_ms"]) if no is not None else (i,)
@@ -750,7 +753,7 @@ def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
             continue
         for g in groups:
             if (
-                g[0]["code"] == a["code"]
+                copy_of(g[0], a)
                 and 0 <= a["time_ms"] - g[0]["time_ms"] <= COPY_MS
                 and all(x.get("account") != a.get("account") for x in g)
             ):
@@ -937,6 +940,16 @@ def _zone(feed: list[dict]) -> dict[str, Any] | None:
         return None
     first = min(hits, key=lambda a: a["time_ms"])
     return {"threshold": (first.get("data") or {}).get("threshold"), "at_ms": first["time_ms"]}
+
+
+def _not_recording(lines: list[str]) -> dict[str, Any]:
+    """The calm state while nothing is recorded: "In order" would vouch for what nobody saw."""
+    return {
+        "level": "rec",
+        "label": "Process mode · not recording",
+        "phrase": "Your day so far",
+        "sub": ["Your rules are not checked while nothing is recorded.", *lines],
+    }
 
 
 def signal(
@@ -1134,13 +1147,17 @@ def signal(
             }
 
     sessions = carried_sessions(view) if now is not None and closed_ms is None else []
+    status = view.get("status") or {}
+    # today's rules are not checked while nothing is recorded (D170); a finished day is not live
+    unwatched = status.get("mode") == "live" and not status.get("recording")
+    unwatched = unwatched and not status.get("replay")
     over = [s for s in sessions if s["traded"] and s["deadline_ms"] <= now]
     if over:
         s = max(over, key=lambda s: s["free_ms"] if s["free_ms"] is not None else float("inf"))
         if s["free_ms"] is None or now < s["free_ms"]:
             ended = _session_over(s, (view.get("rules") or {})["session_minutes"])
             return base | ended | {"facts": _day_facts(view, now, sessions, over=True)}
-        return base | {
+        ready = {
             "level": "ok",
             "label": "Process mode · calm",
             "phrase": "Ready for a new session",
@@ -1148,8 +1165,9 @@ def signal(
                 "Your next entry starts it, with its own "
                 f"{view['rules']['session_minutes']:g} min deadline."
             ],
-            "facts": _day_facts(view, now, sessions),
         }
+        calm = _not_recording(ready["sub"]) if unwatched else ready
+        return base | calm | {"facts": _day_facts(view, now, sessions)}
 
     broken_now = _broken_open(view, feed, closed_ms, who)
     if broken_now is not None:
@@ -1262,6 +1280,8 @@ def signal(
         }
     if watch and watch["unset"]:
         lines.append(UNSET)
+    if unwatched:  # what is open now is not known either
+        return base | _not_recording(lines[1:]) | {"facts": facts}
     return base | {
         "level": "ok",
         "label": "Process mode · calm",

@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .days import trading_day
-from .files import write_whole
+from .files import read_text, write_whole
 from .market_stream import parse_market
 
 MAX_MARKETS = 3
@@ -77,7 +77,7 @@ def record_start(data_dir: Path, markets: list[str], recv_ms: int) -> dict[str, 
 def read_starts(path: Path) -> list[dict[str, Any]]:
     """The starts of one day, oldest first; a line that does not read is skipped."""
     try:
-        lines = Path(path).read_text("utf-8").splitlines()
+        lines = read_text(path).splitlines()
     except FileNotFoundError:
         return []
     out = []
@@ -202,7 +202,7 @@ def _save_markets(
 
 def _saved_markets(data_dir: Path) -> dict[str, Any]:
     try:
-        saved = json.loads((Path(data_dir) / MARKETS_FILE).read_text("utf-8"))
+        saved = json.loads(read_text(Path(data_dir) / MARKETS_FILE))
     except (OSError, ValueError):
         return {}
     return saved if isinstance(saved, dict) else {}

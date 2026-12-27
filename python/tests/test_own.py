@@ -14,7 +14,7 @@ import os
 import re
 import threading
 import time
-from datetime import date
+from datetime import date, timedelta
 from importlib import resources
 from pathlib import Path
 
@@ -410,6 +410,7 @@ def test_without_a_key_the_screens_say_so_and_take_nothing(own):
     assert state["site"]["own"] and state["site"]["worker"] == "none" and not state["key"]["saved"]
     r = c.get("/my/api/view")
     assert r.status_code == 503 and "API key" in r.json()["error"]
+    assert r.json()["recording"] is False
     assert mypost(c, "press", {"kind": "urge"}).status_code == 409
     assert not list(own["inputs"].glob("*/inbox/*.json"))
 
@@ -424,7 +425,10 @@ def test_the_view_is_the_one_the_worker_wrote_and_asking_keeps_it_written(own):
     view = c.get("/my/api/view").json()
     assert view["day"] == today() and view["plan_page"] and "written_ms" not in view
     write_view(folder, {"day": today(), "now_ms": now, "written_ms": now - 60_000})
-    assert c.get("/my/api/view").status_code == 503  # a worker that stopped writing
+    late = c.get("/my/api/view")  # a worker that stopped writing
+    assert late.status_code == 503
+    state = c.get("/my/api/state").json()["site"]["worker"]
+    assert late.json()["recording"] is (state == "running")  # one answer with Overview (D170)
 
 
 def test_the_accounts_are_asked_off_the_event_loop(own, monkeypatch):
@@ -573,6 +577,26 @@ def test_the_list_of_reports_says_how_many_days_there_are(own):
     assert state["reports"][0] == "report_2026-11-20.html"
     every = a.get("/my/api/reports").json()["reports"]
     assert len(every) == 20 and every[:14] == state["reports"]
+
+
+def test_the_list_says_what_each_day_had(own):
+    """The marks come with both lists; only a day with trades is asked for its check-out (D173)."""
+    from blackbox.checkout import save
+
+    a, folder = recording(own, "a@example.com")
+    today = trading_day(int(time.time() * 1000))
+    days = [(today - timedelta(days=back)).isoformat() for back in (1, 2, 3)]
+    for day, trades in zip(days, ("", "1,sandbox\n", "1,sandbox\n"), strict=True):
+        (folder / f"trades_{day}.csv").write_text("trade_no,env\n" + trades, encoding="utf-8")
+        (folder / f"events_{day}.jsonl").write_text("", encoding="utf-8")
+        (folder / f"report_{day}.html").write_text("<p></p>", encoding="utf-8")
+    state = a.get("/my/api/state").json()
+    assert state["site"]["today"]["open_checkout"]["day"] == days[1]
+    marks = [state["report_days"][name] for name in state["reports"]]
+    assert [m["envs"][0]["trades"] for m in marks] == [0, 1, 1]
+    assert a.get("/my/api/reports").json()["report_days"] == state["report_days"]
+    save(folder, days[1], {"irritation": None, "note": None}, 1)
+    assert a.get("/my/api/state").json()["site"]["today"]["open_checkout"] is None
 
 
 def test_reports_of_each_trader_stay_apart(own):

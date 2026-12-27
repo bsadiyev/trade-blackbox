@@ -33,6 +33,7 @@ from ..accounts import (
     with_names,
 )
 from ..days import trading_day, trading_day_start_ms
+from ..files import open_text
 from ..marked import CODE as MARKED_CODE
 from ..marked import RULE as MARK_RULE
 from ..marked import consequence, mark, reason
@@ -623,6 +624,7 @@ def feed(rows: Iterable[dict], everything: bool = False) -> list[dict[str, Any]]
                     "message": row.get("message"),
                     "trade_no": row.get("trade_no"),
                     "symbol": row.get("symbol"),
+                    "side": row.get("side"),  # None: recorded before D169
                     # numbers the rule measured (countdown, seconds, sizes); never an id
                     "data": row.get("data") if isinstance(row.get("data"), dict) else {},
                 }
@@ -861,7 +863,7 @@ def _trade_limits(rules: dict[str, dict]) -> dict[str, float | None]:
 def read_alert_rows(path: Path) -> list[dict] | None:
     """The lines of one day's alert file; None when there is no file (alerts did not run)."""
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        with open_text(path, errors="replace") as fh:
             lines = fh.readlines()
     except FileNotFoundError:
         return None

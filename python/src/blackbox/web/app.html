@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="wa-light tb-theme">
+<html lang="en" class="wa-dark tb-theme">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -58,24 +58,40 @@
   #reportDue:has(.m) { margin: 0 -12px; padding: 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
   #reportDue:has(.m) + .reports { margin-top: 0; }
   .reports:empty { display: none; }
-  .reports .day { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 48px; border-top: 1px solid var(--divider); }
+  .reports .day { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(170px, max-content) minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 48px; border-top: 1px solid var(--divider); }
   .reports .day:first-child { border-top: 0; }
   .reports .day a { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; font-size: 15px; }
   .reports .day .out { position: relative; z-index: 1; padding: 0 8px; margin: 0 -8px; border-radius: 8px; color: var(--text-2); }
   /* the whole row opens the report; the check-out lies over it */
-  .reports .day .m::after { content: ""; position: absolute; inset: 0 -12px; border-radius: 12px; }
-  .reports .day .m:focus-visible { outline: none; }
-  .reports .day .m:focus-visible::after { outline: 2px solid var(--value); outline-offset: -2px; }
+  .reports .day > .m::after { content: ""; position: absolute; inset: 0 -12px; border-radius: 12px; }
+  .reports .day > .m:focus-visible { outline: none; }
+  .reports .day > .m:focus-visible::after { outline: 2px solid var(--value); outline-offset: -2px; }
   .reports .day::before { content: ""; position: absolute; inset: 0 -12px; z-index: -1; border-radius: 12px; }
   @media (hover: hover) {  /* what a click opens: the report, or the check-out alone */
     .reports .day:not(:has(.out:hover)):hover::before { background: var(--surface-2); }
     .reports .day .out:hover { color: var(--text); background: var(--surface-2); }
   }
-  .reports .day .m { font: 600 15px/1.4 var(--font-mono); color: var(--text); text-decoration: none; }
+  .reports .day > .m { font: 600 15px/1.4 var(--font-mono); color: var(--text); text-decoration: none; white-space: nowrap; }
   .reports .go { margin-left: 8px; color: var(--text-2); }
   .reports .none { font-weight: 600; margin-top: 10px; }
   .reports:has(.none) ~ #reportsNote { margin-top: -10px; }
-  .reports .day .out { font-size: 14px; }
+  .reports .day .out { --said: 6em; font-size: 14px; display: grid; grid-template-columns: auto minmax(var(--said), auto); gap: 12px; text-decoration: none; }
+  .reports .day .out span { text-decoration: underline; text-underline-offset: 3px; }
+  .reports .day .out small { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+  .reports .day .out.is-empty span { color: var(--text); }
+  .reports .day .out.is-bare { grid-template-columns: auto; margin-right: calc(var(--said) + 4px); }  /* under the others, and only the word is pressed */
+  /* what the day had: a line, or one for each environment */
+  .reports .marks { padding: 12px 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+  .reports .marks:empty { display: none; }
+  .reports .marks.is-two { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; }
+  .reports .marks b { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; color: var(--text); }
+  .reports .marks .tb-shape { margin-top: 4px; }  /* in the middle of the first line */
+  @media (max-width: 760px) {  /* the day and its check-out, under the day what it had */
+    .reports .day { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; }
+    .reports .day > .m { min-height: 0; }
+    .reports .marks { grid-column: 1; grid-row: 2; padding: 4px 0 0; }
+    .reports .day .out, .reports .day .out.is-bare { grid-column: 2; grid-row: 1 / span 2; grid-template-columns: auto; align-content: center; justify-items: end; gap: 0; align-self: stretch; margin-right: -8px; }
+  }
   /* plain lines: the kit's own box around <details> is too heavy here */
   .app details { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
   .app summary { margin: 0; padding: 0; background: none; font-size: 15px; font-weight: 600; justify-content: flex-start;
@@ -716,6 +732,7 @@
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script src="__BLACKBOX_ASSETS__rules.js"></script>
+<script src="__BLACKBOX_ASSETS__wire.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -723,19 +740,7 @@ const typed = (id) => ($(id).value || "").trim();  // an empty field of the kit 
 let state = null;
 let clockSkew = 0;  // ms to add to this PC's clock; null: no clock (the demo before its day)
 
-async function post(path, body) {
-  try {
-    const r = await fetch(path, {
-      method: "POST", cache: "no-store",
-      headers: {"Content-Type": "application/json", "X-Blackbox": "1"},
-      body: JSON.stringify(body || {}),
-    });
-    const data = await r.json();
-    return data;
-  } catch (e) {
-    return {ok: false, message: "the program does not answer: is its window still open?"};
-  }
-}
+const post = TbWire.post;
 
 // the card "Sounds" (D134): the program plays them, also for "Listen"
 let soundCardAsked = false, soundNotes = () => {};  // what it says of the rules that are off (D161)
@@ -928,20 +933,68 @@ function midnight() {
   if (!next) return [];
   return [", ", el("span", "m", new Date(next).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})), " your time"];
 }
-let everyReport = [];  // asked for once, by the button under the list
+let everyReport = [], everyDay = {};  // asked for by the button under the list
+async function readEvery() {
+  const r = await fetch("api/reports", {cache: "no-store"});
+  if (!r.ok) return;
+  const all = await r.json();
+  everyReport = all.reports; everyDay = all.report_days || {};
+}
+// a check-out of an older day may have been saved in another tab: the state has the last days only
+async function readEveryAgain() {
+  if (document.hidden || !everyReport.length) return;
+  try { await readEvery(); await refresh(); } catch (e) { /* the list stays as it was */ }
+}
+document.addEventListener("visibilitychange", readEveryAgain);
+addEventListener("pageshow", (e) => { if (e.persisted) readEveryAgain(); });
 $("reportsAll").addEventListener("click", async () => {
   $("reportsAll").disabled = true;
-  try {
-    const r = await fetch("api/reports", {cache: "no-store"});
-    everyReport = r.ok ? (await r.json()).reports : [];
-  } catch (e) { everyReport = []; }
+  try { await readEvery(); } catch (e) { /* said below */ }
   $("reportsAll").disabled = false;
   $("reportsSaid").textContent = everyReport.length ? "" : "The list could not be read. Try again.";
   const at = $("reports").querySelectorAll(".day").length;
   await refresh();
-  if (everyReport.length) $("reports").querySelectorAll(".day .m")[at]?.focus();  // the button is gone
+  if (everyReport.length) $("reports").querySelectorAll(".day > .m")[at]?.focus();  // the button is gone
 });
 
+// what a day had, as its check-out counts it, with the shape of its gravest rule break (D173)
+const DAY_LEVEL = {pause: "Amber alert", violation: "Red alert", limit: "Limit"};
+const NOTHING = {none: "No rule was on", notes: "Only notes and reminders", unset: "Usual risk was not set", waits: "No rule could be broken"};
+function dayMarks(d) {
+  const box = el("div", d?.envs.length > 1 ? "marks is-two" : "marks");
+  for (const x of d?.envs || []) {
+    if (d.envs.length > 1) box.append(el("span", "", x.env));
+    const soFar = d.today ? " so far" : "";
+    if (x.breaks) {
+      const b = el("b"), text = el("span");
+      if (DAY_LEVEL[x.level]) {
+        const shape = document.querySelector(`#guidePage .signs .is-${x.level}`).cloneNode(true);
+        shape.removeAttribute("aria-hidden");
+        shape.setAttribute("role", "img");
+        shape.setAttribute("aria-label", DAY_LEVEL[x.level]);
+        b.append(shape);
+      }
+      text.append(el("span", "m", String(x.breaks)), `\u00a0rule break${x.breaks === 1 ? "" : "s"}${soFar}`);
+      b.append(text);
+      box.append(b);
+    } else box.append(el("span", "", x.trades === 0 ? "No trades" : !x.alerts ? "Alerts did not run"
+      : NOTHING[x.rules] || `No rule breaks${soFar}${x.rules === "part" ? " · rules on part of the day" : ""}`));
+  }
+  return box;
+}
+// the check-out of a day (stage 10c). A day without trades does not ask for one: the link stays,
+// without a word beside it
+function checkoutLink(day, d) {
+  const idle = d && !d.today && d.envs.every((x) => x.trades === 0 && !x.breaks);
+  const word = d?.checkout ? "✓ Saved" : d?.checkout === false && !idle ? "Not filled in" : "";
+  const out = el("a", "out");
+  out.href = "checkout/?day=" + day;
+  out.append(el("span", "", "Check-out"), ...(word ? [el("small", "", word)] : []));
+  out.classList.toggle("is-empty", word === "Not filled in");
+  out.classList.toggle("is-bare", !word);
+  out.setAttribute("aria-label", `Check-out of ${day}${d?.checkout ? ", saved" : word ? ", not filled in" : ""}`);
+  return out;
+}
 function drawReports(recent, due, checkout = true) {
   const list = [...new Set([...recent, ...everyReport])].sort().reverse();
   reportsShown = true;
@@ -957,7 +1010,8 @@ function drawReports(recent, due, checkout = true) {
   const all = state?.reports_all || 0;  // the demo has one
   $("reportsMore").hidden = all <= list.length;
   $("reportsAll").textContent = `Show all ${all} days`;
-  const reports = $("reports"), key = JSON.stringify([list, due, checkout]);
+  const reports = $("reports"), days = {...everyDay, ...state?.report_days};
+  const key = JSON.stringify([list, due, checkout, days]);
   if (reports.drawn === key) return;  // asked every 2 s: a link keeps the keyboard's place
   reports.drawn = key;
   reports.replaceChildren();
@@ -974,16 +1028,11 @@ function drawReports(recent, due, checkout = true) {
     const day = name.slice(7, 17);
     a.className = "m";
     a.textContent = `${new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", {weekday: "short", timeZone: "UTC"})} ${day}`;
-    const out = document.createElement("a");  // the check-out of that day (stage 10c)
-    out.href = "checkout/?day=" + day;
-    out.className = "out";
-    out.textContent = "Check-out";
-    out.setAttribute("aria-label", "Check-out of " + day);
     a.setAttribute("aria-label", "Report of " + a.textContent);
     a.append(el("span", "go", "›"));  // the row opens it, also where there is no pointer to show that
     const box = document.createElement("span");
     box.className = "day";
-    box.append(a, ...(checkout ? [out] : []));
+    box.append(a, dayMarks(days[name]), ...(checkout ? [checkoutLink(day, days[name])] : []));
     reports.append(box);
   }
 }
@@ -1010,7 +1059,9 @@ async function refresh() {
     render(await r.json());
   } catch (e) {
     $("rec").classList.add("is-off");
-    $("recText").textContent = "NO CONNECTION";
+    $("recText").textContent = TbWire.LOST;
+    // "Recording your account" would stand here as if it were known
+    $("recInfo").textContent = "No connection: this page may be out of date. It tries again by itself.";
   } finally {
     loaded = !leaving;  // on its way to the plan the page shows nothing of its own
     runTape();

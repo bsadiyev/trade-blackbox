@@ -1,5 +1,5 @@
 // The light / dark switch of every screen (stage 10e, D59). Loaded in the head, before anything is drawn.
-// Until the trader presses it, each page keeps the theme written in its markup; after that, one choice for all
+// Until the trader presses it, every page is dark, as written in its markup (D172); after that, one choice for all
 // screens, kept in this browser. A change in one tab reaches the other open tabs at once.
 (() => {
   "use strict";

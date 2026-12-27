@@ -25,7 +25,7 @@ import threading
 import time
 import webbrowser
 from functools import partial
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -46,7 +46,7 @@ from .config import (
     mask_key,
     mask_token,
 )
-from .dashboard import LiveView, mute_body, session_page
+from .dashboard import LiveView, LocalServer, mute_body, session_page
 from .days import trading_day_start_ms
 from .logfiles import log_file
 from .market_stream import parse_market
@@ -419,8 +419,17 @@ class App:
             },
             "reports": reports[:REPORTS_SHOWN],
             "reports_all": len(reports),
+            "report_days": self.report_days(reports[:REPORTS_SHOWN]),
             "console": self.console.tail(),
         }
+
+    def report_days(self, names: list[str]) -> dict[str, Any]:
+        """What each of these days had, for the list of the reports (D173)."""
+        from .days import trading_day
+        from .report_days import report_days
+
+        today = trading_day(int(time.time() * 1000)).isoformat()
+        return report_days(self.store.settings().data_path(), names, today)
 
     def save_setup(self, body: dict[str, Any]) -> tuple[bool, str]:
         """Validate the whole form first; write nothing unless all of it is valid."""
@@ -610,6 +619,7 @@ class App:
             "day": day.isoformat(),
             "next_day": next_day.isoformat(),
             "next_start_ms": trading_day_start_ms(next_day),
+            "now_ms": int(time.time() * 1000),
             "recording": self.recorder.state != "idle",
         }
 
@@ -991,7 +1001,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if route == "/api/state":
                 return self._json(200, app.state())
             if route == "/api/reports":  # all of them; the state has the last ones
-                return self._json(200, {"reports": report_names(app.store.settings().data_path())})
+                names = report_names(app.store.settings().data_path())
+                return self._json(200, {"reports": names, "report_days": app.report_days(names)})
             if route == "/api/rules":
                 return self._json(200, app.rules_state())
             if route == "/api/sounds":
@@ -1076,13 +1087,13 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def make_server(app: App, port: int) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+def make_server(app: App, port: int) -> LocalServer:
+    server = LocalServer(("127.0.0.1", port), make_handler(app))
     app.port = server.server_address[1]
     return server
 
 
-def _bind(app: App, first_port: int) -> ThreadingHTTPServer | None:
+def _bind(app: App, first_port: int) -> LocalServer | None:
     for port in range(first_port, first_port + PORT_TRIES):
         try:
             return make_server(app, port)

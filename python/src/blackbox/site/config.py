@@ -298,6 +298,7 @@ def build(cfg: SiteConfig, *, status=print):
         traders=cfg.traders_dir,
         inputs=cfg.inputs_dir,
         disk=disk,
+        status=status,
     )
     status(f"site: API keys {', '.join(cfg.keys) if cfg.keys else 'off'}")
     return create_app(accounts, cfg.url, demos, keys)

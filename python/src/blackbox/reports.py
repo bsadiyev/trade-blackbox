@@ -29,6 +29,13 @@ CASING = (
 )
 
 
+# a report written before D172 is light until the trader chooses a theme, and one of the first
+# versions has a choice of its own: served, it goes with the other pages
+OLD_THEME = (
+    ('mode === "report" ? "light" : "dark"', '"dark"'),
+    ("`bb-theme-${mode}`", '"bb-theme"'),
+)
+
 REPORTS_SHOWN = 14  # in the state of the page, asked every 2 s; the page asks for the others once
 
 
@@ -56,6 +63,8 @@ def with_days(html: str, name: str, names: list[str], *, all_reports: bool = Tru
     recorder runs. `all_reports=False`: the website's tabs over the page lead to the list."""
     if "--space-casing" not in html:
         html = html.replace("</head>", CASING, 1)
+    for was, now in OLD_THEME:
+        html = html.replace(was, now)
     new = f"{DAYS}{DATE}" in html
 
     def link(to: str, text: str, kind: str = "") -> str:

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -30,7 +31,7 @@ from .accounts import Accounts, accounts_hidden, read_accounts
 from .alerts.live import feed, read_alert_file, read_alert_rows, rules_view
 from .alerts.sound import Sound
 from .assets import CSP, PREFIX, asset
-from .breaks import alert_word
+from .breaks import alert_word, holds_pause
 from .days import trading_day
 from .logfiles import PriceReader, day_lines, in_order, log_file, price_lines
 from .presses import (
@@ -44,7 +45,7 @@ from .presses import (
 from .price_runs import PriceRun, day_runs, in_runs
 from .rebuild import _Builder, builder_for, parse_line, read_runs
 from .report_view import add_report
-from .session import PAUSE_CODES, fold_alerts
+from .session import fold_alerts
 from .view import _Status, day_views, feed_of, view_of
 
 PLACEHOLDER = "__BLACKBOX_DATA__"
@@ -245,7 +246,7 @@ class LiveView:
             presses = read_presses(press_file)
             if presses is None and self.fixed_day is None:
                 # no press yet today: the first pause starts the file, so it waits for "I'm back"
-                if any(a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])):
+                if any(holds_pause(a) for a in (alerts or {}).get("feed", [])):
                     presses = start_presses(press_file)
             view = view_of(
                 builder,
@@ -309,7 +310,15 @@ def press_body(raw: bytes) -> str | None:
     return kind if kind in KINDS else None
 
 
-def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
+class LocalServer(ThreadingHTTPServer):
+    """A page server of this PC. On Windows the address option the library sets lets a second
+    program take a port that is in use, and nobody knows which of the two answers; without it that
+    program is refused. Elsewhere the option only lets a port be used again after a restart."""
+
+    allow_reuse_address = sys.platform != "win32"
+
+
+def make_server(live: LiveView, port: int) -> LocalServer:
     class Handler(BaseHTTPRequestHandler):
         def _host_ok(self) -> bool:
             """A `Host` of this server only: a page on another site whose name was made to point at
@@ -391,4 +400,4 @@ def make_server(live: LiveView, port: int) -> ThreadingHTTPServer:
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             pass  # no request log in the console
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return LocalServer(("127.0.0.1", port), Handler)

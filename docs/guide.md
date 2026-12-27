@@ -6,7 +6,7 @@ loser, a day past its own limit. Afterwards it shows what really happened. It on
 cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.19. The short form is the page
+[runbook.md](runbook.md). Everything here is for version 0.4.20. The short form is the page
 **Guide** of the program and the website: the first steps, the trading day, the signals and common questions.
 
 ## Three ways to start
@@ -38,7 +38,7 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
 3. Enter the same password and press **Confirm and sign in**.
 4. In **Settings** press **Open the session screen**: the demo day, with your rules kept in your account.
 5. Optional, and needed for a live key: under **Settings → Account & Security** turn on **Second step**, a code from an
-   authenticator app. Save the recovery codes; they are shown once.
+   authenticator app. It asks for your password and the first code. Save the recovery codes; they are shown once.
 
 #### Record your own account on the website
 
@@ -107,10 +107,12 @@ To set the rules one by one:
 2. Under **Daily limits**, switch on the ones you want: trades, losing trades, the loss in USD or R, rule breaks. A limit
    does nothing until it is switched on. A click on a rule opens its numbers.
 3. Under **Risk & stops**, open **Risk per trade** and set your **Usual risk** in USD; without it the rule stays silent.
+   Alerts start above 1.5× that: for $100, above $150. You can change the multiplier in **Alert above**.
    **Stop after the entry** and **Adding to a losing position** are there too.
 4. **Hours & plan** has your trading hours, by your own clock and not New York's. **Tilt** has what comes after a loss.
-   Every rule has its level: a quiet note, an amber alert or a red one. In the program a rule also says where its alerts
-   go: the screen, sound, Telegram.
+   Every rule has its level: a quiet note, an amber alert or a red one. A quiet pause is a line in the list: no countdown
+   on the screen, and an entry during it is no rule break. In the program a rule also says where its alerts go: the
+   screen, sound, Telegram.
 5. The bar at the bottom says how many changes there are and which wait for tomorrow. Press **Review & save**, read the
    list, then **Save**. **Undo** takes back everything not saved.
 
@@ -150,7 +152,7 @@ in the program and, once a key is connected, on the website.
 
 ### 1. Before: the day plan
 
-![Today's plan: risk per trade, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](images/screen-day-plan.png)
+![Today's plan: the usual risk, the daily limits, session length, session start and the pause after losses, each with a line that says whether it is as in the rules or stricter](images/screen-day-plan.png)
 
 1. In the program, press **Start recording** on **Session**: the first start of a trading day opens **Today's plan**.
    If the firm refuses your key, the program says so and starts nothing. On the website recording runs by itself; open
@@ -227,6 +229,7 @@ firm's terminal.
 At a daily limit, at the end of the session and at the number of rule breaks you chose, the screen says **Day over**. The
 program cannot block an order: every new entry that day is reported as a rule break, and so is every order that adds to a
 position. Only the last trade that your limit on trades allows may still be added to.
+If your session ran past midnight, the screen says **Session over** until 4 hours after your last trade closed.
 
 ### 3. After: end the day and the check-out
 
@@ -323,6 +326,6 @@ token to yourself. A second recipient, such as a mentor, gets only limit alerts 
 - On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
   terms](https://traderbox.norm.kz/privacy). "Send feedback" is at the bottom of every page, also of the session
   screen, the day report and the check-out; from there the message says which page and day it is about. "Request
-  deletion" is under Settings → Account & Security. Telegram and a download of your data come with a later stage.
+  deletion" is under Settings → Account & Security and asks for your password. Telegram and a download of your data come with a later stage.
 - No trading advice and no promise of results. Check the numbers against the firm's statements.
 - The recording files (`events_*.jsonl`, `trades_*.csv`) contain your account ids. Do not share them as they are.

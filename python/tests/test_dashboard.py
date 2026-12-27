@@ -382,6 +382,26 @@ def test_report_shares_the_theme_choice_and_the_header_colours():
     assert "--casing: #ff5f15" in theme and "--brand: #ff5f15" in report
 
 
+def test_every_page_is_dark_until_a_theme_is_chosen():
+    """D172, with the reports written before: one with the shared choice, one with its own."""
+    web = Path(str(resources.files("blackbox"))) / "web"
+    pages = {p.name: p.read_text("utf-8") for p in [*web.glob("*.html"), *web.glob("site/*.html")]}
+    report = pages.pop("dashboard.html")
+    assert len(pages) >= 9
+    for name, html in pages.items():
+        assert '<html lang="en" class="wa-dark tb-theme">' in html, name
+    assert 'isTheme(savedTheme) ? savedTheme : "dark";' in report
+    light = 'mode === "report" ? "light" : "dark"'
+    name = "report_2026-12-11.html"
+    shared = f"let theme = isTheme(savedTheme) ? savedTheme : {light};"
+    served = with_days(shared, name, [name])
+    assert served == 'let theme = isTheme(savedTheme) ? savedTheme : "dark";'
+    key = "`bb-theme-${mode}`"
+    own = f"let theme = store.get({key}) || ({light}); store.set({key}, theme);"
+    served = with_days(own, name, [name])
+    assert served == 'let theme = store.get("bb-theme") || ("dark"); store.set("bb-theme", theme);'
+
+
 def _late_stop(*stops):
     """A long from 100 at T0 with stops `(second, trigger)` placed after the entry."""
     moves = [
@@ -414,3 +434,20 @@ def test_open_position_in_price_r_matches_the_trade_excursions():
     assert pr["high"] == pytest.approx(float(trades[1]["mfe_r"]))
     assert pr["stop"] == pytest.approx(-1.0) and pr["cuts"] == []
     assert pos["realized_usd"] < 0 and not pos["partly_closed"]  # the entry fee so far
+
+
+def test_a_second_program_does_not_take_a_port_in_use(tmp_path):
+    """On Windows both had it, and nobody knew which of the two answered (D170)."""
+    from blackbox.app import App, Console, _bind
+    from blackbox.appstore import AppStore
+
+    first = make_server(LiveView(tmp_path, None), 0)
+    port = first.server_address[1]
+    try:
+        with pytest.raises(OSError):
+            make_server(LiveView(tmp_path, None), port)
+        second = _bind(App(AppStore(tmp_path / "home"), Console()), port)
+        assert second is not None and second.server_address[1] > port
+        second.server_close()
+    finally:
+        first.server_close()

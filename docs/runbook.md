@@ -8,12 +8,12 @@ repository. Nothing is installed; the folder is the program.
 1. Download `TradeBlackbox-<version>-windows-x64.zip` and its `.sha256` from the repository's **Releases** page.
 2. Optional, recommended: check that the zip is the one the build made. In PowerShell, in the download folder:
    ```powershell
-   Get-FileHash .\TradeBlackbox-0.4.19-windows-x64.zip
+   Get-FileHash .\TradeBlackbox-0.4.20-windows-x64.zip
    ```
    The hash must equal the line in the `.sha256` file and in the release notes. With the GitHub CLI you can also
    check that GitHub Actions built it from this repository:
    ```powershell
-   gh attestation verify .\TradeBlackbox-0.4.19-windows-x64.zip --repo bsadiyev/trade-blackbox
+   gh attestation verify .\TradeBlackbox-0.4.20-windows-x64.zip --repo bsadiyev/trade-blackbox
    ```
    The release notes link a VirusTotal scan of the same zip.
 3. Unzip it anywhere you like, for example into `Documents`. It holds one folder, `TradeBlackbox-<version>`.
@@ -31,7 +31,7 @@ repository. Nothing is installed; the folder is the program.
   Settings, the encrypted key and the alert rules (`%APPDATA%\TradeBlackbox`) and the recorded days stay.
 - Going back to a version before 0.4.15: first delete the part `[sound]` of `%APPDATA%\TradeBlackbox\alerts.toml`.
   Such a version does not know its settings and does not start recording with them. The rules stay. Going back from
-  0.4.19 to 0.4.15 or any version between them needs no step.
+  0.4.20 to 0.4.15 or any version between them needs no step.
 - Remove: close the app and delete the program folder. To remove the settings and the key as well, delete
   `%APPDATA%\TradeBlackbox`; recorded days stay in the data folder until you delete them.
 
@@ -310,9 +310,11 @@ python -m blackbox dashboard
 - Run it in a second window next to `record`, or start both at once with `python -m blackbox record --dashboard ...`.
 - Local files only: no key, no network. The page is served on 127.0.0.1, so other computers cannot open it.
 - `--day YYYY-MM-DD` shows another day; `--port N` uses another port; `--no-browser` does not open the browser.
-- `REC` in the orange casing is lit while account frames arrive (a heartbeat comes every 15 s), `OFF` means that
-  nothing is recorded, `NO CONNECTION` that the page gets no answer or an error. A strip under it says when the account stream is
-  silent, market data is down or recording has stopped. Times are New York time.
+- `REC` in the orange casing is lit while account frames arrive (a heartbeat comes every 15 s). An amber `REC` means that
+  the recorder runs and the page gets nothing new from it, `OFF` that nothing is recorded, `NO LINK` that the page gets no
+  answer. A strip under it says when the account stream is silent, market data is down, recording has stopped or the figures
+  are old, and what time they are from. While nothing is recorded or the figures are older than 10 s, the large signal says
+  "Your day so far" instead of "In order" (D170). Times are New York time.
 - `rebuild` writes the day report, `report_<day>.html`, next to the CSV files. It opens without the program and has
   no account ids.
 - The report opens with the day minute by minute (D58): the closed result over time with its numbered moments, the

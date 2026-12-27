@@ -446,7 +446,6 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* not remembered */ } },
 };
 const embedded = JSON.parse($("data").textContent);
-// an embedded live view (the demo snapshot of a session) looks like the live page: dark by default
 const mode = embedded && embedded.status?.mode !== "live" ? "report" : "live";
 let day = null, view = null, env = store.get("bb-env");
 let one = null;  // the account the page is about, null = all of them (D150)
@@ -455,10 +454,11 @@ const FIRST = 8;
 let chosen = null, back = 0;
 const more = {rows: false, hits: false, days: false}, opened = new Set();
 let tz = store.get("bb-tz") || "NY";
-// one choice with the other screens (theme.js) when the app serves the report; a file on disk keeps its own
+// one choice with the other screens (theme.js) when the app serves the report; a file on disk keeps its own.
+// Dark until a choice is made, as every page (D172)
 const isTheme = t => t === "light" || t === "dark";
 const savedTheme = store.get("bb-theme");
-let theme = isTheme(savedTheme) ? savedTheme : mode === "report" ? "light" : "dark";
+let theme = isTheme(savedTheme) ? savedTheme : "dark";
 
 // ---- formatting: real minus, explicit plus, thousands split by a space
 const grew = x => `risk grew ×${x.toFixed(1).replace(/\.0$/, "")}`;  // after the entry (D103)
@@ -496,7 +496,7 @@ const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
 // signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
-const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "scheduled_break", "no_plan"]);
+const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "risk_zone", "scheduled_break", "no_plan"]);
 const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
 // the level of an alert is its colour and its shape, one set for every screen (D138); its word comes with it
 const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};
@@ -1153,8 +1153,9 @@ async function recorder() {
         word = s.site?.demo ? "DEMO" : on ? "REC" : "OFF";
         ahead = s.site?.now_ms ? s.site.now_ms - Date.now() : 0;
       }
-    } catch (e) { word = "NO CONNECTION"; }
-    $("rec").hidden = !word;
+    } catch (e) { /* no answer, as an error is none (D170) */ }
+    if (!word) word = location.pathname.startsWith("/demo/") ? "DEMO" : "NO LINK";
+    $("rec").hidden = false;
     $("rec").classList.toggle("on", on);
     $("rec-text").textContent = word;
   }
@@ -1421,6 +1422,9 @@ function legendCard() {
 // ---- controls
 $("tz").addEventListener("click", () => { tz = tz === "NY" ? "LOCAL" : "NY"; store.set("bb-tz", tz); render(); });
 $("theme").addEventListener("click", () => { theme = theme === "light" ? "dark" : "light"; store.set("bb-theme", theme); setTheme(); });
+// on paper a page has no dark ground, so its text must not be light
+addEventListener("beforeprint", () => { document.documentElement.dataset.theme = "light"; });
+addEventListener("afterprint", setTheme);
 addEventListener("storage", e => { if (e.key === "bb-theme" && isTheme(e.newValue)) { theme = e.newValue; setTheme(); } });
 $("envs").addEventListener("click", e => {
   const b = e.target.closest("button[data-env]");

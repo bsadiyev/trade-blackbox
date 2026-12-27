@@ -189,11 +189,12 @@
 
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
 <script src="__BLACKBOX_ASSETS__rules.js"></script>
+<script src="__BLACKBOX_ASSETS__wire.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const {number, duration, clean, badNumber, choice} = TbRules;
+const {number, duration, clean, badNumber, choice, riskAlert} = TbRules;
 const NEW_YORK = "America/New_York", SHOWN = 12;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const copy = (x) => structuredClone(x);
@@ -313,11 +314,14 @@ function status(row) {
   }
   const want = row.inputs.map((i) => show(i, against(i))).join(", "), start = startAt(), [a, b] = row.inputs.map((i) => draft.v[i.id]);
   if (loose && locked() && !closed()) return {text: `Looser than ${who()}, ${want}.`, look: "is-bad", bad: true, use: true};
-  if (loose) return {text: `Looser than ${who()}, ${want}.${closed() ? "" : " The day report will say so."}`, look: "is-loose", kind: "looser"};
+  // the usual risk first says from which risk its alert comes, so that the sum stands by the number typed
+  const speaks = row.key === "base" && !isOff(row.inputs[0], a) ? riskAlert(a, row.k, row.quiet) : "";
+  const led = (text) => speaks ? `${speaks[0].toUpperCase()}${speaks.slice(1)} · ${text[0].toLowerCase()}${text.slice(1)}` : text;
+  if (loose) return {text: led(`Looser than ${who()}, ${want}.`) + `${closed() ? "" : " The day report will say so."}`, look: "is-loose", kind: "looser"};
   const tail = !start ? "" : row.key === "session" ? ` · until ${later(start, a)} your time`
     : row.key === "break" ? ` · ${later(start, a)}–${later(start, a + b)} your time` : "";
-  if (tight) return {text: row.inputs.every((i) => isOff(i, against(i))) ? "For today only: your rules have no number here" : `Stricter than ${who()}, ${want}${tail}`, look: "is-set", kind: "stricter"};
-  return {text: (row.inputs.some((i) => isOff(i, draft.v[i.id])) ? "No number in your rules: you can set one for today" : `As in ${whose()}`) + tail};
+  if (tight) return {text: led(row.inputs.every((i) => isOff(i, against(i))) ? "For today only: your rules have no number here" : `Stricter than ${who()}, ${want}${tail}`), look: "is-set", kind: "stricter"};
+  return {text: led((row.inputs.some((i) => isOff(i, draft.v[i.id])) ? "No number in your rules: you can set one for today" : `As in ${whose()}`) + tail)};
 }
 const wrongRow = () => plan.rows.find((r) => status(r).bad);
 const count = (kind) => plan.rows.filter((r) => status(r).kind === kind).length;
@@ -605,15 +609,7 @@ function marketsChanged() {
 }
 
 // ---- saving
-async function post(path, data) {
-  try {
-    const r = await fetch(path, {method: "POST", cache: "no-store",
-      headers: {"Content-Type": "application/json", "X-Blackbox": "1"}, body: JSON.stringify(data)});
-    return await r.json();
-  } catch (e) {
-    return {ok: false, message: program() ? "The program does not answer: is its window still open?" : "The website does not answer. Try again."};
-  }
-}
+const post = TbWire.post;
 function body(record) {
   const rules = {};
   for (const i of inputs()) (rules[i.rule] ||= {})[i.param] = draft.v[i.id];
@@ -711,9 +707,7 @@ async function load(was) {
   }
 }
 function frame() {
-  const on = plan.rec ?? plan.recording;
-  $("rec").classList.toggle("is-off", !on);
-  $("rec").querySelector(".rec-label").textContent = demo() ? "DEMO" : on ? "REC" : "OFF";
+  TbWire.light($("rec"), plan.rec ?? plan.recording ? "on" : "off");
   $("back").hidden = !program();  // the website has its own menu
   $("day").textContent = `${plan.weekday} ${plan.day}`;
   $("nav").hidden = false;
@@ -748,6 +742,7 @@ function tick() {
 setInterval(tick, 1000);
 tick();
 load();
+TbWire.lamp($("rec"), "../api/state");
 </script>
 </body>
 </html>

@@ -455,7 +455,8 @@ class SessionDeadline(Rule):
     description = (
         "A deadline counted from the session start: the first fill of the trading day or a "
         "fixed time of day. Counted from the first fill, a session that runs past midnight "
-        "NY keeps its deadline; a new session starts 4 hours after your last trade closes. "
+        "in New York keeps its deadline; there is one session a day, and the next one starts "
+        "after midnight in New York, at least 4 hours after your last trade closes. "
         "Every entry and every add after the deadline is reported."
     )
     codes = ("session_deadline", "entry_after_deadline", "add_after_deadline")
@@ -1107,7 +1108,8 @@ class ScheduledBreak(Rule):
             begin = session_start(self.p, ctx.now, ctx) + self.p["after_min"] * 60_000
             sec -= (t - begin) / 1000
         end = t + sec * 1000
-        self.breaks.append(Pause(end, "pause", self.params_id, start=t))
+        level = "info" if self.p["severity"] == "info" else "pause"  # of an entry in it (D169)
+        self.breaks.append(Pause(end, level, self.params_id, start=t))
         if ctx.now >= end or trading_day(int(t)).isoformat() < ctx.day:
             return  # the account's day began after this break ended: nothing to hold
         self.alert(
@@ -1142,6 +1144,19 @@ class NoPlan(Rule):
     )
     codes = ("no_plan",)
     builtin = True
+
+    @classmethod
+    def schema(cls) -> tuple[Param, ...]:
+        return tuple(
+            replace(p, choices=("info", "pause")) if p.name == "severity" else p
+            for p in super().schema()
+        )
+
+    @classmethod
+    def read(cls, table: dict) -> dict:
+        """Red, or a limit, as it could be before D169: amber, as nothing is broken."""
+        loud = table.get("severity") in ("violation", "limit")
+        return {**table, "severity": "pause"} if loud else table
 
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         shared = ctx.shared

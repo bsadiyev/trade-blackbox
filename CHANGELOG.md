@@ -24,6 +24,91 @@ Every entry carries the date the change was made.
 - The log has a `midnight` line with the open positions and the last prices, and an account with a position is read once, half
   a minute after midnight, also on the website: to compare with the firm's daily loss floor.
 
+## [0.4.20] — 2026-12-27
+
+### 2026-12-27 — New pictures, and the guides for 0.4.20
+- The pictures of the day plan, the check-out, the day report, the pause and the phone in the README and the guide are taken
+  again: two columns (D164), the dark theme (D172) and "Usual risk" (D171).
+- `docs/docker.md`: what the update to 0.4.20 needs, and what the day of the update counts after it. Going back to 0.4.19
+  needs no step. `docs/runbook.md` says the same for the Windows program.
+- `docs/testing.md`: a row for the changes to the website, the supervisor and the updates (D162), which had none.
+
+### 2026-12-27 — The website and the workers read plain files only
+- Hosted version: in the folders of the traders and in the queues between the website and the workers, only plain files are
+  read, whichever name they have (D175). Any other kind of entry counts as a file that is not there: the page goes on, and
+  the log of the website or of the worker names the entry once.
+- The supervisor sets the owner of a trader's files through the open folder they are in.
+- A day report that is not text is answered "Not found".
+- The pages and the program on a PC work as before. The update needs no step by root and no closed position.
+
+### 2026-12-27 — The second step and the deletion ask for the password
+- Website, Settings, Account & Security: turning on the second step takes the password of the account and the code from the
+  app (D174). Turning it off, a new password and a new address ask for the password as before.
+- "Request deletion" asks for the password before "Yes, delete everything". Cancelling the request takes one click, as before.
+- A wrong password changes nothing and sends no mail. Each of the two takes 10 tries in 15 minutes.
+
+### 2026-12-27 — Reports show which days had rule breaks and an empty check-out
+- Reports: each day has its number of rule breaks, with the shape and the color of the gravest one, or says why there is
+  none: "No rule breaks", "No trades", "No rule was on", "Only notes and reminders", "Usual risk was not set", "Alerts did
+  not run" (D173). A day traded in Live and in Sandbox has a line for each.
+- The number is the one of the day's check-out. The report of an older day is a file written once, and can show the count of
+  its time.
+- Beside "Check-out" it says "Not filled in" or "✓ Saved". A day without trades does not ask for a check-out; its link stays.
+- Overview: "Earlier day" asks for the check-out of the last day with a trade, and leaves days without trades out.
+- "Show all" has the same marks for every day, and reads the older days again when you come back to the page.
+
+### 2026-12-27 — Every page is dark until a theme is chosen
+- Overview, Rules, Reports, Check-out, Settings, Guide and the day report open in the dark theme, as the session screen, the
+  day plan and the sign-in did already (D172). Moving between the pages no longer goes from dark to light and back.
+- A theme chosen with the button in the header stays as it is, on every page.
+- Reports written before open dark as well when the program or the website shows them; their files are not changed.
+- A day report is printed with dark text on white, whichever theme it is shown in.
+
+### 2026-12-26 — Risk per trade and Session length say what they do
+- Plan: the first number is called "Usual risk", as in Rules, and the line under it says from which risk the alert comes:
+  "Alert above $150 · as in your rules" (D171). It follows the number while you type.
+- Rules: "Risk per trade" shows "alert above $150" in place of "1.5×". Its text says that the alert comes above the
+  threshold and not above the usual risk, and that a quiet note starts no pause.
+- Rules: "Session length" says that there is one session a day, and that the next one starts after midnight in New York, at
+  least 4 hours after your last trade closes. It sounded as if 4 hours of rest opened a second one on the same day.
+- No rule works differently.
+
+### 2026-12-26 — A page says so when recording, the connection or a save has failed
+- Session screen: "In order" is said only while the day is recorded and the figures are fresh (D170). When recording has
+  stopped, the firm sends nothing for 45 s, or the page has had nothing new for 10 s, the large signal says "Your day so
+  far". A rule break, a pause, a limit and the end of the day stay as they were.
+- The lamp in the header: an amber `REC` when the recorder runs and the page gets nothing new from it, `OFF` when it does not
+  run, `NO LINK` when the page gets no answer (it was `NO CONNECTION`). The strip under the header says which of them it is and
+  what time the figures are from.
+- Plan, Check-out, Settings and the day report ask for the state of the recorder every 10 s. The lamp showed what was true
+  when the page was opened.
+- A save that did not work always says why, and its button can be pressed again. A trader who was signed out in the
+  meantime is told so.
+- Rules: when the rules do not load, the page says so, tries again by itself and has a "Try again" button. It was empty.
+- Rules: "1,000" is a thousand and "1,5" is one and a half. "1,000" was read as 1.
+- Rules: a double click on "Review & save" opens the review and saves nothing until the next press.
+- Rules, on the website: the time zone of the server is called "Server time", no longer "Your time". The time left until the
+  next trading day goes by the server's clock.
+- The Rules page opens in older versions of Safari too.
+- Settings on the website: the state of the recording is kept up to date, and a failure to read it is said.
+- Sounds: a repeated sound keeps its 5 or 15 s in every browser, and an alert sounds also after the recorder's clock was set
+  back.
+- Program: a second copy started on Windows takes the next free port. `dashboard` on a port in use says that it did not
+  start. Both answered on one port before.
+
+### 2026-12-26 — What counts as a rule break
+- Two trades are two rule breaks. The same rule broken within 5 s in two markets, or on two sides, on two accounts counted
+  as one; only copies of one entry, the same market and side, are one break now, and one line in the list (D169). A day
+  counted again can show more breaks than before.
+- "A good day" is a mark and never a rule break, also as an amber or a red alert. It could use up the limit on rule breaks.
+- A losing streak or a break on schedule that you made a quiet note stays a line in the list: no pause on the large signal,
+  no "I'm back", no "Pause kept". An entry during a quiet break is a quiet note too, as it was for the losing streak.
+- "Entry without a day plan" is a reminder and can be a quiet note or an amber alert. A red one you had saved is amber now.
+- A day with hundreds of alerts records as fast as a calm one: rule breaks are counted as they come.
+- The settings lock holds after an update also when the new version cannot read one of the day's earlier rules: every rule
+  it can read stays locked, and the morning keeps the rules it was judged by.
+- Every alert in `alerts_<day>.jsonl` names the side of its trade (`side`).
+
 ### 2026-12-26 — Program: the key is checked before recording starts
 - **Start recording** first asks the firm whether it accepts the key (D167). A refused key starts nothing and asks for no day
   plan: the Session tab says at once that the firm refused the key and that a new one goes into Settings. The plan came

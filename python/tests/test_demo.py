@@ -448,6 +448,8 @@ def test_the_check_out_and_the_report_of_the_demo(demos, day):
     assert demo.checkout_save({"day": day.day, "irritation": 99}, clock())[0] == 400
     state = demo.state(clock())
     assert state["reports"] == [f"report_{day.day}.html"] and state["site"]["ended"]
+    (marks,) = state["report_days"].values()  # the count of the check-out (D173)
+    assert marks["envs"][0]["breaks"] == out["facts"]["broken"]["count"] and marks["checkout"]
     html = demo.report(f"report_{day.day}.html", clock())
     assert html is not None and "Wait" not in html and day.day in html
     assert demo.report("report_2026-12-01.html", clock()) is None
@@ -459,6 +461,7 @@ def test_the_report_of_the_whole_day_is_open_from_the_first_second(demos, day, t
     name = f"report_{day.day}.html"
     state = demo.state(clock())
     assert state["reports"] == [name] and not state["site"]["ended"]
+    assert state["report_days"] == {}  # the report is not the one of this replay yet
     early = demo.report(name, clock())
     assert early.count(MARK) == 1 and "The same recorded day, complete." in MARK
     assert len(_report_view(early)["trades"]) == 9

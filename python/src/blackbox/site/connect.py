@@ -10,12 +10,13 @@ from __future__ import annotations
 import base64
 import contextlib
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 from nacl.public import PublicKey
 
+from ..files import guard, is_file
 from ..inbox import RULES_FILE
 from .accounts import BLOCKED, AccountError, Accounts, Session
 from .disk import DiskGuard
@@ -50,9 +51,11 @@ class KeyService:
         traders: Path | None = None,
         inputs: Path | None = None,
         disk: DiskGuard | None = None,
+        status: Callable[[str], None] = print,
     ) -> None:
         """`traders`, `inputs`: where workers record and where the website hands them the
-        traders' inputs (D75); None = no own screens. `disk`: the room for one more trader."""
+        traders' inputs (D75); None = no own screens. `disk`: the room for one more trader.
+        `status`: the site's log."""
         if allowed and (public is None or supervisor is None):
             raise ValueError("keys need the supervisor's public key and address")
         self.accounts = accounts
@@ -62,6 +65,9 @@ class KeyService:
         self.supervisor = supervisor
         self.traders = traders
         self.inputs = inputs
+        for root in (traders, inputs):  # others write there: plain files only (D175)
+            if root is not None:
+                guard(root, lambda text: status(f"site: {text}"))
         self.disk = disk
         self._changing: set[int] = set()  # traders whose key is being connected or removed now
         self._change_lock = threading.Lock()
@@ -171,7 +177,7 @@ class KeyService:
     def _has_rules(self, user_id: int) -> bool:
         """Rules were set with an earlier key: they stay with the next one (D140)."""
         folder = self.traders / str(user_id) if self.traders is not None else None
-        return folder is not None and (folder / RULES_FILE).is_file()
+        return folder is not None and is_file(folder / RULES_FILE)
 
     def state(self, s: Session) -> dict[str, Any]:
         row = self._row(s.user_id)

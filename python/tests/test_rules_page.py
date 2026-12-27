@@ -16,6 +16,7 @@ from blackbox.alerts import layout
 from blackbox.alerts.editor import form_data, form_schema, page_state, read_page, settings_data
 from blackbox.alerts.engine import TEMPLATES
 from blackbox.alerts.lock import lock_for_day
+from blackbox.alerts.params import SEVERITIES
 from blackbox.alerts.settings import OUTCOME_PARAMS, parse
 
 SCRIPT = resources.files("blackbox").joinpath("web/rules.js").read_text("utf-8")
@@ -59,6 +60,21 @@ def test_every_setting_of_every_rule_is_on_the_page_once():
             assert len(shown) == len(set(shown)), r["name"]
     bands = [f["param"] for f in form_schema()["bands"]["fields"]]
     assert sorted(bands) == sorted(p.name for p in OUTCOME_PARAMS)
+
+
+def test_the_texts_say_what_the_rules_do():
+    """TB-56 and TB-58, D171. That a rest opens no second session on one day is held by
+    `test_a_rest_within_one_day_opens_no_second_session`."""
+    text = {r["name"]: r["text"] for r in lines()}
+    by_level = text["size_vs_base"][1]
+    assert set(by_level) == set(SEVERITIES)
+    for level, words in by_level.items():
+        assert "more than your “Alert above” threshold" in words
+        assert ("without a pause" in words) == (level == "info"), level
+    first = text["session_deadline"][1]["first_fill"]
+    assert "One session a day" in first
+    for words in (first, TEMPLATES["session_deadline"].description):
+        assert "after midnight in New York, at least 4 hours after your last trade closes" in words
 
 
 def test_every_kind_of_daily_limit_has_its_line():

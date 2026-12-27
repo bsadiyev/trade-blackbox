@@ -50,13 +50,14 @@ from ..alerts.engine import PLAN_META
 from ..alerts.live import TICK_SEC, LiveAlerts, read_alert_file, read_alert_rows
 from ..alerts.params import SettingsError
 from ..alerts.settings import Settings
+from ..breaks import holds_pause
 from ..dashboard import report_html
 from ..days import trading_day_start_ms
 from ..files import write_whole
 from ..presses import KINDS, day_close, press_path, read_presses, record_press, start_presses
 from ..rebuild import read_log
+from ..report_days import report_days
 from ..reports import with_days
-from ..session import PAUSE_CODES
 from ..view import day_view
 from .limits import Limited, Limits
 from .store import digest
@@ -86,11 +87,18 @@ MARK = (
 
 
 class DemoError(Exception):
-    def __init__(self, message: str, status: int, retry_after: float | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        status: int,
+        retry_after: float | None = None,
+        recording: bool | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status = status
         self.retry_after = retry_after
+        self.recording = recording  # said with the answer when it is known (D170)
 
 
 @dataclass(frozen=True)
@@ -284,7 +292,7 @@ class Demo:
         alerts = read_alert_file(self.data / f"alerts_{day}.jsonl")
         view = day_view(
             self.day.records[: self.next], day, pc_now_ms=self.vnow, alerts=alerts,
-            presses=self._presses(alerts), process_mode=self.display()["process_mode"],
+            presses=self._presses(alerts), process_mode=self.display()["process_mode"], replay=True,
         )  # fmt: skip
         return {
             **view,
@@ -301,9 +309,7 @@ class Demo:
     def _presses(self, alerts: dict[str, Any] | None) -> list[dict[str, Any]] | None:
         path = press_path(self.data, self.day.day)
         presses = read_presses(path)
-        if presses is None and any(
-            a.get("code") in PAUSE_CODES for a in (alerts or {}).get("feed", [])
-        ):
+        if presses is None and any(holds_pause(a) for a in (alerts or {}).get("feed", [])):
             return start_presses(path)  # as on the PC: "I'm back" needs the file
         return presses
 
@@ -389,6 +395,8 @@ class Demo:
                 "last_exit": None,
             },
             "reports": [self.report_name],
+            # until the replay is over the report is the one of the whole day, not of this replay
+            "report_days": report_days(self.data, [self.report_name]) if ended else {},
             "console": [],
             "site": {
                 "demo": True,

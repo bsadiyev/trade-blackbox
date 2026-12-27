@@ -535,12 +535,25 @@ Fixture `btc_2026-12-19.jsonl.gz`. The fixtures of 2026-12-02 and 2026-12-05 do 
 - The snapshot of an account with `status` `failed` has no `risk_limits`.
 - Equity and the room left are still not on the stream.
 
+## Seen in sandbox — the daily loss floor after midnight, 2026-12-27
+
+One night, one account of $100,000 with 4%, a BTC long held over midnight in New York, the stream open all the time. Times
+are the server's.
+
+- 00:01:31.7: a frame `account`, `event` `updated`, `changes` `["risk_limits"]`, with the new
+  `risk_limits.daily_loss_floor`. Nothing had been traded.
+- The new floor was the equity at midnight with open P&L, less 4% of the starting balance: 95,768.62 + 4,000 = 99,768.62,
+  which is the balance with the position valued at 49,175.05. The last price of the `midnight` line was 49,176.28.
+- 00:00:37.6: `GET /accounts/{id}` still had the floor of the day before (96,000), with `marks_complete` `true`. A read half a
+  minute after midnight is too early for the new floor. The next read, at 00:10:03, had it.
+- After the position was closed the balance was $0.05 below the equity at midnight. The part since midnight of D168 was
+  −$0.58; the $0.53 between them is the difference of the two prices.
+
 ## Open questions
 
-17. `risk_limits` (2026-12-24): does a stream that stays open get the new `daily_loss_floor` after midnight in New York,
-    and is the field there on live? Check on recorded days before anything relies on it. Since 2026-12-26 an account that
-    holds a position is read once after midnight (D168): compare `risk.daily_loss_floor` with the balance and the position
-    at the prices of the `midnight` line.
+17. `risk_limits` (2026-12-24): a stream that stays open gets the new `daily_loss_floor` after midnight in New York, seen
+    once in the sandbox (2026-12-27, above). Open: is the field there on live, does the frame come on an account without a
+    position, and how long after midnight does it come on other days?
 
 1. ~~Sandbox REST path~~ — closed 2026-11-30: `https://sandbox.myfundedperpetuals.com/v1` answers `200`.
 2. ~~Stream fill id vs REST item id~~ — closed 2026-12-03: stream `fill.id` = `fill.order_id` = REST item `id`

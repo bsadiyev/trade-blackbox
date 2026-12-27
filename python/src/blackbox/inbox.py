@@ -36,7 +36,7 @@ from typing import Any
 
 from .accounts import DISPLAY_FILE, read_accounts
 from .days import trading_day
-from .files import write_whole
+from .files import is_file, open_file, write_whole
 from .logfiles import log_file
 from .presses import KINDS as PRESS_KINDS
 from .presses import day_close, press_path, read_presses, record_press
@@ -146,18 +146,28 @@ def pending(inputs_dir: Path) -> list[Path]:
         if box.is_symlink():
             return []
         names = sorted(
-            p.name for p in box.iterdir() if NAME.fullmatch(p.name) and not p.is_symlink()
+            p.name
+            for p in box.iterdir()
+            if NAME.fullmatch(p.name) and not p.is_symlink() and is_file(p)
         )
     except OSError:
         return []
     return [box / n for n in names]
 
 
+def _read(path: Path) -> Any:
+    with open_file(path) as fh:
+        data = fh.read(ITEM_MAX + 1)
+    if len(data) > ITEM_MAX:
+        raise InputError("input too large")
+    return json.loads(data)
+
+
 def waits(inputs_dir: Path, kind: str) -> bool:
     """Whether an input of this kind is still in the queue."""
     for path in pending(inputs_dir):
         try:
-            item = json.loads(path.read_bytes())
+            item = _read(path)
         except (OSError, ValueError):
             continue  # applied just now
         if isinstance(item, dict) and item.get("kind") == kind:
@@ -299,9 +309,7 @@ def drain(
     changed: set[str] = set()
     for path in pending(inputs_dir):
         try:
-            if path.stat().st_size > ITEM_MAX:
-                raise InputError("input too large")
-            item = json.loads(path.read_bytes())
+            item = _read(path)
             changed.add(apply(data_dir, item, today=today, mute=mute))
         except (OSError, ValueError) as exc:  # InputError and JSON errors are ValueErrors
             reason = str(exc) if isinstance(exc, InputError) else type(exc).__name__

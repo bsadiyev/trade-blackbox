@@ -387,16 +387,18 @@ def test_recording_began_after_midnight(tmp_path, stop):
         "entry_price": 100.0, "opened_at": T0 + NIGHT - 5 * M, "fees": 0.1, "realized_pnl": 0.0,
     }  # fmt: skip
     order = stop_order(2, NIGHT - 5 * M, "s1", "sell", 1.0, 90.0)["frame"]["order"]
-    log = RawLog(tmp_path, clock=lambda: T0 + NIGHT + M)
+    now = [T0 + NIGHT + M]
+    log = RawLog(tmp_path, clock=lambda: now[0])
     log.meta("start")
     for frame in (
         hello_rec(NIGHT + M)["frame"],
         {"type": "snapshot", "account_id": "acc_1", "positions": [position],
          "orders": [order] * stop, "seq": 1},
         {"type": "snapshot_end", "seq": 2, "time": T0 + NIGHT + M, "accounts": 1},
-        heartbeat(NIGHT + 5 * M)["frame"],
     ):  # fmt: skip
         log.write_obj("account", frame)
+    now[0] = T0 + NIGHT + 5 * M  # still recording, so the day may be called in order (D170)
+    log.write_obj("account", heartbeat(NIGHT + 5 * M)["frame"])
     log.close()
     signal = seen(tmp_path, T0 + NIGHT + 5 * M, **RULES)["session"]["signal"]
     calm = ("ok", "In order")

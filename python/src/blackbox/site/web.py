@@ -459,6 +459,8 @@ class Site:
 
     def _demo_error(self, exc: DemoError) -> Response:
         body = {"ok": False, "error": exc.message, "message": exc.message}
+        if exc.recording is not None:
+            body["recording"] = exc.recording
         response = self._json(body, exc.status)
         if exc.retry_after:
             response.headers["Retry-After"] = str(int(exc.retry_after))
@@ -658,7 +660,8 @@ class Site:
             elif name == "sounds":
                 data = own.sounds_state()
             elif name == "reports":
-                data = {"reports": own.reports()}
+                names = own.reports()
+                data = {"reports": names, "report_days": own.report_days(names)}
             else:
                 status, data = own.checkout_state(request.query_params.get("day"))
             return self._json(data, status)
@@ -859,9 +862,8 @@ class Site:
         return self._secure(response)
 
     def api_second_enable(self, request, data, s) -> Response:
-        return self._json(
-            {"ok": True, "recovery": self.accounts.totp_enable(s, self._str(data, "code"))}
-        )
+        codes = self.accounts.totp_enable(s, self._str(data, "password"), self._str(data, "code"))
+        return self._json({"ok": True, "recovery": codes})
 
     def api_second_disable(self, request, data, s) -> Response:
         self.accounts.totp_disable(s, self._str(data, "password"), self._str(data, "code"))
@@ -874,7 +876,8 @@ class Site:
         return self._json({"ok": True})
 
     def api_deletion_request(self, request, data, s) -> Response:
-        return self._json({"ok": True, "deletion_ms": self.accounts.request_deletion(s)})
+        asked = self.accounts.request_deletion(s, self._str(data, "password"))
+        return self._json({"ok": True, "deletion_ms": asked})
 
     def api_deletion_cancel(self, request, data, s) -> Response:
         self.accounts.cancel_deletion(s)

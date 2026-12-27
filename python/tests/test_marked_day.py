@@ -235,7 +235,8 @@ def test_the_name_setting():
 
 
 def day_files(folder: Path, records, settings) -> None:
-    records = [arrived(r, 0) for r in records]
+    start = {"recv_ms": T0, "src": "meta", "frame": {"type": "start", "markets": []}}
+    records = [start, *(arrived(r, 0) for r in records)]
     text = "".join(json.dumps(r) + "\n" for r in records)
     (folder / f"events_{DAY}.jsonl").write_text(text, encoding="utf-8")
     live, _ = live_for(folder, settings, clock=Clock(T0 + 400 * S))
@@ -256,6 +257,8 @@ def test_session_screen_on_a_marked_day(tmp_path):
     assert "yesterday your rules were broken 4 times" in s["signal"]["sub"][0]
     assert "second recipient" not in s["signal"]["sub"][1]
     assert s["accounts"][0]["state"] == "Marked day"
+    with (tmp_path / f"events_{DAY}.jsonl").open("a", encoding="utf-8") as log:
+        log.write(json.dumps(arrived(heartbeat(190 * S), 0)) + "\n")  # still recording (D170)
     s = LiveView(tmp_path, clock=lambda: T0 + 200 * S).current()["session"]
     assert s["signal"]["level"] == "ok"  # the trade is closed and the minute is over
 

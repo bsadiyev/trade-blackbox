@@ -79,6 +79,14 @@ WHERE = {
     "dashboard": "screen",
     "telegram": "Telegram",
 }
+RISK_TEXT = (
+    "Your usual risk at the stop. A trade that risks more than your “Alert above” threshold "
+    "gives an alert, and a pause when it closes."
+)
+BREAK_TEXT = "A pause with a countdown. An entry during it is a rule break."
+STREAK_TEXT = (
+    "Losses in a row start a pause; an entry inside it is a rule break. A win ends the streak."
+)
 BY_THE_CLOCK = ("mode", (FIXED_TIME,))
 COUNTED_FROM = (
     Field("mode", "Counted from", choices={FIRST_TRADE: "first trade", FIXED_TIME: "a fixed time"}),
@@ -142,8 +150,9 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                         (
                             "mode",
                             {
-                                FIRST_TRADE: "Counted from the first trade of the day. A new "
-                                "session starts 4 hours after your last trade closes.",
+                                FIRST_TRADE: "One session a day, counted from your first "
+                                "trade. The next one starts after midnight in New York, at least "
+                                "4 hours after your last trade closes.",
                                 FIXED_TIME: "Counted from this time every day.",
                             },
                         ),
@@ -232,8 +241,16 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                             Field("k", "Alert above", "×"),
                             Field("pause_sec", "Pause", seconds=True, zero="no pause"),
                         ),
-                        "Your usual risk at the stop. A trade that risks more gives an alert, and "
-                        "a pause when it closes.",
+                        (
+                            "severity",
+                            {
+                                "info": "Your usual risk at the stop. A trade that risks more than "
+                                "your “Alert above” threshold gives a quiet note, without a pause.",
+                                "pause": RISK_TEXT,
+                                "violation": RISK_TEXT,
+                                "limit": RISK_TEXT,
+                            },
+                        ),
                     ),
                     Line(
                         "stop_within",
@@ -327,7 +344,16 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                             Field("minutes", "Length", "min"),
                             *COUNTED_FROM,
                         ),
-                        "A pause with a countdown. An entry during it is a rule break.",
+                        (
+                            "severity",
+                            {
+                                "info": "A line in the list, without a countdown. An entry during "
+                                "it is a quiet note too.",
+                                "pause": BREAK_TEXT,
+                                "violation": BREAK_TEXT,
+                                "limit": BREAK_TEXT,
+                            },
+                        ),
                     ),
                     Line(
                         "no_plan",
@@ -364,8 +390,17 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                             Field("losses", "Losses in a row"),
                             Field("countdown_sec", "Pause", seconds=True),
                         ),
-                        "Losses in a row start a pause; an entry inside it is a rule break. A win "
-                        "ends the streak.",
+                        (
+                            "severity",
+                            {
+                                "info": "Losses in a row are a line in the list, without a "
+                                "countdown. An entry inside the pause is a quiet note too. A win "
+                                "ends the streak.",
+                                "pause": STREAK_TEXT,
+                                "violation": STREAK_TEXT,
+                                "limit": STREAK_TEXT,
+                            },
+                        ),
                     ),
                     Line(
                         "same_side_chain",

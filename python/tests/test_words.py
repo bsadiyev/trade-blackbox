@@ -58,9 +58,14 @@ def test_the_rules_page_offers_the_levels_by_the_same_names():
         f for r in rules if not r["always"] for f in r["fields"] if f["param"] == "severity"
     ]  # fmt: skip
     assert len(levels) > 15
+    (reminder,) = [
+        f for r in rules if r["name"] == "no_plan" for f in r["fields"] if f["param"] == "severity"
+    ]  # fmt: skip
     for field in levels:
         words = {level: said for level, said, _ in field["choices"]}
-        if field["label"] == "Level":
+        if field is reminder:  # nothing is broken: never red (D169)
+            assert words == {level: LEVEL_WORDS[level] for level in ("info", "pause")}
+        elif field["label"] == "Level":
             assert words == LEVEL_WORDS
         else:  # what the counter does at its limit
             assert words == {**LEVEL_WORDS, "limit": "End the day"}
@@ -83,7 +88,7 @@ def test_no_text_calls_a_rule_break_or_a_level_by_an_old_word():
             assert not re.search(r"violation", said, re.I), said
     schema = form_schema()
     rules = [r for section in schema["sections"] for r in section["rules"]]
-    for said in re.findall(r'"([^"]*)"', json.dumps([[r["title"], r["text"]] for r in rules])):
+    for said in re.findall(r'"([^"]*)"(?!:)', json.dumps([[r["title"], r["text"]] for r in rules])):
         assert not re.search(r"violation", said, re.I), said
 
 

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .breaks import BROKEN_TEXT, breaks
+from .files import is_file, open_text
 from .session import (
     _day_result,
     _group_copies,
@@ -174,7 +175,7 @@ def check(body: Any) -> tuple[dict[str, Any], list[str]]:
 def report_of(data_dir: Path, day: str) -> str | None:
     """The name of the day's report once it is written."""
     name = f"report_{day}.html"
-    return name if (Path(data_dir) / name).is_file() else None
+    return name if is_file(Path(data_dir) / name) else None
 
 
 def checkout_path(data_dir: Path, day: str) -> Path:
@@ -200,7 +201,7 @@ def save(data_dir: Path, day: str, answers: dict[str, Any], recv_ms: int) -> dic
 def read_checkout(path: Path) -> dict[str, Any] | None:
     """The last answers saved for one day, or None. A line that does not check is skipped."""
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open_text(path) as fh:
             lines = fh.readlines()
     except FileNotFoundError:
         return None
