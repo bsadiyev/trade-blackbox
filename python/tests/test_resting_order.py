@@ -4,6 +4,7 @@ orders those are, the one alert about orders placed then, and what the session s
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from test_alerts import long_trade, loss
@@ -26,6 +27,7 @@ from blackbox.telegram import alert_text
 from blackbox.view import day_view
 
 S, M = 1000, 60_000
+FIXTURES = Path(__file__).parent / "fixtures"
 DAY = "2026-12-02"
 OFF = {name: {"enabled": False} for name in ("no_plan", "session_deadline", "state_counter")}
 QUIET = {**OFF, "no_stop": {"enabled": False}, "loss_streak": {"enabled": False}}
@@ -51,6 +53,12 @@ def limit(
     }  # fmt: skip
     frame = {"seq": 0, "account_id": "acc_1", "event": event, "order": o, "time": T0 + t}
     return rec("account", {**frame, "type": "order"})
+
+
+def entry_stop(t, oid, side="buy", price=101.0, size=1.0, **more) -> dict:
+    """The same for a stop order that opens a position."""
+    more = {"type": "stop_market", "trigger_price": price, "limit_price": None, **more}
+    return limit(t, oid, side, size=size, **more)
 
 
 def cancel(t, oid, placed=0, **more) -> dict:
@@ -133,9 +141,54 @@ def test_orders_that_only_protect_or_close_are_no_entries():
     assert can_open(built(open_long(), bound, stop_order(3, S, "s", "sell", 2.0, 95.0))) == []
 
 
-def test_an_entry_order_with_a_trigger_was_never_recorded_and_is_left_out():
+def test_a_stop_with_a_limit_price_was_never_recorded_and_is_left_out():
     unknown = limit(S, "a", type="stop_limit", trigger_price=101.0)
     assert can_open(built(unknown)) == []
+
+
+def test_an_entry_stop_is_an_entry_and_one_that_protects_is_not():
+    (r,) = can_open(built(entry_stop(S, "a")))
+    assert (r.side, r.kind, r.price, r.trade) == ("buy", "stop", 101.0, None)
+    b = built(open_long(), entry_stop(S, "a"), entry_stop(S, "s", "sell", 95.0, reduce_only=True))
+    (r,) = can_open(b)
+    assert r.order_id == "a" and r.trade is b.open["acc_1", "p|X"]  # an add
+
+
+def test_a_target_and_a_stop_of_the_whole_position_only_close_it():
+    target, stop = limit(S, "t", "sell", 110.0, 2.0), entry_stop(S, "s", "sell", 95.0, 2.0)
+    assert can_open(built(open_long(), target, stop)) == []
+    closed = fill(9, 2 * S, "t", "sell", 2.0, 110.0, "flat", 0.0)
+    done = limit(2 * S, "t", "sell", 110.0, 2.0, event="filled", status="filled")
+    (r,) = can_open(built(open_long(), target, stop, done, closed))
+    assert (r.order_id, r.trade) == ("s", None)  # the stop that is left would be an entry
+
+
+@pytest.mark.parametrize("side, position, far", [("sell", "long", 90.0), ("buy", "short", 110.0)])
+def test_of_two_stops_against_a_position_the_nearer_one_closes(side, position, far):
+    opened = fill(1, 0, "e", "buy" if side == "sell" else "sell", 2.0, 100.0, position, 2.0)
+    b = built(
+        opened, entry_stop(S, "far", side, far, 1.5),
+        entry_stop(S, "near", side, (far + 100) / 2, 1.5),
+    )  # fmt: skip
+    assert [r.order_id for r in can_open(b)] == ["far"]
+
+
+def test_the_recorded_entry_orders():
+    """A limit order that is moved and outlives a restart, then an entry stop that is moved."""
+    b, seen = _Builder(), []
+    for r in read_log(FIXTURES / "entry_orders_2026-12-27.jsonl.gz"):
+        b.feed(r)
+        if r["src"] != "account" or r["frame"]["type"] not in ("order", "snapshot_end"):
+            continue
+        b.flush()
+        seen.append([row.text for row in rows_of(can_open(b))])
+    first, moved = "BTC buy limit at 50 034.60", "BTC buy limit at 49 990.53"
+    assert seen == [
+        [], [first], [moved], [moved],  # the third change is its stop only
+        [moved],  # the snapshot after the restart
+        [moved, "BTC buy stop at 50 416.50"], [moved, "BTC buy stop at 50 380.84"],
+        [moved], [],
+    ]  # fmt: skip
 
 
 def test_an_order_against_the_position_closes_it():
@@ -202,7 +255,19 @@ def test_copies_are_one_order_and_a_ladder_is_one_row():
     assert row.text == "2 X buy limits at 99.00"
 
 
+def test_limits_and_stops_are_rows_of_their_own():
+    ladder = [entry_stop(S * n, f"o{n}", price=100.0 + n) for n in (1, 2)]
+    rows = rows_of(can_open(built(limit(0, "a"), *ladder)))
+    assert [r.text for r in rows] == ["X buy limit at 99.00", "2 X buy stops, 101.00 to 102.00"]
+
+
 # --------------------------------------------------------------------------- the alert
+
+
+def test_an_entry_stop_placed_after_the_day_ended_is_one_reminder(tmp_path):
+    (a,) = told(tmp_path, [heartbeat(0), entry_stop(20 * S, "a"), heartbeat(M)], close=10 * S)
+    assert a["message"] == "Placed after you ended the day: X buy stop at 101.00"
+    assert alert_label(a) == "Reminder · an order can still fill" and not is_break(a)
 
 
 def test_an_order_placed_after_the_day_ended_is_one_reminder(tmp_path):

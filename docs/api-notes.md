@@ -610,8 +610,15 @@ are the server's.
     Trader Lockout".
 17. Entry orders that wait (2026-12-27). Seen on the sandbox: a limit entry order comes as `order/created` with `type` `limit`,
     `limit_price`, `reduce_only` false, `trigger_price` null, `requested_at` and `status` `resting`; one that filled at once
-    had `pending`. A cancel is `order/canceled`. Not yet seen: an entry order with a trigger price, one that waits in a
-    `snapshot`, and what moving one in the terminal sends (`edited`, or `canceled` and a new `created`).
+    had `pending`. A cancel is `order/canceled`. Answered 2026-12-28 (sandbox, fixture `entry_orders_2026-12-27.jsonl.gz`):
+    - Moving a waiting order in the terminal is `order/edited`: the same `id` and `requested_at`, a new `limit_price`.
+    - A stop set again on a waiting order changes only its `attached_stop_loss_price`, also as `edited`. There is no order
+      for the stop before the entry fills. The terminal does not offer another size for a waiting order.
+    - A waiting order is in the `snapshot` after a restart, with the same fields.
+    - An entry stop has `type` `stop_market`, `reduce_only` false, `status` `resting`, its price in `trigger_price` and no
+      `limit_price`; `attached_*` as with a limit order. A stop that protects a position has `reduce_only` true.
+    - `cancel_reason` of an order canceled by hand is `user`.
+    - Not yet seen: an entry stop that triggers and fills, and a stop with a limit price.
 14. Size units (2026-12-11): fills and positions carry `size` in the asset and `notional` in USD; markets list
     `size_step`, `size_decimals`, `min_size`, `min_notional` and `contract_size`. Not yet seen: the values of
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint

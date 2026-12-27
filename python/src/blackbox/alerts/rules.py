@@ -1265,8 +1265,8 @@ class RestingOrder(Rule):
     default_severity = "pause"
     title = "Order placed when no entry is allowed"
     description = (
-        "A limit order that can open or enlarge a position, placed after the day was over or "
-        "during a pause, and still there 5 seconds later. Orders placed together are one alert, "
+        "A limit or stop order that can open or enlarge a position, placed after the day was over "
+        "or during a pause, and still there 5 seconds later. Orders placed together are one alert, "
         "and the next one comes 5 minutes later at the earliest. Never a rule break: only an entry "
         "is. Always on."
     )
