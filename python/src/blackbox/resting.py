@@ -2,8 +2,8 @@
 
 One question, asked by the session screen and by the live alerts: which working orders would be an
 entry or an add if they filled now. The order itself breaks no rule; what it would be is judged as
-its fill would be. Only limit orders: an entry order with a trigger was never recorded, and nothing
-is read from fields nobody has seen (docs/api-notes.md).
+its fill would be. Limit and stop orders (D191) as they were recorded: a stop with a limit price was
+never seen, and nothing is read from fields nobody has seen (docs/api-notes.md).
 """
 
 from __future__ import annotations
@@ -28,6 +28,8 @@ WHEN = {
 }
 LIMIT_STATES = {"session_deadline": "session", "state_limit": "alerts"}  # by code; else "limit"
 PASSING = ("session", "pause", "break")  # these can end today: "now"
+# the kinds of entry orders, by `type`: the word for one, and the field with its price
+KINDS = {"limit": ("limit", "limit_price"), "stop_market": ("stop", "trigger_price")}
 
 
 @dataclass(frozen=True)
@@ -36,25 +38,37 @@ class Resting:
     order_id: str
     symbol: str
     side: str  # "buy" or "sell"
-    price: float
+    kind: str  # "limit" or "stop"
+    price: float  # of a stop: where it triggers
     placed: float | None  # server time, ms
     trade: Trade | None  # the position it would enlarge; None: an entry
 
 
+def _price(o: dict) -> float | None:
+    kind = KINDS.get(str(o.get("type")))
+    return None if kind is None else _num(o.get(kind[1]))
+
+
 def is_entry_order(o: dict) -> bool:
-    """A limit order that is not bound to a position, whatever its status."""
+    """A limit or a stop order that is not bound to a position, whatever its status."""
     return (
-        o.get("type") == "limit"
-        and o.get("reduce_only") is False
-        and o.get("side") in ("buy", "sell")
-        and _num(o.get("limit_price")) is not None
+        o.get("reduce_only") is False and o.get("side") in ("buy", "sell") and _price(o) is not None
     )
+
+
+def _nearest(o: dict) -> float:
+    """Sorts orders of one side and kind by which fills first: a buy limit waits below the market,
+    so the highest does; a buy stop waits above it, so the lowest does; a sell is the other way."""
+    falling = (o["side"] == "buy") == (o["type"] == "limit")
+    return -_price(o) if falling else _price(o)
 
 
 def can_open(builder: _Builder) -> list[Resting]:
     """The working orders whose fill would be an entry or an add, the oldest first. Orders against a
     position close it first, the ones nearest to the market before the others: only from the one on
-    that would turn it around are they entries."""
+    that would turn it around are they entries. Limits and stops are counted apart: they wait on the
+    two sides of the market, as a target and a stop do, and once one of them has closed the position
+    the other is an entry by itself (D191)."""
     out = []
     for key, orders in builder.orders.items():
         trade = builder.open.get(key)
@@ -63,25 +77,21 @@ def can_open(builder: _Builder) -> list[Resting]:
             o for o in orders.values()
             if is_entry_order(o) and o.get("status") not in CLOSED_STATUSES
         ]  # fmt: skip
-        # a buy fills from the highest price down, a sell from the lowest up
-        working.sort(
-            key=lambda o: (o["side"], _num(o["limit_price"]) * (-1 if o["side"] == "buy" else 1))
-        )
-        against = 0.0
+        working.sort(key=_nearest)
+        against: Counter[str] = Counter()  # by kind
         for o in working:
             adds = trade is not None and (o["side"] == "buy") == (trade.direction > 0)
             if trade is not None and not adds:
-                against += max(
-                    0.0, (_num(o.get("size")) or 0.0) - (_num(o.get("filled_size")) or 0)
-                )
-                if against <= trade.size + EPS:
+                left = (_num(o.get("size")) or 0.0) - (_num(o.get("filled_size")) or 0.0)
+                against[o["type"]] += max(0.0, left)
+                if against[o["type"]] <= trade.size + EPS:
                     continue  # it closes a part of the position, or all of it
             if adds and not trade.entry_known:
                 continue  # no rule judges a position whose entry nobody recorded
             out.append(
                 Resting(
                     key[0], o["id"], str(o.get("symbol") or key[1]), o["side"],
-                    float(_num(o["limit_price"])), _num(o.get("requested_at")),
+                    KINDS[o["type"]][0], float(_price(o)), _num(o.get("requested_at")),
                     trade if adds else None,
                 )
             )  # fmt: skip
@@ -106,24 +116,24 @@ class Row:
 
 
 def rows_of(orders: Iterable[Resting]) -> list[Row]:
-    """One row for a market and a side. An order copied to other accounts at the same price is one
-    order; at another price it is its own."""
-    groups: dict[tuple[str, str], list[Resting]] = {}
+    """One row for a market, a side and a kind. An order copied to other accounts at the same price
+    is one order; at another price it is its own."""
+    groups: dict[tuple[str, str, str], list[Resting]] = {}
     for r in orders:
-        groups.setdefault((r.symbol, r.side), []).append(r)
+        groups.setdefault((r.symbol, r.side, r.kind), []).append(r)
     rows = []
-    for (symbol, side), group in groups.items():
+    for (symbol, side, kind), group in groups.items():
         most: Counter[float] = Counter()
         for account in {r.account_id for r in group}:
             most |= Counter(r.price for r in group if r.account_id == account)
         count, low, high = most.total(), min(most), max(most)
         at = price_text(low)
         if count == 1:
-            text = f"{symbol} {side} limit at {at}"
+            text = f"{symbol} {side} {kind} at {at}"
         elif low == high:
-            text = f"{count} {symbol} {side} limits at {at}"
+            text = f"{count} {symbol} {side} {kind}s at {at}"
         else:
-            text = f"{count} {symbol} {side} limits, {at} to {price_text(high)}"
+            text = f"{count} {symbol} {side} {kind}s, {at} to {price_text(high)}"
         rows.append(Row(text, symbol, count, tuple(dict.fromkeys(r.account_id for r in group))))
     return rows
 

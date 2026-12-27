@@ -361,9 +361,9 @@ SECTIONS: tuple[tuple[str, str, str, tuple[tuple[str, tuple[Line, ...]], ...]], 
                     ),
                     Line(
                         "resting_order",
-                        text="A limit order placed after the day is over or during a pause can "
-                        "still open a trade. One alert for the orders placed together. Not counted "
-                        "as a rule break.",
+                        text="A limit or stop order placed after the day is over or during a "
+                        "pause can still open a trade. One alert for the orders placed together. "
+                        "Not counted as a rule break.",
                         level=False,
                     ),
                     Line(

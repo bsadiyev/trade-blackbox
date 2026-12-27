@@ -269,11 +269,11 @@ If your session ran past midnight, the screen says **Session over** until 4 hour
    reported as well.
 
    An entry order that is still working can fill after that. The question before the second press names such limit
-   orders, and the ended day stays amber, "1 order waiting", until they are filled or canceled. Cancel them in the
+   and stop orders, and the ended day stays amber, "1 order waiting", until they are filled or canceled. Cancel them in the
    terminal: Trade Blackbox only reads. The same line stands on the screen after a daily limit and during a pause. Place
    one then, and you get one "Reminder" with a sound and a message in Telegram. The order is no rule break, an entry is.
-   Orders that only close a position are not named. Entry orders with a trigger price are not recognized yet: check those
-   in the terminal.
+   Orders that only close a position are not named. A stop order with a limit price of its own (stop-limit) is not
+   recognized: check those in the terminal.
 2. In the program, press **Stop** on **Session**. The day is rebuilt, its report appears on **Reports**, and the day
    summary goes to Telegram if it is set up. On the website there is nothing to stop: the report is ready a few minutes
    after midnight in New York, and until then **Reports** says that it is being prepared.

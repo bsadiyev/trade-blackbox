@@ -97,8 +97,8 @@ timezone = "local"
 [rules.firm_limit]      # a note about the firm's daily loss limit when a position is held over midnight in
                         # New York. Always on, never a rule break: nothing can be set here
 
-[rules.resting_order]   # a limit order placed after the day is over or during a pause, still there 5 s later: a reminder,
-                        # never a rule break. Always on: nothing can be set here
+[rules.resting_order]   # a limit or stop order for an entry, placed after the day is over or during a pause, still
+                        # there 5 s later: a reminder, never a rule break. Always on: nothing can be set here
 
 [rules.day_closed]      # an entry, or an add to a position, after "End the day" on the session screen.
                         # Always on and always red: nothing can be set here

@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — A stop order that can still open a trade is named too
+- An entry stop is named wherever a waiting limit order is (D191): "BTC buy stop at 50 380.84 can still fill." It stands in
+  "End the day now?", on an ended day, during a pause and in the Telegram message, and one placed then is a "Reminder". It is
+  no rule break. Until now only limit orders were named.
+- With a position open, limit and stop orders against it are counted apart: a target and a stop, each for the whole
+  position, close it and are not named. If one of them fills and the other stays, that one is named.
+- A stop order with a limit price of its own is still not recognized.
+
 ## [0.4.23] — 2026-12-27
 
 ### 2026-12-27 — New pictures, and the guides for 0.4.23
