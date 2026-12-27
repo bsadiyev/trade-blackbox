@@ -651,7 +651,7 @@ def test_base_risk_comes_from_size_vs_base_only_when_set():
     "times, span",
     [
         (("37 s", "1 min 30 s", "4 min 6 s"), "37 s to 4 min 6 s"),
-        (("37 s", "90 s", "246 s"), "37–246 s"),  # a day recorded before D181 stays as it was
+        (("37 s", "90 s", "246 s"), "37–246 s"),  # a day recorded before D182 stays as it was
         (("2 min", "2 min", "2 min"), "2 min"),
     ],
 )

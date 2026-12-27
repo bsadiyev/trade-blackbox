@@ -177,7 +177,7 @@ def _ends(time: str) -> list[int]:
 
 def one_time(times: list[str]) -> str:
     """Times as one, from the shortest to the longest: "1 min 24–27 s", "58 s to 1 min 2 s". The
-    alerts of an older day have them in seconds only (D181), and there it stays "84–87 s"."""
+    alerts of an older day have them in seconds only (D182), and there it stays "84–87 s"."""
     if len(set(times)) == 1:
         return times[0]
     ends = [sec for time in times for sec in _ends(time)]

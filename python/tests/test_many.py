@@ -144,7 +144,7 @@ def test_messages_that_differ_in_their_seconds_are_one():
         (("59 min 58 s", "1 h 0 min"), "59 min 58 s to 1 h 0 min"),
         (("1 h 5 min", "1 h 5 min"), "1 h 5 min"),
         (("41 s", "43 s"), "41–43 s"),
-        (("119 s", "121 s"), "119–121 s"),  # a day recorded before D181
+        (("119 s", "121 s"), "119–121 s"),  # a day recorded before D182
     ],
 )
 def test_copies_apart_in_minutes_and_seconds_are_one(times, one):

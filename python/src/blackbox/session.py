@@ -185,7 +185,7 @@ def say(text: str | None) -> str:
 def fold_adds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One trade's alerts with its "Size raised" alerts as one: "10 adds: 22.4 → 33 (×1.5),
     37 s to 4 min 6 s after entry". The times are those the alerts say, so a day recorded before
-    D181 keeps its seconds. The alert file keeps each one; only the trade's tags are folded."""
+    D182 keeps its seconds. The alert file keeps each one; only the trade's tags are folded."""
     adds = [a for a in rows if a.get("code") == "size_increase"]
     if len(adds) < 2:
         return rows
