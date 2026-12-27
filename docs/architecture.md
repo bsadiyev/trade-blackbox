@@ -361,9 +361,12 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   back before it replaces the file; a hand-edited file is kept as `.bak`), `lock_preview` (`apply_lock` against
   the day's last `alert_settings` record, reading only those lines of the log), `page_state` (the saved rules, those in
   force today and what waits) and `read_page` (the posted draft with its edits in words, each now or from tomorrow).
-- `alerts/first.py` (D140): the four numbers, the three questions and the rules everybody starts with, and
-  `first_rules.json` with the answers. `due` says whether the page offers them. The page makes ordinary settings of them;
-  no rule and no alert knows about the answers.
+- `alerts/first.py` (D140, D187): the first step of a new trader, with the two cards, the four numbers and the ticks; the
+  three questions of "Quick setup"; `first_rules.json` with the answers. The page makes ordinary settings of them; no rule
+  and no alert knows about the answers. `prepare` runs before the first recording in a folder nobody has used: it writes
+  the mark that the question waits (`offered_ms`), then a rules file with every rule off. `due` says whether the question
+  still waits. The day plan comes first only when a rule has a number for it or its reminder is on (`plan.asked`), unless
+  the trader has set that switch.
 - `web/rules.js` (D139): draws the page from that description, the same for the website, the demo and the program. It keeps
   the draft and works out nothing of the lock: after an edit it posts the draft to `/api/rules/preview` and shows the answer.
 - The Guide (`web/app.html`, D141) is one page for the three places. Its texts are in the page: a class says for which

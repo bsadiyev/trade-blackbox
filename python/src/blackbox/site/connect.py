@@ -16,6 +16,7 @@ from typing import Any
 
 from nacl.public import PublicKey
 
+from ..alerts import first
 from ..files import guard, is_file
 from ..inbox import RULES_FILE
 from .accounts import BLOCKED, AccountError, Accounts, Session
@@ -175,9 +176,9 @@ class KeyService:
         return {"state": str(worker.get("state")), "since_ms": worker.get("since_ms")}
 
     def _has_rules(self, user_id: int) -> bool:
-        """Rules were set with an earlier key: they stay with the next one (D140)."""
+        """Rules were chosen with an earlier key: they stay with the next one (D140)."""
         folder = self.traders / str(user_id) if self.traders is not None else None
-        return folder is not None and is_file(folder / RULES_FILE)
+        return folder is not None and is_file(folder / RULES_FILE) and not first.offered(folder)
 
     def state(self, s: Session) -> dict[str, Any]:
         row = self._row(s.user_id)

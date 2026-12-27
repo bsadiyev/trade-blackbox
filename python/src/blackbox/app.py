@@ -138,7 +138,8 @@ class Recorder:
             settings = self.store.settings()
             environ = self.store.environ()
             with contextlib.suppress(OSError):  # unknown to `record`, it reports no missing plan
-                set_display(settings.data_path(), "day_plan", settings.day_plan)
+                # by the rules (None): with no reminder of a plan on, nobody asks for it
+                set_display(settings.data_path(), "day_plan", settings.day_plan is not False)
             self.stop_event = threading.Event()
             self.markets = list(settings.markets)
             self.since_ms = int(time.time() * 1000)
@@ -400,7 +401,7 @@ class App:
                 "tg_name": s.tg_name,
                 "process_mode": s.process_mode,
                 "hide_accounts": accounts_hidden(s.data_path()),
-                "day_plan": s.day_plan,
+                "day_plan": self._day_plan(),
             },
             "key": {"saved": bool(key), "masked": mask_key(key) if key else "", "error": key_error},
             "telegram": {
@@ -532,13 +533,13 @@ class App:
         """Copy `alerts.toml` from beside the `.env` when the app has none yet. An existing app file
         is never overwritten; a file that does not load is not copied. The settings lock applies
         to the copied rules as to any change (D38)."""
-        from .alerts import DEFAULT_FILE, SettingsError, load
+        from .alerts import DEFAULT_FILE, SettingsError, first, load
 
         source = folder / DEFAULT_FILE
         if not source.is_file():
             return ""
         target = self.store.alerts_path
-        if target.exists():
+        if target.exists() and not first.offered(target.parent):
             return f"alert rules: kept the app's own {target.name}, {source} not copied"
         try:
             load(source)
@@ -546,14 +547,15 @@ class App:
             return f"alert rules not copied: {source}: {exc}"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())
+        first.save(target.parent, {}, int(time.time() * 1000))  # these are the trader's rules
         return f"alert rules copied from {source}"
 
     # ---- sounds (D134): saved at once, a recording that runs reads the file again
 
     def sounds_state(self) -> dict[str, Any]:
-        from .alerts.editor import current, silent_sounds, sound_data
+        from .alerts.editor import silent_sounds, sound_data
 
-        settings, error = current(self.store.alerts_path)
+        settings, error = self._saved_rules()
         return {
             "values": sound_data(settings, files=True),
             **({} if error else silent_sounds(settings, self._rules_day()[2])),
@@ -564,12 +566,13 @@ class App:
     def sounds_save(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from datetime import date
 
-        from .alerts.editor import current, sound_data, with_sound, write
+        from .alerts.editor import sound_data, with_sound, write
         from .alerts.params import SettingsError
 
         path = self.store.alerts_path
         with self.settings_lock:
-            existing, error = current(path)
+            self._offer()
+            existing, error = self._saved_rules()
             if error is not None:  # saving would replace a file the trader has to put right
                 return 409, {"ok": False, "message": error}
             try:
@@ -628,7 +631,51 @@ class App:
         if view["rules"]["on"]:
             saved, traded = current(self.store.alerts_path)[0], self._traded(view)
             view["settings"]["mode"] = session_sign(view, saved, traded, site=False)
-        return {**view, "plan_page": True}
+        return {**view, "plan_page": True, "choose": self.choose()}
+
+    # ---- the first step (D187)
+
+    def _saved_rules(self):
+        """The saved rules and the file's error; no rule is on in a home nobody has used yet."""
+        from .alerts import first
+
+        return first.current(self.store.alerts_path, self.store.settings().data_path())
+
+    def _offer(self) -> None:
+        """Before the first start or the first saving in a new home: no rule until the answer."""
+        from .alerts import first
+
+        first.prepare(
+            self.store.alerts_path.parent,
+            int(time.time() * 1000),
+            self.store.settings().data_path(),
+        )
+
+    def choose(self) -> bool:
+        """Whether the first question waits for its answer."""
+        from .alerts import first
+
+        settings, error = self._saved_rules()
+        logs = self.store.settings().data_path()
+        return error is None and first.due(self.store.alerts_path.parent, settings, logs)
+
+    def _day_plan(self) -> bool:
+        """The day plan before the first start: the trader's switch, else by the rules."""
+        from .alerts.plan import asked
+
+        on = self.store.settings().day_plan
+        return on if on is not None else asked(self._saved_rules()[0].rules)
+
+    def _plan_comes_first(self, day) -> bool:
+        """Not on the day of the first rules, whose numbers were just given, unless the trader
+        turned the switch on."""
+        from .alerts import first
+
+        if self.store.settings().day_plan is None and first.chosen_on(
+            self.store.alerts_path.parent, day
+        ):
+            return False
+        return self._day_plan()
 
     def _traded(self, view: dict[str, Any]) -> bool:
         from .alerts.lock import traded
@@ -636,14 +683,15 @@ class App:
         return bool(view["trades"]) or traded(self._rules_day()[2])
 
     def rules_state(self) -> dict[str, Any]:
-        from .alerts.editor import current, form_data, page_state
+        from .alerts.editor import form_data, page_state
         from .alerts.settings import parse
 
         path = self.store.alerts_path
-        settings, error = current(path)
+        settings, error = self._saved_rules()
         day, next_day, log = self._rules_day()
+        logs = self.store.settings().data_path()
         return {
-            **page_state(settings, error, log, path.parent, day=self._today_so_far(day)),
+            **page_state(settings, error, log, path.parent, day=self._today_so_far(day), logs=logs),
             "defaults": form_data(parse({}, "defaults")),
             "file": str(path),
             "exists": path.is_file(),
@@ -657,21 +705,25 @@ class App:
 
     def rules_mode(self) -> dict[str, Any]:
         """The mode in force, as the plan page and the guide show it."""
-        from .alerts.editor import current, mode_now
+        from .alerts.editor import mode_now
 
-        return mode_now(current(self.store.alerts_path)[0], self._rules_day()[2])
+        return mode_now(self._saved_rules()[0], self._rules_day()[2])
 
     def rules_action(self, save: bool, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         from datetime import date
 
         from .alerts import first
-        from .alerts.editor import current, read_page, write
+        from .alerts.editor import read_page, write
         from .alerts.params import SettingsError
 
         path = self.store.alerts_path
+        choice = body.get("first") is True  # the first question, answered once (D187)
+        if save and choice and not self.choose():
+            return 409, {"ok": False, "chosen": True, "message": first.CHOSEN}
         day, next_day, log = self._rules_day()
         try:
-            new, preview = read_page(body, current(path)[0], log, day=self._today_so_far(day))
+            saved = self._saved_rules()[0]
+            new, preview = read_page(body, saved, log, day=self._today_so_far(day))
             answers = first.check(body["answers"]) if "answers" in body else None
         except SettingsError as exc:
             return 400, {"ok": False, "message": str(exc)}
@@ -685,10 +737,12 @@ class App:
             return 200, answer
         try:
             with self.settings_lock:
-                new.sound = current(path)[0].sound  # the card "Sounds" may have saved meanwhile
+                self._offer()
+                # the card "Sounds" may have saved meanwhile
+                new.sound = self._saved_rules()[0].sound
                 backup = write(new, path, date.today().isoformat())
-                if answers is not None:
-                    first.save(path.parent, answers, int(time.time() * 1000))
+                if answers is not None or first.offered(path.parent):
+                    first.save(path.parent, answers or {}, int(time.time() * 1000))
         except (SettingsError, OSError) as exc:
             return 500, {"ok": False, "message": f"not saved: {exc}"}
         answer["message"] = preview["saved"]
@@ -696,12 +750,21 @@ class App:
             answer["message"] += f" The previous file was kept as {backup}."
         return 200, answer
 
-    def rules_own(self) -> tuple[int, dict[str, Any]]:
-        """ "I'll set them myself": the first rules are not offered again (D140)."""
-        from .alerts import first
+    def rules_none(self) -> tuple[int, dict[str, Any]]:
+        """ "Just record": the first question answered with no rule (D187)."""
+        from datetime import date
 
+        from .alerts import first
+        from .alerts.editor import write
+
+        path = self.store.alerts_path
         try:
-            first.save(self.store.alerts_path.parent, {}, int(time.time() * 1000))
+            with self.settings_lock:
+                if not self.choose():
+                    return 409, {"ok": False, "chosen": True, "message": first.CHOSEN}
+                self._offer()
+                write(first.none(self._saved_rules()[0]), path, date.today().isoformat())
+                first.save(path.parent, {}, int(time.time() * 1000))
         except OSError as exc:
             return 500, {"ok": False, "message": f"not saved: {exc}"}
         return 200, {"ok": True, "message": ""}
@@ -711,10 +774,10 @@ class App:
     def _plan_ceiling(self):
         """The settings in force today: the file under the settings lock, as `record` starts with
         them. The day plan may only match the rules or be stricter."""
-        from .alerts.editor import current, lock_records
+        from .alerts.editor import lock_records
         from .alerts.lock import in_force, last_lock
 
-        settings, error = current(self.store.alerts_path)
+        settings, error = self._saved_rules()
         _, _, log = self._rules_day()
         settings, _, _ = in_force(settings, last_lock(lock_records(log)), log)
         return [s for s in settings.rules if s.settings["enabled"]], settings.locked, error
@@ -751,7 +814,7 @@ class App:
                 ceiling, locked, day, path, last_plan(data, day), first_ms, close, day_now
             ),
             "mode": self.rules_mode(),
-            "enabled": self.store.settings().day_plan,
+            "enabled": self._plan_comes_first(day),
             "last_note": last_note(data, day),  # from the last check-out (stage 10c)
             "marked": self._marked(ceiling, data, day, self.store.settings().env),
             "error": error,
@@ -889,12 +952,12 @@ class App:
         if route == "/api/record/start":
             if self._refused_start():
                 return 409, {"ok": False, "key_refused": True, "message": NOT_STARTED}
-            plan_first = self.store.settings().day_plan and not self.store.problems()
-            if plan_first and self.recorder.state == "idle":
+            if self.recorder.state == "idle" and not self.store.problems():
+                self._offer()
                 day, plan, _ = self._plan_now()
                 # the first start of a trading day asks for the day plan (stage 10b, D55); a day
                 # that was ended without one has none to make
-                if not plan and self._plan_close(day) is None:
+                if self._plan_comes_first(day) and not plan and self._plan_close(day) is None:
                     message = "Set the day plan first."
                     return 409, {"ok": False, "need_plan": True, "message": message}
             reason = self.recorder.start()
@@ -913,8 +976,8 @@ class App:
             return (200 if ok else 400), {"ok": ok, "message": msg}
         if route in ("/api/rules/preview", "/api/rules/save"):
             return self.rules_action(route.endswith("save"), body)
-        if route == "/api/rules/own":
-            return self.rules_own()
+        if route == "/api/rules/none":
+            return self.rules_none()
         if route == "/api/display":
             # screen settings, not rules: no settings lock, no need to stop recording (D53, D55)
             names = {

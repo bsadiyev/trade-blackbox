@@ -46,6 +46,7 @@
 <div class="row"><wa-button id="keyDrop" appearance="outlined" pill>Disconnect the key</wa-button><wa-button id="keyDropSure" variant="danger" pill hidden>Yes, disconnect it</wa-button><wa-button id="keyDropNo" appearance="plain" pill hidden>Cancel</wa-button></div>
 </div>
 <div id="keyForm" hidden class="col">
+<p id="keyFirst" hidden>At the firm, open <b>API Key Settings</b>, create a key with the access level <b>Read Only</b> and paste it below. Recording then starts by itself, and no rule is on until you choose.</p>
 <p class="msg" id="keyWait" hidden></p>
 <p id="keyRules" hidden>With another key your rules and their mode stay as they are. If the new account is a different size, check the numbers in Rules, under Quick setup.</p>
 <div class="notice" id="notice" data-notice="__NOTICE_VERSION__">
@@ -69,6 +70,7 @@
 <div><wa-button id="keyGo" variant="neutral" appearance="accent" pill disabled>Connect the key</wa-button></div>
 </div>
 </section>
+<p class="hint" id="demoLine" hidden>No key at hand? <a class="go" href="/demo/dashboard/">Watch the demo session</a>: a recorded sandbox day on the same screens.</p>
 </div>
 
 <div class="set-pane" id="paneSounds" hidden>

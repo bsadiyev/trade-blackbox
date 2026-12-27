@@ -13,6 +13,7 @@ import pytest
 import blackbox
 from blackbox.alerts import parse
 from blackbox.alerts.editor import form_data, page_state
+from blackbox.alerts.first import none as no_rules
 from blackbox.breaks import works
 
 WEB = Path(blackbox.__file__).parent / "web"
@@ -151,8 +152,8 @@ NO_SESSION = piece("session.html", "const toStart", "// ---- casing: REC") + pie
 
 
 def test_the_advice_names_the_button_the_plan_page_has():
-    """TB-55, D166: after an entry without a plan that button is "Save the plan", and with the
-    session on or the day ended there is none."""
+    """TB-55, D166, D187: while no session was started that button is "Start session", also after
+    an entry without a plan; with the session on or the day ended there is none."""
     test = """
     const day = {on: false, closed: false, planned: false, entered: false, markets: []};
     const p = (x) => ({...day, ...x});
@@ -161,17 +162,46 @@ def test_the_advice_names_the_button_the_plan_page_has():
     return [...off.map((x) => [noSession(x), lateAdvice(x)]), ...none.map((x) => [lateAdvice(x)])];
     """
     rows = ran(NO_SESSION + test)
-    for texts, there, other in (
-        (rows[0], "Start session", "Save the plan"),
-        (rows[1], "Save the plan", "Start session"),
-        (rows[2], "Start session", "Save the plan"),
-    ):
-        assert all(f">{there}</a>" in x and other not in x for x in texts)
+    for texts in rows[:3]:
+        assert all(">Start session</a>" in x and "Save the plan" not in x for x in texts)
         assert "No session started" in texts[0]
+    assert "Start session</a> turns the prices of your markets on." in rows[1][0]
     assert [x for (x,) in rows[3:]] == [
         " The session is on now: the prices of its markets are recorded.",
         *[""] * 3,
     ]
+
+
+PLAN_BAR = """
+const esc = (x) => x, LIMIT = "", failed = "", at = "numbers", busy = false, sure = "";
+const symbol = (m) => m, some = (n) => `${n} numbers`, wrongRow = () => null, demo = () => false;
+let site = true, draft = {markets: []}, plan = null, rows = [];
+const own = () => site, program = () => !site, closed = () => false, locked = () => true;
+const planned = () => plan.saved_ms != null, entered = () => plan.entered, none = () => false;
+const live = () => plan.recording || (own() && entered() && !planned());
+const numbers = () => rows, short = () => own() && !rows.length, whose = () => "your rules";
+const changes = () => 0, count = () => 0, ending = () => [], endKey = () => "";
+const bar = (more) => { plan = {saved_ms: null, entered: false, recording: false, ...more};
+  return barText(); };
+const pressed = (html) => [...html.matchAll(/data-do="(\\w+)"[^>]*>([^<]+)/g)].map((m) => m[2]);
+""" + piece("plan.html", "const starts =", "// ---- drawing. While the trader types")
+
+
+def test_the_plan_page_has_one_name_for_the_start_of_the_session():
+    """D187: "Start session" starts it, before the first entry and after one without a plan."""
+    test = """
+    rows = [1];
+    const site1 = [bar({}), bar({entered: true}), bar({entered: true, recording: true})];
+    rows = []; const empty = [bar({}), bar({entered: true})];
+    site = false; rows = [1]; const pc = [bar({}), bar({recording: true})];
+    return [site1.map(pressed), empty, empty.map(pressed), pc.map(pressed)];
+    """
+    site, none, buttons, pc = ran(PLAN_BAR + test)
+    assert site == [["No session today", "Start session"], ["Start session"], ["Save the plan"]]
+    assert buttons == [["No session today", "Start session"], ["Start session"]]
+    says = "Start session turns on the prices of the markets you choose."
+    assert all("Your account is recorded already" in x and says in x for x in none)
+    assert pc == [["No session today", "Start recording"], ["Save the plan"]]
 
 
 def test_the_plan_says_from_which_risk_the_alert_comes():
@@ -245,6 +275,7 @@ def test_the_plan_page_says_until_when_a_plan_holds():
     let plan = null, said = "", ended = false;
     const live = () => true, over = () => false, none = () => false, demo = () => false;
     const closed = () => ended, planned = () => plan.saved_ms != null, entered = () => plan.entered;
+    let small = false; const short = () => small;
     const say = (first, last, entry) => {
       plan = {first_saved_ms: first, saved_ms: last, entered: entry != null, first_entry_ms: entry,
         next_start_ms: Date.UTC(2026, 11, 26, 5), rows: []};
@@ -253,15 +284,21 @@ def test_the_plan_page_says_until_when_a_plan_holds():
     const out = [say(null, null, null), say(t(13, 41), t(13, 41), null),
       say(t(2, 50), t(2, 50), t(2, 47)), say(t(9, 0), t(11, 0), t(10, 0)),
       say(null, null, t(10, 0))];
+    small = true; out.push(say(null, null, null), say(null, null, t(10, 0))); small = false;
     ended = true;
     return [...out, until()];
     """
     body = piece("plan.html", "const savedAt", "// ---- the bar at the lower edge")
-    free, saved, late, changed, without, ended = ran(body + test)
+    free, saved, late, changed, without, small, traded, ended = ran(body + test)
     assert "<b>No plan yet today.</b>" in free and "A plan saved now ends with" in free
     assert "to-screen" not in free + without + ended and saved.endswith("screen</a></span>")
     assert "<b>Plan saved at 13:41 NY.</b>" in saved
     assert "This plan ends with the trading day," in saved and "at 10:00 your time." in saved
+    assert '<span class="m">2026-12-26</span> at 10:00' in saved  # dates look alike everywhere
+    # no rule has a number for the plan: there is nothing to confirm (D187)
+    assert "so there are no numbers to confirm" in small and "No plan yet" not in small
+    assert "so there are no numbers to confirm" in traded and "without a plan" not in traded
+    assert "A position held past it" in free and "A position held past it" not in small
     assert "<b>First entry at 02:47 NY, plan saved at 02:50 NY.</b>" in late
     assert "Plan saved at 09:00 NY, first entry at 10:00 NY, last changed at 11:00 NY" in changed
     assert "First entry at 10:00 NY, without a plan." in without
@@ -346,7 +383,7 @@ const $ = document.getElementById, day = [];
 const el = (tag, cls, text) => { const e = new El(tag); e.className = cls;
   if (text) e.append(text); return e; };
 const NY_HM = {format: () => "10:00"}, dayTitle = () => {}, drawLevels = () => [];
-let count = 14;
+let count = 14, state = {site: {}};
 const rulesPage = {data: () => ({}), count: () => count};
 """
 
@@ -364,6 +401,20 @@ def test_the_overview_says_none_only_of_alerts_that_ran():
     """
     body = piece("app.html", "function drawToday(", '$("replayBtn")')
     assert ran(OVERVIEW + body + test) == ["None", "Did not run today", None]
+
+
+def test_the_overview_says_that_the_rules_are_not_chosen_yet():
+    test = """
+    const t = {session: {}, levels: {}, alerts: 0}, out = [];
+    for (const choose of [true, false]) {
+      state = {site: {choose}}; drawToday(t, false);
+      const kids = $("todayList").children, at = kids.findIndex((x) => x.textContent === "Rules");
+      out.push(at < 0 ? null : [kids[at + 1].textContent, kids[at + 1].children[0].href]);
+    }
+    return out;
+    """
+    body = piece("app.html", "function drawToday(", '$("replayBtn")')
+    assert ran(OVERVIEW + body + test) == [["Not chosen yet · choose", "#rules"], None]
 
 
 def test_the_overview_leads_to_the_sign_in_and_keeps_what_was_typed():
@@ -771,7 +822,7 @@ RULES = """
 const root = new El();
 let next = later(), saving = later(), previews = [];
 const page = () => TbRules.page(root, {
-  load: () => next, save: () => saving, own: async () => ({ok: true}),
+  load: () => next, save: () => saving,
   preview: () => { const a = later(); previews.push(a); return a; },
   changed() {}, loaded() {}, started() {},
 });
@@ -795,7 +846,7 @@ const SAVED = "Saved, but the page could not be read again.";
 
 
 def rules_state(tmp_path, lock: bool = True, first: bool = False) -> str:
-    saved = parse({"lock": {"enabled": lock}})
+    saved = no_rules(parse({})) if first else parse({"lock": {"enabled": lock}})
     folder = tmp_path if first else None
     state = page_state(saved, None, tmp_path / "events_2026-12-02.jsonl", folder)
     assert state["first_rules"] is first
@@ -839,17 +890,230 @@ def test_saved_rules_that_cannot_be_read_again_say_so(tmp_path):
     assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [False, True, False]
 
 
-@pytest.mark.parametrize("press", ["I'll set them myself", "Start with these rules"])
-def test_the_first_rules_leave_no_dead_button(tmp_path, press):
-    test = f"""
-    const p = page(); next.come({rules_state(tmp_path, first=True)}); await p.load();
-    next = null; saving.come({{ok: true, message: "Saved", preview: {{edits: []}}}});
-    await root.named({json.dumps(press)}).click();
-    const both = ["I'll set them myself", "Start with these rules"].map((x) => root.named(x));
-    const under = root.all().find((x) => x.className === "under err");
-    return [both.map((x) => !!x.disabled), !!under && under.textContent.startsWith(SAVED)];
+FIRST = """
+let started = null, sent = [], here = true;
+const ways = () => root.all().filter((x) => x.className === "way");
+const field = (n) => root.all().filter((x) => x.tag === "input" && x.inputMode)[n];
+const note = () => root.all().find((x) => x.className === "note good" && !x.hidden
+  && x.textContent);
+const tell = () => root.all().filter((x) => /^tell/.test(x.className))
+  .map((x) => x.textContent);
+const type = async (n, text) => { field(n).value = text; await field(n).fire("input"); };
+const ticks = () => root.all().filter((x) => x.type === "checkbox"
+  && x.parent.className === "tick");
+const under = () => root.all().filter((x) => /^under/.test(x.className)).at(-1);
+const go = () => root.all().find((x) => x.className === "b go" && x.parent?.className === "acts");
+const on = (body) => Object.entries(body.settings.rules).filter(([, v]) => v.enabled)
+  .map(([name]) => name).filter((x) => !["day_closed", "firm_limit", "resting_order"].includes(x));
+const p = TbRules.page(root, {
+  load: () => next, save: (x) => { sent.push(x); return saving; },
+  preview: (x) => { const a = later(); a.body = x; previews.push(a); return a; },
+  changed() {}, loaded() {}, started: (x) => { started = x; },
+});
+"""
+
+
+def first_step(tmp_path, test: str, **more):
+    """`test` on the first step of the website, or of the program with own=False."""
+    state = json.dumps(json.loads(rules_state(tmp_path, first=True)) | more)
+    site = """location.pathname = "/my/";\n""" if more.get("own", True) else ""
+    script = site + (WEB / "rules.js").read_text("utf-8")
+    return ran(f"next.come({state}); await p.load();\n{test}", script, RULES + FIRST)
+
+
+def test_the_first_step_has_two_equal_cards_and_turns_nothing_on(tmp_path):
+    out = first_step(
+        tmp_path,
+        """
+        const words = ways().map((x) => x.textContent), title = root.children[0].textContent;
+        await root.named("Just record for now").click();
+        saving.come({ok: true}); await wait(5);
+        const said = sent.map((x) => [x.first, x.mode, on(x)]);
+        return [title, words, ways().map((x) => x.className), said, p.dirty()];
+        """,
+    )
+    title, (flexible, steady), looks, sent, dirty = out
+    assert title == "Two ways to start" and looks == ["way", "way"] and dirty is False
+    assert flexible.startswith("Show me how I trade") and flexible.endswith("Choose Flexible")
+    assert steady.startswith("Hold me to what I set") and steady.endswith("Choose Steady")
+    assert "even at your worst moment" in flexible and "you can still place any trade" in steady
+    assert sent == [[True, "flexible", []]]
+
+
+def test_only_what_was_typed_or_ticked_is_sent(tmp_path):
+    """Any of the four numbers may stay empty; the mode on the screen is saved also with none."""
+    out = first_step(
+        tmp_path,
+        """
+        await ways()[1].click();
+        const empty = [go().textContent, under().textContent];
+        await type(0, "100"); await type(1, "300");
+        const words = root.all().filter((x) => x.tag === "small").map((x) => x.textContent);
+        ticks()[1].checked = true; await ticks()[1].fire("change");
+        const text = go().textContent;
+        saving.come({ok: true, applied: true});
+        go().click(); await wait(5);
+        const [body] = sent;
+        return [empty, words, text, body.mode, on(body), body.settings.rules.size_vs_base.base_usd,
+          body.settings.rules.max_loss_usd.max, started];
+        """,
+    )
+    empty, words, text, mode, on, risk, loss, started = out
+    assert empty[0] == "Just record"
+    assert empty[1].endswith("Steady is kept for the rules you add later.")
+    assert "at your stop, alert above $150" in words
+    assert "3\u00a0losing trades of $100" in words
+    assert text == "Start with these rules" and mode == "steady" and (risk, loss) == (100, 300)
+    assert set(on) == {"size_vs_base", "max_loss_usd", "fast_reentry", "loss_streak"}
+    assert started == {"count": 4, "numbers": True, "applied": True}
+
+
+def test_the_hints_beside_the_first_numbers(tmp_path):
+    words = first_step(
+        tmp_path,
+        """
+        await ways()[0].click();
+        const out = [], small = (n) => root.all().filter((x) => x.tag === "small")[n].textContent;
+        out.push(small(0));
+        for (const [risk, loss] of [["70", "300"], ["200", "100"], ["", "300"]]) {
+          await type(0, risk); await type(1, loss); out.push(small(1));
+        }
+        await type(1, "-5"); out.push(!!go().disabled);
+        return out;
+        """,
+    )
+    assert [x.replace("\u00a0", " ") if isinstance(x, str) else x for x in words] == [
+        "Without it nothing tells you when a trade is bigger than usual",
+        "4.3 losing trades of $70",
+        "less than one losing trade of $200",
+        "below the firm's limit",
+        True,
+    ]
+
+
+def test_a_first_save_that_fails_keeps_the_numbers_and_can_be_pressed_again(tmp_path):
+    said = first_step(
+        tmp_path,
+        """
+        await ways()[1].click(); await type(0, "100");
+        saving = Promise.resolve({ok: false, message: "The website does not answer. Try again."});
+        go().click(); await wait(5);
+        return [under().textContent, under().attrs.role, !!go().disabled, field(0).value, started];
+        """,
+    )
+    assert said == ["The website does not answer. Try again.", "alert", False, "100", None]
+
+
+def test_first_rules_chosen_in_another_tab_are_shown(tmp_path):
+    """The answer of the other tab stands; this one reads the rules again and says so."""
+    later_state = rules_state(tmp_path, lock=False)
+    out = first_step(
+        tmp_path,
+        f"""
+        await ways()[1].click(); await type(0, "100");
+        saving = Promise.resolve({{ok: false, chosen: true, message: "Chosen in another tab."}});
+        next = Promise.resolve({later_state});
+        go().click(); await wait(5);
+        return [root.children[0].textContent, note().textContent, started];
+        """,
+    )
+    assert out == ["Rules", "Chosen in another tab.", None]
+
+
+def test_a_limit_already_passed_is_said_before_the_first_save(tmp_path):
+    """Also that the day could not be read: then nobody knows whether a limit is passed."""
+    out = first_step(
+        tmp_path,
+        """
+        await ways()[1].click(); await type(2, "3"); await wait(200);
+        const answer = (notes) => ({ok: true, preview: {edits: [], notes, traded: true}});
+        previews.at(-1).come(answer([{head: "", text: "Not said here.", limit: false},
+          {head: "You already have 3 trades today.", text: "Your day is over.", limit: true}]));
+        await wait(5);
+        const over = [tell(), go().textContent];
+        // pressed at once: the answer comes first, and what it says is read before a second press
+        await type(2, "4"); const press = go().click();
+        previews.at(-1).come(answer([{head: "Not read.", text: "If passed, it is over."}]));
+        await press;
+        const unread = [tell(), go().textContent, sent.length];
+        await type(2, "5"); const again = go().click();
+        previews.at(-1).come(answer([])); saving.come({ok: true}); await again;
+        return [over, unread, note().textContent, sent.length];
+        """,
+        traded=True,
+    )
+    over, unread, top, saves = out
+    assert over == [["You already have 3 trades today. Your day is over."], "Save and end the day"]
+    assert unread == [["Not read. If passed, it is over."], "Start with these rules", 0]
+    assert top.startswith("Your trades are recorded, no rule is on yet.") and saves == 1
+
+
+def test_the_program_stays_on_the_rules_after_the_first_step(tmp_path):
+    """Its Start is on another tab, and the rules apply from there."""
+    later_state = rules_state(tmp_path)
+    out = first_step(
+        tmp_path,
+        f"""
+        await ways()[0].click(); await type(2, "3");
+        const words = under().textContent;
+        saving = Promise.resolve({{ok: true}}); next = Promise.resolve({later_state});
+        go().click(); await wait(5);
+        return [words, note().textContent, started];
+        """,
+        own=False,
+    )
+    assert out == [
+        "The rules apply at the next start. You can change them in Rules at any moment.",
+        "1\u00a0rule is on. It applies at the next start.",
+        None,
+    ]
+
+
+def test_a_first_save_that_cannot_be_read_again_says_so(tmp_path):
+    out = first_step(
+        tmp_path,
+        """
+        await ways()[0].click(); await type(2, "3");
+        saving = Promise.resolve({ok: true}); next = null;
+        go().click(); await wait(5);
+        return [under().textContent, !!go().disabled];
+        """,
+        own=False,
+    )
+    assert out[0].startswith("Saved, but the page could not be read again.") and out[1] is False
+
+
+CARD = """
+const $ = document.getElementById, esc = (x) => x;
+let view = {choose: true, positions: []};
+"""
+
+
+def test_the_card_on_the_session_screen_answers_with_one_press():
+    test = """
+    const card = $("first"), out = [], calls = [], late = () => card.classList.contains("is-late");
+    let back = answered(503, {error: "Later."});
+    globalThis.fetch = async (path) => { calls.push(path); return back; };
+    firstCard(); out.push([card.hidden, late()]);
+    view = {choose: true, positions: [{}]}; firstCard(); out.push([card.hidden, late()]);
+    await justRecord();
+    out.push([$("firstBad").textContent, !!$("firstJust").disabled, !!card.done]);
+    back = answered(200, {ok: true});
+    const box = new El(); card.append(box);
+    await justRecord(); out.push([!!card.done, calls]);
+    view = {choose: false, positions: []}; firstCard(); out.push(card.hidden);  // its words stay
+    card.done = false; firstCard(); out.push(card.hidden);
+    return out;
     """
-    assert ran(test, (WEB / "rules.js").read_text("utf-8"), RULES) == [[False, False], True]
+    body = piece("session.html", "function firstCard()", "function render()")
+    assert ran(CARD + body + test) == [
+        [False, False],
+        [False, True],
+        ["Later.", False, False],
+        [True, ["../api/rules/none"] * 2],
+        False,
+        True,
+    ]
 
 
 def test_the_rules_say_when_they_did_not_load_and_come_by_themselves(tmp_path):
@@ -1038,17 +1302,6 @@ def test_the_changes_shown_before_saving_are_those_of_the_draft(tmp_path):
     assert got == [False, [True, True, 1], True, True]
 
 
-def test_the_first_rules_say_what_the_other_button_leads_to(tmp_path):
-    """The rules of a new account are the defaults, some of them on: not an empty list."""
-    test = f"""
-    const p = page(); next.come({rules_state(tmp_path, first=True)}); await p.load();
-    return root.all().filter((x) => x.className === "under").at(-1).textContent;
-    """
-    on = [r for r in parse({}).rules if r.settings["enabled"] and works(r.template, r.settings)]
-    said = ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)
-    assert said.endswith(f"where {len(on) - 3} rules are already on.")  # without those always on
-
-
 # ---- rules that are off (D161)
 
 
@@ -1107,7 +1360,7 @@ def test_the_rule_without_a_switch_on_the_rules_page(tmp_path):
       preview: () => later(), changed() {{}}, loaded() {{}},
     }});
     next.come({rules_state(tmp_path, first=True)}); await p.load();
-    root.named("Start with these rules").click(); await wait(5);
+    root.named("Just record for now").click(); await wait(5);
     return Object.entries(sent.rules).filter(([, v]) => v.enabled).map(([name]) => name);
     """
     assert "day_closed" in ran(test, (WEB / "rules.js").read_text("utf-8"), RULES)

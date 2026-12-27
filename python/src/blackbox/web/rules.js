@@ -12,7 +12,7 @@ const TbRules = (() => {
     violation: '<path d="M6 .5 11.5 6 6 11.5.5 6z"/>',
     limit: '<rect x="1" y="1" width="10" height="10" rx="1.5"/>',
   };
-  const ONE = {trades: "trade", losses: "loss", breaks: "break", alerts: "alert", "re-entries": "re-entry", entries: "entry", changes: "change"};
+  const ONE = {trades: "trade", losses: "loss", breaks: "break", alerts: "alert", "re-entries": "re-entry", entries: "entry", changes: "change", rules: "rule"};
   const ZONES = ["America/New_York", "America/Chicago", "Europe/London", "UTC"];
   const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/, NUMBER = /^(\d+\.?\d*|\.\d+)$/;
@@ -146,7 +146,7 @@ const TbRules = (() => {
     let asked = 0, timer = 0, fresh = false, failed = "", said = "";
     let section = "limits", reviewing = false, byMode = false;
     let choosing = false, chosen = false;  // the first rules are on the screen; they were chosen on this page
-    let led = null;      // led here from the home page: the words above the first rules
+    let led = "";        // what the home page says of the recording, above the first step
     const pressed = new Set();  // questions answered by a press, not left as they were offered
     const opened = new Set(), tuned = new Set(), units = new Map();
     let rows = [];       // what is on the screen: {update}
@@ -203,8 +203,7 @@ const TbRules = (() => {
       return v.enabled !== was.enabled || fieldsOf(name).some((f) => shown(f, v) && !wrong(f, v[f.param], was[f.param]) &&
         (!same(v[f.param], was[f.param]) || (f.units && v[f.units[0]] !== was[f.units[0]])));
     }
-    const dirty = () => !!data && choosing ? pressed.size > 0 || quick().numbers.some((n) => used(n.rule, draft.rules[n.rule]))
-      : !!data && (Object.keys(data.current.rules).some((n) => !draft.rules[n] || differs(n)) || differs("") ||
+    const dirty = () => !!data && !choosing && (Object.keys(data.current.rules).some((n) => !draft.rules[n] || differs(n)) || differs("") ||
       mode !== data.saved_mode || !!firstWrong());
 
     const modeOnly = () => mode !== data.saved_mode && !firstWrong() && !differs("") && Object.keys(data.current.rules).every((n) => draft.rules[n] && !differs(n));
@@ -229,7 +228,11 @@ const TbRules = (() => {
       fresh = false;
       news = [];
       clearTimeout(timer);
-      if (choosing) { update(); return o.changed(); }  // the first rules are not compared with the saved ones
+      if (choosing) {  // not compared with the saved ones; asked only whether a limit is passed already
+        if (data.traded) timer = setTimeout(ask, 150);
+        update();
+        return o.changed();
+      }
       if (dirty() && modeOnly()) reviewing = byMode = true;
       else if (byMode) reviewing = byMode = false;  // opened by itself, not by a press
       if (!dirty()) { asked++; answer = null; reviewing = false; }
@@ -501,21 +504,19 @@ const TbRules = (() => {
       return {...me, node};
     }
 
-    // ---- four numbers and three questions (D140): the first rules, and "Quick setup" over the saved ones. Both write
-    // into the draft, so an edit made here and one made in a section are the same edit
+    // ---- the first step, and "Quick setup" (D140) over the saved rules: four numbers and three questions. Both write into
+    // the draft, so an edit made here and one made in a section are the same edit
     const quick = () => data.schema.quick;
     const numberFor = (name) => quick().numbers.find((n) => n.rule === name);
     const fieldFor = (n) => fieldsOf(n.rule).find((f) => f.param === n.param);
     const zeroIsNone = (n) => { const f = fieldFor(n); return f.min === 0 && !f.above; };  // 0 is a rule without its number
     const used = (name, v) => { const n = numberFor(name); return v.enabled && !(n && v[n.param] === 0 && zeroIsNone(n)); };
 
-    function begin() {  // the first rules: the defaults with only the rules of this page on
-      const on = new Set([...quick().baseline, ...quick().questions.flatMap((q) => q.rules)]);
+    function begin() {  // the first step: every rule off, whatever the defaults are
       draft = structuredClone(data.defaults);
-      mode = data.default_mode;
+      mode = picked || data.default_mode;
       draft.telegram = structuredClone(data.current.telegram);
-      const always = new Set(every().filter((r) => r.always).map((r) => r.name));
-      for (const [name, v] of Object.entries(draft.rules)) v.enabled = on.has(name) || always.has(name);
+      for (const [name, v] of Object.entries(draft.rules)) v.enabled = !!described(name, v)?.always;
     }
     function setNumber(n, raw) {
       const v = draft.rules[n.rule], was = saved(n.rule), typed = clean(raw);
@@ -536,8 +537,8 @@ const TbRules = (() => {
         v.severity = answer === "rarely" ? "info" : was.enabled && was.severity !== "info" ? was.severity : data.defaults.rules[name].severity;
       }
     }
-    const answers = () => Object.fromEntries(quick().questions.filter((q) => answerOf(q) && (choosing || pressed.has(q.id)))
-      .map((q) => [q.id, {answer: answerOf(q), chosen: pressed.has(q.id)}]));
+    const answers = () => Object.fromEntries(quick().questions.filter((q) => answerOf(q) && pressed.has(q.id))
+      .map((q) => [q.id, {answer: answerOf(q), chosen: true}]));
     // what saving would change in a rule, in a few words
     function difference(name) {
       const n = numberFor(name), v = draft.rules[name], was = saved(name), on = used(name, v), before = used(name, was);
@@ -548,6 +549,114 @@ const TbRules = (() => {
       if (on && n && !same(v[n.param], was[n.param])) return `was ${old}`;
       if (on && v.severity !== was.severity) return `${LEVEL_NAME[v.severity]}, was ${lower(LEVEL_NAME[was.severity])}`;
       return on && !n && old !== valueText(name, v) ? `was ${old}` : "changed in Rules";
+    }
+
+    // ---- the first step (D187): first how firmly the rules hold, two equal cards; then the numbers, each may stay empty.
+    // Only what the trader typed or ticked is on
+    let picked = "";  // the mode pressed on the first step, "" while the cards stand
+    function wayCard(m) {
+      const sign = el("span"), go = el("span", "pick", `Choose ${m.name}`), card = el("button", "way");
+      sign.innerHTML = TbMode.sign({...m, term: lower(m.term)});
+      card.type = "button";
+      card.append(...(m.door ? [el("b", "door", m.door), sign] : [sign]), el("span", "says", m.says), go);
+      card.addEventListener("click", () => pick(m.id));
+      return card;
+    }
+    function pick(id) {
+      picked = id;
+      mode = id || data.default_mode;
+      draw();
+      scrollTo(0, 0);
+      (id ? heading : setup.querySelector(".way"))?.focus({preventScroll: true});
+      if (id && data.traded) touched();
+    }
+    const listenOn = () => quick().warn.some((w) => w.rules.some((name) => draft.rules[name].enabled));
+    const anyNumber = () => quick().numbers.some((n) => used(n.rule, draft.rules[n.rule]));
+    const nothing = () => !anyNumber() && !listenOn();
+
+    async function begun(just) {  // the answer is saved; "just": with no rule on
+      if (just) { begin(); mode = "flexible"; }
+      const n = Object.entries(draft.rules).filter(([name, v]) => used(name, v) && !described(name, v)?.always).length;
+      const r = await sent(() => o.save({...payload(), first: true}));
+      if (!r.ok && !r.chosen) { failed = r.message; return update(); }
+      const numbers = anyNumber();
+      chosen = true;
+      if (r.ok && !program()) return o.started({count: n, numbers, applied: r.applied !== false});
+      // answered already in another tab: the page shows what was chosen there. The program has its Start on another tab
+      if (!await reread()) return;
+      news = !r.ok ? [r.message] : [el("b", "", n ? `${plural(n, "rules")} ${n === 1 ? "is" : "are"} on.` : "No rule is on."), n ? ` ${n === 1 ? "It applies" : "They apply"} at the next start.` : " Add rules here whenever you want."];
+      update();
+      scrollTo(0, 0);
+    }
+    function cardsStep() {
+      const ways = el("div", "ways", ...data.modes.map(wayCard)), just = el("button", "ln", "Just record for now"), says = el("p", "under");
+      just.type = "button";
+      just.addEventListener("click", () => { just.disabled = true; begun(true).finally(() => { just.disabled = false; }); });
+      rows.push({update() {
+        says.className = failed ? "under err" : "under";
+        if (failed) says.setAttribute("role", "alert"); else says.removeAttribute("role");
+        says.textContent = failed || "No rules for now: only an entry after your own “End the day” counts as a rule break. You start in Flexible.";
+      }});
+      return [ways, el("p", "both", data.same), el("div", "justly", just, says)];
+    }
+    function numbersStep() {
+      const soon = program() ? "at the next start" : "now", m = data.modes.find((x) => x.id === picked), sign = el("span"), back = el("button", "ln", "Change");
+      sign.innerHTML = TbMode.sign({...m, term: lower(m.term)});
+      back.type = "button";
+      back.setAttribute("aria-label", "Change the mode");
+      back.addEventListener("click", () => pick(""));
+      const numbers = numbersCard();
+      numbers.className = "part-n";
+      const warn = el("div", "warn");
+      for (const w of quick().warn) {
+        const input = document.createElement("input"), label = el("label", "tick", input, el("span", "", w.text, el("small", "", w.note)));
+        input.type = "checkbox";
+        input.addEventListener("change", () => { for (const name of w.rules) draft.rules[name].enabled = input.checked; touched(); });
+        rows.push({update() { input.checked = w.rules.every((name) => draft.rules[name].enabled); }});
+        warn.append(label);
+      }
+      // a limit the day has passed, or that the day could not be read; the rest is said on this page already
+      const toSay = () => nothing() ? [] : ((data.traded && answer?.notes) || []).filter((t) => t.limit || t.head);
+      const go = el("button", "b go", ""), under = el("p", "under"), tells = el("div", "notes");
+      go.type = "button";
+      tells.setAttribute("role", "status");
+      go.addEventListener("click", async (e) => {
+        if (firstWrong() || e.detail > 1) return;
+        go.disabled = true;
+        const read = !data.traded || nothing() || fresh;
+        if (!read) { clearTimeout(timer); await ask(); }  // pressed before the answer about a passed limit came
+        if (read || (fresh && !toSay().length)) await begun(false);
+        go.disabled = !!firstWrong();
+      });
+      rows.push({update() {
+        const notes = toSay(), ends = notes.some((t) => t.limit);
+        tells.hidden = !notes.length;
+        const heard = JSON.stringify(notes);  // not read out again while the numbers stay
+        if (tells.heard !== heard) tells.replaceChildren(...notes.map((t) => el("div", t.limit ? "tell is-limit" : "tell", ...(t.limit ? [shape("limit")] : []), el("p", "", el("b", "", t.head), " ", ...clock(t.text)))));
+        tells.heard = heard;
+        go.disabled = !!firstWrong();
+        go.textContent = nothing() ? "Just record" : ends ? "Save and end the day" : "Start with these rules";
+        under.className = failed ? "under err" : "under";
+        if (failed) under.setAttribute("role", "alert"); else under.removeAttribute("role");
+        under.replaceChildren(...(failed ? [failed] : nothing() ? [`Nothing is filled in, so no rule is on. ${m.name} is kept for the rules you add later.`]
+          : picked === "flexible" ? [`The rules apply ${soon}. You can change them in Rules at any moment.`]
+          : data.traded ? clock(`The rules apply ${soon}. From now on a looser rule waits until {tomorrow}.`)
+          : [`The rules apply ${soon}. You can change them until your first trade; after it a looser rule waits until tomorrow.`]));
+      }});
+      return [el("section", "card first", el("div", "chosen", sign, back), numbers, el("h2", "also", "Also warn me when I…"), warn, el("div", "first-foot", tells, el("div", "acts", go), under))];
+    }
+    function firstStep() {
+      const top = el("p", "note good");
+      top.setAttribute("role", "status");
+      let told = null;  // the same words are not read out again
+      rows.push({update() {
+        const none = `No rule is on until you ${picked ? "start" : "choose"}.`, now = [data.traded, led, none].join();
+        if (told === now) return;
+        told = now;
+        top.replaceChildren(...(data.traded ? [el("b", "", "Your trades are recorded, no rule is on yet."), " Once you start, today's trades count towards your limits."]
+          : led ? [el("b", "", led), " ", none] : [none]));
+      }});
+      return [top, ...(picked ? numbersStep() : cardsStep())];
     }
 
     function numbersCard() {
@@ -576,15 +685,18 @@ const TbRules = (() => {
           if (error) hint.setAttribute("role", "alert"); else hint.removeAttribute("role");
         }});
       }
-      return el("section", "card", el("h2", "", "Four numbers"), el("p", "lead", !choosing ? "As they are in your rules now. Empty one and its rule turns off."
-        : `You know them already. ${own() ? "They are for the account you connected. " : ""}Leave one empty and there is no such rule.`), el("div", "four-in", four));
+      return el("section", "card", el("h2", "", choosing ? "Your numbers" : "Four numbers"), el("p", "lead", !choosing ? "As they are in your rules now. Empty one and its rule turns off."
+        : `You know them already. ${own() ? "They are for the account you connected. " : ""}Any of them can stay empty: then there is no such rule.`), el("div", "four-in", four));
     }
     function hintFor(n, v) {
       if (n.rule === "session_deadline" && v.mode === "time") return `from ${v.start} every day`;
+      if (choosing && n.rule === "size_vs_base")
+        return used(n.rule, v) ? `at your stop, ${riskAlert(v.base_usd, v.k, v.severity === "info")}` : "Without it nothing tells you when a trade is bigger than usual";
       if (n.rule !== "max_loss_usd" || !used(n.rule, v)) return n.note;
       const base = numberFor("size_vs_base"), risk = draft.rules[base.rule];
       if (!used(base.rule, risk) || wrongIn(base.rule)) return n.note;
-      const trades = +(v[n.param] / risk[base.param]).toFixed(1);
+      const ratio = v[n.param] / risk[base.param], trades = +ratio.toFixed(1);
+      if (ratio < 1) return `less than one losing trade of $${number(risk[base.param])}`;
       return `${trades}${NB}losing ${trades === 1 ? "trade" : "trades"} of $${number(risk[base.param])}`;
     }
     function questionsCard(flash) {
@@ -597,7 +709,6 @@ const TbRules = (() => {
           const b = el("button", "", words);
           b.type = "button";
           b.addEventListener("click", () => {
-            if (choosing) pressed.add(q.id);
             if (answerOf(q) === answer) return update();
             pressed.add(q.id);
             setAnswer(q, answer);
@@ -612,19 +723,18 @@ const TbRules = (() => {
       }
       const kept = own() ? " Your answers are kept with your account." : program() ? " Your answers stay on this PC." : "";
       return el("section", "card", el("h2", "", "What do you know about yourself?"),
-        el("p", "lead", `${choosing ? "You start with “It happens”" : "“It happens”"}: the rule warns you. “Rarely” makes it a quiet note, without a sound.${kept}`), box);
+        el("p", "lead", `“It happens”: the rule warns you. “Rarely” makes it a quiet note, without a sound.${kept}`), box);
     }
-    // one rule in the list under the questions
+    // one rule in the list beside the questions
     function listed(name) {
       const words = el("small"), value = el("span", "v"), node = el("div", "pre", shape("info"), el("span", "", titleOf(name), words), value);
       rows.push({update() {
-        const v = draft.rules[name], on = used(name, v), n = numberFor(name), change = choosing ? "" : difference(name);
+        const v = draft.rules[name], on = used(name, v), n = numberFor(name), change = difference(name);
         const sign = node.firstElementChild;
         if (sign.dataset.level !== v.severity) sign.replaceWith(shape(v.severity));
         value.textContent = wrongIn(name) && v.enabled ? "—" : on ? valueText(name, v)
           : used(name, saved(name)) ? "turns off" : n && zeroIsNone(n) ? n.empty : "off";
-        words.textContent = change || (choosing ? "" : waiting(name)) || (on && !n && v.severity === "info" ? LEVEL_NAME.info : "");
-        node.hidden = choosing && !on;
+        words.textContent = change || waiting(name) || (on && !n && v.severity === "info" ? LEVEL_NAME.info : "");
         node.classList.toggle("dim", !on);
         node.classList.toggle("chg", !!change);
       }});
@@ -632,69 +742,20 @@ const TbRules = (() => {
     }
     function listCard() {
       const names = quick().numbers.map((n) => n.rule), asked = quick().questions.flatMap((q) => q.rules);
-      const nodes = Object.fromEntries([...names, ...asked, ...(choosing ? quick().baseline : [])].map((name) => [name, listed(name)]));
+      const nodes = Object.fromEntries([...names, ...asked].map((name) => [name, listed(name)]));
       const flash = (rules) => { for (const name of rules) { nodes[name].classList.remove("hot"); void nodes[name].offsetWidth; nodes[name].classList.add("hot"); } };
-      const title = el("h2"), lead = el("p", "lead"), none = el("p", "none", "None yet: fill in a number.");
-      const node = el("section", "card", title, lead, el("h3", "gr", "From your numbers"), ...names.map((x) => nodes[x]), none,
+      const lead = el("p", "lead");
+      const node = el("section", "card", el("h2", "", "After this setup"), lead, el("h3", "gr", "From your numbers"), ...names.map((x) => nodes[x]),
         el("h3", "gr", "From your answers"), ...asked.map((x) => nodes[x]));
-      if (!choosing) {
-        title.textContent = "After this setup";
-        none.hidden = true;
-        rows.push({update() {
-          lead.textContent = `${[...names, ...asked].some(difference) ? "The marked rules change when you save." : "Nothing changed yet."} Your other rules stay as they are.`;
-        }});
-        return {node, flash};
-      }
-      const start = el("button", "b go", "Start with these rules"), mine = el("button", "b line", "I'll set them myself"), under = el("p", "under"), other = el("p", "under");
-      start.type = mine.type = "button";
-      const count = () => Object.keys(nodes).filter((name) => used(name, draft.rules[name])).length;
-      node.append(el("h3", "gr", "Safety baseline"), ...quick().baseline.map((x) => nodes[x]), el("div", "first-foot", el("div", "acts", start, mine), under, other));
-      start.addEventListener("click", async () => {
-        if (firstWrong()) return;
-        const n = count(), numbers = names.some((name) => used(name, draft.rules[name]));
-        start.disabled = mine.disabled = true;
-        const r = await sent(() => o.save({...payload(), answers: answers()}));
-        if (!r.ok) { mine.disabled = false; failed = r.message; return update(); }
-        chosen = true;
-        if (led !== null) return o.started({count: n, numbers, applied: r.applied !== false});
-        if (!await reread()) { mine.disabled = false; return; }
-        const later = r.preview.edits.filter((e) => e.waits).length;
-        news = r.applied === false ? [r.message] : later ? [el("b", "", "Your rules are saved."), ` ${plural(later, "changes")} from tomorrow: Steady holds since your first trade.`]
-          : [el("b", "", `${n} rules are on.`), program() ? " They apply at the next start. Turn on the others when you need them." : " Turn on the others when you need them."];
-        update();
-        scrollTo(0, 0);
-      });
-      mine.addEventListener("click", async () => {
-        start.disabled = mine.disabled = true;
-        const r = await sent(() => o.own());
-        if (!r.ok) { mine.disabled = false; failed = r.message; return update(); }
-        chosen = true;
-        if (!await reread()) { mine.disabled = false; return; }
-        scrollTo(0, 0);
-      });
       rows.push({update() {
-        const n = count(), soon = program() ? "at the next start" : "now";
-        title.textContent = `You start with ${n} rules`;
-        lead.textContent = `The other ${every().filter((r) => !r.always).length - n} are in Rules: turn them on when you need them.`;
-        none.hidden = names.some((name) => used(name, draft.rules[name]));
-        start.disabled = !!firstWrong();
-        const already = Object.entries(data.current.rules).filter(([name, v]) => used(name, v) && !described(name, v)?.always).length;
-        other.textContent = `“I'll set them myself” opens the whole list${already ? `, where ${already} ${already === 1 ? "rule is" : "rules are"} already on` : ""}.`;
-        under.className = failed ? "under err" : "under";
-        under.textContent = failed || (data.traded ? `What is new applies ${soon}. ${data.mode.id === "steady" ? "A rule that turns off waits until tomorrow: Steady holds since your first trade." : ""}`
-          : `The rules apply ${soon}. You start in ${mode === "steady" ? "Steady: from your first trade a looser rule waits until tomorrow" : "Flexible: you can change a rule any time"}. You can change that in Rules, under Mode.`);
+        lead.textContent = `${[...names, ...asked].some(difference) ? "The marked rules change when you save." : "Nothing changed yet."} Your other rules stay as they are.`;
       }});
       return {node, flash};
     }
     function setupCards() {
-      const top = el("p", "note good");
-      top.setAttribute("role", "status");
-      rows.push({update() {
-        top.hidden = !(choosing && led);
-        if (!top.hidden) top.replaceChildren(el("b", "", led), " Set your starting limits: it takes half a minute.");
-      }});
+      if (choosing) return firstStep();
       const numbers = numbersCard(), list = listCard();
-      return [top, numbers, questionsCard(list.flash), list.node];
+      return [numbers, questionsCard(list.flash), list.node];
     }
 
     // ---- the frame: the sections on the left, the mode, the section, the rules of the file, the bar
@@ -726,7 +787,7 @@ const TbRules = (() => {
     // said once after the update, to those who knew the "Settings lock" switch; goes away in a later release
     const renamed = el("div", "note good once"), gotIt = el("button", "b line", "OK");
     gotIt.type = "button";
-    gotIt.addEventListener("click", () => { knowsModes(); update(); heading.tabIndex = -1; heading.focus({preventScroll: true}); });
+    gotIt.addEventListener("click", () => { knowsModes(); update(); heading.focus({preventScroll: true}); });
     stack.prepend(renamed);
     
     const list = el("ul"), notes = el("div", "notes"), line = el("span"), undo = el("button", "b plain", "Undo"), go = el("button", "b go", "Review & save");
@@ -799,7 +860,8 @@ const TbRules = (() => {
     function draw() {
       const known = every().filter((r) => described(r.name, draft.rules[r.name] || {}) === r);
       const on = (r) => draft.rules[r.name].enabled;
-      heading.textContent = choosing ? "Your first rules" : "Rules";
+      heading.textContent = !choosing ? "Rules" : picked ? "Your first rules" : "Two ways to start";
+      heading.tabIndex = -1;
       root.classList.toggle("is-first", choosing);
       nav.hidden = signCard.hidden = choosing;
       root.classList.toggle("at-mode", section === "mode" && !choosing);
@@ -1005,8 +1067,9 @@ const TbRules = (() => {
       if (now() < data.next_start_ms) return drawSign();
       await load(true);
     }
-    // the home page led here before the first plan; words: what to say above, "" for nothing
+    // words: what the home page knows of the recording, said above the first step
     function lead(words) {
+      if (led === words) return;
       led = words;
       if (data && choosing) update();
     }

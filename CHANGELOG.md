@@ -17,6 +17,24 @@ Every entry carries the date the change was made.
 - With a `secret.key` that is not the one of `app.db` the website does not start and says why, as with a missing one. When
   only some accounts do not open with it, it starts and names their numbers; such a trader is asked for a recovery code.
 
+### 2026-12-27 — A new trader starts with one question
+- After the first key the page "Two ways to start" opens (D187): "Show me how I trade" is the mode Flexible, "Hold me to what
+  I set" is Steady. Both cards say plainly what the mode does and what it does not. Then come the same four numbers in both,
+  any of which may stay empty, and five things to be warned about, none of them ticked. "Just record for now" is an answer
+  too. After it the session screen opens.
+- Until the answer no rule is on, and the screens say so. Recording starts with the key. Before, a trader who had not
+  chosen was judged by the default rules.
+- A trader who trades first is not led away: the question waits as a card on the session screen, and Overview says "Not
+  chosen yet". A limit the day has passed already is named before the save, and the button says "Save and end the day".
+- Two tabs or two devices: the first answer stands, the other tab says so and shows the rules that hold.
+- The day plan comes first only when a rule has a number for it or its reminder is on, and not on the day of the first
+  choice. The switch in Settings wins once it is set. Without such a number the plan has only the state and the markets.
+- After an entry without a plan the button on Plan is "Start session", as the blue line on the session screen says; it was
+  "Save the plan".
+- The note about a limit that ends the day says that an open position can still be closed.
+- A button that cannot be pressed is readable in the light theme on Rules and Plan.
+- An account that had rules or recorded days before this version keeps its rules and its mode and is asked nothing.
+
 ### 2026-12-27 — An entry order that can still fill when no entry is allowed
 - "End the day now?" names the limit orders that can still open or enlarge a position (D186): "XYZ100 buy limit at
   26 780.00 can still fill. Blackbox does not cancel orders. A fill today counts as an entry after you ended the day."

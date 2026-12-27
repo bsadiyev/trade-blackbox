@@ -104,6 +104,16 @@ def test_a_limit_the_day_has_passed_ends_it_and_says_so_before(tmp_path, rule, h
     assert edit["when"] == "now" and notes == []
 
 
+def test_with_a_position_open_the_note_says_that_it_can_be_closed(tmp_path):
+    """D187: the day is over for entries, the position stays the trader's to manage."""
+    still = day(loss(0, "a"), loss(5 * MIN, "b"), win(9 * MIN, "c")[:-1])
+    held = so_far(tmp_path, still, settings(mine=limit("trades", 50)), AT).open
+    (_,), (note,) = said(
+        tmp_path, still, settings(mine=limit("trades", 50)), settings(mine=limit("trades", 3)), AT
+    )
+    assert held == 1 and note["text"].endswith("You can still close your open position.")
+
+
 def test_a_day_that_is_over_stays_over_whatever_the_limit_is(tmp_path):
     before = settings(mine=limit("trades", 3))
     for new in (

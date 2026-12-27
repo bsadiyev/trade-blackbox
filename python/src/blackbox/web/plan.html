@@ -24,7 +24,7 @@
   #planPage .hd { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; margin-bottom: -10px; }
   #planPage h1 { grid-column: auto; margin: 0; }
   .day { font: 13px var(--font-mono); color: var(--text-2); }
-  .sub { grid-column: 1 / -1; color: var(--text-2); font-size: 14px; }
+  .sub { grid-column: 1 / -1; color: var(--text-2); font-size: 14px; max-width: 72ch; }
   .sub b { color: var(--text); font-weight: 600; }
   #planPage .stack { display: flex; flex-direction: column; }
   #planPage .nav i:empty { display: none; }
@@ -110,7 +110,7 @@
   .mo { box-shadow: inset 0 0 0 1px var(--line); }
   .mo small { font: 12px var(--font-sans); color: var(--text-2); }
   @media (hover: hover) { .mo:not(:disabled):hover { background: var(--surface-3); } }
-  .mo:disabled { color: var(--text-2); cursor: default; }
+  .mo:disabled { opacity: 1; color: var(--text-2); cursor: default; }
   .mt { font-size: 13px; color: var(--text-2); padding: 8px 0 10px; }
   /* the bar: always at the lower edge, so the start is one press away in every section */
   #planPage .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
@@ -126,7 +126,7 @@
   @media (hover: hover) { .b:not(.main, :disabled):hover { background: var(--surface-3); } }
   @media (hover: hover) { .b.main:not(:disabled):hover { opacity: .88; } }
   .b:not(:disabled):active { transform: translateY(1px); }
-  .b:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text-2); cursor: default; }
+  .b:disabled { opacity: 1; background: var(--surface-2); border-color: var(--line); color: var(--text-2); cursor: default; }
   @media (max-width: 1023px) {
     #planPage .hd { margin-bottom: 4px; }
     .cs, .mo { min-height: 44px; }
@@ -170,6 +170,11 @@
   }
   @media (max-width: 640px) { main, .back { padding-inline: 16px; } }  /* as the casing */
   @media (max-width: 360px) { .bs .b { font-size: 14px; padding: 0 8px; } }
+  /* no rule has a number: the state and the markets on one page (D187) */
+  #planPage[data-at="short"] #nav { display: none; }
+  #planPage[data-at="short"] { grid-template-columns: minmax(0, 1fr); }
+  #planPage .two { gap: 18px; }
+  @media (min-width: 1280px) { #planPage[data-at="short"] .two { grid-column: 1; grid-row: 1 / -1; } }
 </style>
 </head>
 <body>
@@ -387,16 +392,19 @@ const PANE = {
           is ? `<div class="os" role="group" aria-label="${name}">${lines.map((text, n) => `<button type="button" class="op" data-q="${key}" data-v="${5 - n}" aria-pressed="${v === 5 - n}"><i>${5 - n}</i><span>${text}</span></button>`).join("")}</div>` : ""}</div>`;
       }).join("")}</section>`;
   },
-  markets: () => `<section class="card"><h2 tabindex="-1">Markets</h2><p class="lead">Up to ${plan.markets.max}. ${live() ? "The prices of a market you add are recorded from the moment you save"
+  markets: () => `<section class="card"><h2 tabindex="-1">Markets</h2><p class="lead">Up to ${plan.markets.max}. ${live() && !starts() ? "The prices of a market you add are recorded from the moment you save"
     : "Their prices are recorded from the start of the session"}. A market you did not choose is recorded from a few seconds after your first entry in it.</p>`
     + `<div class="cs" id="chosen"></div><label class="in fd"><input id="find" placeholder="Find a market" autocomplete="off" spellcheck="false" aria-label="Find a market" value="${esc(find)}"></label>`
     + '<div class="ms" id="offered"></div><p class="mt" id="more" role="status"></p></section>',
 };
-const sections = () => [["numbers", "Numbers"], ["state", "State"], ...(own() && !closed() ? [["markets", "Markets"]] : [])];
+// no rule has a number for the plan: the state and the markets on one page, nothing to confirm (D187)
+const short = () => own() && !plan.rows.length;
+PANE.short = () => `<div class="stack two">${PANE.state()}${closed() ? "" : PANE.markets()}</div>`;
+const sections = () => short() ? [["short", "Plan"]] : [["numbers", "Numbers"], ["state", "State"], ...(own() && !closed() ? [["markets", "Markets"]] : [])];
 
 const symbol = (m) => plan.markets.choices.find((c) => c.market === m)?.symbol || m.split(":")[1];
 function drawMarkets() {
-  if (at !== "markets") return;
+  if (at !== "markets" && at !== "short") return;
   const {choices, max, volumes} = plan.markets, full = draft.markets.length >= max, f = find.trim().toUpperCase();
   const rest = choices.filter((c) => !draft.markets.includes(c.market) && c.symbol.toUpperCase().includes(f)), part = f ? rest : rest.slice(0, SHOWN);
   const have = f ? draft.markets.map(symbol).filter((s) => s.toUpperCase().includes(f)) : [], more = rest.length - part.length;
@@ -421,8 +429,8 @@ function sentence(moments) {
 // a trading day ends at midnight in New York, which may be the trader's morning: the page says until when a plan holds
 function until() {
   if (demo() || closed()) return "";
-  const day = new Date(plan.next_start_ms).toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"});
-  return ` <span class="until">${planned() ? "This plan ends" : "A plan saved now ends"} with the trading day, ${day} at ${mine(plan.next_start_ms)} your time. A position held past it stays under the plan of the day it was opened on.</span>`;
+  const next = new Date(plan.next_start_ms), day = `${next.toLocaleDateString("en-US", {weekday: "short"})} <span class="m">${next.toLocaleDateString("en-CA")}</span>`;
+  return ` <span class="until">${planned() ? "This plan ends" : "A plan saved now ends"} with the trading day, ${day} at ${mine(plan.next_start_ms)} your time.${short() ? "" : " A position held past it stays under the plan of the day it was opened on."}</span>`;
 }
 const toScreen = () => closed() || !(said ? live() : planned() && (entered() || (live() && !none()))) ? ""
   : '<span class="to-screen"> <a href="../dashboard/">Open the session screen</a></span>';
@@ -431,15 +439,20 @@ function phrase() {
   if (closed()) return `<b>${plan.closed_by_limit ? "A limit ended the day" : "You ended the day"} at ${ny(plan.closed_ms)}.</b> `
     + (demo() ? 'Replay it from <a href="../">Overview</a> to plan it again.' : `The next plan opens with the new trading day, ${mine(plan.next_start_ms)} your time.`);
   if (said) return said;
-  if (entered() && !planned()) return `<b>First entry at ${ny(plan.first_entry_ms)}, without a plan.</b> You can still set one for the rest of the day.`;
+  const nothing = 'You have no daily limits and no usual risk, so there are no numbers to confirm. <a href="../#rules">Add them in Rules</a>.';
+  if (entered() && !planned()) return short() ? `<b>First entry at ${ny(plan.first_entry_ms)}.</b> ${nothing}`
+    : `<b>First entry at ${ny(plan.first_entry_ms)}, without a plan.</b> You can still set one for the rest of the day.`;
   if (entered()) return `<b>${sentence([...savedAt(), [plan.first_entry_ms, "first entry"]])}.</b>`;
   if (none()) return `<b>No session today, noted at ${ny(plan.no_session_ms)}.</b> If you trade after all, start from here.`
     + (Object.values(draft.state).some(Boolean) ? " Your answers under State are kept." : "");
   if (planned()) return `<b>${sentence(savedAt())}.</b> You can still change it until your first entry.`;
+  if (short()) return nothing;
   return `<b>No plan yet today.</b>${!plan.rows.length ? "" : ` The numbers are ${{yesterday: "from yesterday's plan", last: `from the plan of ${esc(plan.last_day)}`}[plan.source] || "those in your rules"}.`}`;
 }
 
 // ---- the bar at the lower edge: the start before the session, the save during it
+// after an entry without a plan nothing is left to start but the session, with its prices (D187)
+const starts = () => own() && !plan.recording && !planned();
 const button = (text, act, main, off) => `<button type="button" class="b${main ? " main" : ""}" data-do="${act}"${off || busy ? " disabled" : ""}>${text}</button>`;
 function barText() {
   if (closed()) return "";
@@ -448,22 +461,23 @@ function barText() {
     ? `<b>${esc(wrong.name)} ${status(wrong).use ? `is looser than ${who()}` : "needs a value"}</b><button type="button" class="ln" data-show="${esc(wrong.key)}">Show</button>` : "";
   if (!live()) {
     const tight = count("stricter"), loose = count("looser"), start = program() ? "Start recording" : "Start session", rest = !!plan.marked && !entered();
-    const about = !numbers().length ? "No numbers for today" : loose ? `${some(loose)} looser than ${whose()}${tight ? `, ${tight} stricter` : ""}`
+    const about = short() ? "Your account is recorded already" : !numbers().length ? "No numbers for today" : loose ? `${some(loose)} looser than ${whose()}${tight ? `, ${tight} stricter` : ""}`
       : tight ? `${some(tight)} stricter than ${whose()}` : `Numbers as in ${whose()}`;
-    const then = !own() ? "Recording starts with this plan." : prices || 'No market chosen: prices start with your first entry.' + (at === "markets" ? "" : ' <a href="#markets">Choose markets</a>');
+    const then = !own() ? "Recording starts with this plan." : short() ? `Start session turns on the prices of the markets you choose.${prices ? ` ${prices}.` : ""}` : prices || 'No market chosen: prices start with your first entry.' + (at === "markets" || short() ? "" : ' <a href="#markets">Choose markets</a>');
     const no = none() || entered() ? "" : button("No session today", "none", rest);
     return `<p>${stop || `<b>${about}</b>${then}`}</p><div class="bs">${rest ? button(start, "start", !no, !!wrong) + no : no + button(start, "start", true, !!wrong)}</div>`;
   }
   if (!n && planned() && !failed) return "";
-  const how = !planned() ? (demo() && !entered() ? "The recorded day goes on while you plan." : "The plan holds from the moment you save it.") + (prices ? ` ${prices}.` : "")
+  const how = !planned() ? (demo() && !entered() ? "The recorded day goes on while you plan." : starts() ? `Start session turns on the prices of the markets you choose${short() ? "" : ", and the plan holds from then on"}.`
+    : "The plan holds from the moment you save it.") + (prices ? ` ${prices}.` : "")
     : `${n === 1 ? "It applies" : "They apply"} at once.${entered() && locked() && editedRows() ? " In Steady a stricter number can't be loosened today." : editedRows() && count("looser") ? " The day report will say what is looser." : ""}`;
   const last = ending();
   if (last.length && !stop) {
     const now = sure === endKey();  // two presses, as to end the day on the session screen
     return `<p><b>${LIMIT}${now ? "End the day now?" : last.map((i) => `${esc(i.have)}.`).join(" ")}</b> With ${last.length > 1 ? "these numbers" : "this number"} your day is over when you save, until tomorrow, ${timed(esc(mine(plan.next_start_ms)))} your time. Changing ${last.length > 1 ? "them" : "it"} back does not open the day.</p><div class="bs">${now ? button("Not now", "wait") + button("Save and end the day", "save", true) : button("Undo", "undo") + button("Save", "ending", true)}</div>`;
   }
-  return `<p>${stop || `<b>${planned() ? `${n} ${n === 1 ? "change" : "changes"}` : "No plan saved yet"}</b>${how}`}</p><div class="bs">`
-    + `${n && planned() ? button("Undo", "undo") : ""}${n || !planned() ? button(n && planned() ? "Save" : "Save the plan", "save", true, !!wrong) : ""}</div>`;
+  return `<p>${stop || `<b>${planned() ? `${n} ${n === 1 ? "change" : "changes"}` : short() ? "Your account is recorded already" : "No plan saved yet"}</b>${how}`}</p><div class="bs">`
+    + `${n && planned() ? button("Undo", "undo") : ""}${starts() ? button("Start session", "start", true, !!wrong) : n || !planned() ? button(planned() ? "Save" : "Save the plan", "save", true, !!wrong) : ""}</div>`;
 }
 
 // ---- drawing. While the trader types, nodes are updated and never rebuilt, so the cursor and a press are not lost
@@ -489,7 +503,7 @@ function update() {
   const parts = sections();
   put($("nav"), parts.map(([k, name]) => `<a href="#${k}">${name}<i></i></a>`).join(""));
   [...$("nav").children].forEach((a, n) => {
-    const [k] = parts[n], [text, look] = figure[k];
+    const [k] = parts[n], [text, look] = figure[k] || ["", ""];
     if (k === at) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
     a.lastElementChild.textContent = text;
     a.lastElementChild.className = look;
@@ -504,7 +518,7 @@ function update() {
 }
 const toCurrent = TbRules.menu($("nav"));
 function draw() {
-  if (!sections().some(([k]) => k === at)) at = "numbers";
+  if (!sections().some(([k]) => k === at)) { at = sections()[0][0]; if (short()) open = ""; }
   $("planPage").dataset.at = at;
   put($("says"), says());
   $("pane").innerHTML = PANE[at]();
@@ -738,7 +752,7 @@ function frame() {
 function firstRules() {
   let done = null;
   try { done = JSON.parse(sessionStorage.getItem("tb-first-rules")); sessionStorage.removeItem("tb-first-rules"); } catch (e) { return; }
-  if (!done || Date.now() - done.at > 600000) return;
+  if (!done || Date.now() - done.at > 600000 || short()) return;  // the short page says itself that there is no number
   $("news").innerHTML = (!done.applied ? "<b>Your rules are saved.</b> They apply as soon as the recorder starts."
     : `<b>${Number(done.count)} rules are on.</b> ` + (done.numbers ? "Your numbers are already in the plan: pick the markets and start the session."
       : "You gave no numbers, so today has no limits yet. Pick the markets and start the session."))
