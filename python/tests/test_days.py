@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from blackbox.days import trading_day, trading_day_start_ms
+from blackbox.days import in_words, trading_day, trading_day_start_ms
 
 
 def ms(*args: int) -> int:
@@ -56,3 +56,14 @@ def test_next_day_start_in_a_far_time_zone():
     assert next_day_start_local(date(2026, 12, 9), plus5) == "2026-12-10 10:00"
     # July: daylight saving, UTC-4 -> 09:00
     assert next_day_start_local(date(2026, 7, 9), plus5) == "2026-07-10 09:00"
+
+
+@pytest.mark.parametrize(
+    ("sec", "words"),
+    [
+        *((0, "0 s"), (59.4, "59 s"), (59.6, "1 min"), (60, "1 min"), (85, "1 min 25 s")),
+        *((300, "5 min"), (370, "6 min 10 s"), (3600, "1 h 0 min"), (3930, "1 h 5 min")),
+    ],
+)
+def test_a_length_of_time_in_words(sec, words):
+    assert in_words(sec) == words

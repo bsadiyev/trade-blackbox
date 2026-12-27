@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — An alert says a long time in minutes
+- An alert says a time of a minute or more in minutes, as the day report and the check-out do: "Size raised 6 min 10 s
+  after entry" and "Pause 5 min", not 370 s and 300 s (D181). Shorter times stay in seconds. The same holds in Telegram and
+  on the console.
+- One entry on several accounts is still one line, also where one account is just below a minute and another just above:
+  "59 s to 1 min 1 s". Several adds of one trade say "37 s to 4 min 6 s after entry".
+- Days recorded before keep their texts, also in a report opened again. The day of the update has the new texts from its
+  start, and no alert is told twice.
+
 ## [0.4.21] — 2026-12-27
 
 ### 2026-12-27 — New pictures, and the guides for 0.4.21

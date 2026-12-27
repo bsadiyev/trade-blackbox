@@ -278,7 +278,7 @@ Then one line per alert, in time order:
 | `template` | the kind of rule: a behavior pattern or an own-rule template |
 | `code` | what happened (table below) |
 | `severity` | `info`, `pause`, `violation` or `limit` (D35); the screens call them quiet note, amber alert, red alert and limit (D138) |
-| `message` | one short English line |
+| `message` | one short English line. A time of a minute or more is in minutes, "6 min 10 s" (D181); in older files every time is in seconds. The exact number is in `data` |
 | `trade_no` | the trade's `trade_no` in `trades_<day>.csv`; empty for day-level alerts, and for a trade that the firm sent only after midnight: it stands in the log of the next day |
 | `symbol` | market symbol of that trade |
 | `side` | `long` or `short`: the side of that trade (D169). Absent in older files |

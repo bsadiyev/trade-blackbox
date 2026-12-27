@@ -1315,8 +1315,8 @@ function ruleTags(t) {
   // a trade above the usual risk and the pause it started are one story: one tag (D104)
   const paused = mine.some(a => a.code === "size_vs_base") ? mine.find(a => a.code === "risk_pause") : null;
   const all = mine.filter(a => a !== paused).map(a => {
-    const sec = a.code === "size_vs_base" && paused ? paused.data?.countdown_sec : null;
-    return [level(a.severity), `${icon(level(a.severity), a.word)}${esc(a.word)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${sec ? ` · pause ${sec} s` : ""}`];
+    const length = a.code === "size_vs_base" && (paused?.message || "").split(". Pause ")[1];  // as recorded: an older day has seconds (D181)
+    return [level(a.severity), `${icon(level(a.severity), a.word)}${esc(a.word)} · ${esc(say(a.message))}${a.times > 1 ? ` ×${a.times}` : ""}${length ? ` · pause ${esc(length)}` : ""}`];
   });
   if (t.pause_entry) all.push(["pause", `${icon("pause")}Entry during a ${t.pause_entry === "break" ? "break" : "pause"}, before I'm back`]);
   all.sort((a, b) => GRAVE.indexOf(a[0]) - GRAVE.indexOf(b[0]));

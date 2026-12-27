@@ -647,21 +647,31 @@ def test_base_risk_comes_from_size_vs_base_only_when_set():
     assert base({"base_usd": 150, "enabled": False})["base_risk_usd"] is None
 
 
-def test_the_adds_of_a_trade_fold_into_one_tag():
+@pytest.mark.parametrize(
+    "times, span",
+    [
+        (("37 s", "1 min 30 s", "4 min 6 s"), "37 s to 4 min 6 s"),
+        (("37 s", "90 s", "246 s"), "37–246 s"),  # a day recorded before D181 stays as it was
+        (("2 min", "2 min", "2 min"), "2 min"),
+    ],
+)
+def test_the_adds_of_a_trade_fold_into_one_tag(times, span):
     """Several "Size raised" of one trade are one tag with the count, the sizes and the times;
     one stays as it is, and other alerts are kept."""
 
-    def add(before, after, sec):
+    def add(before, after, time):
         return {
-            "code": "size_increase", "severity": "violation", "message": f"Size raised {sec} s",
-            "data": {"size_before": before, "size_after": after, "after_sec": sec},
+            "code": "size_increase", "severity": "violation",
+            "message": f"Size raised {time} after entry: {before} -> {after}",
+            "data": {"size_before": before, "size_after": after},
         }  # fmt: skip
 
+    first, second, third = times
     stop = {"code": "no_stop", "severity": "violation", "message": "No stop"}
-    rows = [add(22.4, 23.46, 37.2), stop, add(23.46, 24.51, 90.0), add(24.51, 32.97, 246.4)]
+    rows = [add(22.4, 23.46, first), stop, add(23.46, 24.51, second), add(24.51, 32.97, third)]
     folded = fold_adds(rows)
     assert [a["code"] for a in folded] == ["size_increase", "no_stop"]
-    assert folded[0]["message"] == "3 adds: 22.4 → 32.97 (×1.5), 37–246 s after entry"
+    assert folded[0]["message"] == f"3 adds: 22.4 → 32.97 (×1.5), {span} after entry"
     assert fold_adds(rows[:2]) == rows[:2]
 
 

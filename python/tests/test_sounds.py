@@ -415,7 +415,8 @@ def test_the_card_of_an_alert_stays_while_its_sound_repeats(tmp_path):
     sound.stand([Cause("stop_moved", told, 1.0)])
     held = LiveView(tmp_path, date.fromisoformat(DAY), sound=sound).current()
     signal = held["session"]["signal"]
-    assert signal["level"] == "violation" and signal["phrase"].startswith("Stop moved away 70 s")
+    assert signal["level"] == "violation"
+    assert signal["phrase"].startswith("Stop moved away 1 min 10 s")
     assert held["sound"]["repeat"]["until"] == "the stop is back"
     assert "sound" not in LiveView(tmp_path, date.fromisoformat(DAY)).current()
 
