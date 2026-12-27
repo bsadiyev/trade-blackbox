@@ -21,12 +21,13 @@ import math
 from collections.abc import Collection, Iterable
 from typing import Any
 
-from .accounts import ENV_NAMES, with_names
+from .accounts import ENV_NAMES, AccountNo, Accounts, with_names
 from .alerts.engine import OUTCOME_PARAMS, classify
 from .alerts.lock import LOCK_META, OFF_META
 from .alerts.words import change_text
 from .price_runs import PriceRun
 from .rebuild import EPS, _Builder, _risk, loss_parts, risk_grew, trade_row
+from .resting import Resting, can_open
 from .session import mark_pause_entries, pauses, session_view
 from .watch import said
 
@@ -372,6 +373,31 @@ def feed_of(feed: list[dict], accounts: Iterable[int], others: Iterable[int] = (
     ]
 
 
+def _orders_of(feed: list[dict], names: dict[int, AccountNo], env: str) -> list[dict]:
+    """An alert about orders is of several accounts, or of one without a trade (D186): it names them
+    all, and is of the environment it was recorded in."""
+    out = []
+    for a in feed:
+        data = a.get("data") or {}
+        if a.get("code") == "resting_order":
+            if data.get("env", env) != env:
+                continue
+            nos = [names[no] for no in data.get("accounts") or [] if no in names]
+            a = {**a, "data": {**data, "accounts": nos}}
+        out.append(a)
+    return out
+
+
+def _waiting(
+    builder: _Builder, known: Accounts, env: str, traded: list[str], hide: bool
+) -> list[tuple[AccountNo, Resting]]:
+    """The orders that can still open or enlarge a position, with their account. One without a trade
+    today is numbered after the others, as its first trade would do."""
+    orders = [r for r in can_open(builder) if known.env_of(r.account_id) == env]
+    names = known.names([*traded, *(r.account_id for r in orders)], hide)
+    return [(names[r.account_id], r) for r in orders]
+
+
 def day_view(
     records: Iterable[dict | PriceRun],
     day: str,
@@ -452,9 +478,8 @@ def view_of(
     known = result.accounts
     env = known.env if env is None else env
     unfollowed = sorted(k for k in builder.unfollowed if known.env_of(k[0]) == env)
-    names = known.names(
-        [*(t.account_id for t in result.trades), *(k[0] for k in unfollowed)], hide_accounts
-    )
+    there = [*(t.account_id for t in result.trades), *(k[0] for k in unfollowed)]
+    names = known.names(there, hide_accounts)
     shown = [t for t in result.trades if known.env_of(t.account_id) == env]
     trades, positions = [], []
     waits: list[float] = []  # seconds without a price, by open position
@@ -475,6 +500,8 @@ def view_of(
 
     mine = {no for account_id, no in names.items() if known.env_of(account_id) == env}
     feed = feed_of(alerts["feed"], mine, set(names.values()) - mine) if alerts else None
+    if feed:
+        feed = _orders_of(feed, {int(no): no for no in mine}, env)
     rows = {k: [r for r in (alerts or {}).get(k) or [] if r.get("env", env) == env]
             for k in ("sessions", "marks")}  # fmt: skip
     presses = known.presses(presses, env)
@@ -530,6 +557,7 @@ def view_of(
             "watch": said(alerts.get("watch"), offset) if alerts else None,
             "on": alerts.get("on", 0) if alerts else 0,
             "marked": rows["marks"][-1] if rows["marks"] else None,
+            "cross_account": bool(alerts and alerts.get("cross_account")),
             "session_minutes": alerts.get("session_minutes") if alerts else None,
             "sessions": rows["sessions"],
         },
@@ -538,5 +566,8 @@ def view_of(
     judged = alerts.get("judged_since") if alerts else None
     if judged:  # from when the rules on one trade judge as they are, if not all day (D156)
         view["rules"]["judged_since"] = {key: at + offset for key, at in judged.items()}
-    view["session"] = session_view(view, pause_list, presses, offset, process_mode, held)
+    # known only while the day is recorded (D186)
+    live = view["status"]["recording"] if pc_now_ms is not None else status.replay
+    orders = _waiting(builder, known, env, there, hide_accounts) if live else []
+    view["session"] = session_view(view, pause_list, presses, offset, process_mode, held, orders)
     return view

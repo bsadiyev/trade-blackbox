@@ -196,6 +196,10 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   `alerts --replay` reads the same file beside the log, so a replay gives the same alerts.
 - The limit on rule breaks (D99) sets `closed_at` in the engine itself, so a replay finds the close in the log, and
   `LiveAlerts` writes the `close` line with `by` = `limit` for the screens, the prices and the website.
+- `resting.py` says which working orders could still open or enlarge a position (D186). The session view asks it for the
+  block in the large signal and beside "End the day now?". `AlertSession` notes each new entry order, and
+  `Engine._look_at_orders` asks the rules (`Rule.bars`, `Rule.own_pauses`) whether an entry was allowed when it was
+  placed. The rule `resting_order` holds only its settings.
 - `session.py` shows the closed day as a calm state, the violation while its position is open (at least 60 s), and
   the close itself as a row in the alerts. A closed day has no pause to wait for.
 - The check-out (`web/checkout.html`, served by the app at `/checkout/`, `?day=` for an earlier recorded day) reads

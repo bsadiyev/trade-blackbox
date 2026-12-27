@@ -419,15 +419,16 @@ def test_the_plan_page_knows_the_numbers_the_day_has_passed(tmp_path):
 
 def test_a_new_rule_of_the_program_comes_switched_off():
     """What a release adds is for the trader to turn on: a saved file must not come to judge more
-    than it did (D179). These are the built-in rules that are on without a file; `firm_limit` is a
-    note that judges nothing."""
+    than it did (D179). These are the built-in rules that are on without a file; `firm_limit` and
+    `resting_order` are notes that judge nothing."""
     built = {name: cls for name, cls in TEMPLATES.items() if cls.builtin}
     on = {r.name for r in parse({}).rules if r.settings["enabled"]}
-    assert len(built) == 19
+    assert len(built) == 20
     assert on == {
         "cross_account", "day_closed", "fast_reentry", "firm_limit", "loss_streak",
-        "no_plan", "no_stop", "peak_giveback", "same_side_chain", "session_deadline",
-        "size_increase", "size_vs_base", "state_counter", "stop_widened", "tilt_burst",
+        "no_plan", "no_stop", "peak_giveback", "resting_order", "same_side_chain",
+        "session_deadline", "size_increase", "size_vs_base", "state_counter", "stop_widened",
+        "tilt_burst",
     }  # fmt: skip
 
 

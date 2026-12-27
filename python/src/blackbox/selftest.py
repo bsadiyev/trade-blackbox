@@ -64,6 +64,7 @@ MODULES = (
     "blackbox.reconnect",
     "blackbox.record",
     "blackbox.rest",
+    "blackbox.resting",
     "blackbox.risk_poll",
     "blackbox.session",
     "blackbox.session_markets",

@@ -104,6 +104,9 @@ class LossStreak(Rule):
     def take(self, old: LossStreak) -> None:
         self.pauses = old.pauses
 
+    def own_pauses(self) -> list[Pause]:
+        return self.pauses
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         self.held(ev, ctx)
         last = ctx.last_closed
@@ -112,7 +115,7 @@ class LossStreak(Rule):
         if ctx.loss_streak >= self.p["losses"]:
             sec, quiet = self.p["countdown_sec"], self.p["severity"] == "info"
             severity = "info" if quiet else "violation"
-            self.pauses.append(Pause(ev.time + sec * 1000, severity, self.params_id))
+            self.pauses.append(Pause(ev.time + sec * 1000, severity, self.params_id, ev.time))
             self.alert(
                 ctx, ev.time, "loss_streak",
                 f"Loss {ctx.loss_streak} in a row. Pause {in_words(sec)}", ev.trade,
@@ -413,6 +416,9 @@ class StateCounter(Rule):
     def reached(self, ctx: Context, at: float) -> bool:
         return self.ended is not None and self.ended[0] <= at
 
+    def bars(self, t: float, ctx: Context, trade: Trade | None) -> tuple[float, str] | None:
+        return (self.ended[0], "alerts") if self.reached(ctx, t) else None
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if self.ended is None or ev.time <= self.ended[0]:  # not the one that reached it
             return
@@ -504,6 +510,9 @@ class SessionDeadline(Rule):
         if ended is None or ended > at or self.extension_earned(ctx):
             return False
         return not (self._carried(ctx, self.p) and ctx.session.rested(at))
+
+    def bars(self, t: float, ctx: Context, trade: Trade | None) -> tuple[float, str] | None:
+        return (self._ended(ctx), "session") if self.reached(ctx, t) else None
 
     def extension_earned(self, ctx: Context) -> bool:
         return False  # extension settings come later (D33)
@@ -630,6 +639,9 @@ class SizeVsBase(Rule):
     def take(self, old: SizeVsBase) -> None:
         self.fired, self.pauses = old.fired, old.pauses
 
+    def own_pauses(self) -> list[Pause]:
+        return self.pauses
+
     def held(self, ev: TradeEvent, ctx: Context) -> None:
         pause = _entry_in_pause(self, ev, ctx)
         if pause is not None:
@@ -674,7 +686,7 @@ class SizeVsBase(Rule):
         over, sec = self.fired.get(ev.trade.key), self.p["pause_sec"]
         if over is None or not sec or not self.p["base_usd"] or self.p["severity"] == "info":
             return
-        self.pauses.append(Pause(ev.time + sec * 1000, "pause", self.params_id))
+        self.pauses.append(Pause(ev.time + sec * 1000, "pause", self.params_id, ev.time))
         self.alert(
             ctx, ev.time, "risk_pause", f"Above your usual risk. Pause {in_words(sec)}", ev.trade,
             severity="pause", countdown_sec=sec, risk_usd=over[0], base_usd=over[1],
@@ -958,6 +970,21 @@ class CrossAccount(Rule):
     codes = ("cross_account",)
     builtin = True
 
+    def bars(self, t: float, ctx: Context, trade: Trade | None) -> tuple[float, str] | None:
+        if trade is not None or self.p["severity"] == "info":
+            return None  # only entries, and a quiet note holds nobody back
+        shared, out = ctx.shared, []
+        for other, (at, _) in shared.limits.items():
+            if other != ctx.account:
+                out.append((at, shared.limit_states[other]))
+        for other, (session, _) in shared.sessions_over.items():
+            if other != ctx.account and not session.rested(t):
+                out.append((shared.over_since[other], "session"))
+        for other, (until, _) in shared.pauses.items():
+            if other != ctx.account and t < until:
+                out.append(shared.pause_states[other])
+        return min(out, default=None)
+
     def on_event(self, ev: TradeEvent, ctx: Context) -> None:
         if ev.kind != "entry":
             return
@@ -1087,6 +1114,9 @@ class ScheduledBreak(Rule):
     def take(self, old: ScheduledBreak) -> None:
         self.fired, self.seen, self.breaks = old.fired, old.seen, old.breaks
 
+    def own_pauses(self) -> list[Pause]:
+        return self.breaks
+
     def _begins(self, p: dict, since: float, ctx: Context) -> float | None:
         """Turned on or moved into the middle of its time, the break begins with that, and what is
         left of it is held; none begins whose time is over."""
@@ -1113,7 +1143,7 @@ class ScheduledBreak(Rule):
             sec -= (t - begin) / 1000
         end = t + sec * 1000
         level = "info" if self.p["severity"] == "info" else "pause"  # of an entry in it (D169)
-        self.breaks.append(Pause(end, level, self.params_id, start=t))
+        self.breaks.append(Pause(end, level, self.params_id, start=t, state="break"))
         if ctx.now >= end or trading_day(int(t)).isoformat() < ctx.day:
             return  # the account's day began after this break ended: nothing to hold
         self.alert(
@@ -1227,6 +1257,38 @@ class FirmLimitNote(Rule):
 
 
 @register
+class RestingOrder(Rule):
+    """Settings only: the engine looks at the orders of all accounts together
+    (`Engine._look_at_orders`)."""
+
+    template = "resting_order"
+    default_severity = "pause"
+    title = "Order placed when no entry is allowed"
+    description = (
+        "A limit order that can open or enlarge a position, placed after the day was over or "
+        "during a pause, and still there 5 seconds later. Orders placed together are one alert, "
+        "and the next one comes 5 minutes later at the earliest. Never a rule break: only an entry "
+        "is. Always on."
+    )
+    codes = ("resting_order",)
+    builtin = True
+    always = True
+
+    @classmethod
+    def schema(cls) -> tuple[Param, ...]:
+        return tuple(
+            replace(p, help="Always on.") if p.name == "enabled"
+            else replace(p, choices=("pause",)) if p.name == "severity"
+            else p
+            for p in super().schema()
+        )  # fmt: skip
+
+    @classmethod
+    def read(cls, table: dict) -> dict:
+        return {**table, "enabled": True, "severity": "pause"}
+
+
+@register
 class DayClosed(Rule):
     template = "day_closed"
     title = "Entry after you ended the day"
@@ -1261,6 +1323,12 @@ class DayClosed(Rule):
         """Amber on the days it was: chosen so, or turned off or down before D161."""
         quiet = table.get("enabled") is False or table.get("severity") in ("info", "pause")
         return {"severity": "pause"} if quiet else {}
+
+    def bars(self, t: float, ctx: Context, trade: Trade | None) -> tuple[float, str] | None:
+        closed = ctx.shared.closed_at
+        if closed is None or t < closed:
+            return None
+        return closed, "limit" if ctx.shared.closed_by_limit else "ended"
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
@@ -1370,6 +1438,14 @@ class DailyLimit(Rule):
         over = ctx.shared.breaks_over.get(self.name)
         hit = self.hit if over is None else over[0]
         return hit is not None and hit <= at
+
+    def bars(self, t: float, ctx: Context, trade: Trade | None) -> tuple[float, str] | None:
+        if self.p["count"] == "breaks":
+            over = ctx.shared.breaks_over.get(self.name)  # the adds are `day_closed`'s
+            return (over[0], "limit") if over is not None and trade is None else None
+        if self.hit is None or (trade is not None and trade.key == self.last_allowed):
+            return None
+        return self.hit, "limit"
 
     def look(self, t: float, ctx: Context) -> None:
         """What the day already has counts: passed, the limit is reached now."""

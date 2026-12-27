@@ -608,6 +608,10 @@ are the server's.
     working order meanwhile, whether the firm cancels a working entry order when it closes the trades first, and whether
     the snapshot at connect says that an account is locked~~ — answered 2026-12-26 (sandbox), see "Seen in sandbox —
     Trader Lockout".
+17. Entry orders that wait (2026-12-27). Seen on the sandbox: a limit entry order comes as `order/created` with `type` `limit`,
+    `limit_price`, `reduce_only` false, `trigger_price` null, `requested_at` and `status` `resting`; one that filled at once
+    had `pending`. A cancel is `order/canceled`. Not yet seen: an entry order with a trigger price, one that waits in a
+    `snapshot`, and what moving one in the terminal sends (`edited`, or `canceled` and a new `created`).
 14. Size units (2026-12-11): fills and positions carry `size` in the asset and `notional` in USD; markets list
     `size_step`, `size_decimals`, `min_size`, `min_notional` and `contract_size`. Not yet seen: the values of
     `contract_size`, and how the web terminal's size in "contracts" maps to `size`. Needed for the size hint

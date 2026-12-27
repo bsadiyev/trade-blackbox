@@ -196,7 +196,7 @@ def test_the_first_rules_on_the_website(own):  # noqa: F811
     assert first.read(folder)["answers"] == YES
     saved = c.get("/my/api/rules").json()["current"]["rules"]
     on = {name for name, settings in saved.items() if settings["enabled"]}
-    assert on == {*first.BASELINE, "day_closed", "firm_limit"}  # these two always are (D161)
+    assert on == {*first.BASELINE, "day_closed", "firm_limit", "resting_order"}  # always on (D161)
     assert c.get("/my/api/state").json()["site"]["first_rules"] is False
     assert c.get("/my/api/rules").json()["first_rules"] is False
     assert other.get("/my/api/state").json()["site"]["first_rules"] is True

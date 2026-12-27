@@ -12,7 +12,8 @@ COPY_MS = 5_000  # copies of one entry: same symbol and side, entries within 5 s
 # signals that tell the state of the day, not something the trader did: a loss streak, the pause
 # after a trade above the usual risk (the risk itself was the break), a limit or the session's end
 # reached, profit given back, a good day's mark, a break. An entry during one of them is a break. An
-# entry without a day plan is a reminder to plan, not a rule broken (D133).
+# entry without a day plan is a reminder to plan, not a rule broken (D133), and an alert about an
+# order placed when no entry is allowed is one that it can still fill (D186).
 STATE_CODES = frozenset(
     {
         "loss_streak",
@@ -25,6 +26,7 @@ STATE_CODES = frozenset(
         "scheduled_break",
         "no_plan",
         "firm_limit",
+        "resting_order",
     }
 )
 
@@ -33,6 +35,9 @@ ADD_CODES = ("add_after_close", "add_over_limit", "add_after_deadline", "add_aft
 
 # alerts that hold the pause screen with its countdown
 PAUSE_CODES = ("loss_streak", "risk_pause", "scheduled_break")
+
+# something to see to that is no rule break: a day without its plan, an order that can still fill
+REMINDERS = ("no_plan", "resting_order")
 
 # One dictionary for every screen (D138). A level is a color and a shape, and these are its names;
 # the files, the console and the raw log keep the short ones.
@@ -69,6 +74,7 @@ BROKEN_TEXT = {  # what an alert is about, in words
     "warmup": "entry during the warm-up",
     "no_plan": "entry without a day plan",
     "firm_limit": "the firm's daily loss limit",
+    "resting_order": "an order can still fill",
 }
 
 
@@ -171,7 +177,7 @@ def alert_word(a: dict) -> str:
     counts, "Pause" has a countdown, at a "Limit" the day is over. How loud it is, its level, is the
     color and the shape beside the word, and the word itself when it is none of these."""
     code, level = a.get("code"), a.get("severity")
-    if code == "no_plan":  # nothing is paused or broken (D133)
+    if code in REMINDERS:  # nothing is paused or broken (D133, D186)
         return "Reminder"
     if is_break(a):
         return "Rule break"

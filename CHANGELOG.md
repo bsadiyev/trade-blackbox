@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-27 — An entry order that can still fill when no entry is allowed
+- "End the day now?" names the limit orders that can still open or enlarge a position (D186): "XYZ100 buy limit at
+  26 780.00 can still fill. Blackbox does not cancel orders. A fill today counts as an entry after you ended the day."
+- After the day is over, by you, by a limit or by the session deadline, and during a pause or a break, the large signal
+  shows the orders whose fill would be a rule break. An ended day with such an order is amber, "Day ended · 1 order
+  waiting", and looks as before once the order is gone.
+- An order placed then, and still there 5 seconds later, is one "Reminder" in "Alerts today", with one sound and one
+  message in Telegram. Several orders placed together are one alert, and the next one comes after 5 minutes at the
+  earliest. The order is no rule break and does not count; only an entry does.
+- The Telegram message about a limit or a pause says it when an order that can still fill is waiting.
+- Copies of an order on several accounts are one order. Orders that only close a position are left out, and so are entry
+  orders with a trigger price, which the recorder has not seen yet.
+
 ### 2026-12-27 — The day result in the report begins with the dollars
 - The large figure of "Day result" in the day report is the result in dollars in every case, as on the session screen
   (D185). R follows in the small line: "+2.87 R", or "+3.42 R of entry risk · risk grew ×8". It was the large figure

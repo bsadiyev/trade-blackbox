@@ -506,7 +506,7 @@ const LEVELS = ["info", "pause", "violation", "limit"];
 const level = s => LEVELS.includes(s) ? s : "violation";
 const BREAKS = new Set(["pause", "violation", "limit"]);  // info is a note, not a rule broken
 // signals of the day's state are not rules broken; an entry during one is (D91, as `is_break`)
-const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "risk_zone", "scheduled_break", "no_plan", "firm_limit"]);
+const STATE = new Set(["loss_streak", "risk_pause", "daily_limit", "session_deadline", "state_limit", "peak_giveback", "risk_zone", "scheduled_break", "no_plan", "firm_limit", "resting_order"]);
 const broke = a => BREAKS.has(level(a.severity)) && !STATE.has(a.code);
 // the level of an alert is its colour and its shape, one set for every screen (D138); its word comes with it
 const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red alert", limit: "Limit"};

@@ -70,7 +70,14 @@ def _part(
         "accounts": [acc],
         "trades": [t for t in view["trades"] if t["account"] == acc["no"]],
         "positions": [p for p in view["positions"] if p["account"] == acc["no"]],
-        "alerts": None if feed is None else [a for a in feed if a["account"] == acc["no"]],
+        "alerts": None
+        if feed is None
+        else [
+            a
+            for a in feed
+            if a["account"] == acc["no"]
+            or acc["no"] in ((a.get("data") or {}).get("accounts") or ())
+        ],
         # the limit on rule breaks is of all accounts together (D99): no "3 of 7" here
         "rules": view["rules"] | {"break_limit": None},
     }
