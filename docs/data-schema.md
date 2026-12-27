@@ -203,7 +203,7 @@ Definitions:
   included, with `trading_day` of its entry; its result counts on that day. A day in between lists it as `open` too.
   `fills_<day>.csv` holds the fills of its own day only. `trade_no` starts from 1 every day: first the trades held into
   the day, in the order of their entries, then those of the day by their first fill. In a log without the `midnight` line
-  a held trade is numbered by its first fill of the day, or last when it had none. `rebuild` needs the logs back to the entry (up to 14 days) in the same folder.
+  a held trade is numbered by its first fill of the day, or last when it had none. `rebuild` needs the logs back to the entry in the same folder, however many days that is; at most 14 logs without a `midnight` line are searched (D177).
 - Known limits: if the recorder was stopped at midnight, nothing is joined and the new day's part is flagged
   `restart`.
 - **The rules on such a trade** (D168): its stop, its size and its adds are judged by the rules and the plan of the day it
