@@ -21,8 +21,7 @@ Every entry carries the date the change was made.
 - After a restart the alerts of a day with a held trade, and a session that began two days before, are what they were live.
 - "Entry after you ended the day" is always red. The choice of amber is gone from Rules; recorded days keep their color.
 - Plan says that a position held past the end of the day stays under the plan of the day it was opened on.
-- The log has a `midnight` line with the open positions and the last prices, and an account with a position is read once, half
-  a minute after midnight, also on the website: to compare with the firm's daily loss floor.
+- The log has a `midnight` line with the open positions and the last prices.
 
 ## [0.4.20] — 2026-12-27
 

@@ -38,8 +38,7 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   Network errors retry within 5 s, so a short outage can still resume; server refusals back off up to 30 s.
 - At start-up reads `GET /v1/accounts` and the first page of `GET /v1/fills` per account into the log.
 - Reads account risk snapshots, `GET /v1/accounts/{id}`, into the log (stage 3, `risk_poll.py`, D25):
-  after each `snapshot_end` and ~1 s after a `position` event, never periodically (D60), and half a minute after New York
-  midnight for each account with a position (D168), which is the only one `--unattended` reads;
+  after each `snapshot_end` and ~1 s after a `position` event, never periodically (D60);
   ≥ 6 s apart per account, ≤ 20 per minute. It watches account frames through a read-only callback and never
   parses the responses.
 - `GetBudget` (`rest.py`, D60) counts every `GET` of the run over the rolling hour and holds the pause after a `429`.

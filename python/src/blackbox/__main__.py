@@ -274,7 +274,7 @@ def _stop_on_sigterm() -> threading.Event:
 def _unattended(data_dir: Path, telegram, status, place: int = 0):
     from .unattended import Unattended
 
-    print("unattended: days are closed after midnight in New York")
+    print("unattended: days are closed after midnight in New York; risk snapshots are off")
     if telegram is None or not telegram.chat_id:
         print("unattended: Telegram is not set up, so no one is told when recording breaks")
     elif not telegram.summary:
@@ -1143,8 +1143,7 @@ def main(argv: list[str] | None = None) -> int:
         "--unattended",
         action="store_true",
         help="for a server: close each day after midnight in New York (tables, report, summary, "
-        "compressed log), tell by Telegram when recording breaks, account risk snapshots only "
-        "after midnight",
+        "compressed log), tell by Telegram when recording breaks, no account risk snapshots",
     )
     rec.add_argument(
         "--dashboard",

@@ -5,9 +5,7 @@ Responses go to the raw log like every REST call; nothing here parses them.
 
 When a snapshot is requested for an account:
 - once after each `snapshot_end` (start-up and every new stream);
-- about 1 s after a `position` event (entry, add, partial or full exit), one read per burst;
-- half a minute after New York midnight for an account that holds a position (D168): it says from
-  which equity the firm counts the new day's loss. `record --unattended` makes only this one.
+- about 1 s after a `position` event (entry, add, partial or full exit), one read per burst.
 There is no periodic read while a position is open (D60): the firm allows 60 GET requests per
 rolling hour on the sandbox and 120 live, for all keys of the user together.
 
@@ -29,11 +27,9 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .midnight import META as MIDNIGHT
 from .rest import RestReader, account_path
 
 AFTER_EVENT_S = 1.0
-AFTER_MIDNIGHT_S = 30.0
 MIN_GAP_S = 6.0
 MAX_PER_WINDOW = 20
 WINDOW_S = 60.0
@@ -77,18 +73,6 @@ class RiskPoller:
     def handle_frame(self, frame: dict) -> None:
         with contextlib.suppress(Exception):
             self._handle(frame)
-
-    def on_record(self, rec: dict) -> None:
-        """A line of the raw log: the one of midnight names the accounts with a position."""
-        frame = rec.get("frame")
-        if rec.get("src") != "meta" or not isinstance(frame, dict) or frame.get("type") != MIDNIGHT:
-            return
-        with contextlib.suppress(Exception):
-            due = self.clock() + AFTER_MIDNIGHT_S
-            for account_id in dict.fromkeys(account for account, _ in frame["open"]):
-                acc = self._account(account_id)
-                acc.due = due if acc.due is None else min(acc.due, due)
-            self._wake.set()
 
     def _handle(self, frame: dict) -> None:
         kind = frame.get("type")

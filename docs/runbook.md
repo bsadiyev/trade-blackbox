@@ -132,8 +132,7 @@ python -m blackbox record --market binance:BTCUSDT
   a `rotate` line closes the old file and opens the new one. Restarting on the same day appends to the same file.
 - The console shows one line per connect, disconnect and start-up REST call. It never shows frame contents,
   account ids or the key.
-- Account risk snapshots (`GET /v1/accounts/{id}`) are read after start-up, after each position change and, for an account
-  with a position, half a minute after midnight in New York. They
+- Account risk snapshots (`GET /v1/accounts/{id}`) are read after start-up and after each position change. They
   print nothing while they succeed; a failure prints `REST GET /accounts/{id}: HTTP …`.
 - The firm limits `GET` requests per hour (60 sandbox, 120 live, all your default keys together). The recorder keeps
   its snapshots below it: `risk snapshots: hourly request limit, next in N min` means only the snapshots wait.
@@ -197,8 +196,7 @@ or the app. On a Linux server it runs as a service: [server.md](server.md).
   could not be closed. With the whole connection down one message comes afterwards, with the time it lasted.
 - When the key is refused, recording stops with exit code 3. Whatever starts the program must not restart it then.
 - `alerts.toml` is read again at New York midnight, so a looser rule applies from the new day without a restart.
-- Stopping does not close the day: start it again and it goes on. An account risk
-  snapshot is read only after midnight in New York, one for each account with a position.
+- Stopping does not close the day: start it again and it goes on. No account risk snapshots are read.
 - Not together with `--dashboard` or `--no-rebuild`.
 
 ### Alerts over a recorded day

@@ -343,10 +343,9 @@ def test_one_recipient_that_fails_does_not_hold_the_other(tmp_path):
 # --------------------------------------------------------------------------- inside `record`
 
 
-def test_record_runs_through_midnight_unattended(tmp_path, monkeypatch):
+def test_record_runs_through_midnight_unattended(tmp_path):
     """The whole of it: a day ends while recording, the rules of the new day come into force, the
-    old day is closed, recording goes on. The account that holds a position is read once (D168)."""
-    monkeypatch.setattr("blackbox.risk_poll.AFTER_MIDNIGHT_S", 0.05)
+    old day is closed, recording goes on, and no risk snapshot is read."""
     toml = tmp_path / "alerts.toml"
     toml.write_text("[rules.no_stop]\nalert_sec = 60\n", encoding="utf-8")
     data = tmp_path / "data"
@@ -397,7 +396,7 @@ def test_record_runs_through_midnight_unattended(tmp_path, monkeypatch):
         return [r["path"] for r in rest.requests]
 
     paths = asyncio.run(go())
-    assert paths.count("/v1/accounts/acc_1") == 1 and "/v1/accounts" in paths
+    assert "/v1/accounts/acc_1" not in paths and "/v1/accounts" in paths
     assert "1 still open" in box.sent[0][1]
 
     old, new = (list(read_log(log_file(data, d))) for d in (DAY1, DAY2))
