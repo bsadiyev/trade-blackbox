@@ -6,7 +6,7 @@ loser, a day past its own limit. Afterwards it shows what really happened. It on
 cancels an order.
 
 This guide is for traders. Setup details and troubleshooting for the Windows program are in
-[runbook.md](runbook.md). Everything here is for version 0.4.22. The short form is the page
+[runbook.md](runbook.md). Everything here is for version 0.4.23. The short form is the page
 **Guide** of the program and the website: the first steps, the trading day, the signals and common questions.
 
 ## Three ways to start
@@ -211,7 +211,7 @@ limit. It does not come when the switch **Show the day plan …** in the screen 
 
 ### 2. During: the session screen
 
-![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3"](images/session-violation.png)
+![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3" with both of them named](images/session-violation.png)
 
 Open it with **Open the session screen** in the program, or **Session screen** on the website. Trade as usual in the
 firm's terminal.
@@ -283,7 +283,7 @@ If your session ran past midnight, the screen says **Session over** until 4 hour
 
 ### 4. The day report
 
-![Day report: the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](images/screen-day-report.png)
+![Day report: the sentence "After a loss you entered again twice", the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](images/screen-day-report.png)
 
 Open a day on **Reports**. It begins with one sentence about how you traded that day, for example "After a loss you
 entered again twice: in 41 s and in 31 s." From three cases on it is the median, with the number of cases under it. It

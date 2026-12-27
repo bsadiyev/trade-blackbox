@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.23] — 2026-12-27
+
+### 2026-12-27 — New pictures, and the guides for 0.4.23
+- The pictures of the README, the guide, the website's start page and the links show the new session screen (D184) and the
+  day report that begins with how you traded (D183).
+- README: the first step of a new trader is the question how the rules hold (D187), no longer four numbers and three
+  questions, and Steady is no longer called the mode everybody starts in.
+- `docs/docker.md`: what the update to 0.4.23 needs. Going back to 0.4.22 needs no step on the server. `docs/runbook.md` says
+  what holds for the Windows program.
+
 ### 2026-12-27 — A removed key leaves everywhere
 - A key whose connecting did not come to an end, because an answer was lost or the website stopped, is removed from the
   recording service by itself: the website asks once a minute until that is confirmed (D190).

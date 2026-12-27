@@ -5,11 +5,11 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-27)
 
-- **Testing.** The author tests the released version (0.4.22) on the sandbox, on the website and in the Windows
+- **Testing.** The author tests the released version (0.4.23) on the sandbox, on the website and in the Windows
   program (stage 10). What the tests find is fixed in short releases.
-- **Next: the three modes**, up to the first question of a new trader (steps 1 to 4 of "Three modes" below).
-  Steps 1 and 2 are released: a day is judged only by the rules that are on (D161, 0.4.20), and Flexible and Steady
-  take the place of the settings lock (D179, 0.4.21). "How you trade" comes next.
+- **Next: the three modes**, steps 1 to 4 of "Three modes" below. Steps 1, 2 and 4 are released: a day is judged only by
+  the rules that are on (D161, 0.4.20), Flexible and Steady take the place of the settings lock (D179, 0.4.21), and a new
+  trader is asked first how the rules hold (D187, 0.4.23). The start page of the website comes next, then "How you trade".
 - **Then: the small beta opens (H5a, D111).** Up to 20 traders connect their own keys, sandbox or live, on the
   website. What it needs has been in the program since 0.4.15 ("Releases" below). It opens after the modes, so that
   the first thing a new trader meets is the choice of a mode, and the rules of the beta do not change on the way. The
@@ -135,6 +135,7 @@ has passed after parts D and E.
 | 0.4.20 | 2026-12-27 | A day is judged only by the rules that are on (D161); two different trades are two rule breaks (D169); a page says so when recording, the connection or a save has failed (D170); the plan says until when it holds (D166) and from which risk the alert comes (D171); the key is checked before recording starts (D167); two columns under one header (D163, D164); Reports with the rule breaks of each day (D173); dark until a theme is chosen (D172); the exit reason "lockout" (D165); the password at the second step and the deletion request (D174) |
 | 0.4.21 | 2026-12-27 | Two modes, Flexible and Steady, in place of the settings lock, and what a change does today before it is saved (D179); a position held over midnight in New York is watched on, by the plan of its day (D168), however many days it is held (D177), with a note about the firm's new daily loss limit (D176); a pause holds on every account at every level (D178); late trades no longer replace the alerts of the day before; the demo opens right after a loss (D180) |
 | 0.4.22 | 2026-12-27 | An alert says a long time in minutes, as the day report does (D182); a link to the website has a title, a sentence and a picture, and the start page and the README begin with what the tool is for (D181) |
+| 0.4.23 | 2026-12-27 | A new trader starts with one question, how the rules hold, and no rule is on before the answer (D187); the session screen says what each rule break was (D184); a limit order that can still fill when no entry is allowed is named (D186); the day report begins with how the trader traded (D183) and with the dollars (D185); bounds and a mail about wrong codes on the website (D188, D189); a removed key leaves everywhere (D190) |
 
 ## Three modes: Flexible, Steady, Strict — next
 
@@ -156,7 +157,7 @@ the trader's own, a rule that is on works in full in every mode, and recording a
 | 1. Only the rules that are on | With no rule on, the screens and the report say that they record: facts, no praise and no blame. "Kept" names only rules that are on. After "End the day" every new entry is reported (D161) | done (0.4.20) |
 | 2. Flexible and Steady | The section Mode in Rules takes the place of the switch "Settings lock", and every screen names the mode (D179). Before a save the page says what the change does today. A new built-in rule comes switched off | done (0.4.21) |
 | 3. "How you trade" | In every mode the main habits are counted from the recording, and a habit without a rule raises no alert. After five days with trades a page shows which habits repeat, in how many cases, and how those trades ended. Until then the day reports are there from the first day | planned |
-| 4. The first question | A new trader chooses first how the rules hold: "Show me how I trade" is Flexible, "Hold me to what I set" is Steady. Then come the same four numbers, any of which may stay empty, or none with "Just record". Until the answer no rule is on, and the screen says so (D187) | done |
+| 4. The first question | A new trader chooses first how the rules hold: "Show me how I trade" is Flexible, "Hold me to what I set" is Steady. Then come the same four numbers, any of which may stay empty, or none with "Just record". Until the answer no rule is on, and the screen says so (D187) | done (0.4.23) |
 | 5. Strict | The week, with its last day on the screens | planned, while the small beta runs |
 
 Recommended rules come later, from "Behavior profile and weekly review".
