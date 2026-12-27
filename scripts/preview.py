@@ -24,6 +24,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import sys
 import tempfile
@@ -338,6 +339,10 @@ def main() -> None:
     parser.add_argument("--new", action="store_true", help="a trader without rules and trades")
     args = parser.parse_args()
     start = args.my_start or (1 if args.new else MY_START_SEC)
+    # without a handler of our own these end the program at once, and its folder stays
+    for name in ("SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: sys.exit(0))
     root = Path(tempfile.gettempdir())
     clear_old(root)
     try:
