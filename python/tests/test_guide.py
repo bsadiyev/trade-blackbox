@@ -69,7 +69,7 @@ def test_the_guide_has_its_own_steps_for_every_place():
     assert re.findall(r'href="#guide/(\w+)"', menu) == parts
     places = {name: _Place(guide, name) for name in ("pc", "own", "demo")}
     count = {name: [len(p.steps["start"]), len(p.steps["day"])] for name, p in places.items()}
-    assert count == {"pc": [4, 4], "own": [3, 4], "demo": [5, 4]}
+    assert count == {"pc": [4, 4], "own": [3, 7], "demo": [6, 4]}
     pc, own, demo = places.values()
     # each place leads to its own pages, and to no page of another place
     assert pc.links["start"] == {
@@ -78,7 +78,7 @@ def test_the_guide_has_its_own_steps_for_every_place():
     }
     assert own.links["start"] == {"/app", "#rules", "#rules/mode", "/app#sounds", "#guide/day"}
     assert demo.links["start"] == {
-        *("dashboard/", "#reports", "#rules", "#session"),
+        *("dashboard/", "#reports", "#rules", "#session", "#session/ask"),
         *("/create", "/app", "#rules/mode", "#guide/day"),
     }
     assert pc.links["day"] == {"#session", "dashboard/", "#guide/signals", "#reports"}
@@ -87,6 +87,24 @@ def test_the_guide_has_its_own_steps_for_every_place():
     assert "Start recording" in "".join(pc.steps["day"])
     assert "Start session" in "".join(own.steps["day"])
     assert "Start recording" not in "".join(own.steps["day"] + demo.steps["day"])
+
+
+def test_the_guide_names_the_file_of_the_day_as_its_report_does():
+    """D200: the website only; the words are those of the report, the demo and the start page."""
+    guide, full = _guide(), " ".join((ROOT / "docs/guide.md").read_text("utf-8").split())
+    card = guide.split('id="guideAsk"')[1].split("</section>")[0]
+    assert '<section class="card for-own" id="guideAsk">' in guide  # the program has no such file
+    site = resources.files("blackbox").joinpath("web/site")
+    report, start, demo = (
+        site.joinpath(f"{name}.html").read_text("utf-8") for name in ("day", "start", "ask")
+    )
+    for words in ("Take this day to your AI", "Download this day", "Copy prompt"):
+        assert words in report and words in card and f"**{words}**" in full, words
+    for words in ("What you upload goes to the AI's service.", "one chat for all your days"):
+        assert words in report and words in card and words in full, words
+    assert all("Your record. Your AI." in page for page in (card, start, demo))
+    question = re.search(r"“(.+?)”", card)[1]
+    assert f'"{question}"' in full
 
 
 def test_the_guide_shows_only_states_that_the_page_knows():

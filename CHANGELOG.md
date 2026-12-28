@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The Guide says how to go through your days with your AI (D200)
+- On the website "Trading day" has a card "Your record. Your AI.": open the report of a finished day, give your AI the file
+  and the prompt, keep one chat for all your days and ask it about the week. It also says that an AI can be wrong.
+- The Guide of the demo has a step for the ten sample days.
+- The full guide has a section on it: the steps, what is in the file and what the prompt asks for.
+
 ### 2026-12-28 — The start page says what the record is for: your record, your AI (D199)
 - After the trading day a new part: every finished day is a file for the AI you already use. Beside it two of the ten sample
   days: two losses in a row on both, a pause broken on the first and waited out on the second.
