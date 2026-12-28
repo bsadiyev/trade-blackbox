@@ -122,8 +122,8 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*The pictures: v0.4.24, taken on 2026-12-28. The day, the prices and the account are synthetic: no real account is
-shown.*
+*The pictures: v0.4.24, taken on 2026-12-28, and "Your record. Your AI." from v0.4.25, taken on 2026-12-29. The day, the
+prices and the account are synthetic: no real account is shown.*
 
 <br clear="right">
 
