@@ -32,7 +32,8 @@ def block(view, no: int) -> dict:
 
 def open_risk(view) -> str:
     facts = view["session"]["today"]["facts"]
-    return next(f["value"] for f in facts if f["label"] == "Open risk at stop")
+    found = next(f for f in facts if f["label"] == "Open risk at stop")
+    return f"{found['value']} · {found['note']}"
 
 
 BOTH = [*held("a", 0, 2.0, 99.0), *held("b", 5 * S, 1.0, 97.0, "Y")]

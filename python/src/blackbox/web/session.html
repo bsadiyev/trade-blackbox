@@ -363,14 +363,15 @@ function figures(t) {
   };
   const facts = t.facts.map(f => f.rule ? withRule(f) : `<div><span>${esc(f.label)}</span><b class="fact${tone(f)}"${f.since_ms != null ? ' data-since="' + f.since_ms + '"' : ""}>${
     f.since_ms != null ? dur((nowMs() - f.since_ms) / 1000) : (tone(f) ? shape("limit") : "") + esc(f.value)}${f.note ? ` <small>${words(f.note)}</small>` : ""}</b></div>`).join("");
-  // what was kept (D91): process facts, only once their occasion arose. What was not has the colour and the shape its
-  // alert has in the list; the rule breaks these facts do not name follow, so that all of the number above is said (D184)
-  const pill = (lv, text) => `<span class="tb-kept-c${lv ? ` is-missed is-${esc(lv)}` : ""}">${lv ? sign(lv) : ""}${text}</span>`;
-  const others = (t.others || []).map(o => pill(o.level, esc(o.text) + (o.count > 1 ? ` <b>${esc(o.count)} times</b>` : ""))).join("");
-  const kept = t.kept.map(k => pill(k.missed ? k.level || "pause" : "", `${esc(k.label)} <b>${k.value != null ? esc(k.value)
-    : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b>`)).join("");
-  return facts || kept || others ? `<div class="tb-facts">${facts}${kept ? `<div class="tb-kept-l">${kept}</div>` : ""}${
-    others ? `<div class="tb-kept-l"><span class="t">Other rule breaks</span>${others}</div>` : ""}</div>` : "";
+  // what was kept (D91): process facts, only once their occasion arose, without a colour of an alert. Every rule break
+  // follows, with the colour and the shape of its alert: their numbers add up to "Rule breaks today" (D203)
+  const pill = (kind, mark, name, end) => `<span class="tb-kept-c ${kind}">${mark}<span class="x"><span class="n">${esc(name)}</span>${end}</span></span>`;
+  const group = (name, pills) => pills ? `<div class="tb-kept-g" role="group" aria-label="${name}"><span class="t">${name}</span><div class="tb-kept-l">${pills}</div></div>` : "";
+  const broken = (t.breaks || t.others || []).map(o => pill(`is-${esc(o.level)}`, sign(o.level), o.text, o.count > 1 ? ` <b>${esc(o.count)} times</b>` : "")).join("");
+  const kept = t.kept.map(k => pill(k.missed ? "is-missed" : "", "", k.label, ` <b>${k.value != null ? esc(k.value)
+    : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b>${k.why ? ` <small>(${words(k.why)})</small>` : ""}`)).join("");
+  // a worker of an older version writes `others`, the breaks that no missed fact is about
+  return facts || kept || broken ? `<div class="tb-facts">${facts}${group("Kept", kept)}${group(t.breaks ? "Rule breaks" : "Other rule breaks", broken)}</div>` : "";
 }
 // the dollars, the R and the times of a day's result, in a line that is escaped already (D193)
 const dayNumbers = html => html.replace(/[+−]?\$\d(?:[\d,.\s]*\d)?|[+−]?\d[\d.]*\sR\b|×\d[\d.]*/g, x => `<b>${x}</b>`);

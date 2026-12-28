@@ -100,7 +100,7 @@ def test_i_am_back_pressed_before_the_day_was_over_still_counts(tmp_path):
 
 # --------------------------------------------------------------------------- TB-44, TB-45
 
-STOP = "Stop within 1 min and kept"
+STOP = "Stop within 1 min, not removed"
 RISK = {"size_vs_base": {"base_usd": 50.0}}  # within $75
 
 

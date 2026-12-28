@@ -7,7 +7,8 @@ trader ended, and nothing else. How the urges went is a count, `urges_calm`, not
 
 Each fact is `{"key", "label", "value", "since_ms", "missed"}`: `value` is "N of M", or None with
 `since_ms` when the fact is "no entry since" a moment; `missed` when N is less than M (D97). `note`:
-the part of the day the fact is about, when it is not the whole one.
+the part of the day the fact is about, when it is not the whole one. `why`: how many of the misses
+are about something else than the label says (D203).
 """
 
 from __future__ import annotations
@@ -107,8 +108,9 @@ def kept(
                 else all(t.get("risk_usd_max") is not None for t in g))
         ]  # fmt: skip
         ok = sum(1 for g in due if not on(g, late))
-        # a stop that was there and went missing is reported by `no_stop`: a miss as well (D142)
-        kept_on = " and kept" if rules.get("no_stop_alert_sec") else ""
+        # a stop that was there and went missing is reported by `no_stop`: a miss as well (D142);
+        # one moved away was not removed, and its rule reports it (D203)
+        kept_on = ", not removed" if rules.get("no_stop_alert_sec") else ""
         fact("stop", f"Stop within {duration(within)}{kept_on}", ok, len(due))
 
     # an entry breaks a pause at once, pressed "I'm back" or not; one still running and not broken
@@ -129,8 +131,15 @@ def kept(
         over = [on(g, ("size_vs_base", "no_stop")) for g in groups]
         ok = sum(1 for k, o in zip(judged("risk_limit_usd"), over, strict=True) if k and not o)
         fact("size", f"Risk within {fmt_usd(most).removesuffix('.00')}", ok, ok + sum(over))
+        bare = sum(1 for g in groups if on(g, ("no_stop",)) and not on(g, ("size_vs_base",)))
+        if bare and rules.get("no_stop_alert_sec"):
+            out[-1]["why"] = f"{bare} had no stop for {duration(rules['no_stop_alert_sec'])}"
 
-    limits = [a["time_ms"] for a in feed if a.get("code") == "daily_limit" and a.get("time_ms")]
+    limits, ended = [], []  # the limit on rule breaks ends the day (D99), another one does not
+    for a in feed:
+        if a.get("code") == "daily_limit" and a.get("time_ms"):
+            of_breaks = (a.get("data") or {}).get("count") == "breaks"
+            (ended if of_breaks else limits).append(a["time_ms"])
     if closed_ms is None:
         session = view.get("session") or {}
         closed_ms, closed_by = session.get("closed_ms"), session.get("closed_by")
@@ -139,6 +148,9 @@ def kept(
     added = any(a.get("code") in late for a in feed)
     if limits and not added:
         since("limit", "Limit kept", min(limits))
-    if closed_ms is not None and not (closed_by == "limit" and limits):  # one fact, not two
+    by_limit = bool(ended) and (closed_ms is None or closed_by == "limit")
+    if by_limit and not added:  # "Limit kept" beside "8, limit 7" read as a mistake (D203)
+        since("limit", "Day ended", min(ended))
+    if closed_ms is not None and not by_limit:  # one fact, not two
         since("closed", "Day ended", closed_ms)
     return out

@@ -229,12 +229,13 @@ firm's terminal.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
-- **Today:** the day's result, what was kept, the rule breaks and the plan. What was not kept has the color and the
-  shape of its alert, and **Other rule breaks** names the rest, so together they are all of **Rule breaks today**. In
-  the plan the numbers you set are blue, and a link opens all the rules that are on. After a loss the time since then
-  runs there, with your own rule beside it, "your rule: no new entry for 1 min", for as long as the rule asks. It is a
-  reminder and holds nothing back. If you turned your rules on or off during the day, the count of trades says for which
-  time it stands, "3 of 4 until 11:05", and has only the trades of that time.
+- **Today:** the day's result, what was kept, the rule breaks and the plan. **Kept** says how often you kept a rule,
+  "4 of 6". **Rule breaks** names every rule break with the color and the shape of its alert, the gravest first, and
+  the numbers add up to **Rule breaks today**. In the plan the numbers you set are blue, and a link opens all the
+  rules that are on. After a loss the time since then runs there, with your own rule beside it, "your rule: no new
+  entry for 1 min", for as long as the rule asks. It is a reminder and holds nothing back. If you turned your rules on
+  or off during the day, the count of trades says for which time it stands, "3 of 4 until 11:05", and has only the
+  trades of that time.
 - **Trades today:** each trade with its result in dollars after fees, and in R of the risk at the entry. A loss of more
   than 1 R says why, for example "$80 past the stop · $30 fees": the exit was filled worse than the stop, and the fees
   come on top.

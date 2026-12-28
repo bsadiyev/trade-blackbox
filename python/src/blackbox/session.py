@@ -118,20 +118,13 @@ TILE_TEXT = {  # an alert on an account's tile: what it was, in two or three wor
     "warmup": "Warm-up entry",
     "no_plan": "No day plan",
 }
-# the rules a fact of "Kept" is about (`kept.kept`): once it is missed, it names their breaks
-KEPT_CODES = {
-    "stop": ("no_stop", "stop_late"),
-    "pause": ("entry_in_countdown", "entry_in_break"),
-    "size": ("size_vs_base",),
-    "limit": (),
-    "closed": (),
-}
-IN_PAUSE_CODES = KEPT_CODES["pause"]
+IN_PAUSE_CODES = ("entry_in_countdown", "entry_in_break")
 # an entry while another account had one of these (`cross_account`), by the state in its data
 ELSEWHERE_TEXT = {"limit": "Limit elsewhere", "pause": "Pause elsewhere"}
 _ELSEWHERE = re.compile(
     r"^Entry on .+? (after a limit|after the session deadline|during a pause) on "
 )
+_OF_BREAKS = re.compile(r" rule breaks?$")  # an entry over the limit on them
 GRAVE = ("limit", "violation", "pause", "info")  # a trade's tags, the gravest first (D121)
 MOVED_FURTHER = "the trade may have moved further against you or your way"
 FLAG_TEXT = {  # why a trade's numbers cannot be fully trusted (`incomplete`)
@@ -949,26 +942,41 @@ def _rule_figures(view: dict) -> list[dict[str, Any]]:
     return out
 
 
-def with_levels(facts: list[dict], feed: list[dict] | None) -> list[dict[str, Any]]:
-    """The facts of "Kept" with the level of what was missed, as in the list of alerts (D184)."""
-    out = []
-    for k in facts:
-        about = [a for a in feed or [] if a.get("code") in KEPT_CODES.get(k["key"], ())]
-        out.append(k | {"level": gravest(a for a in about if is_break(a))} if k["missed"] else k)
-    return out
+def _break_text(a: dict, risk_limit: float | None) -> str:
+    """What a rule break was, in a few words that say which limit or threshold it was (D203)."""
+    code, message, data = a.get("code") or "", a.get("message") or "", a.get("data") or {}
+    if code == "size_vs_base" and risk_limit and (data.get("risk_usd") or 0) > risk_limit:
+        return f"Risk above {fmt_usd(risk_limit).removesuffix('.00')}"
+    if code == "cross_account" and (m := _ELSEWHERE.match(message)):
+        return f"Entry {m[1]} on another account"
+    if code == "entry_over_limit" and _OF_BREAKS.search(message):  # it ended the day (D99)
+        return "Entry after the day ended"
+    text = TILE_TEXT.get(code) or BROKEN_TEXT.get(code) or code.replace("_", " ")
+    return text[:1].upper() + text[1:]
 
 
-def other_breaks(facts: list[dict], feed: list[dict] | None) -> list[dict[str, Any]]:
-    """The rule breaks that no missed fact of `facts` is about, each rule once with its number of
-    breaks, in the order of the day: with the facts they are all of "Rule breaks today" (D184)."""
-    covered = {c for k in facts if k["missed"] for c in KEPT_CODES.get(k["key"], ())}
-    count = Counter(b["code"] for b in breaks(feed) if b["code"] not in covered)
-    out = []
-    for code, n in count.items():
-        level = gravest(a for a in feed or [] if a.get("code") == code and is_break(a))
-        text = TILE_TEXT.get(code) or BROKEN_TEXT.get(code) or code.replace("_", " ")
-        out.append({"text": text[:1].upper() + text[1:], "count": n, "level": level})
-    return out
+def break_list(view: dict) -> list[dict[str, Any]]:
+    """Every one of "Rule breaks today" by what it was, with its number: the numbers add up to it
+    (D203). The gravest first, then the most frequent, then in the order of the day."""
+    risk_limit = (view.get("rules") or {}).get("risk_limit_usd")
+    said: dict[tuple, dict] = {}  # what broke, where -> its first alert, as `breaks` has it
+    for a in sorted(view["alerts"] or [], key=lambda a: a.get("time_ms") or 0):
+        if is_break(a):
+            where = (a.get("account"), a.get("trade_no"))
+            said.setdefault((a.get("code") or "", a.get("time_ms") or 0, where), a)
+    out: dict[str, dict[str, Any]] = {}
+    for b in breaks(view["alerts"]):
+        first = [a for w in b["touched"] if (a := said.get((b["code"], b["time_ms"], w)))]
+        text = _break_text(first[0], risk_limit)
+        row = out.setdefault(text, {"text": text, "count": 0, "about": set()})
+        row["count"] += 1
+        row["about"] |= {(b["code"], w) for w in b["touched"]}
+    rows = []
+    for row in out.values():
+        about = row.pop("about")
+        level = gravest(a for (code, _, where), a in said.items() if (code, where) in about)
+        rows.append(row | {"level": level})
+    return sorted(rows, key=lambda r: (GRAVE.index(r["level"]), -r["count"]))
 
 
 def _of_limit(n: int, most: float) -> str:
@@ -1372,7 +1380,11 @@ def _day_facts(
         n = len(positions)
         open_risk = "not bounded" if len(risks) < n else fmt_usd(sum(risks))
         facts.append(
-            {"label": "Open risk at stop", "value": f"{open_risk} · {n} position{'s' * (n != 1)}"}
+            {
+                "label": "Open risk at stop",
+                "value": open_risk,
+                "note": f"{n} position{'s' * (n != 1)}",
+            }
         )
     for s in sessions:
         if now < s["deadline_ms"]:
@@ -1958,8 +1970,8 @@ def session_view(
     rule = _after_loss(view, pause_list)
     if rule is not None:
         facts = [f | {"rule": rule} if "since_ms" in f else f for f in facts]
-    shown = with_levels([k for k in day if k["key"] != "rules"], view["alerts"])
-    today = {"facts": facts, "kept": shown, "others": other_breaks(shown, view["alerts"])}
+    shown = [k for k in day if k["key"] != "rules"]
+    today = {"facts": facts, "kept": shown, "breaks": break_list(view)}
     if not process_mode and calm:
         sig["label"] = (
             "Day ended" if closed_ms is not None

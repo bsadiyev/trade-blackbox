@@ -169,7 +169,7 @@ def view_of(positions=(), feed=(), accounts=(1,), trades=()):
 def test_calm_when_nothing_is_active():
     sig = signal(view_of([position(1)]), [], set(), T + 600 * S)
     assert sig["level"] == "ok" and sig["phrase"] == "In order"
-    assert sig["facts"][0]["value"] == "$100 · 1 position"
+    assert (sig["facts"][0]["value"], sig["facts"][0]["note"]) == ("$100", "1 position")
 
 
 def test_calm_keeps_the_trade_limit_apart_from_the_clean_trades():

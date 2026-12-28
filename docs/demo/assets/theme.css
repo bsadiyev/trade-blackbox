@@ -541,19 +541,28 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-today .fact small { padding-left: 12px; border-left: 1px solid var(--line); font: 400 13px/1.4 var(--font-sans); color: var(--text-2); }
 .tb-today .fact small[hidden] { display: none; }
 .tb-today .fact small .v { font: 600 13px var(--font-mono); color: var(--text-soft); }
-.tb-kept-l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.tb-facts > .tb-kept-l { flex-basis: 100%; }
-.tb-kept-l > .t { font-size: 13px; color: var(--text-2); }
-.tb-kept-c { display: inline-flex; box-sizing: border-box; max-width: 100%; gap: 8px; align-items: baseline; font-size: 13px; padding: 5px 12px; border-radius: 999px;
-             box-shadow: inset 0 0 0 1px var(--ok-frame); color: var(--text-2); }
-.tb-kept-c b { flex: none; font: 600 13px var(--font-mono); color: var(--ok); }
-.tb-kept-c.is-missed { box-shadow: inset 0 0 0 1px var(--pause); }
-.tb-kept-c.is-missed b { color: var(--pause-ink); }
-.tb-kept-c.is-missed.is-violation { box-shadow: inset 0 0 0 1px var(--violation); }
-.tb-kept-c.is-missed.is-violation b { color: var(--violation); }
-.tb-kept-c.is-missed.is-limit { box-shadow: inset 0 0 0 1px var(--limit); }
-.tb-kept-c.is-missed.is-limit b { color: var(--limit); }
-.tb-kept-c .tb-shape { align-self: center; width: 11px; height: 11px; margin: 0; color: var(--pause); }
+/* what was kept and every rule break (D203), each group under its name: labels, so not the outlined pill of a button */
+.tb-kept-g { flex-basis: 100%; min-width: 0; }
+.tb-kept-g > .t { display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-2); }
+.tb-kept-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-kept-c { display: inline-flex; box-sizing: border-box; max-width: 100%; gap: 8px; padding: 6px 10px; border-radius: 8px;
+             background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; line-height: 1.4; color: var(--text-soft); }
+.tb-kept-c .x { min-width: 0; }
+.tb-kept-c .n { margin-right: 4px; }
+.tb-kept-c b { font: 600 13px/1 var(--font-mono); white-space: nowrap; color: var(--ok); }
+.tb-kept-c.is-missed b { color: var(--text); }
+.tb-kept-c small { font-size: 13px; color: var(--text-2); }
+.tb-kept-c.is-pause { box-shadow: inset 0 0 0 1px var(--pause-line); }
+.tb-kept-c.is-pause b { color: var(--pause-ink); }
+.tb-kept-c.is-violation { box-shadow: inset 0 0 0 1px var(--violation-line); }
+.tb-kept-c.is-violation b { color: var(--violation); }
+.tb-kept-c.is-limit { box-shadow: inset 0 0 0 1px var(--limit-line); }
+.tb-kept-c.is-limit b { color: var(--limit); }
+.wa-light .tb-kept-c.is-pause { background: var(--pause-wash); }
+.wa-light .tb-kept-c.is-violation { background: var(--violation-wash); }
+.wa-light .tb-kept-c.is-limit { background: var(--limit-wash); }
+/* the shape stays at the first line of a longer text */
+.tb-kept-c .tb-shape { width: 11px; height: 11px; margin: calc((1.4em - 11px) / 2) 0 0; color: var(--pause); }
 .tb-kept-c.is-violation .tb-shape { color: var(--violation); }
 .tb-kept-c.is-limit .tb-shape { color: var(--limit); }
 .tb-plan-h { display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 14px;
@@ -572,7 +581,6 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
   .tb-plan { grid-template-columns: max-content minmax(0, 1fr); }
   .tb-plan-f { flex-direction: column-reverse; align-items: flex-start; }
   .tb-plan-f a { margin-left: 0; }
-  .tb-kept-l > .t { flex-basis: 100%; }
 }
 
 /* ---- Cards and list rows ---- */
