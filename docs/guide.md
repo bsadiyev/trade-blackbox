@@ -18,7 +18,7 @@ need no rules for that.
   accounts
 - [Limits](#limits)
 
-This guide is for version 0.4.24. The page **Guide** of the program and the website is its short form. Setup details and
+This guide is for version 0.4.25. The page **Guide** of the program and the website is its short form. Setup details and
 troubleshooting for the Windows program are in [runbook.md](runbook.md). The screens are in English; the names of
 buttons below are as they appear on them.
 

@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.25] — 2026-12-29
+
+### 2026-12-29 — The guides for 0.4.25
+- `docs/docker.md`: what the update to 0.4.25 needs. Going back to 0.4.24 needs no step on the server. `docs/runbook.md` says
+  what holds for the Windows program.
+
 ### 2026-12-29 — The prompt for a finished day asks for a detailed review (D201)
 - "Copy prompt" on your day report no longer asks for one short answer. It asks where your trading changed and what came
   right before, what held and what gave way, how good the trades were in R, and the one moment that mattered most. It does
