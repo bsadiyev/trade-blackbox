@@ -11,7 +11,8 @@ need no rules for that.
 
 - [Three ways to start](#three-ways-to-start): the demo, the website, the Windows program
 - [Once, before your first day](#once-before-your-first-day): how firmly your rules hold, your first rules, the sounds
-- [A trading day, step by step](#a-trading-day-step-by-step): the plan, the session, the end of the day, the report
+- [A trading day, step by step](#a-trading-day-step-by-step): the plan, the session, the end of the day, the report,
+  your record and your AI
 - [Questions](#questions): those of a new trader first
 - [In detail](#in-detail): the alerts, what holds in every mode, waiting orders, a position over midnight, several
   accounts
@@ -275,13 +276,25 @@ made a rule looser soon after a loss, or tried to, the sentence says that. A day
 Under it is the result over time with its moments numbered: the peak, the first rule break,
 the last entry, the limit. Below are every trade and every alert, and links to the day before and after.
 
-On the website you can take the day to an AI you already use, such as ChatGPT, Claude or Gemini: **Take this day to your
-AI** gives you a ZIP and a prompt. The file has what the report shows, so open one account first if you want that one
-alone. Keep one chat for all your days, and ask it about the week when the week is over. The full account number is not
-in the file. What you upload goes to the service of that AI.
-
 On the PC the report is one file, `report_<day>.html`, in the data folder. It has no account ids, only the last
 digits of the account number unless you hide them. Look it over before you send it to anyone.
+
+### 5. Your record, your AI (website, optional)
+
+The report shows what happened on one day. An AI you already use, such as ChatGPT, Claude or Gemini, can help you see what
+you repeat from day to day.
+
+1. Open the report of a finished day. With several accounts, open one first if you want that one alone.
+2. Under **Take this day to your AI** press **Download this day** and **Copy prompt**. Upload the file and paste the prompt.
+3. Keep one chat for all your days and add each new day to it. When the week is over, ask there: "What did I repeat this
+   week, and what changed?" If the chat gets too long, start a new one.
+
+The file is a ZIP with what the report shows: the trades, the alerts, the day totals, your rules of that day with every
+change, and a description of the columns. The prompt is in it too. It asks the AI to judge the day by your own rules and
+not by the money, and asks for no trade ideas.
+
+An AI can be wrong: compare its numbers with the report. What you upload goes to the AI's service. The file never has your
+full account number: accounts are named as in the report.
 
 ## Questions
 

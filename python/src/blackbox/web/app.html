@@ -415,6 +415,21 @@
     #guidePage .hold .same a { position: relative; }
     #guidePage .hold .same a::after { content: ""; position: absolute; inset: -12px -8px; }
   }
+  /* the card "Your record. Your AI." of the Guide: no buttons, so one right edge for all its text */
+  #guidePage #guideAsk { --text-w: 600px; }
+  #guidePage #guideAsk h2 { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+  #guidePage #guideAsk h2 small { font-size: 13px; font-weight: 400; color: var(--text-2); }
+  #guidePage #guideAsk .lead { max-width: var(--text-w); }
+  #guidePage #guideAsk .steps { margin-bottom: 0; }
+  #guidePage #guideAsk .st { grid-template-columns: 28px minmax(0, 1fr); }
+  #guidePage #guideAsk .st p { max-width: calc(var(--text-w) - 44px); }  /* the number and its gap */
+  #guidePage #guideAsk .st a { color: var(--value-ink); border-radius: 4px; }
+  @media (max-width: 1023px) {  /* for a finger */
+    #guidePage #guideAsk .st a { position: relative; }
+    #guidePage #guideAsk .st a::after { content: ""; position: absolute; inset: -12px -8px; }
+  }
+  #guidePage #guideAsk .mind { margin: 0; padding-top: 14px; border-top: 1px solid var(--divider); }
+  #guidePage #guideAsk .mind span { display: block; max-width: var(--text-w); font-size: 14px; line-height: 1.5; color: var(--text-2); }
   #guidePage .signs { display: block; margin: 12px 0 0; line-height: 1.5; }
   #guidePage .signs :is(thead, tbody) { display: block; }
   #guidePage .signs tr { display: grid; grid-template-columns: 184px minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 13px 0; border: 0;
@@ -704,6 +719,10 @@
           <p>On <em>Overview</em> press <em>Replay the day</em>. It starts from the beginning, now with your rule.</p></div>
         <a class="b" href="#session">Open Overview</a></li>
       <li class="st"><span class="no"><i>5</i></span>
+        <div><b>Give ten sample days to your AI</b>
+          <p><em>Overview</em> has the days and a prompt. Give both to an AI you already use and read what it finds.</p></div>
+        <a class="b" href="#session/ask">Open the sample</a></li>
+      <li class="st"><span class="no"><i>6</i></span>
         <div><b>Record your own trades</b>
           <p data-if="!signed">Create an account and connect a read-only key. Recording starts by itself, and you choose your rules, or none for now. Places in the beta are limited.</p>
           <p data-if="signed">Connect a read-only key. Recording starts by itself, and you choose your rules, or none for now. If the server is full, you join a waiting list.</p></div>
@@ -748,6 +767,22 @@
           <p class="for-demo">When the recorded day is over, the check-out and the report of your replay are on <em>Reports</em>. Until then the report there shows the same day, complete.</p></div>
         <a class="b" href="#reports">Open Reports</a></li>
     </ol>
+  </section>
+  <section class="card for-own" id="guideAsk">
+    <h2>Your record. Your AI. <small>optional</small></h2>
+    <p class="lead">The report shows what happened on one day. An AI you already use can help you see what you repeat from day to day.</p>
+    <ol class="steps">
+      <li class="st"><span class="no"><i>1</i></span>
+        <div><b>Open the report of a finished day</b>
+          <p>It is on <a href="#reports" data-if="key">Reports</a><em data-if="!key">Reports</em>. Near its top is <em>Take this day to your AI</em>. With several accounts, open one first if you want that one alone.</p></div></li>
+      <li class="st"><span class="no"><i>2</i></span>
+        <div><b>Give your AI the file and the prompt</b>
+          <p>Press <em>Download this day</em> and <em>Copy prompt</em>. Then upload the file and paste the prompt into ChatGPT, Claude, Gemini or any other AI that reads files.</p></div></li>
+      <li class="st"><span class="no"><i>3</i></span>
+        <div><b>Keep one chat for all your days</b>
+          <p>Add each new day to the same chat. When the week is over, ask there: “What did I repeat this week, and what changed?” If the chat gets too long, start a new one.</p></div></li>
+    </ol>
+    <p class="mind"><span>An AI can be wrong: compare its numbers with the report. What you upload goes to the AI's service. The file never has your full account number.</span></p>
   </section>
   <a class="next" href="#guide/signals">Next: the signals →</a>
   </div>
