@@ -1,0 +1,74 @@
+<!-- "What is the record for?" in the demo (D197): the website puts these parts into the app page and the
+     session screen when it serves them under /demo/. The PC and a trader's own pages do not have them. -->
+<!--part:style-->
+<style>
+.ask, .ask-why { scroll-margin-top: 20px; }
+.app :is(.ask, .ask-why) :is(p, h2, ol, li) { margin: 0; }
+.app .ask-k { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.app .ask h2 { font-size: 24px; line-height: 1.2; }
+.app .ask h2:focus { outline: none; }  /* the link of the session screen puts the focus here */
+.app .ask-lead { font-size: 16px; line-height: 1.5; max-width: 66ch; }
+.app .ask-steps { list-style: none; padding: 0; counter-reset: step; display: flex; flex-direction: column; }
+.ask-steps li { counter-increment: step; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--divider); }
+.ask-steps li::before { content: counter(step); font: 600 16px/1 var(--font-mono); color: var(--text-2); align-self: start; padding-top: 4px; }
+.ask-steps b { font-size: 16px; }
+.app .ask-steps li div p { font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.ask-steps wa-button::part(base) { min-width: 156px; }
+.app .ask-link { display: inline; height: auto; min-height: 0; padding: 0; border: 0; background: none; font: inherit; vertical-align: baseline; color: var(--wa-color-text-link); text-decoration: underline; cursor: pointer; }
+.app .ask-link:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+.app .ask .ask-say { display: block; grid-column: 2 / -1; font-size: 14px; color: var(--text); }  /* empty it stays, for a screen reader */
+.app .ask .ask-say:not(:empty) { margin-top: 10px; }
+.app .ask-prompt { grid-column: 2 / -1; min-width: 0; max-height: none; margin: 14px 0 0; padding: 16px; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--font-mono); background: var(--surface-2); color: var(--text); border-radius: var(--radius-field); }
+.app .ask-prompt[hidden] { display: none; }
+.app .ask-note { font-size: 13px; line-height: 1.45; color: var(--text-2); max-width: 80ch; }
+.app .ask-why p { font-size: 15px; line-height: 1.55; }
+.app .ask-why .ask-mine { font-weight: 600; }
+.app .ask-why .ask-by { font-size: 14px; color: var(--text-2); }
+.ask-strip { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-field); }
+.ask-strip p { flex: 1 1 240px; min-width: 0; margin: 0; font-size: 15px; line-height: 1.45; }
+@media (max-width: 1023px) {  /* 44 px for a finger */
+  .app .ask-link { position: relative; }
+  .ask-link::after { content: ""; position: absolute; inset: -12px -8px; }
+}
+@media (max-width: 1000px) {  /* one column: the story follows the steps, then the rest of the page */
+  .ov:has(#ask) > .stack { display: contents; }
+  .ov:has(#ask) > .stack > * { order: 3; }
+  .ov > .stack > #ask { order: 1; }
+  .ov > .stack > #askWhy { order: 2; }
+}
+@media (max-width: 640px) {
+  .ask-steps li { grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; }
+  .ask-steps li wa-button { grid-column: 2; justify-self: start; margin-top: 10px; }
+  .app .ask-prompt { grid-column: 1 / -1; }
+  .ask-strip { padding: 12px 16px; }
+}
+</style>
+<!--part:main-->
+<section class="tb-card ask" id="ask" aria-labelledby="askH">
+  <p class="ask-k">What is the record for?</p>
+  <h2 id="askH" tabindex="-1">Your record. Your AI.</h2>
+  <p class="ask-lead">Trade Blackbox is not another AI assistant. You already have one. What it lacks is an honest record of your days: every trade, what you did after a loss and every rule you set, kept or broken.</p>
+  <ol class="ask-steps">
+    <li><div><b>Download the 10-day sample</b><p>51 trades, alerts and rules of one made-up account, counted by Trade Blackbox. __ASK_KB__ KB.</p></div>
+      <wa-button id="askGet" variant="neutral" appearance="accent" pill href="__ASK_ZIP__" download="trading-days.zip">Download ZIP</wa-button></li>
+    <li><div><b>Copy the prompt</b><p>It asks for the one thing that matters most, not for trade ideas. <button type="button" class="ask-link" id="askShow" aria-expanded="false" aria-controls="askPrompt">Read it</button></p></div>
+      <wa-button id="askCopy" variant="neutral" appearance="outlined" pill>Copy prompt</wa-button>
+      <p class="ask-say" id="askSay" role="status"></p>
+      <pre class="ask-prompt" id="askPrompt" hidden>__ASK_PROMPT__</pre></li>
+    <li><div><b>Upload the file, paste the prompt</b><p>Into ChatGPT, Claude, Gemini or any other AI that reads files, and see what it finds. Try two: they notice different things.</p></div></li>
+  </ol>
+  <p class="ask-note">The file is saved to your device. What you upload to an AI goes to its service.</p>
+</section>
+<!--part:why-->
+<section class="tb-card ask-why" id="askWhy" aria-labelledby="askWhyH">
+  <h2 id="askWhyH">Why I built this</h2>
+  <p>I struggled with my results, my discipline and my own head. After a bad day I remembered the market, not what I did.</p>
+  <p>So I started recording my trading and going through it with an AI every day. It showed me what I kept repeating, and that helped me through the hardest stretches.</p>
+  <p class="ask-mine">The ten days in this sample are made up. The struggle in them is mine.</p>
+  <p class="ask-by">The author of Trade Blackbox</p>
+</section>
+<!--part:strip-->
+<section class="ask-strip" id="askStrip" aria-labelledby="askStripH">
+  <p><b id="askStripH">What is the record for?</b> Give ten sample days to your AI and see what it finds.</p>
+  <wa-button variant="neutral" appearance="outlined" pill href="/demo/#session/ask">Try it</wa-button>
+</section>

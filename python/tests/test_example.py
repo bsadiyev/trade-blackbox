@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import zipfile
 from pathlib import Path
 
 from blackbox.rebuild import rebuild_file
@@ -16,8 +17,8 @@ SAMPLE = EXAMPLES / "sample"
 DAY = "2026-11-16"
 
 
-def _generator():
-    spec = importlib.util.spec_from_file_location("make_sample", EXAMPLES / "make_sample.py")
+def _generator(name="make_sample"):
+    spec = importlib.util.spec_from_file_location(name, EXAMPLES / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -33,6 +34,17 @@ def test_sample_log_is_what_the_generator_writes(tmp_path):
     _generator().write(fresh)
     committed = (SAMPLE / f"events_{DAY}.jsonl").read_text(encoding="utf-8")
     assert fresh.read_text(encoding="utf-8").splitlines() == committed.splitlines()
+
+
+def test_the_ten_days_of_the_demo_are_what_the_generator_writes():
+    """D197. The files do not say that the days are invented: the page beside them does."""
+    days = _generator("make_trading_days")
+    with zipfile.ZipFile(days.TARGET) as archive:
+        packed = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    assert packed == days.files()
+    text = "".join(packed.values()).lower()
+    for word in ("invent", "synthetic", "made up", "made-up", "sandbox", "acc_", "users"):
+        assert word not in text, word
 
 
 def test_sample_csv_is_what_rebuild_writes(tmp_path):
