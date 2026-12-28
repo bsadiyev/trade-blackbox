@@ -129,7 +129,7 @@ def test_the_checkout_and_the_report_say_it_too(view):
 
     f = facts(view, [])
     assert (f["closed_ms"], f["closed_by"]) == (REACHED, "limit")
-    assert [k["label"] for k in f["kept"] if k["key"] in ("limit", "closed")] == ["Limit kept"]
+    assert [k["label"] for k in f["kept"] if k["key"] in ("limit", "closed")] == ["Day ended"]
     c = chronology(view, view["alerts"], [])
     told = json.dumps(c)
     assert "You ended the day" not in told
@@ -157,4 +157,4 @@ def test_an_add_after_the_limit_holds_the_screen_and_the_limit_is_not_kept(tmp_p
     assert (sig["level"], sig["label"]) == ("violation", "Rule break · add after the limit")
     assert v["session"]["accounts"][0]["state"] == "Added after the limit"
     assert "your limit on rule breaks ended the day at " in sig["sub"][0]
-    assert "Limit kept" not in [k["label"] for k in facts(v, [])["kept"]]
+    assert not {"Limit kept", "Day ended"} & {k["label"] for k in facts(v, [])["kept"]}

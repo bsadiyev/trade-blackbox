@@ -6,6 +6,18 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The rule breaks on the card "Today" add up to their number (D203)
+- A trade without a stop was a miss in two marks, the stop and the risk, so 8 rule breaks could read as 10. The card now has
+  two groups: "Kept" with what you kept, without the color of an alert, and "Rule breaks" with every rule break of the day.
+  Their numbers add up to "Rule breaks today". The number itself was right and has not changed.
+- The gravest rule breaks come first. They look like labels now, not like buttons.
+- "Risk within $300" says how many of the trades it misses had no stop. "Risk above $300" names the threshold, and an entry on
+  another account says whether a pause, a limit or the session deadline held there.
+- When your limit on rule breaks ends the day, the card, the check-out and the day report say "Day ended · no entry since
+  15:38" in place of "Limit kept", and an entry after it is "Entry after the day ended" on the card.
+- "Stop within 1 min and kept" is now "Stop within 1 min, not removed", also in the check-out and the day report: a stop that
+  was moved away is a rule break of its own.
+
 ## [0.4.25] — 2026-12-29
 
 ### 2026-12-29 — The guides for 0.4.25
