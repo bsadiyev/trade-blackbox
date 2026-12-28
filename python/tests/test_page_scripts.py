@@ -417,6 +417,42 @@ def test_the_overview_says_that_the_rules_are_not_chosen_yet():
     assert ran(OVERVIEW + body + test) == [["Not chosen yet · choose", "#rules"], None]
 
 
+def test_the_guide_opens_on_the_steps_until_the_first_question_has_its_answer():
+    """A trader who traded before the answer is led to the choice, not to the trading day (D196)."""
+    test = """
+    const out = [];
+    for (const [where, key, more] of [
+      ["own", true, {traded: false}], ["own", true, {traded: true, first_rules: true}],
+      ["own", true, {traded: true}], ["own", false, {traded: true, exists: true}],
+      ["pc", true, {traded: true, first_rules: true}], ["pc", true, {traded: true}],
+      ["demo", true, {traded: true}],
+    ]) {
+      document.body = {dataset: {where}};
+      state = where === "pc" ? {} : {site: {own: where === "own", key}};
+      rules = {first_rules: false, exists: false, ...more};
+      out.push(guideOpens());
+    }
+    rules = null;
+    return [out, guideOpens()];
+    """
+    before = "let state = null, rules = null;\nconst rulesPage = {data: () => rules};\n"
+    body = piece("app.html", "function rulesChosen()", "const guideMenu")
+    assert ran(test, before, body) == [
+        ["start", "start", "day", "day", "start", "day", "start"],
+        "start",
+    ]
+
+
+def test_the_guide_tells_the_mode_of_today_from_the_one_of_tomorrow():
+    test = """
+    const said = (now, saved) => ["flexible", "steady"].map(
+      (id) => modeTag({mode: {id: now}, saved_mode: saved}, id));
+    return [said("flexible", "flexible"), said("steady", "steady"), said("steady", "flexible")];
+    """
+    body = piece("app.html", "function rulesChosen()", "const guideMenu")
+    assert ran(test, body) == [["Now", ""], ["", "Now"], ["From tomorrow", "Until tomorrow"]]
+
+
 def test_the_overview_leads_to_the_sign_in_and_keeps_what_was_typed():
     test = """
     globalThis.fetch = async () => answered(401, {error: "Sign in first."});

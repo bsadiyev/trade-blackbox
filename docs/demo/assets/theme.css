@@ -967,7 +967,7 @@ button.tb-acc .n { display: flex; justify-content: space-between; align-items: c
 :is(#rulesPage, #guidePage, #planPage) .card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-card); }
 .wa-light :is(#rulesPage, #guidePage, #planPage) .card { box-shadow: 0 0 0 1px var(--line); }
 :is(#rulesPage, #guidePage, #planPage) .ch { width: 12px; height: 12px; fill: none; stroke: var(--text-2); stroke-width: 1.6; transition: transform .12s; }
-:is(#rulesPage, #guidePage, #planPage) :is(.ro, .nav button, .nav a, .b, .ln, .chip button, .next, .lock a, summary):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
+:is(#rulesPage, #guidePage, #planPage) :is(.ro, .nav button, .nav a, .b, .ln, .chip button, .next, .hold a, summary):focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 :is(#rulesPage, #planPage) .list { padding-block: 18px 6px; }
 :is(#rulesPage, #planPage) .list h2 { font-size: 19px; line-height: 1.45; }
 :is(#rulesPage, #planPage) .in { display: flex; align-self: flex-start; align-items: center; gap: 6px; height: 44px; padding: 0 12px; box-sizing: border-box; border-radius: var(--radius-field);

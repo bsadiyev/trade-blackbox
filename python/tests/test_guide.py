@@ -5,8 +5,13 @@ from __future__ import annotations
 import re
 from html.parser import HTMLParser
 from importlib import resources
+from pathlib import Path
 
 import pytest
+
+from blackbox.alerts import modes
+
+ROOT = Path(__file__).parents[2]
 
 
 class _Place(HTMLParser):
@@ -74,7 +79,7 @@ def test_the_guide_has_its_own_steps_for_every_place():
     assert own.links["start"] == {"/app", "#rules", "#rules/mode", "/app#sounds", "#guide/day"}
     assert demo.links["start"] == {
         *("dashboard/", "#reports", "#rules", "#session"),
-        *("/create", "/app", "#guide/day"),
+        *("/create", "/app", "#rules/mode", "#guide/day"),
     }
     assert pc.links["day"] == {"#session", "dashboard/", "#guide/signals", "#reports"}
     assert own.links["day"] == demo.links["day"] == {*pc.links["day"], "plan/"} - {"#session"}
@@ -97,6 +102,42 @@ def test_the_guide_shows_only_states_that_the_page_knows():
     assert not re.findall(r'<b data-if="([^"]+)">', guide)
 
 
+def test_the_guide_takes_the_words_of_the_modes_from_the_program():
+    """One tile for each mode there is, so a third one needs no change here (D196)."""
+    guide = _guide()
+    for site, demo in ((True, False), (False, False), (False, True)):
+        for card in modes.cards(modes.Moment(site, demo, traded=True, recorded=True)):
+            for key in ("door", "text", "example", "then"):
+                assert card[key] and card[key] not in guide, card[key]
+    assert modes.SAME not in guide and 'id="guideWays"></div>' in guide
+    # only the program has a next start: the website and its demo apply a rule at once
+    says = {
+        place: [c["then"] for c in modes.cards(modes.Moment(site, demo, True, True))]
+        for place, site, demo in (("own", True, False), ("pc", False, False), ("demo", False, True))
+    }
+    assert says["own"] == says["demo"] and says["pc"][1] == says["own"][1]
+    assert (says["own"][0], says["pc"][0]) == ("$400 from now on", "$400 from the next start")
+
+
+def test_the_questions_of_every_place():
+    guide = _guide().split('data-part="questions"')[1]
+    asked = re.findall(r'<details name="guide"(?: class="([\w-]+)")?><summary>(.+?)<svg', guide)
+    shown = {
+        "own": [q for c, q in asked if c in ("", "not-demo", "for-own")],
+        "pc": [q for c, q in asked if c in ("", "not-demo", "for-pc")],
+        "demo": [q for c, q in asked if c in ("", "for-demo")],
+    }
+    assert {place: len(q) for place, q in shown.items()} == {"own": 7, "pc": 6, "demo": 6}
+    for questions in shown.values():  # what a new trader asks comes first
+        assert questions[:2] == ["I don't know my rules yet", "Which mode is for me?"]
+    # two paragraphs of one answer stand in a box of their place: the space between them would
+    # otherwise count a paragraph that is not shown there
+    for answer in re.findall(r"</summary>(.*?)</details>", guide, re.S):
+        bare = re.sub(r"<div class=.*?</div>", "", answer, flags=re.S)
+        places = re.findall(r"<p([^>]*)>", bare)
+        assert len(places) == len(set(places)), answer
+
+
 def test_a_link_to_a_part_of_settings_finds_it():
     html, site = _html(), resources.files("blackbox").joinpath("web/site/site.js")
     cards = dict(re.findall(r'(\w+): "(\w+)"', html.split("const CARDS = {")[1].split("}")[0]))
@@ -114,3 +155,26 @@ def test_the_guide_is_the_last_page_of_the_bar_and_the_welcome_leads_to_it():
     demo, _ = screen("", DEMO)
     nav = demo.split('class="tb-sitenav"')[1].split("</nav>")[0]
     assert nav.rstrip("</a>").endswith('href="/demo/#guide">Guide')
+
+
+def test_every_first_page_says_what_the_tool_is_for_in_the_same_words():
+    pytest.importorskip("starlette")
+    from blackbox.site.web import SAYS
+
+    html = _html()
+    places = {
+        "the Guide": _guide(),
+        "the greeting of the program": html.split('id="welcome"')[1].split("</section>")[0],
+    }
+    for name in ("README.md", "docs/guide.md", "docs/index.html"):
+        places[name] = (ROOT / name).read_text("utf-8")
+    for place, text in places.items():
+        assert SAYS in " ".join(text.split()), place
+
+
+def test_the_links_inside_the_full_guide_lead_to_a_heading():
+    text = (ROOT / "docs/guide.md").read_text("utf-8")
+    heads = re.findall(r"^#+ (.+)$", text, re.M)
+    marks = [re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in heads]  # as on GitHub
+    links = re.findall(r"\]\(#([^)]+)\)", text)
+    assert links and set(links) <= set(marks) and len(marks) == len(set(marks))

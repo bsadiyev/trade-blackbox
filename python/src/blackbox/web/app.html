@@ -133,7 +133,6 @@
   .unsaved { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--value); }
   /* Rules (D139) and Guide (D141): what they share with the day plan is in theme.css, "A page in sections" */
   #rulesPage button { font: inherit; }
-  #guidePage .lock { display: grid; gap: 4px 16px; align-items: center; padding: 14px var(--space-card); }
   /* the Rules page (D139): the rules of one section, the bar that saves at the foot */
   #rulesPage .note { padding: 12px 18px; border-radius: 14px; background: var(--violation-wash); font-size: 14px; overflow-wrap: anywhere; }
   #rulesPage wa-switch { --width: 44px; --height: 26px; --thumb-size: 20px; flex: none; display: inline-grid; place-items: center; width: 56px; height: 44px;
@@ -357,14 +356,12 @@
     #rulesPage > .stack > .every { grid-column: 2; grid-row: 4; margin-top: 0; }  /* where the sign stands in the other sections */
     #rulesPage .sign ~ .bar li { flex-wrap: wrap; gap: 2px 16px; }
   }
-  #guidePage .lock .tb-mode { font-size: 15px; line-height: 22px; }
-  #guidePage .lock .tb-mode-i { margin-top: 3px; }
   #rulesPage .acts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 22px; }
   #rulesPage .acts .b { flex: 1 1 auto; padding: 0 14px; }
   #rulesPage .under { color: var(--text-2); font-size: 13px; margin-top: 10px; }
   #rulesPage .under + .under { margin-top: 4px; }
   @media (max-width: 700px) {
-    :is(#rulesPage .sign, #guidePage .lock) { padding: 14px 16px; }
+    #rulesPage .sign { padding: 14px 16px; }
     #rulesPage .rh { gap: 4px; }
     #rulesPage .ro { gap: 2px 10px; align-content: center; grid-template-columns: 12px minmax(0, 1fr) 16px; padding: 8px 0; }
     #rulesPage .ro .v { grid-column: 2; text-align: left; }
@@ -375,6 +372,7 @@
     #rulesPage .add { --wa-form-control-height: 44px; }
   }
   /* the Guide (D141): one text per place, the PC program, the trader's own recording on the website, the demo */
+  #guidePage > .stack { max-width: 760px; }  /* as the column of Plan and Settings */
   #guidePage .lead { color: var(--text-2); font-size: 14px; max-width: 84ch; margin-top: 2px; }
   #guidePage h2 { font-size: 19px; line-height: 1.35; }
   #guidePage h2:focus { outline: none; }  /* led here from a link in the text */
@@ -403,9 +401,20 @@
   #guidePage .next { align-self: start; display: inline-flex; align-items: center; min-height: 44px; border-radius: 6px; color: var(--value-ink); font-weight: 600;
     text-decoration: none; }
   @media (hover: hover) { #guidePage .next:hover { text-decoration: underline; } }
-  #guidePage .lock { grid-template-columns: auto minmax(0, 1fr); }
-  #guidePage .lock p { color: var(--text-2); font-size: 13px; }
-  #guidePage .lock a { color: var(--value-ink); border-radius: 4px; }
+  /* the modes side by side, all alike: the text has room for as many as the program has (D196) */
+  #guidePage .hold .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; margin: 14px 0; }
+  #guidePage .hold .way { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; border-radius: var(--radius-field); box-shadow: inset 0 0 0 1px var(--line); }
+  #guidePage .hold h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 26px; }
+  #guidePage .hold .way p { color: var(--text-soft); line-height: 1.5; margin: 0; }
+  #guidePage .hold .way .turn { margin-top: auto; padding-top: 8px; font-size: 13px; color: var(--text-2); }
+  #guidePage .hold .turn b { display: block; font: 600 14px/1.6 var(--font-mono); color: var(--value-ink); }
+  #guidePage .hold .tag { font: 600 12px/1 var(--font-sans); padding: 6px 10px; border-radius: 99px; background: var(--surface-3); color: var(--text); white-space: nowrap; }
+  #guidePage .hold .same { color: var(--text-2); font-size: 14px; margin: 0; max-width: 84ch; }
+  #guidePage .hold .same a { color: var(--value-ink); border-radius: 4px; white-space: nowrap; }
+  @media (max-width: 1023px) {  /* for a finger, as .tb-crumb a */
+    #guidePage .hold .same a { position: relative; }
+    #guidePage .hold .same a::after { content: ""; position: absolute; inset: -12px -8px; }
+  }
   #guidePage .signs { display: block; margin: 12px 0 0; line-height: 1.5; }
   #guidePage .signs :is(thead, tbody) { display: block; }
   #guidePage .signs tr { display: grid; grid-template-columns: 184px minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 13px 0; border: 0;
@@ -419,6 +428,7 @@
   #guidePage .signs .bare { font-style: normal; color: var(--text-2); }  /* the screen has no shape then (D161) */
   #guidePage .signs td { color: var(--text-2); }
   #guidePage .signs td:last-child { color: var(--text); }
+  #guidePage .signs td em { color: inherit; }
   #guidePage .qa { margin: 6px 0 -14px; }
   #guidePage .qa details { margin: 0; border-top: 1px solid var(--divider); }
   #guidePage .qa details:first-child { border-top: 0; }
@@ -429,6 +439,7 @@
   #guidePage .qa [open] .ch { transform: rotate(180deg); }
   #guidePage .qa details::details-content { padding: 0; }
   #guidePage .qa p { color: var(--text-soft); max-width: 72ch; padding: 0 0 16px; line-height: 1.5; }
+  #guidePage .qa div p + p { margin-top: -8px; }  /* an answer in two parts has a box of its own for each place */
   @media (max-width: 700px) {
     #guidePage .st { grid-template-columns: 28px minmax(0, 1fr); gap: 4px 12px; }
     #guidePage .st .b { grid-column: 2; justify-self: start; margin-top: 8px; }
@@ -461,8 +472,9 @@
 
   <section class="tb-card" id="welcome" hidden>
     <h2>Welcome</h2>
-    <p>Trade Blackbox records your account stream into files on this PC and warns you when a habit repeats.
-       It is read-only: it never places, changes or cancels orders. A read-only API key is enough.</p>
+    <p>You decide while calm. It reminds you under pressure and shows afterwards what really happened.</p>
+    <p>Trade Blackbox records your account into files on this PC. It only reads: it never places, changes or cancels
+       orders. A read-only API key is enough.</p>
     <p class="tb-s">Fill in the settings below once. The key is stored on this PC only (<span id="protection"></span>)
        and never shown again in full.</p>
     <p>New here? <a href="#guide">The first steps are in the Guide</a></p>
@@ -647,20 +659,19 @@
   <div class="stack" data-part="start" hidden>
   <section class="card">
     <h2 tabindex="-1"><span class="not-demo">Getting started</span><span class="for-demo">Try the demo</span></h2>
-    <p class="lead not-demo">Once, before your first day.</p>
-    <p class="lead for-demo">A recorded day on the real screens. No key<span data-if="!signed"> and no account</span> needed.</p>
+    <p class="lead">You decide while calm. It reminds you under pressure and shows afterwards what really happened. <span class="not-demo">Do these steps once.</span><span class="for-demo">Here it is at work on a recorded day. No key<span data-if="!signed"> and no account</span> needed.</span></p>
     <ol class="steps not-demo">
       <li class="st" data-step="key"><span class="no"><i>1</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Connect your key</b>
-          <p class="for-own" data-if="!recorder">At the firm create a key with the access level <em>Read Only</em> and paste it in <em>Settings</em>. Recording then runs on the server around the clock.</p>
+          <p class="for-own" data-if="!recorder">At the firm open <em>API Key Settings</em>, create a key with the access level <em>Read Only</em> and paste it in <em>Settings</em>. Recording then starts by itself and runs around the clock.</p>
           <p class="for-own" data-if="recorder">Your read-only key is connected. Recording runs on the server around the clock, even when this page is closed. <em>REC</em> at the top of every page shows that it is on.</p>
-          <p class="for-pc" data-if="!recorder">At the firm create a key with the access level <em>Read Only</em>, save it in <em>Settings</em> and pick your markets. The key stays on this PC, encrypted.</p>
+          <p class="for-pc" data-if="!recorder">At the firm open <em>API Key Settings</em>, create a key with the access level <em>Read Only</em>, save it in <em>Settings</em> and pick your markets. The key stays on this PC, encrypted.</p>
           <p class="for-pc" data-if="recorder">Your read-only key is saved on this PC, encrypted. Recording runs while the program is open.</p></div>
         <a class="b for-own" href="/app">Open Settings</a>
         <a class="b for-pc" href="#settings">Open Settings</a></li>
       <li class="st" data-step="rules"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Choose your first rules</b>
-          <p data-if="!rules">Two ways to start, Flexible or Steady, then up to four numbers you already know. Any of them can stay empty.</p>
+          <p data-if="!rules">First how firmly they hold: the two ways are below. Then up to four numbers you already know; any of them can stay empty. No rules yet? Press <em>Just record for now</em>. Until you choose, no rule is on.</p>
           <p data-if="rules"><span id="guideRules"></span> Every rule is in its section on <em>Rules</em>. The four numbers and three questions are there too, under <em>Quick setup</em>.</p></div>
         <a class="b" href="#rules" data-if="!rules">Choose the rules</a>
         <a class="b" href="#rules" data-if="rules">Open Rules</a></li>
@@ -682,11 +693,11 @@
         <a class="b" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>2</i></span>
         <div><b>Read the report</b>
-          <p>The full report of that day is open from the start. When the replay is over, it is the report of your own replay.</p></div>
+          <p>It begins with one sentence about how the day was traded. The full report is open from the start; when the replay is over, it is the report of your own replay.</p></div>
         <a class="b" href="#reports">Open Reports</a></li>
       <li class="st"><span class="no"><i>3</i></span>
         <div><b>Change a rule</b>
-          <p>For example a lower limit on trades. In the demo every change is allowed.</p></div>
+          <p>For example a lower limit on trades, or the mode: the two ways are below. In the demo no rule change waits.</p></div>
         <a class="b" href="#rules">Open Rules</a></li>
       <li class="st"><span class="no"><i>4</i></span>
         <div><b>Replay the day</b>
@@ -694,29 +705,30 @@
         <a class="b" href="#session">Open Overview</a></li>
       <li class="st"><span class="no"><i>5</i></span>
         <div><b>Record your own trades</b>
-          <p data-if="!signed">Create an account and connect a read-only key. Your own rules come first, then the plan of your day. Places in the beta are limited.</p>
-          <p data-if="signed">Connect a read-only key. Your own rules come first, then the plan of your day. If the server is full, you join a waiting list.</p></div>
+          <p data-if="!signed">Create an account and connect a read-only key. Recording starts by itself, and you choose your rules, or none for now. Places in the beta are limited.</p>
+          <p data-if="signed">Connect a read-only key. Recording starts by itself, and you choose your rules, or none for now. If the server is full, you join a waiting list.</p></div>
         <a class="b" href="/create" data-if="!signed">Create account</a>
         <a class="b" href="/app" data-if="signed">Open Settings</a></li>
     </ol>
   </section>
-  <section class="card lock not-demo" id="guideLock">
-    <div><span id="guideSign"></span>
-      <p><span id="guideModeText"></span>
-        <span data-if="key">You can change your mode in <a href="#rules/mode">Rules</a>.</span></p></div>
+  <section class="card hold" id="guideModes">
+    <h2>How firmly your rules hold</h2>
+    <p class="lead">When does a looser rule take effect? Your rules and their numbers are the same in both.</p>
+    <div class="ways" id="guideWays"></div>
+    <p class="same"><span id="guideSame"></span> <a href="#rules/mode" data-if="rules">Open Mode</a></p>
   </section>
   <a class="next" href="#guide/day">Next: the trading day →</a>
   </div>
   <div class="stack" data-part="day" hidden>
   <section class="card">
     <h2 tabindex="-1">Trading day</h2>
-    <p class="lead">The same four steps every day<span data-if="!key">, once your key is connected</span>.<span class="not-demo"> A trading day starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>.</span></p>
+    <p class="lead">The same four steps every day<span data-if="!key">, once your key is connected</span>.<span class="not-demo"> A trading day starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>, when the firm resets its daily loss.</span></p>
     <ol class="steps">
       <li class="st" data-step="plan"><span class="no"><i>1</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>Plan the day</b>
-          <p class="for-own">Before the first entry: check the limits, choose the markets and press <em>Start session</em>, so that their prices are recorded from the first second. Not trading? Press <em>No session today</em>.</p>
-          <p class="for-pc">Before the first entry press <em>Start recording</em> on the <em>Session</em> tab. The first start of a day opens the plan: check the limits and press <em>Start recording</em> there.</p>
-          <p class="for-demo">Today's limits, and three questions about your state. The demo begins with a plan that has the numbers of your rules. A limit in the plan can be stricter than your rule, not looser.</p></div>
+          <p class="for-own">Before the first entry: check today's numbers, if your rules have any, choose your markets and press <em>Start session</em>. Their prices are then recorded from the first second. Not trading? Press <em>No session today</em>.</p>
+          <p class="for-pc">Before the first entry press <em>Start recording</em> on the <em>Session</em> tab. When your rules have a number for the day, the plan opens first: check it and press <em>Start recording</em> there.</p>
+          <p class="for-demo">Today's numbers, and three questions about your state. The demo begins with a plan that has the numbers of your rules. In Steady a number can be stricter than your rule, not looser. In Flexible it can be either.</p></div>
         <a class="b for-pc" href="#session">Open Session</a>
         <a class="b not-pc" href="plan/">Open Plan</a></li>
       <li class="st" data-step="screen"><span class="no"><i>2</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
@@ -726,12 +738,13 @@
         <a class="b not-pc" href="dashboard/">Session screen</a></li>
       <li class="st"><span class="no"><i>3</i></span>
         <div><b>Act on the signal</b>
-          <p>On a pause step away, and press <em>I'm back</em> after the countdown. At a limit the screen says <em>Day over</em>: stop for the day. If you feel pulled into a trade, press <em>Urge to enter</em>: it only notes the time.</p></div>
+          <p data-if="!quiet">On a pause step away, and press <em>I'm back</em> after the countdown. At a limit the screen says <em>Day over</em>: stop for the day. If you feel pulled into a trade, press <em>Urge to enter</em>: it only notes the time.</p>
+          <p data-if="quiet">Signals come from your rules, and none is on now. Nothing interrupts you: everything is recorded, and the report shows how you traded. If you feel pulled into a trade, press <em>Urge to enter</em>: it only notes the time.</p></div>
         <a class="b" href="#guide/signals">See the signals</a></li>
       <li class="st" data-step="close"><span class="no"><i>4</i><svg viewBox="0 0 14 14" role="img" aria-label="Done"><path d="M2.5 7.5l3 3 6-7"/></svg></span>
         <div><b>End the day</b>
-          <p class="for-own">Press <em>End the day</em> on the session screen and fill in the check-out that opens. What you note for the next session appears in the next plan. The report is ready a few minutes after midnight in New York.</p>
-          <p class="for-pc">Press <em>End the day</em> on the session screen, then <em>Stop</em> on the <em>Session</em> tab. The check-out and the report are on <em>Reports</em>. What you note for the next session appears in the next plan.</p>
+          <p class="for-own">Press <em>End the day</em> on the session screen, twice, then <em>Check-out</em>. A waiting entry order can still fill after that: cancel it in the terminal. The report is on <em>Reports</em> a few minutes after midnight in New York and begins with one sentence about how you traded.</p>
+          <p class="for-pc">Press <em>End the day</em> on the session screen, twice, then <em>Stop</em> on the <em>Session</em> tab. A waiting entry order can still fill after that: cancel it in the terminal. The check-out and the report are on <em>Reports</em>. The report begins with one sentence about how you traded.</p>
           <p class="for-demo">When the recorded day is over, the check-out and the report of your replay are on <em>Reports</em>. Until then the report there shows the same day, complete.</p></div>
         <a class="b" href="#reports">Open Reports</a></li>
     </ol>
@@ -752,7 +765,7 @@
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-info" viewBox="0 0 12 12" aria-hidden="true"><circle class="o" cx="6" cy="6" r="4.5"/></svg></i>Quiet note</th>
           <td role="cell">No rule is broken. Silent by default.</td><td role="cell">Read it when you have time.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-pause" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11.5 11H.5z"/></svg></i>Amber alert</th>
-          <td role="cell">A pause or a rule break.</td><td role="cell">On a pause step away until the countdown is over, then press <em>I'm back</em>. A rule break is counted; there is nothing to press.</td></tr>
+          <td role="cell">A <em>Pause</em>, a <em>Rule break</em> or a <em>Reminder</em>: the word beside it says which.</td><td role="cell">On a pause step away until the countdown is over, then press <em>I'm back</em>. A rule break is counted; there is nothing to press. A reminder breaks no rule: see to what it names, for example an order that can still fill.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-violation" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z"/></svg></i>Red alert</th>
           <td role="cell">A serious rule break, for example a position without a stop.</td><td role="cell">If it can still be put right, do it: once the stop is placed, the signal goes away.</td></tr>
         <tr role="row"><th role="rowheader"><i><svg class="tb-shape is-limit" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg></i>Limit</th>
@@ -766,27 +779,30 @@
   <section class="card">
     <h2 tabindex="-1">Questions</h2>
     <div class="qa">
+      <details name="guide"><summary>I don't know my rules yet<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>You need none to start. After you connect your key, press <em>Just record for now</em>: every trade is recorded and no rule is on. The day report shows how you traded. Once you know which limit you want, turn it on in <em>Rules</em>.</p></details>
+      <details name="guide"><summary>Which mode is for me?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p><em>Flexible</em>, if you want to see first how you trade, or do not want to be held. <em>Steady</em>, if you know your rules and loosen them under pressure. Neither is better: both record and count the same way. You can stay in either for good, and going back is not a failure.</p></details>
       <details name="guide"><summary>Can it close a trade or block an entry?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>No. It works with a read-only key: it records and warns. The firm's terminal keeps accepting orders, and what to do is always your decision.</p></details>
+        <p>No. It only reads, with a read-only key: it records and warns. The firm's terminal keeps accepting orders, and the decision stays yours.</p></details>
+      <details name="guide" class="not-demo"><summary>Why is nothing alerting me?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <div class="for-own"><p>An alert comes only from a rule that is on, and only while <em>REC</em> shows at the top. With no rule on, the session screen says <em>Recording your day</em>.</p>
+          <p>You see an alert but hear nothing? Keep that screen open and click on it once: browsers block sound until then. A phone stops the sounds when its screen is off. Then check <em>All sounds</em> and <em>Volume</em> in <em>Settings</em>, under <em>Sounds</em>. Quiet notes stay silent until you turn them on there.</p></div>
+        <div class="for-pc"><p>An alert comes only from a rule that is on, and only while recording runs. With no rule on, the session screen says <em>Recording your day</em>.</p>
+          <p>You see an alert but hear nothing? Check <em>All sounds</em> and <em>Volume</em> in <em>Settings</em>, under <em>Sounds</em>. Quiet notes stay silent until you turn them on there.</p></div></details>
+      <details name="guide" class="not-demo"><summary>Why does my change wait until tomorrow?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>In Steady a looser rule waits, so that a limit cannot be lifted in the middle of a bad session. That starts with your first trade. A stricter rule applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. The switch from Steady to Flexible waits too. A few things wait in both modes, for example the result bands: <em>Rules</em> lists them under <em>Mode</em>. Tomorrow is the next trading day: it starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>.</p></details>
+      <details name="guide" class="not-demo"><summary>The recording has stopped. What now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p class="for-own">The top bar shows <em>OFF</em> instead of <em>REC</em>, and <em>Overview</em> says why. Usually it starts again by itself. After 5 min without recording you get an email. If the firm refused the key, connect a new one in <em>Settings</em>. A trade that fell into the gap is marked, not guessed.</p>
+        <p class="for-pc">Keep the console window open while you trade: closing it stops the recording. Press <em>Start recording</em> again. A trade that fell into the gap is marked, not guessed.</p></details>
+      <details name="guide" class="for-own"><summary>Can I change to another account?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
+        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, their mode and your recorded days stay. If the new account is a different size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
       <details name="guide" class="for-demo"><summary>Whose trades are these?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
         <p>They were made on a sandbox account, with practice money, and recorded. The rules of the demo are an example, not advice.</p></details>
       <details name="guide" class="for-demo"><summary>Are my changes kept?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
         <p>With an account your rules are kept. Without one they are gone when the demo ends.</p></details>
       <details name="guide" class="for-demo"><summary>What do I need for my own trades?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
         <p>A MyFundedPerps account and its read-only key. Then either an account on this website or the program for Windows.</p></details>
-      <details name="guide" class="not-demo"><summary>Why does my change wait until tomorrow?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>In Steady a looser rule waits until tomorrow, so that a limit cannot be lifted in the middle of a bad session. A stricter one applies <span class="for-own">at once</span><span class="for-pc">at the next start</span>. It starts with your first trade. In Flexible both apply <span class="for-own">at once</span><span class="for-pc">at the next start</span>. You choose the mode in <em>Rules</em>, under <em>Mode</em>. Tomorrow is the next trading day: it starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>.</p></details>
-      <details name="guide" class="not-demo"><summary>Why did I hear nothing?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p class="for-own">The session screen has to be open, and browsers block sound until your first click on it. A phone stops the sounds when its screen is off. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p>
-        <p class="for-pc">Sounds play only while recording runs. Quiet notes are silent unless you turn them on in <em>Settings</em>, under <em>Sounds</em>.</p></details>
-      <details name="guide" class="not-demo"><summary>When is the report ready?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p class="for-own">A few minutes after midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>. That is when the firm resets its daily loss and a new trading day starts. The check-out opens at once with <em>End the day</em>.</p>
-        <p class="for-pc">When you press <em>Stop</em> on the <em>Session</em> tab. A new trading day starts at midnight in New York<span data-if="time">, <span class="m guide-midnight"></span> your time</span>, when the firm resets its daily loss.</p></details>
-      <details name="guide" class="not-demo"><summary>The recording has stopped. What now?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p class="for-own">The top bar shows <em>OFF</em> instead of <em>REC</em>, and <em>Overview</em> says why. Usually it starts again by itself. After 5 min without recording you get an email. If the firm refused the key, connect a new one in <em>Settings</em>. A trade that fell into the gap is marked, not guessed.</p>
-        <p class="for-pc">Keep the console window open while you trade: closing it stops the recording. Press <em>Start recording</em> again. A trade that fell into the gap is marked, not guessed.</p></details>
-      <details name="guide" class="for-own"><summary>Can I change to another account?<svg class="ch" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></summary>
-        <p>Disconnect the key in <em>Settings</em> and connect the other one. Your rules, their mode and your recorded days stay. If the new account is a different size, check the numbers in <em>Rules</em>, under <em>Quick setup</em>.</p></details>
     </div>
   </section>
   <a class="next" href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md" target="_blank" rel="noopener">More answers in the full guide ↗</a>
@@ -1564,15 +1580,16 @@ function drawGuide() {
   if (!state || !rulesAsked) return;
   const d = state.site, own = !!d && d.own, demo = !!d && !d.own, rules = rulesPage.data();
   const key = demo || (own ? d.key : state.configured), recorder = key && !keyRefused(state) && !(own && ["refused", "failed"].includes(d.worker));
-  // without a key the website does not offer the first rules: a saved file says that they were chosen
-  const chosen = !!rules && (own && !key ? rules.exists : !rules.first_rules);
-  const is = {key, recorder, signed: demo && d.signed_in, rules: chosen, time: !!rules?.next_start_ms,};
+  const chosen = rulesChosen(), quiet = !demo && chosen && !rulesPage.count();  // quiet: nothing can alert
+  const is = {key, recorder, signed: demo && d.signed_in, rules: chosen, quiet, time: !!rules?.next_start_ms,};
   for (const e of $("guidePage").querySelectorAll("[data-if]"))
     e.toggleAttribute("hidden", !e.dataset.if.split(" ").every((w) => w[0] === "!" ? !is[w.slice(1)] : is[w]));
-  $("guideLock").hidden = !rules;
+  $("guideModes").hidden = !rules;
   if (rules) {
-    $("guideSign").innerHTML = TbMode.sign(rules.mode);
-    $("guideModeText").textContent = rules.mode.text;
+    const ways = el("div");
+    ways.append(...rules.modes.map((m) => guideWay(m, chosen && !demo ? modeTag(rules, m.id) : "")));
+    if (ways.innerHTML !== $("guideWays").innerHTML) $("guideWays").replaceChildren(...ways.childNodes);
+    $("guideSame").textContent = rules.same;
     const n = rulesPage.count();
     $("guideRules").textContent = n === 0 ? "No rule is on." : n === 1 ? "1 rule is on." : `${n} rules are on.`;
     const at = new Date(rules.next_start_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
@@ -1597,13 +1614,33 @@ function drawGuide() {
   showPart();
 }
 
+// whether the first question has its answer (D187). Without a key the website does not ask it: a saved file says it did
+function rulesChosen() {
+  const rules = rulesPage.data(), d = state.site;
+  return !!rules && (d?.own && !d.key ? rules.exists : !rules.first_rules);
+}
+// the section a reader meets first: the steps until there is a trade and the question has its answer
+const guideOpens = () => document.body.dataset.where !== "demo" && rulesPage.data()?.traded && rulesChosen() ? "day" : "start";
+// a mode as the start page shows it: the trader's words, the sign, what it does and one example. The words are the server's
+function guideWay(m, tag) {
+  const way = el("div", "way"), head = el("h3", "", m.door), sign = el("span"), text = el("p"), example = el("p", "turn", `${m.example} `);
+  if (tag) head.append(el("span", "tag", tag));
+  sign.innerHTML = TbMode.sign(m);
+  text.append(...rulesPage.clock(m.text));
+  example.append(el("b", "", m.then));
+  way.append(head, sign, text, example);
+  return way;
+}
+// what holds today and what the file has for tomorrow, in the words of Rules, Mode
+const modeTag = (rules, id) => rules.mode.id === id ? rules.saved_mode === id ? "Now" : "Until tomorrow" : rules.saved_mode === id ? "From tomorrow" : "";
+
 const guideMenu = TbRules.menu($("guideNav"));
 let guidePart = "", guideHome = "";  // the section shown; the one "#guide" opens, chosen once so that it stays under a reader
 function showPart() {
   const [tab, want] = place(), parts = [...$("guidePage").querySelectorAll("[data-part]")];
   if (tab !== "guide") { guidePart = guideHome = ""; return; }
   if (!state || !rulesAsked) return;
-  guideHome ||= document.body.dataset.where !== "demo" && rulesPage.data()?.traded ? "day" : "start";
+  guideHome ||= guideOpens();
   const name = parts.some((p) => p.dataset.part === want) ? want : guideHome, before = guidePart;
   if (name === before) return;
   guidePart = name;
