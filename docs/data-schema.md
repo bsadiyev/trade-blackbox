@@ -457,7 +457,7 @@ differ. `key` of a row in `positions` and `trades` names its entry and stays the
 `by_account` of the session screen's view (D143) is null with fewer than two accounts. `accounts` has one part per
 account: `no`, `name`, `day` (its result in words), `positions`, `trades` and `alerts` (the rows of the whole screen, for
 this account only), `facts` and `kept` (its own figures) and `open`: `count` (open positions), `no_stop` (those without a
-stop now), `alerted` (those of them already reported) and `risk` (USD at the stops, in words; null when one has no
+stop now), `alerted` (those of them already reported) and `risk` (USD at the stops, in words, or what they bring after fees once they are past the entry; null when one has no
 stop). `common` has the `facts` and `kept` that count over all accounts. A line that closed the day is in the alerts of
 every account.
 

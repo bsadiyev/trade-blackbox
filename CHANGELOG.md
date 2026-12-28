@@ -6,10 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
-### 2026-12-29 — A stop past the entry shows what it brings after fees (D204)
+### 2026-12-29 — A stop past the entry: its result after fees, and a scale (D204)
 - "Locked at stop" was counted by the price alone, so a stop a little past the entry could read as a profit where the fees
   make it a loss. The position now says "+$20.25 locked at stop after fees", for what is still open, with the commission of
   its entry and of its exit. When the fees are not paid yet it says "−$2.70 at stop after fees", without "locked".
+- "Open risk at stop" and the line of an account say the same, "+$20.25 locked", where a locked profit read as "−$27.00".
+- A position whose first stop was at the entry or past it has no R, and its scale was almost empty. It now shows the entry,
+  the stop, the price, the range since the entry and the partial exits as a distance in price; + is in your favor.
+- The scale in R is drawn by the same code: a text near the edge stays inside the card, "entry" and "stop" stand under their
+  marks, and three or more partial exits close together no longer overlap.
 - Your risk at a stop on the loss side, R and every rule count as before.
 - Coming back to the tab of the session screen asks for new figures at once when they are overdue. A browser slows down the
   timers of a hidden tab, so the figures could be up to a minute old for a moment.

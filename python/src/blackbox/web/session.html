@@ -78,9 +78,9 @@
       </div>
       <section class="tb-card" id="positions" aria-label="Open positions" hidden>
         <h2 class="tb-sec" id="posHead" tabindex="-1">Open positions</h2>
-        <button type="button" class="tb-q" id="legendBtn" aria-label="How to read the R scale" aria-controls="legend" aria-expanded="false" hidden>?</button>
+        <button type="button" class="tb-q" id="legendBtn" aria-label="How to read the scale" aria-controls="legend" aria-expanded="false" hidden>?</button>
         <div id="posList"></div>
-        <p class="tb-s tb-legend" id="legend" hidden>Price in R: the distance from the entry, in units of the distance to the first stop. Grey: the price range since the entry. Live figures; the day report tracks how far each trade moved against you or your way.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
+        <p class="tb-s tb-legend" id="legend" hidden><span id="legendR">Price in R: the distance from the entry, in units of the distance to the first stop. </span><span id="legendPrice">No R: the distance from the entry in price, + is in your favor. </span>Grey: the price range since the entry. Live figures; the day report tracks how far each trade moved against you or your way.<span id="legendCuts" hidden> <span class="tb-v">▼</span> Part closed, with how much of the position was left.</span></p>
       </section>
       <section class="tb-card tb-first" id="first" aria-labelledby="firstH" hidden></section>
       <section class="tb-card tb-today" id="today" tabindex="-1" aria-label="Today"></section>
@@ -598,73 +598,93 @@ $("accMore").addEventListener("click", () => {
 // Price R (D90): the scale grows to hold the stop, the price range, the exits and the price, with a tick on every
 // whole R. It is drawn at the width it has, and its texts keep clear of each other: from the top the partial
 // exits, "now", the bar, the range and the ticks, the entry and the stop.
-const signed = x => { const v = Math.abs(x).toFixed(2); return v === "0.00" ? v : (x < 0 ? "−" : "+") + v; };
+const signed = (x, digits = 2) => {
+  const [whole, part] = Math.abs(x).toFixed(digits).split("."), v = whole.replace(/\B(?=(\d{3})+$)/g, " ") + (part ? `.${part}` : "");
+  return Number(Math.abs(x).toFixed(digits)) === 0 ? v : (x < 0 ? "−" : "+") + v;
+};
 const phone = matchMedia("(max-width: 640px)");
 const barWidth = () => Math.max(260, $("posList").clientWidth || 600);
 // On a phone the entry and the stop stand in the row of the ticks and the range is a line of text under the scale.
-function rScale(b) {
-  const small = phone.matches;
-  const W = barWidth(), L = 12, R = W - 12, cuts = [...(b.cuts || [])];
-  const T = cuts.length ? 46 : 28,  // the row of the partial exits only when there are some
-    pts = [-1, 1, b.stop, b.low, b.high, b.now, ...cuts.map(c => c.r)].filter(x => x != null);
-  const lo = Math.min(...pts) - 0.15, hi = Math.max(...pts) + 0.15;
-  const X = r => L + (r - lo) / (hi - lo) * (R - L), f = x => X(x).toFixed(1), wide = t => t.length * 6.8;
-  const put = (cls, x, y, text, anchor = "middle") => {
-    if (anchor === "middle") x = Math.min(Math.max(x, wide(text) / 2), W - wide(text) / 2);  // inside the card
-    return `<text class="${cls} mono" x="${x.toFixed(1)}" y="${y}" text-anchor="${anchor}">${esc(text)}</text>`;
+// Without R the same scale is the distance in price, with the decimals of the market (D204).
+function scale(b) {
+  const small = phone.matches, W = barWidth(), L = 12, E = W - 12, cuts = [...(b.cuts || [])];
+  const T = cuts.length ? 50 : 28,  // the row of the partial exits only when there are some
+    pts = [...(b.r ? [-1, 1] : [0]), b.stop, b.low, b.high, b.now, ...cuts.map(c => c.r)].filter(x => x != null);
+  const least = Math.min(...pts), most = Math.max(...pts), one = 10 ** -(b.r ? 2 : b.digits), flat = most - least < one / 2;
+  const room = b.r ? 0.15 : flat ? 1 : (most - least) * 0.12, lo = least - room, hi = most + room;
+  const X = r => L + (r - lo) / (hi - lo) * (E - L), f = x => X(x).toFixed(1), wide = t => t.length * 6.8;
+  const num = x => signed(x, b.r ? 2 : b.digits), unit = b.r ? " R" : "", say = x => num(x) + unit;
+  // where a text stands: under its point, moved inside the card; two that would touch are pushed apart
+  const span = (x, text) => { const w = wide(text), a = Math.min(Math.max(x - w / 2, 0), W - w); return [a, a + w]; };
+  const apart = (p, q) => {
+    if (p[1] + 10 <= q[0]) return [p, q];
+    const pw = p[1] - p[0], qw = q[1] - q[0], a = Math.min(Math.max(p[0] - (p[1] + 10 - q[0]) / 2, 0), W - pw - 10 - qw);
+    return [[a, a + pw], [a + pw + 10, a + pw + 10 + qw]];
   };
-  let o = `<line class="track" x1="${L}" y1="${T}" x2="${R}" y2="${T}"/>`;
-  const taken = [];  // the spans of the row under the bar
+  const put = (cls, [a, z], y, text) => `<text class="${cls} mono" x="${((a + z) / 2).toFixed(1)}" y="${y}" text-anchor="middle">${esc(text)}</text>`;
+  let o = `<line class="track" x1="${L}" y1="${T}" x2="${E}" y2="${T}"/>`;
+  const taken = [], mark = (cls, at, y, text) => { taken.push(at); o += put(cls, at, y, text); };  // the row under the bar
+  const range = b.low != null && b.high != null && b.high - b.low >= one / 2;
   if (b.low != null && b.high != null) {
     o += `<rect class="band" x="${f(b.low)}" y="${T - 3}" width="${Math.max(2, X(b.high) - X(b.low)).toFixed(1)}" height="6" rx="3"/>`;
-    const low = `low ${signed(b.low)} R`, high = `high ${signed(b.high)} R`;
-    const mark = (x, text) => { o += put("band-t", x, T + 22, text); taken.push([x - wide(text) / 2, x + wide(text) / 2]); };
+    const low = `low ${say(b.low)}`, high = `high ${say(b.high)}`, p = span(X(b.low), low), q = span(X(b.high), high);
     if (small) { /* said under the scale */ }
-    else if (X(b.high) - X(b.low) >= (wide(low) + wide(high)) / 2 + 10) { mark(X(b.low), low); mark(X(b.high), high); }
-    else if (b.high - b.low >= 0.005) mark((X(b.low) + X(b.high)) / 2, `range ${signed(b.low)} … ${signed(b.high)} R`);
+    else if (p[1] + 10 <= q[0]) { mark("band-t", p, T + 22, low); mark("band-t", q, T + 22, high); }
+    else if (range) { const text = `range ${num(b.low)} … ${say(b.high)}`; mark("band-t", span((X(b.low) + X(b.high)) / 2, text), T + 22, text); }
   }
-  // entry and stop, pushed apart when they are close
-  const near = b.stop != null && Math.abs(X(b.stop) - X(0)) < 90, side = b.stop != null && b.stop < 0 ? -1 : 1, low = T + (small ? 22 : 38);
-  const name = (cls, x, text, anchor) => {
-    const w = wide(text), a = anchor === "start" ? x : anchor === "end" ? x - w : Math.min(Math.max(x - w / 2, 0), W - w);
-    if (small) taken.push([a, a + w]);
-    return put(cls, x, low, text, anchor);
-  };
-  o += `<line class="entry" x1="${f(0)}" y1="${T - 8}" x2="${f(0)}" y2="${T + 8}"/>`
-    + name("entry-t", X(0) - (near ? side * 6 : 0), "entry", near ? (side < 0 ? "start" : "end") : "middle");
-  if (b.stop != null) o += `<line class="stop" x1="${f(b.stop)}" y1="${T - 10}" x2="${f(b.stop)}" y2="${T + 10}"/>`
-    + name("stop-t", X(b.stop) + (near ? side * 6 : 0), `stop ${signed(b.stop)} R`, near ? (side < 0 ? "end" : "start") : "middle");
-  const step = Math.max(1, Math.ceil(44 / (X(1) - X(0))));  // far from the entry not every tick has its number
-  for (let k = Math.ceil(lo); k <= Math.floor(hi); k++) {
-    if (!k) continue;
-    o += `<line class="tick" x1="${f(k)}" y1="${T + 5}" x2="${f(k)}" y2="${T + 9}"/>`;
-    if (k % step === 0 && taken.every(([a, z]) => X(k) + 18 < a || X(k) - 18 > z)) o += put("end-t", X(k), T + 22, `${k > 0 ? "+" : "−"}${Math.abs(k)} R`);
+  // the entry and the stop: on a phone in the row of the ticks
+  const low = T + (small ? 22 : 38), name = small ? mark : (cls, at, y, text) => { o += put(cls, at, y, text); };
+  o += `<line class="entry" x1="${f(0)}" y1="${T - 8}" x2="${f(0)}" y2="${T + 8}"/>`;
+  let entryAt = span(X(0), "entry");
+  if (b.stop != null) {
+    const text = `stop ${say(b.stop)}`;
+    let stopAt = span(X(b.stop), text);
+    if (b.stop < 0) [stopAt, entryAt] = apart(stopAt, entryAt); else [entryAt, stopAt] = apart(entryAt, stopAt);
+    o += `<line class="stop" x1="${f(b.stop)}" y1="${T - 12}" x2="${f(b.stop)}" y2="${T + 12}"/>`;
+    name("stop-t", stopAt, low, text);
   }
-  // partial exits; close ones share one label, in the order they were made
-  const groups = [];
-  for (const c of [...cuts].sort((x, y) => x.r - y.r)) {
-    o += `<path class="cut" d="M${(X(c.r) - 5).toFixed(1)} ${T - 32} h10 l-5 7 Z"/>`;
-    const g = groups[groups.length - 1];
-    if (g && X(c.r) - X(g[g.length - 1].r) < 70) g.push(c); else groups.push([c]);
+  name("entry-t", entryAt, low, "entry");
+  // the ticks: every whole R, far from the entry not each with its number; in price round steps, and only with a number
+  const px = X(1) - X(0), ten = 10 ** Math.floor(Math.log10(60 / px));
+  const step = b.r ? Math.max(1, Math.ceil(44 / px)) : [1, 2, 5, 10].map(n => n * ten).find(n => n * px >= 60 - 1e-6) || 10 * ten;
+  const each = b.r ? 1 : step, places = b.r ? 0 : Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  for (let i = Math.ceil(lo / each); !(flat && !b.r) && i <= Math.floor(hi / each); i++) {
+    if (!i) continue;
+    const k = i * each, text = signed(k, places) + unit, at = [X(k) - wide(text) / 2, X(k) + wide(text) / 2];
+    const free = i % (step / each) === 0 && at[0] >= 0 && at[1] <= W && taken.every(([a, z]) => at[1] + 10 <= a || at[0] - 10 >= z);
+    if (free || b.r) o += `<line class="tick" x1="${f(k)}" y1="${T + 5}" x2="${f(k)}" y2="${T + 9}"/>`;
+    if (free) mark("end-t", at, T + 22, text);
   }
-  for (const g of groups) o += put("cut-t", g.reduce((a, c) => a + X(c.r), 0) / g.length, 10,
-    `${cuts.filter(c => g.includes(c)).map(c => c.left).join(" → ")} left`);
-  o += b.now != null ? `<circle class="now" cx="${f(b.now)}" cy="${T}" r="7"/>` + put("now-t", X(b.now), T - 12, `now ${signed(b.now)} R`)
-    : put("entry-t", X(0), T - 12, "waiting for the first price");
-  const label = `In price R: stop ${b.stop != null ? signed(b.stop) : "none"}, now ${b.now != null ? signed(b.now) : "unknown"}`;
-  const H = low + 6, range = small && b.low != null && b.high != null && b.high - b.low >= 0.005;
+  // partial exits; labels that would touch become one, in the order the exits were made
+  const lefts = g => cuts.filter(c => g.includes(c)).map(c => c.left);
+  const said = g => { const n = lefts(g), all = `${n.join(" → ")} left`; return wide(all) <= W ? all : `${n[0]} → … → ${n[n.length - 1]} left`; };
+  const where = g => span(g.reduce((a, c) => a + X(c.r), 0) / g.length, said(g));
+  const groups = [...cuts].sort((x, y) => x.r - y.r).map(c => [c]);
+  for (let i = 0; i + 1 < groups.length;) {
+    if (where(groups[i])[1] + 10 <= where(groups[i + 1])[0]) { i++; continue; }
+    groups.splice(i, 2, [...groups[i], ...groups[i + 1]]);
+    i = Math.max(0, i - 1);
+  }
+  for (const c of cuts) o += `<path class="cut" d="M${(X(c.r) - 5).toFixed(1)} 14 h10 l-5 7 Z"/>`;
+  for (const g of groups) o += put("cut-t", where(g), 10, said(g));
+  const now = b.now != null ? `now ${say(b.now)}` : "waiting for the first price";
+  if (b.now != null) o += `<circle class="now" cx="${f(b.now)}" cy="${T}" r="7"/>`;
+  o += put(b.now != null ? "now-t" : "entry-t", span(X(b.now ?? 0), now), T - 12, now);
+  const label = `${b.r ? "In price R" : "Distance from the entry in price"}: stop ${b.stop != null ? num(b.stop) : "none"}, now ${b.now != null ? num(b.now) : "unknown"}`;
+  const H = low + 6;
   return `<svg class="tb-range" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${o}</svg>${
-    range ? `<div class="tb-s">Range since entry: <span class="m">${signed(b.low)} … ${signed(b.high)} R</span></div>` : ""}`;
+    small && range ? `<div class="tb-s">Range since entry: <span class="m">${num(b.low)} … ${say(b.high)}</span></div>` : ""}${
+    b.r ? "" : `<div class="tb-s" style="margin-top:6px">Distance from the entry in price, + is in your favor · no R: ${esc(b.why)}</div>`}`;
 }
 
 function rangeBar(b, row, i) {
-  if (b.r) return rScale(b);
+  if (b.r || b.digits != null) return scale(b);
   const now = b.now_usd, W = barWidth(), mid = W / 2;
   const nowText = now == null ? "now —" : (row.each || []).length ? "now" : `now ${now < 0 ? "−" : now > 0 ? "+" : ""}$${Math.abs(now).toFixed(2)}`;
   const cx = now != null && now < 0 ? mid - 10 : mid + 10;
   const svg = (label, o) => `<svg class="tb-range" width="${W}" height="50" viewBox="0 0 ${W} 50" role="img" aria-label="${esc(label)}">${o}
       <line class="entry" x1="${mid}" y1="14" x2="${mid}" y2="34"/><circle class="now" cx="${cx}" cy="24" r="7"/><text class="now-t mono" x="${cx}" y="9" text-anchor="middle">${esc(nowText)}</text></svg>`;
-  if (b.has_stop) {  // nothing to measure R from: the reason comes with the view
+  if (b.has_stop) {  // a view without the points of the scale: the reason only
     return svg(`No R: ${b.why}`, `<line class="track" x1="12" y1="24" x2="${W - 12}" y2="24"/><text class="entry-t" x="12" y="46">no R · ${esc(b.why)}</text>`);
   }
   const id = `hz${i}`;
@@ -681,9 +701,11 @@ function positions() {
     : "Open positions";
   $("positions").hidden = !rows.length;  // no card for no positions: the accounts say it
   $("posHead").innerHTML = head + chip(a);
-  const scale = rows.some(r => r.bar && r.bar.r);
-  $("legendBtn").hidden = !scale;
-  $("legend").hidden = !scale || $("legendBtn").getAttribute("aria-expanded") !== "true";
+  const drawn = rows.some(r => r.bar && (r.bar.r || r.bar.digits != null));
+  $("legendBtn").hidden = !drawn;
+  $("legendR").hidden = !rows.some(r => r.bar && r.bar.r);
+  $("legendPrice").hidden = !rows.some(r => r.bar && r.bar.digits != null);
+  $("legend").hidden = !drawn || $("legendBtn").getAttribute("aria-expanded") !== "true";
   $("legendCuts").hidden = !rows.some(r => (r.bar.cuts || []).length);
   draw($("posList"), rows.map((r, i) => {
     const key = `p:${r.key}`, many = isMany(r);

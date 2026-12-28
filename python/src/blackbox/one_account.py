@@ -15,10 +15,10 @@ from .session import (
     BREAKS_TODAY,
     _day_facts,
     _day_result,
+    _stop_sum,
     alert_rows,
     break_list,
     carried_sessions,
-    fmt_usd,
     position_rows,
     trade_rows,
 )
@@ -117,5 +117,5 @@ def _open(positions: list[dict], naked_alerted: set) -> dict[str, Any]:
             1 for p in bare
             if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None
         ),
-        "risk": fmt_usd(sum(risks)) if known else None,
+        "risk": _stop_sum(positions)[0] if known else None,
     }  # fmt: skip
