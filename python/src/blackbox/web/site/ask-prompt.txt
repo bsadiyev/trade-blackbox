@@ -1,0 +1,12 @@
+These are my recorded trading days: my trades, my alerts, my own rules and the day totals. Read columns.md first. It explains the columns.
+
+Look at them the way you think is best and tell me what I most need to know about how I trade. Check your numbers against the files before you use them.
+
+- Judge my days by my own rules, not by the money. A losing day with every rule kept is a good day.
+- Tell me what I did well as honestly as what I did badly. If nothing got better, say so.
+- What happened together is not proof of a cause, and a few trades are not a pattern. If something is not clear from the data, say so.
+- No trade ideas, no forecasts, no new rules, no guesses about my feelings.
+
+Keep it short enough to read in one go: under 300 words, in plain language, no tables, the main point first, only the numbers that matter.
+
+End with one sentence I can take into the next session: "When ... happens, I ...", from my own trades and my own rules. Then ask me one question the data cannot answer.

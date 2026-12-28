@@ -80,6 +80,8 @@ SITE_ASSETS = {
     "site.js": "text/javascript; charset=utf-8",
     "casing.js": "text/javascript; charset=utf-8",
     "nav.js": "text/javascript; charset=utf-8",
+    "ask.js": "text/javascript; charset=utf-8",
+    "trading-days.zip": "application/zip",  # ten invented days (examples/make_trading_days.py)
     "film.webp": "image/webp",  # the start page (D192): the still of the film, and one invented day
     "day-plan.webp": "image/webp",
     "day-pause.webp": "image/webp",
@@ -328,6 +330,30 @@ def with_foot(html: str, env: str | None, about: str = "", *, account: bool = Fa
     )
 
 
+def with_ask(html: str, name: str) -> str:
+    """`html` of a page of the demo with "What is the record for?" (D197): the sample days, the
+    prompt and the author's reason on the Overview, a line to it on the session screen."""
+    _, *found = re.split(r"<!--part:(\w+)-->\n", page_text("ask"))
+    parts = dict(zip(found[::2], found[1::2], strict=True))
+    if name == "":
+        size = round(site_file("trading-days.zip").stat().st_size / 1024)
+        prompt = site_file("ask-prompt.txt").read_text("utf-8")
+        main = parts["main"].replace("__ASK_KB__", str(size))
+        main = main.replace("__ASK_ZIP__", f"{asset_base()}trading-days.zip")
+        main = main.replace("__ASK_PROMPT__", escape(prompt))
+        places = {"<!--ask:main-->": main, "<!--ask:why-->": parts["why"]}
+        places["</body>"] = f'<script src="{asset_base()}ask.js" defer></script>\n</body>'
+    elif name == "dashboard":
+        places = {'  <div class="top">\n': parts["strip"] + '  <div class="top">\n'}
+    else:
+        return html
+    for place, text in {"</head>": parts["style"] + "</head>", **places}.items():
+        if html.count(place) != 1:
+            raise RuntimeError(f"the page {name!r} of the demo must have one {place!r}")
+        html = html.replace(place, text)
+    return html
+
+
 @cache
 def screen(name: str, base: str = DEMO) -> tuple[str, str]:
     """A page of the app under `base` and the CSP source that lets its inline script run."""
@@ -340,6 +366,8 @@ def screen(name: str, base: str = DEMO) -> tuple[str, str]:
         html = html.replace("Back to the app page", "Back to Overview")
         html = html.replace("from the app page", "from Overview")
     html = with_nav(html, base, PARENT.get(name, name))
+    if base == DEMO:
+        html = with_ask(html, name)
     return html, one_script(html)
 
 

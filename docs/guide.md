@@ -40,6 +40,8 @@ buttons below are as they appear on them.
    own replay is there, with the check-out.
 4. Change a rule or the mode on **Rules**, then press **Replay the day** on **Overview**: the day starts from its
    beginning, and you see what your rule would have said. In the demo no rule change waits.
+5. See what a record is good for: **Overview** has ten sample days of a made-up account to download and a prompt to copy.
+   Give both to an AI you already use, such as ChatGPT, Claude or Gemini, and read what it finds.
 
 If the website is down, the same screen runs as a [static demo](https://bsadiyev.github.io/trade-blackbox/demo/).
 

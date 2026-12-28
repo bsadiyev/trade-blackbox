@@ -35,6 +35,18 @@ day 2026-11-16 (New York): 4 trades closed
 
 Column definitions: [docs/data-schema.md](../docs/data-schema.md).
 
+## Ten sample days for an AI (synthetic)
+
+`make_trading_days.py` writes the archive that the demo of the website offers for download,
+`python/src/blackbox/web/site/trading-days.zip`: ten invented trading days of one made-up account, 51 trades. Each day
+becomes a raw log in a temporary folder, `alerts --replay` and `rebuild` count it, and the tables go into the archive
+with `trading-days/columns.md`, the rules of `trading-days/rules.toml` and the prompt
+`python/src/blackbox/web/site/ask-prompt.txt`. After a change of one of them run it again:
+
+```powershell
+python examples\make_trading_days.py
+```
+
 ## Regenerate
 
 With no `alerts.toml` in the current folder: `alerts --replay` would read it, and the sample holds the default rules.

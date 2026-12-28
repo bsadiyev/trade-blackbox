@@ -387,6 +387,7 @@ def test_every_page_is_dark_until_a_theme_is_chosen():
     web = Path(str(resources.files("blackbox"))) / "web"
     pages = {p.name: p.read_text("utf-8") for p in [*web.glob("*.html"), *web.glob("site/*.html")]}
     report = pages.pop("dashboard.html")
+    assert "<html" not in pages.pop("ask.html")  # parts of two pages of the demo, not a page (D197)
     assert len(pages) >= 9
     for name, html in pages.items():
         assert '<html lang="en" class="wa-dark tb-theme">' in html, name

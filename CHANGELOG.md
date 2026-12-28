@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — The demo shows what the record is for: ten sample days for your own AI (D197)
+- Overview of the demo begins with "Your record. Your AI.": download ten sample days (trades, alerts, rules and day totals of one
+  made-up account), copy a prompt, give both to an AI you already use. The prompt can be read first. It asks for the one
+  thing that matters most, judges the days by the trader's own rules, and asks for no trade ideas.
+- Beside it: why the author built the tool.
+- The session screen of the demo has one line that leads there.
+- In the demo "Download ZIP" is the one filled button of Overview; "Open the session screen" and "Replay the day" are quieter.
+- `examples/make_trading_days.py` writes the sample days again.
+
 ### 2026-12-28 — The Guide begins with what the tool is for, and shows both modes (D196)
 - The page Guide opens with the sentence of the start page: you decide while calm, it reminds you under pressure and shows
   afterwards what really happened.

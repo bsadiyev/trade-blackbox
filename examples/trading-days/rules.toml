@@ -1,0 +1,34 @@
+# The rules of the invented trader of make_trading_days.py: a mode with numbers, set before the first day.
+[rules.fast_reentry]
+window_sec = 120
+[rules.loss_streak]
+losses = 2
+countdown_sec = 300
+[rules.no_stop]
+alert_sec = 60
+[rules.size_vs_base]
+base_usd = 50.0
+k = 1.5
+pause_sec = 0
+[rules.session_deadline]
+minutes = 120
+[rules.max_trades]
+template = "daily_limit"
+count = "trades"
+max = 6
+[rules.max_loss_usd]
+template = "daily_limit"
+count = "loss_usd"
+max = 150
+[rules.no_add_to_loser]
+template = "no_add_to_loser"
+[rules.size_increase]
+enabled = false
+[rules.state_counter]
+enabled = false
+[rules.tilt_burst]
+enabled = false
+[rules.same_side_chain]
+enabled = false
+[rules.cross_account]
+enabled = false

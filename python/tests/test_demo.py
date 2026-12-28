@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import re
 import threading
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -372,6 +374,36 @@ def test_a_link_to_the_demo_has_a_sentence_and_a_picture(web):
         assert f'<meta property="og:image" content="{SITE}/assets/' in html
         assert '<meta name="description" content="You decide while calm.' in html
     assert "og:" not in c.get("/demo/plan/").text.split("</head>")[0]
+
+
+def test_the_demo_says_what_the_record_is_for(web):
+    """D197: the sample days, the prompt and the reason on the Overview, a line on the session
+    screen. A trader's own pages and the PC have none of it."""
+    from html import unescape
+
+    from blackbox.site.web import OWN, SCREENS, screen
+
+    c = web[0]()
+    page = c.get("/demo/").text
+    assert "<!--part" not in page and "<!--ask" not in page and "__ASK" not in page
+    assert page.count('id="ask"') == page.count('id="askWhy"') == page.count("/ask.js") == 1
+    found = c.get(re.search(r'href="(/assets/[^"]+/trading-days\.zip)"', page)[1])
+    assert found.status_code == 200 and found.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(found.content)) as archive:
+        prompt = archive.read("prompt.txt").decode()
+        trades = archive.read("trades.csv").decode().splitlines()[1:]
+    shown = re.search(r'<pre class="ask-prompt"[^>]*>(.*?)</pre>', page, flags=re.S)[1]
+    assert unescape(shown) == prompt  # one text on the page and in the archive
+    assert f"{len(trades)} trades" in page
+    assert f"{round(len(found.content) / 1024)} KB" in page
+
+    strip = c.get("/demo/dashboard/").text
+    assert strip.count('id="askStrip"') == 1 and 'href="/demo/#session/ask"' in strip
+    assert 'session: {ask: "ask"}' in page  # the address the line leads to
+    for name in ("", *SCREENS, "dashboard"):
+        assert "ask-strip" not in screen(name, OWN)[0], name
+    for name in ("plan", "checkout"):
+        assert "ask-strip" not in screen(name)[0], name
 
 
 def test_each_browser_gets_its_own_demo(web):

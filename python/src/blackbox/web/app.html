@@ -489,7 +489,7 @@
 
     <wa-tab-panel name="session"><div class="stack">
   <h1><span class="not-pc">Overview</span><span class="for-pc">Session</span></h1>
-  <div class="ov"><div class="stack">
+  <div class="ov"><div class="stack"><!--ask:main-->
   <section class="tb-card">
     <h2 id="recTitle">Recording</h2>
     <div class="row">
@@ -512,7 +512,7 @@
     <p>The check-out is not filled in yet.</p>
     <div class="row"><wa-button id="earlierLink" variant="neutral" appearance="outlined" pill>Fill in the check-out</wa-button></div>
   </section>
-  </div><div class="stack">
+  </div><div class="stack"><!--ask:why-->
   <section class="tb-card">
     <h2>Day plan and session screen</h2>
     <p id="planLine"></p>
@@ -873,7 +873,7 @@ for (const [block, [form]] of Object.entries(SAVE)) {
 }
 
 // ---------------------------------------------------------------- tabs: each has its own address (#rules)
-// and so has a part of a tab: a section of the Guide (#guide/signals), a card of Settings (#settings/sounds)
+// and so has a part of a tab: a section of the Guide (#guide/signals), a card (#settings/sounds)
 const TABS = ["session", "rules", "reports", "settings", "guide"];
 const place = () => location.hash.slice(1).split("/");
 let configured = null;
@@ -924,10 +924,12 @@ $("tabs").addEventListener("wa-tab-show", (e) => {
 const toRules = () => { const [tab, part] = place(); if (tab === "rules" && part) rulesPage.open(part); };
 addEventListener("hashchange", () => { showTab(); showPart(); toRules(); });
 
-const CARDS = {sounds: "soundCard", notifications: "notifyCard"};
+const CARDS = {settings: {sounds: "soundCard", notifications: "notifyCard"}, session: {ask: "ask"}};
 function toCard() {
-  const [name, part] = place();
-  if (name === "settings" && CARDS[part]) $(CARDS[part]).scrollIntoView();
+  const [name, part] = place(), card = CARDS[name]?.[part] && $(CARDS[name][part]);
+  if (!card) return;
+  card.scrollIntoView();
+  card.querySelector("h2[tabindex]")?.focus({preventScroll: true});
 }
 // the website needs no setup, so its reports are open while the list is still loading
 if (document.querySelector(".tb-sitenav") && location.hash === "#reports") $("tabs").setAttribute("active", "reports");
@@ -1365,7 +1367,9 @@ function renderSite(s) {
     $("openScreen").textContent = "Open the session screen";
     $("openScreen").removeAttribute("target");
     $("openScreen").setAttribute("variant", "neutral");
-    $("openScreen").setAttribute("appearance", "accent");
+    // one main button on a page: in the demo it is the download of the sample days (D197)
+    $("openScreen").setAttribute("appearance", d.own ? "accent" : "filled");
+    $("replayBtn").setAttribute("appearance", "outlined");
     $("siteText").textContent = d.own
       ? "Recording runs on the server with the read-only key of your account. The key, the email address, the password, the second step and the devices are in Settings."
       : d.signed_in
@@ -1384,6 +1388,7 @@ function renderSite(s) {
     else { go("Create account", "/create", true); go("Sign in", "/signin", false); }
     loadPlan();
     showTab();
+    if (place()[0] === "session") requestAnimationFrame(toCard);  // this tab is open already: nothing tells of it
   }
   $("processMode").checked = s.settings.process_mode !== false;
   $("dayPlanOn").checked = s.settings.day_plan !== false;
