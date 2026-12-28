@@ -43,7 +43,7 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     got = true;
-    say(`Downloading ${asked.name}. Next: copy the prompt.`);
+    say(`Downloading ${asked.name}. Next: copy the prompt, or write your own.`);
     next("askCopy");
   });
   $("askShow").addEventListener("click", () => show(prompt.hidden));

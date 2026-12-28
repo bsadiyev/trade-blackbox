@@ -1027,11 +1027,11 @@ def test_the_start_page_says_what_the_program_says(env):
 
 
 def test_the_two_days_on_the_start_page_are_those_of_the_sample(env):
-    """D199: a visitor who opens the sample finds the same lines and the same question in it."""
+    """D199: a visitor who opens the sample finds the same lines, and the question on its page."""
     page = client(env[3]).get("/").text
     block = page.split('<section class="lp-rec"')[1].split("</section>")[0]
+    prompt = web.site_file("ask-prompt.txt").read_text("utf-8")
     with zipfile.ZipFile(web.site_file("trading-days.zip")) as z:
-        prompt = z.read("prompt.txt").decode()
         alerts, trades = (
             list(csv.DictReader(io.StringIO(z.read(f"{name}.csv").decode())))
             for name in ("alerts", "trades")

@@ -84,7 +84,6 @@ def day_zip(
         else _table(ALERTS, _alerts(view, account)),
         "rules.csv": _table(RULES, _rules(rows)) if rows else NO_RULES,
         "columns.md": site_text("day-columns.md"),
-        "prompt.txt": site_text("day-prompt.txt"),
     }  # fmt: skip
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:

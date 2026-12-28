@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The prompt for a finished day asks for a story with few numbers (D205)
+- The answer to the first detailed prompt was hard to read on a day with several accounts. The new one asks the AI to look at
+  everything and to write only what matters: in plain words, at most two numbers in a paragraph, no prices, sizes or tables,
+  and accounts without their numbers.
+- The file of a day and the ten sample days hold data only, the prompt is no longer in them. You copy it from the page, or
+  write your own: the page says so after the download.
+
 ### 2026-12-29 — A stop past the entry: its result after fees, and a scale (D204)
 - "Locked at stop" was counted by the price alone, so a stop a little past the entry could read as a profit where the fees
   make it a loss. The position now says "+$20.25 locked at stop after fees", for what is still open, with the commission of

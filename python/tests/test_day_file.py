@@ -22,7 +22,7 @@ from blackbox.day_file import DATA, _cell, day_zip, parts, report_views, site_te
 from blackbox.rebuild import read_runs
 from blackbox.site.web import DEMO, one_script, screen
 
-NAMES = {"trades.csv", "days.csv", "alerts.csv", "rules.csv", "columns.md", "prompt.txt"}
+NAMES = {"trades.csv", "days.csv", "alerts.csv", "rules.csv", "columns.md"}
 NAME = f"report_{DAY}.html"
 
 
@@ -197,14 +197,15 @@ def test_the_report_of_a_trader_has_the_strip_and_the_file(own):  # noqa: F811
     assert one_script(shown) in r.headers["content-security-policy"] and "__DAY" not in shown
     said = json.loads(re.search(r'id="askFiles" type="application/json">(.*?)</script>', shown)[1])
     assert [f["account"] for f in said] == [None, *(x["no"] for x in v["accounts"])]
-    prompt = unescape(re.search(r'<pre id="askPrompt" hidden>(.*?)</pre>', shown, flags=re.S)[1])
+    prompt = re.search(r'<pre id="askPrompt" hidden>(.*?)</pre>', shown, flags=re.S)[1]
+    assert unescape(prompt) == site_text("day-prompt.txt")
     for f in said:
         where = {"env": f["env"], "account": "" if f["account"] is None else f["account"]}
         got = a.get(f"/my/reports/{NAME}/day.zip", params=where)
         assert got.status_code == 200 and got.headers["content-type"] == "application/zip"
         assert got.headers["cache-control"] == "no-store"
         assert f'filename="{f["name"]}"' in got.headers["content-disposition"]
-        assert opened(got.content)["prompt.txt"] == prompt
+        assert set(opened(got.content)) == NAMES  # data only, the prompt is on the page (D205)
         assert b.get(f"/my/reports/{NAME}/day.zip", params=where).status_code == 404
         a_guest = type(a)(own["app"], base_url=str(a.base_url))
         assert a_guest.get(f"/my/reports/{NAME}/day.zip", params=where).status_code == 404
@@ -253,7 +254,8 @@ def test_the_steps_go_on_and_a_new_drawing_keeps_them():
         STRIP,
     )
     assert first == ["", True, False]
-    assert after == ["Downloading all.zip. Next: copy the prompt.", False, True] == kept
+    said = "Downloading all.zip. Next: copy the prompt, or write your own."
+    assert after == [said, False, True] == kept
     assert other == ["", True, False, "only one"]
 
 
@@ -292,9 +294,9 @@ def test_the_report_embeds_its_day_where_the_file_looks_for_it():
 
 
 def test_the_prompt_of_a_day_names_only_what_the_file_has():
-    """D201: the files it speaks of are there, and it is not the prompt of the ten days."""
+    """D201, D205: the files it speaks of are there, and it asks for few numbers."""
     prompt = site_text("day-prompt.txt")
     assert set(re.findall(r"\b[a-z]+\.(?:csv|md|txt)\b", prompt)) <= NAMES
-    assert re.findall(r"^(\d)\. ", prompt, flags=re.M) == ["1", "2", "3", "4"]
+    assert "At most two numbers in a paragraph" in prompt and "without its number" in prompt
     assert "do not retell" in prompt and "No trade ideas" in prompt
     assert prompt != site_text("ask-prompt.txt")
