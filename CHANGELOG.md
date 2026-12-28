@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — The start page says what the record is for: your record, your AI (D199)
+- After the trading day a new part: every finished day is a file for the AI you already use. Beside it two of the ten sample
+  days: two losses in a row on both, a pause broken on the first and waited out on the second.
+- "Try ten sample days" opens the sample and its prompt in the demo, without an account.
+- Fixed: the Overview of the demo, opened from a link, started two demos for one visitor, and with several visitors from one
+  address the last could be told that too many are open. It starts one.
+
 ### 2026-12-28 — Website: take a finished day to your own AI, from its report (D198)
 - Your day reports have a line "Take this day to your AI": download the day as a ZIP, copy a prompt, give both to an AI you
   already use. Reports written before have it too. Keep one chat for all your days, and it can compare them.

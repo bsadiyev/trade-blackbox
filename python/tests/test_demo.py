@@ -406,6 +406,15 @@ def test_the_demo_says_what_the_record_is_for(web):
         assert "ask-strip" not in screen(name)[0], name
 
 
+def test_the_overview_asks_once_before_it_asks_for_more():
+    """D199: a visitor from a link has no cookie yet: two requests at once would start two demos."""
+    page = (PACKAGE / "web" / "app.html").read_text("utf-8")
+    start = page.split("\ntoRules();\n")[1].split("// the New York clock")[0]
+    asks = re.findall(r"^(\s*)(?:setInterval\()?(refresh|loadRules)\b", start, flags=re.M)
+    assert asks == [("", "refresh"), ("  ", "loadRules"), ("  ", "refresh")]
+    assert "\nrefresh().finally(() => {\n" in start
+
+
 def test_each_browser_gets_its_own_demo(web):
     client, found, clock = web
     a, b = client(), client()

@@ -72,6 +72,26 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .tape img { display: block; width: 100%; height: auto; margin: 12px 0; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); }
 .tape li > p:last-child { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
 
+/* "Your record. Your AI." on the start page: the words, and beside them two days of the sample file */
+.lp-rec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 64px; align-items: center; }
+.lp-rec h2 { margin-bottom: 14px; }
+.rec-say { max-width: 600px; }  /* one right edge for all sizes of its text */
+.rec-say > p:not(.under) { margin: 0 0 14px; font-size: 16px; line-height: 1.55; color: var(--text-soft); }
+.rec-say > p.rec-lead:not(.under) { font-size: 20px; line-height: 1.45; color: var(--text); text-wrap: pretty; }
+.rec-mine { margin: 20px 0 0; padding-left: 16px; border-left: 2px solid var(--band); }
+.lp-rec .lp-do { margin-top: 24px; }
+.rec-mine blockquote { margin: 0; font-size: 16px; line-height: 1.55; color: var(--text); }
+.rec-mine figcaption { margin: 4px 0 0; font-size: 14px; color: var(--text-2); }
+.rec-days { padding: 24px 28px 26px; border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.rec-days .rec-k { margin: 0 0 16px; font-size: 14px; color: var(--text-2); }
+.rec-days ul { list-style: none; margin: 8px 0 22px; padding: 0; }
+.rec-days li { display: grid; grid-template-columns: max-content 13px minmax(0, 1fr); gap: 0 12px; align-items: baseline; margin: 0; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.45; color: var(--text); }
+.rec-days time { font: 14px/1.45 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.rec-days svg { width: 13px; height: 13px; align-self: start; margin-top: 0.3em; fill: var(--text-2); }  /* a small dot is no signal */
+.rec-days .is-pause svg { fill: var(--pause); } .rec-days .is-break svg { fill: var(--violation); } .rec-days .is-limit svg { fill: var(--limit); }
+.rec-days .rec-ask { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--bg); font-size: 16px; line-height: 1.45; font-weight: 600; color: var(--text); }
+.rec-ask span { display: block; margin-bottom: 3px; font-size: 14px; font-weight: 400; color: var(--text-2); }
+
 /* one panel and not two buttons: the choice is made inside, once */
 .lp-ways .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .lp-ways .pair > div { display: flex; flex-direction: column; gap: 10px; padding: 26px 28px 28px; } .lp-ways .pair > div + div { border-left: 1px solid var(--line); }
@@ -132,6 +152,7 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   .lp > section { margin-top: 64px; } .lp > .lp-day { margin-top: 48px; }
   .lp .lp-top { grid-template-columns: minmax(0, 1fr) 320px; gap: 32px 36px; padding-top: 40px; }
   .lp-top h1 { font-size: 40px; } .lp-top .lead { font-size: 19px; }
+  .lp-rec { grid-template-columns: minmax(0, 1fr); } .rec-say { max-width: 680px; }
   .lp-side { grid-template-columns: minmax(0, 1fr); } .lp-side h2 { margin-bottom: 0; } .ask { max-width: none; }
   .flow { grid-template-columns: minmax(0, 1fr); } .flow .node { min-height: 0; padding: 14px 18px; }
   .flow .way { height: 58px; grid-template-rows: 1fr; grid-auto-flow: column; justify-content: start; align-items: center; gap: 14px; padding-left: 46px; text-align: left; } .flow .way i { align-self: center; }
@@ -157,6 +178,7 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
   .tape li:last-child::before { content: none; }  /* the day ends at its last mark */
   .tape .at { position: static; padding: 0; margin-bottom: 4px; } .tape .at::before { content: none; }
   .tape .at svg { top: 2px; left: -2px; padding: 3px 0; }
+  .rec-say > p.rec-lead:not(.under) { font-size: 18px; } .rec-days { padding: 20px 18px; } .rec-days li { gap: 0 9px; }
   .lp-ways .pair, .lp-steps ol { grid-template-columns: minmax(0, 1fr); } 
   .lp-ways .pair > div { padding: 20px 18px 22px; } .lp-ways .pair > div + div { border-left: 0; border-top: 1px solid var(--line); } .lp-ways h3 { font-size: 20px; }
   .lp-not ul { grid-template-columns: minmax(0, 1fr); margin-top: 20px; } .lp-not li { font-size: 16px; padding: 12px 0; } .lp-not li:first-child { border-top: 0; }
