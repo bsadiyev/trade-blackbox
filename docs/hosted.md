@@ -172,6 +172,8 @@ browser ── web ──reads──────────── traders/<id>/
 - Every page of the trader ends with a link to the feedback form (D164), in Settings a section without a place in the menu. The
   website adds it when it serves the page, as it adds the bar. On the day report and the check-out the address names the page and the day, `/app#feedback/report/2026-12-02`; the
   server checks both and makes them the first line of the message.
+- The trader's own day reports have "Take this day to your AI" (D198), added the same way: `/my/reports/<report>/day.zip`
+  makes the file from that report, for the signed-in trader only, with no id and no full number of an account.
 - With a key the overview `/my/` is home (D88): the recording, the trading day (plan, session, alerts, check-out),
   the display switches and a line to the demo. The session and the alerts are those of the key in use; the other
   environment of the day has one line (D117).

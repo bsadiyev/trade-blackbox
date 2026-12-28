@@ -6,6 +6,15 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — Website: take a finished day to your own AI, from its report (D198)
+- Your day reports have a line "Take this day to your AI": download the day as a ZIP, copy a prompt, give both to an AI you
+  already use. Reports written before have it too. Keep one chat for all your days, and it can compare them.
+- The file is what the report shows. With one account open it has that account alone; with all of them open every trade names
+  its account, and each account has its own day total. Accounts are named as on the screen, never by the full number.
+- In it: trades, alerts, day totals, your rules of that day with every change and its time, and a description of the columns.
+  When the alerts did not run, it says so.
+- The demo says that with an account you download your own days.
+
 ### 2026-12-28 — The demo shows what the record is for: ten sample days for your own AI (D197)
 - Overview of the demo begins with "Your record. Your AI.": download ten sample days (trades, alerts, rules and day totals of one
   made-up account), copy a prompt, give both to an AI you already use. The prompt can be read first. It asks for the one

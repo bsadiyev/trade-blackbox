@@ -818,6 +818,14 @@ class Own:
 
     # ---- reports
 
+    def report_rules(self, name: str) -> list[dict] | None:
+        """The lines of the alert file of the day of a report."""
+        day = name.removeprefix("report_").removesuffix(".html")
+        try:
+            return read_alert_rows(self.folder / f"alerts_{day}.jsonl")
+        except (OSError, ValueError):
+            return None
+
     def report(self, name: str) -> str | None:
         if not REPORT_NAME.fullmatch(name):
             return None

@@ -799,6 +799,28 @@ def _step(steps: list[tuple[float | None, dict]], at: float | None, rules: dict)
     steps.append((at, rules))
 
 
+def rule_steps(rows: Iterable[dict]) -> list[tuple[float | None, dict]]:
+    """The rules in force through a day, the values of the day plan over the settings: each step
+    with the PC time it began at, the first one None."""
+    config: dict = {}
+    plan: dict = {}
+    steps: list[tuple[float | None, dict]] = []
+    for row in rows:
+        kind = row.get("type")
+        if kind == "config":
+            config, plan, steps = row, {}, []  # one config per file; a new one starts over
+        elif kind == "settings":
+            config, plan = row, {}  # the plan's line follows
+        elif kind == "plan" and isinstance(row.get("rules"), dict):
+            plan = row["rules"]
+        else:
+            continue
+        if config:
+            now = _with_plan(config, plan)
+            _step(steps, None if kind == "config" else row.get("recv_ms"), now)
+    return steps
+
+
 def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     """What the dashboard shows of the settings in the config line: the outcome bands, the trade
     limit of the day, the stop deadline and the usual risk, when the trader set them (D35); the
@@ -809,7 +831,8 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
     sessions: list[dict] = []
     looser: list[dict] = []  # limits loosened during the day (D105)
     since: dict[str, tuple[float | None, Any]] = {}  # a trade's limit -> (its value, from when)
-    steps: list[tuple[float | None, dict]] = []  # the rules of the day, each from its PC time on
+    rows = list(rows)
+    steps = rule_steps(rows)
     for row in rows:
         if row.get("type") in ("plan", "settings"):
             looser += [
@@ -817,7 +840,7 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
                 for c in row.get("loosened") or []
             ]
         if row.get("type") == "config":
-            config, plan, marks, sessions, looser, since, steps = row, {}, [], [], [], {}, []
+            config, plan, marks, sessions, looser, since = row, {}, [], [], [], {}
         elif row.get("type") == "settings":
             config, plan = row, {}  # the plan's line follows
         elif row.get("type") == "marked":
@@ -828,8 +851,6 @@ def rules_view(rows: Iterable[dict]) -> dict[str, Any]:
             plan = row["rules"]  # the day plan in force: its values over the config's (stage 10b)
         if row.get("type") in ("config", "settings", "plan"):
             now = _with_plan(config, plan)
-            if config:
-                _step(steps, None if row["type"] == "config" else row.get("recv_ms"), now)
             for key, limit in _trade_limits(now).items():
                 before, at = since.get(key, (None, None))
                 if limit is not None and (before is None or limit < before):
