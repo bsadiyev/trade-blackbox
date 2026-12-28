@@ -171,10 +171,12 @@ def _about(usd: float) -> str:
     return f"${_group(f'{round(usd):d}')}" if usd >= 10 else fmt_usd(usd)
 
 
+def price_digits(x: float) -> int:
+    return 2 if abs(x) >= 1000 else 4 if abs(x) >= 1 else 6
+
+
 def fmt_price(x: float) -> str:
-    a = abs(x)
-    d = 2 if a >= 1000 else 4 if a >= 1 else 6
-    return (MINUS if x < 0 else "") + _group(f"{a:.{d}f}")
+    return (MINUS if x < 0 else "") + _group(f"{abs(x):.{price_digits(x)}f}")
 
 
 def fmt_size(x: float) -> str:
@@ -494,8 +496,8 @@ def _closed_line(t: dict) -> Result:
 
 def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
     """Points of the range bar for one position: in price R from the stop at entry (D90) or the
-    first stop after it (D97), else in dollars from the entry with the reason, or the hatched
-    side of a position with no stop."""
+    first stop after it (D97), else as a distance in price with the reason why there is no R
+    (D204), or the hatched side of a position with no stop."""
     pr = p.get("price_r")
     if not p["has_stop"] or not pr:
         why = (
@@ -503,22 +505,36 @@ def _range_bar(p: dict, trade: dict | None) -> dict[str, Any]:
             if p.get("entry_known", True)
             else "the entry was not recorded"
         )
-        return {"r": False, "now_usd": _net_of(p), "has_stop": p["has_stop"], "why": why}
-    return {
-        "r": True,
-        "has_stop": True,
-        "late_sec": pr.get("late_sec"),
-        "stop": pr["stop"],
-        "now": pr["now"],
-        "low": pr["low"],
-        "high": pr["high"],
-        "cuts": [{"r": c["r"], "left": _share(c["left"])} for c in pr["cuts"]],
-    }
+        bar = {"r": False, "now_usd": _net_of(p), "has_stop": p["has_stop"], "why": why}
+        if not p["has_stop"] or not p.get("price_d"):
+            return bar
+        digits = price_digits(p["avg_entry"])
+        return {**bar, "digits": digits, **_points(p["price_d"])}
+    return {"r": True, "has_stop": True, "late_sec": pr.get("late_sec"), **_points(pr)}
+
+
+def _points(along: dict) -> dict[str, Any]:
+    points = {k: along[k] for k in ("stop", "now", "low", "high")}
+    return {**points, "cuts": [{"r": c["r"], "left": _share(c["left"])} for c in along["cuts"]]}
 
 
 def _share(left: float) -> str:
     """What is left of the largest size after a partial exit, in percent."""
     return f"{left * 100:.0f}%"
+
+
+def _stop_sum(positions: list[dict]) -> tuple[str, str]:
+    """What stands at the stops of `positions`, each with a stop: the risk by the price. Once all
+    of them together are at the entry or past it, what they bring after fees, "locked" only when
+    that is a profit (D204). With it the word on the fees."""
+    risk = sum(p["risk_usd"] or 0.0 for p in positions)
+    if risk > EPS:
+        return fmt_usd(risk), ""
+    nets = [p.get("stop_net_usd") for p in positions]
+    if any(n is None for n in nets):  # the entry was not recorded: only the price is known
+        return fmt_usd(-risk, plus=True), "before fees"
+    net = sum(nets)
+    return fmt_usd(net, plus=True) + " locked" * (net >= 0.005), "after fees"
 
 
 def position_rows(
@@ -564,9 +580,9 @@ def position_rows(
         locked = False
         if len(stopped) < len(g):
             risk_text = "risk not bounded"
-        elif risks and all(r < 0 for r in risks):  # every stop past the entry: profit is locked
-            locked = True
-            risk_text = f"{fmt_usd(-sum(risks), plus=True)} locked at stop"
+        elif risks and all(r <= EPS for r in risks):  # every stop at the entry or past it
+            at_stop, fees_said = _stop_sum(stopped)
+            locked, risk_text = at_stop.endswith("locked"), f"{at_stop} at stop {fees_said}"
         elif risks:
             risk_text = f"{_span(risks, fmt_usd)} at stop" + (
                 f" · {fmt_usd(sum(risks))} in all" if len(g) > 1 else ""
@@ -1378,12 +1394,12 @@ def _day_facts(
     facts = []
     if positions:
         n = len(positions)
-        open_risk = "not bounded" if len(risks) < n else fmt_usd(sum(risks))
+        open_risk, fees = ("not bounded", "") if len(risks) < n else _stop_sum(positions)
         facts.append(
             {
                 "label": "Open risk at stop",
                 "value": open_risk,
-                "note": f"{n} position{'s' * (n != 1)}",
+                "note": f"{fees} · " * bool(fees) + f"{n} position{'s' * (n != 1)}",
             }
         )
     for s in sessions:
@@ -1812,7 +1828,7 @@ def _tile_lines(mine: list[dict], reported: bool) -> list[str]:
     elif bare:
         risk = "" if reported else "no stop"
     else:
-        risk = f"{fmt_usd(sum(risks))} at stop" if len(risks) == n else ""
+        risk = f"{_stop_sum(mine)[0]} at stop" if len(risks) == n else ""
     return [what if n == 1 else f"{n} positions", risk]
 
 
@@ -1835,7 +1851,7 @@ def _table_row(s: dict, mine: list[dict], state: bool, reported: bool) -> dict[s
     elif bare:
         risk = "no stop" if bare == n else f"{bare} without a stop"
     else:
-        risk = fmt_usd(sum(risks)) if len(risks) == n else "open"
+        risk = _stop_sum(mine)[0] if len(risks) == n else "open"
     if state and mine and not reported:
         if bare:
             what = "position" if n == 1 else f"{bare} of {n} positions"

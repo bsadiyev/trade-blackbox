@@ -260,27 +260,46 @@ def _price_r(
     if unit <= EPS:
         return None
 
-    def r(price: float) -> float:
-        return (price - t.avg_entry) * t.direction / unit
-
-    seen = _price_range(b, key, t, ticks)
-    ends = sorted((r(seen[0]), r(seen[1]))) if seen else (None, None)
-    cuts = [
-        {"r": r(price), "left": after / t.max_size}
-        for _, price, before, _, after, _ in t.path
-        if after < before - EPS and after > EPS and t.max_size > EPS
-    ]
     return {
         "unit": unit,
-        "now": r(mark) if mark is not None else None,
-        "stop": r(stop_price) if stop_price is not None else None,
+        **_along(b, key, t, ticks, mark, stop_price, unit),
         "late_sec": late_sec,
         # the stop itself is further away than at entry, not only the average entry
         "stop_moved": stop_price is not None and (base_stop - stop_price) * t.direction > EPS,
+    }
+
+
+def _along(b, key, t, ticks, mark, stop_price: float | None, unit: float) -> dict[str, Any]:
+    """The points of a position on its scale: distances from the average entry with the trade's
+    sign, in units of `unit`. The range and the partial exits need the entry itself."""
+
+    def r(price: float) -> float:
+        return (price - t.avg_entry) * t.direction / unit
+
+    known = t.entry_order_id is not None
+    seen = _price_range(b, key, t, ticks) if known else None
+    ends = sorted((r(seen[0]), r(seen[1]))) if seen else (None, None)
+    return {
+        "now": r(mark) if mark is not None else None,
+        "stop": r(stop_price) if stop_price is not None else None,
         "low": ends[0],
         "high": ends[1],
-        "cuts": cuts,
+        "cuts": [
+            {"r": r(price), "left": after / t.max_size}
+            for _, price, before, _, after, _ in t.path
+            if known and after < before - EPS and after > EPS and t.max_size > EPS
+        ],
     }
+
+
+def _net_at_stop(t, covered: float, risk: float | None, stop_price: float | None) -> float | None:
+    """What the open part brings when its stops fill at their price, after the commission of its
+    entry and of its exit (D204). The rate is the trade's own: the fees of its fills over their
+    notional. None when the entry was not recorded: then the fills do not explain the fees."""
+    notional = t.entry_notional + t.exit_value
+    if risk is None or stop_price is None or not t.entry_order_id or notional <= EPS:
+        return None
+    return -risk - covered * (t.avg_entry + stop_price) * t.fees / notional
 
 
 def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[str, Any]:
@@ -294,6 +313,10 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
     since_stop = None  # how long the current stretch without a stop has lasted
     if not t.last_has_stop and now is not None and t.last_t is not None:
         since_stop = max(0.0, now - t.last_t) / 1000
+    price_r = _price_r(b, key, t, ticks, mark, stop_price) if t.entry_order_id else None
+    price_d = None  # with a stop and no R: the same scale as a distance in price (D204)
+    if price_r is None and stop_price is not None and t.entry_known and t.avg_entry:
+        price_d = _along(b, key, t, ticks, mark, stop_price, 1.0)
     return {
         "account": account_no,
         "trade_no": t.no,
@@ -309,6 +332,7 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "has_stop": bool(stops),
         "stop_price": stop_price,
         "risk_usd": risk,
+        "stop_net_usd": _net_at_stop(t, covered, risk, stop_price),
         "uncovered_size": max(0.0, t.size - covered) if stops else t.size,
         "no_stop_sec": no_stop / 1000,
         "no_stop_now_sec": since_stop if not stops else None,
@@ -318,7 +342,8 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "realized_usd": t.gross - t.fees,
         "fees_usd": t.fees,
         "partly_closed": t.exit_qty > EPS,
-        "price_r": _price_r(b, key, t, ticks, mark, stop_price) if t.entry_order_id else None,
+        "price_r": price_r,
+        "price_d": price_d,
     }
 
 
