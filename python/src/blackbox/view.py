@@ -283,6 +283,16 @@ def _price_r(
     }
 
 
+def _net_at_stop(t, covered: float, risk: float | None, stop_price: float | None) -> float | None:
+    """What the open part brings when its stops fill at their price, after the commission of its
+    entry and of its exit (D204). The rate is the trade's own: the fees of its fills over their
+    notional. None when the entry was not recorded: then the fills do not explain the fees."""
+    notional = t.entry_notional + t.exit_value
+    if risk is None or stop_price is None or not t.entry_order_id or notional <= EPS:
+        return None
+    return -risk - covered * (t.avg_entry + stop_price) * t.fees / notional
+
+
 def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[str, Any]:
     stops = b._active_stops(key, t.direction)
     risk, covered, stop_price = _risk(t.direction, t.size, t.avg_entry, stops)
@@ -309,6 +319,7 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "has_stop": bool(stops),
         "stop_price": stop_price,
         "risk_usd": risk,
+        "stop_net_usd": _net_at_stop(t, covered, risk, stop_price),
         "uncovered_size": max(0.0, t.size - covered) if stops else t.size,
         "no_stop_sec": no_stop / 1000,
         "no_stop_now_sec": since_stop if not stops else None,

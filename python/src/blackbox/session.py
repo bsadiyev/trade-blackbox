@@ -521,6 +521,18 @@ def _share(left: float) -> str:
     return f"{left * 100:.0f}%"
 
 
+def _at_stop(positions: list[dict]) -> tuple[bool, str]:
+    """Stops at the entry or past it: what they bring after fees, and whether that is a profit. A
+    stop a little past the entry does not pay the fees yet, so nothing is locked there (D204)."""
+    nets = [p.get("stop_net_usd") for p in positions]
+    if any(n is None for n in nets):  # the entry was not recorded: only the price is known
+        gross = -sum(p["risk_usd"] or 0.0 for p in positions)
+        return False, f"{fmt_usd(gross, plus=True)} at stop before fees"
+    net = sum(nets)
+    locked = net >= 0.005
+    return locked, f"{fmt_usd(net, plus=True)} {'locked ' * locked}at stop after fees"
+
+
 def position_rows(
     positions: list[dict], trades: list[dict], naked_alerted: set, now: float | None
 ) -> list[dict[str, Any]]:
@@ -564,9 +576,8 @@ def position_rows(
         locked = False
         if len(stopped) < len(g):
             risk_text = "risk not bounded"
-        elif risks and all(r < 0 for r in risks):  # every stop past the entry: profit is locked
-            locked = True
-            risk_text = f"{fmt_usd(-sum(risks), plus=True)} locked at stop"
+        elif risks and all(r <= EPS for r in risks):  # every stop at the entry or past it
+            locked, risk_text = _at_stop(stopped)
         elif risks:
             risk_text = f"{_span(risks, fmt_usd)} at stop" + (
                 f" · {fmt_usd(sum(risks))} in all" if len(g) > 1 else ""

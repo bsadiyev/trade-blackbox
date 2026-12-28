@@ -792,11 +792,11 @@ def test_after_cuts_the_result_splits_and_a_stop_past_the_entry_locks_profit():
     cut = {"unit": 10.0, "now": 1.6, "stop": 0.05, "low": -0.61, "high": 1.72,
            "cuts": [{"r": 1.1, "left": 0.5}, {"r": 1.3, "left": 0.25}]}  # fmt: skip
     p = position(1, unrealized_usd=118.26, realized_usd=787.2, partly_closed=True,
-                 risk_usd=-13.06, price_r=cut)  # fmt: skip
+                 risk_usd=-13.06, stop_net_usd=11.4, price_r=cut)  # fmt: skip
     [row] = position_rows([p], [], set(), T)
     assert row["result"] == "+$905"
     assert row["split"] == "taken +$787 · open +$118"
-    assert row["risk"] == "+$13.06 locked at stop" and row["locked"]
+    assert row["risk"] == "+$11.40 locked at stop after fees" and row["locked"]
     assert [c["left"] for c in row["bar"]["cuts"]] == ["50%", "25%"]
     assert row["warn"] == ""
 

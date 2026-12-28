@@ -976,8 +976,10 @@ function offerPlan(day) {
   try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); return true; } catch (e) { return false; }
 }
 
+let due = Infinity;  // when the next view should have been asked for; none while one is on its way
 async function poll(again = true) {
   let wait = 2000;
+  due = Infinity;
   try {
     const r = await fetch("api/view", {cache: "no-store"});
     if (r.ok) {
@@ -1003,12 +1005,17 @@ async function poll(again = true) {
     lose("link");
     $("stripes").classList.remove("is-loading");
   }
+  due = Date.now() + wait;
   // a hidden tab gets a timer of its own once a minute: with sounds the page asks a worker for the time
   if (again) (sounds ? TbSounds.after : (ms, work) => setTimeout(work, ms))(wait, poll);
 }
 
 if (embedded) { view = embedded; $("stripes").classList.remove("is-loading"); render(); }
-else { tick(); poll(); }
+else {
+  tick(); poll();
+  // back on this tab: a view that is overdue is asked for at once, the held back timer goes on by itself (D204)
+  addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() >= due) poll(false); });
+}
 setInterval(tick, 1000);
 </script>
 </body>

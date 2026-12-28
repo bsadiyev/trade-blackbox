@@ -6,6 +6,14 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — A stop past the entry shows what it brings after fees (D204)
+- "Locked at stop" was counted by the price alone, so a stop a little past the entry could read as a profit where the fees
+  make it a loss. The position now says "+$20.25 locked at stop after fees", for what is still open, with the commission of
+  its entry and of its exit. When the fees are not paid yet it says "−$2.70 at stop after fees", without "locked".
+- Your risk at a stop on the loss side, R and every rule count as before.
+- Coming back to the tab of the session screen asks for new figures at once when they are overdue. A browser slows down the
+  timers of a hidden tab, so the figures could be up to a minute old for a moment.
+
 ### 2026-12-29 — The rule breaks on the card "Today" add up to their number (D203)
 - A trade without a stop was a miss in two marks, the stop and the risk, so 8 rule breaks could read as 10. The card now has
   two groups: "Kept" with what you kept, without the color of an alert, and "Rule breaks" with every rule break of the day.
