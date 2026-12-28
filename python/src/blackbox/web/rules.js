@@ -556,7 +556,7 @@ const TbRules = (() => {
     let picked = "";  // the mode pressed on the first step, "" while the cards stand
     function wayCard(m) {
       const sign = el("span"), go = el("span", "pick", `Choose ${m.name}`), card = el("button", "way");
-      sign.innerHTML = TbMode.sign({...m, term: lower(m.term)});
+      sign.innerHTML = TbMode.sign(m);
       card.type = "button";
       card.append(...(m.door ? [el("b", "door", m.door), sign] : [sign]), el("span", "says", m.says), go);
       card.addEventListener("click", () => pick(m.id));
@@ -601,7 +601,7 @@ const TbRules = (() => {
     }
     function numbersStep() {
       const soon = program() ? "at the next start" : "now", m = data.modes.find((x) => x.id === picked), sign = el("span"), back = el("button", "ln", "Change");
-      sign.innerHTML = TbMode.sign({...m, term: lower(m.term)});
+      sign.innerHTML = TbMode.sign(m);
       back.type = "button";
       back.setAttribute("aria-label", "Change the mode");
       back.addEventListener("click", () => pick(""));
@@ -1075,7 +1075,7 @@ const TbRules = (() => {
     }
     // how many rules are on today, counted as the first rules count them; one without a switch is not among them
     const count = () => Object.entries(data.in_force.rules).filter(([name, v]) => used(name, v) && !described(name, v)?.always).length;
-    return {load, tick, dirty, lead, count, open, data: () => data};
+    return {load, tick, dirty, lead, count, open, clock, data: () => data};
   }
   return {page, menu, choice, badNumber, clean, number, duration, riskAlert};
 })();

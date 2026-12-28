@@ -1,14 +1,49 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Trade Blackbox</title>
-<meta http-equiv="refresh" content="0; url=demo/">
-<link rel="canonical" href="demo/">
-<style>body { background: #111214; color: #e4e4e2; font: 15px/1.5 sans-serif; padding: 40px; } a { color: #ff5f15; }</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Blackbox: a flight recorder for your trading day</title>
+<meta name="description" content="You decide while calm. It reminds you under pressure and shows afterwards what really happened. For traders on MyFundedPerps, with a read-only key.">
+<!-- The first page of GitHub Pages: what the tool is, and the way to the two synthetic pages beside it. No script and no
+     outside request. The colors are those of theme.css -->
+<style>
+  :root { color-scheme: light dark; --bg: #f4f5f7; --surface: #fff; --line: #e3e6ea; --text: #111317; --text-2: #5f6873; --link: #0b4fb3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #08090b; --surface: #14161a; --line: #262a30; --text: #f2f4f6; --text-2: #a0a8b2; --link: #9cc3ff; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif; }
+  header { background: #ff5f15; color: #111; padding: 14px 24px; font-weight: 700; font-size: 20px; letter-spacing: .08em; text-transform: uppercase; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 24px 48px; }
+  h1 { margin: 0; font-size: 32px; line-height: 1.2; text-wrap: balance; }
+  p { margin: 14px 0 0; }
+  .say { font-size: 18px; }
+  .do { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin: 28px 0; }
+  .do a { display: block; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; text-decoration: none; }
+  .do b { display: block; color: var(--link); }
+  .do span, .small { color: var(--text-2); font-size: 14px; }
+  .do a:hover b { text-decoration: underline; }
+  nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-weight: 600; }
+  a:focus-visible { outline: 2px solid #4c8dff; outline-offset: 2px; border-radius: 6px; }
+  .do a:focus-visible { border-radius: 16px; }
+</style>
 </head>
 <body>
-<p>Trade Blackbox demo: <a href="demo/">open the dashboard on synthetic data</a>.
-Source code: <a href="https://github.com/bsadiyev/trade-blackbox">github.com/bsadiyev/trade-blackbox</a>.</p>
+<header>Trade Blackbox</header>
+<main>
+<h1>A flight recorder for your trading day</h1>
+<p class="say">You decide while calm. It reminds you under pressure and shows afterwards what really happened.</p>
+<p>It records every trade of your MyFundedPerps account with a read-only key, speaks up when you break a rule you set
+yourself, and writes a report of the day. It only reads: it never places, changes or cancels an order.</p>
+<div class="do">
+<a href="demo/"><b>Look at the session screen</b><span>What stands beside your terminal while you trade</span></a>
+<a href="demo/report.html"><b>Look at a day report</b><span>What you read in the evening</span></a>
+</div>
+<nav aria-label="More about Trade Blackbox">
+<a href="https://github.com/bsadiyev/trade-blackbox">About the project</a>
+<a href="https://github.com/bsadiyev/trade-blackbox/blob/main/docs/guide.md">User guide</a>
+<a href="https://github.com/bsadiyev/trade-blackbox/releases/latest">Download for Windows</a>
+</nav>
+<p class="small">The data of both pages is synthetic. An independent tool, not the software of any prop firm.</p>
+</main>
 </body>
 </html>

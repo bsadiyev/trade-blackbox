@@ -78,7 +78,7 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .lp-ways .tb-mode { font-size: 15px; line-height: 22px; } .lp-ways .tb-mode-i { margin-top: 3px; }
 .lp-ways h3 { font-size: 22px; font-weight: 700; }
 .lp-ways .turn { margin-top: auto; display: flex; flex-direction: column; gap: 5px; padding: 13px 16px 14px; border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--bg); font-size: 14px; line-height: 1.45; color: var(--text-2); }
-.lp-ways .turn b span { white-space: nowrap; } .lp-ways .turn b { font: 600 16px/1.4 var(--font-mono); color: var(--value-ink); }
+.lp-ways .turn b { font: 600 16px/1.4 var(--font-mono); color: var(--value-ink); }
 .lp-ways .pair p { margin: 0 0 6px; font-size: 15px; line-height: 1.55; color: var(--text-soft); }
 
 /* what goes where: one way in, with a key that can only read */

@@ -180,7 +180,7 @@ def start_page(html: str) -> str:
     the release, and the film, whose markup leaves the page while there is no file."""
     for card in modes.cards(VISITOR):
         words = {**card, "term": card["term"][:1].lower() + card["term"][1:]}  # after "Steady · "
-        for key in ("door", "name", "term", "says"):
+        for key in ("door", "name", "term", "says", "example", "then"):
             html = html.replace(f"__{card['id'].upper()}_{key.upper()}__", escape(words[key]))
     html = html.replace("__MODES_SAME__", escape(modes.SAME))
     html = html.replace("__BLACKBOX_RELEASED__", __released__)

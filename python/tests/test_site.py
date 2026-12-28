@@ -1009,13 +1009,13 @@ def test_the_start_page_says_what_the_program_says(env):
     assert not re.findall(r"__[A-Z_]+__|<!--", page)
     new = modes.Moment(site=True, demo=False, traded=False, recorded=False)
     for card in modes.cards(new):  # a third mode needs a door here too
-        for words in (card["door"], card["name"], card["says"]):
+        for words in (card["door"], card["name"], card["says"], card["example"], card["then"]):
             assert escape(words) in page, words
         assert f"<b>{card['name']}</b> · {card['term'][0].lower()}{card['term'][1:]}<" in page
     assert escape(modes.SAME) in page
     rules = (ROOT / "python/src/blackbox/web/rules.js").read_text("utf-8")
     for words in ("from tomorrow", ", today: ", "Just record for now", "Two ways to start"):
-        assert words in rules and words in re.sub(r"</?span>", "", page), words
+        assert words in rules and words in page.replace("\u00a0", " "), words
     log = (ROOT / "CHANGELOG.md").read_text("utf-8")
     assert f"\n## [{__version__}] — {__released__}\n" in log
     assert f'/releases/tag/v{__version__}" target="_blank"' in page

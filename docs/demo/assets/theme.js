@@ -33,7 +33,7 @@
   });
 })();
 
-// ---- the sign of a mode: a picture for each id, the words come from the server
+// ---- the sign of a mode: a picture for each id, the words come from the server; after the "·" the term goes on in small letters
 const TbMode = (() => {
   const ICONS = {
     flexible: '<rect x="1.75" y="7.75" width="9.5" height="6.5" rx="1.5"/><path d="M8.75 7.5V4.5a2.5 2.5 0 0 1 5 0V6"/>',
@@ -41,6 +41,6 @@ const TbMode = (() => {
   };
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
   const icon = (id) => `<svg class="tb-mode-i" viewBox="0 0 16 16" aria-hidden="true">${ICONS[id] || ""}</svg>`;
-  const sign = (m) => `<span class="tb-mode">${icon(m.id)}<span><b>${esc(m.name)}</b> · ${esc(m.term)}</span></span>`;
+  const sign = (m) => `<span class="tb-mode">${icon(m.id)}<span><b>${esc(m.name)}</b> · ${esc(m.term.charAt(0).toLowerCase() + m.term.slice(1))}</span></span>`;
   return {icon, sign};
 })();

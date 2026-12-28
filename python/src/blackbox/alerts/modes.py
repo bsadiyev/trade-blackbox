@@ -544,9 +544,14 @@ SAME = (
 )
 
 
+# one change of a rule, and under each mode what comes of it: the start page and the Guide (D196)
+EXAMPLE = "After a trade you raise your max loss per day from $300 to $400:"
+
+
 def cards(at: Moment) -> list[dict[str, str]]:
     """The modes to choose from. The page draws as many as there are. `door` and `says`: what a new
-    trader reads on the first step (D187), `text` what stands in the section Mode."""
+    trader reads on the first step (D187), `text` what stands in the section Mode, `then` what comes
+    of `example`."""
     if at.demo:
         flexible = "On your own account a stricter and a looser rule apply at once."
         steady = (
@@ -569,6 +574,7 @@ def cards(at: Moment) -> list[dict[str, str]]:
     soon = "at once" if at.demo else at.soon
     since = "From now on" if at.site else "From the next start on,"
     since = since if at.traded else "From your first trade on,"
+    looser = "from now on" if at.site or at.demo else "from the next start"  # the demo is a page
     return [
         {
             "id": FLEXIBLE,
@@ -578,6 +584,8 @@ def cards(at: Moment) -> list[dict[str, str]]:
             "door": "Show me how I trade",
             "says": "Change any rule whenever you want, even at your worst moment. "
             f"It counts {soon}.",
+            "example": EXAMPLE,
+            "then": f"$400 {looser}",
         },
         {
             "id": STEADY,
@@ -587,6 +595,8 @@ def cards(at: Moment) -> list[dict[str, str]]:
             "door": "Hold me to what I set",
             "says": f"{since} a rule can get stricter today, looser only from tomorrow. "
             "It holds the rules, not your entries: you can still place any trade.",
+            "example": EXAMPLE,
+            "then": "$400 from tomorrow, today:\u00a0$300",
         },
     ]
 

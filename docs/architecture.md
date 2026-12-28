@@ -371,7 +371,8 @@ The alert engine inside `record` skips price ticks: no rule reads them, and reco
   the draft and works out nothing of the lock: after an edit it posts the draft to `/api/rules/preview` and shows the answer.
 - The Guide (`web/app.html`, D141) is one page for the three places. Its texts are in the page: a class says for which
   place, `data-if` in which state of the trader. `drawGuide` works the state out from what the page has anyway, the
-  state, the rules and today's plan, and asks the server for nothing. The menu is the one of the Rules page.
+  state, the rules and today's plan, and asks the server for nothing. The menu is the one of the Rules page. The card of
+  the modes (D196) has no words of its own: `guideWay` makes a tile of each entry in `modes` of `/api/rules`.
 
 ### Hosted version (stages H2 to H4, `site/`, `companion.py`, `inbox.py`)
 

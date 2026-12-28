@@ -6,6 +6,24 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-28 — The Guide begins with what the tool is for, and shows both modes (D196)
+- The page Guide opens with the sentence of the start page: you decide while calm, it reminds you under pressure and shows
+  afterwards what really happened.
+- "How firmly your rules hold" shows Flexible and Steady side by side, each with the same example: what a higher loss limit
+  does today. A tag says which mode is yours, also when the other one begins tomorrow. The demo has this card too.
+- "Questions" begins with those of a new trader: "I don't know my rules yet", "Which mode is for me?", "Why is nothing
+  alerting me?". It also says what to do when the recording has stopped.
+- The Guide opens on "Getting started" until you have answered the first question about your rules, also after a trade.
+- "Trading day" says what a day without rules looks like, and to cancel an entry order that still waits. "Signals" explains
+  "Recording your day" and "Reminder".
+- The text is narrower and easier to read on a wide screen.
+- The full guide is in a new order: how to start, what is done once, a trading day, questions, and the details at the end.
+  Corrected in it: where the firm keeps its keys, "Reminder" beside the other words of an alert, what waits until tomorrow
+  in both modes, and that an entry after "End the day" is a rule break with every other rule off.
+- Program: the greeting before the first key says what the tool is for in the same words.
+- The first page of [bsadiyev.github.io/trade-blackbox](https://bsadiyev.github.io/trade-blackbox/) says what the tool is and
+  leads to the session screen and the day report. Before, it led straight to the session screen.
+
 ### 2026-12-28 — The README plays a film of one trading day
 - Under the first picture: 30 seconds on the real screens with an invented day, in a wide format, with music (D195).
 
