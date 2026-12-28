@@ -21,6 +21,7 @@ https://github.com/user-attachments/assets/5b8aeb80-c37b-4223-a6ce-9048f9cb4ef1
 | In short | See for yourself |
 |---|---|
 | **Useful in the trading day** | It speaks up when you re-enter right after a loss, hold a position without a stop, or go past your daily limit. In the evening the report shows where the day turned: [an example](https://bsadiyev.github.io/trade-blackbox/demo/report.html) |
+| **Your record, your AI** | You already have an AI assistant. What it lacks is an honest record of your days. On the website every finished day is a file for ChatGPT, Claude, Gemini or any other AI that reads files, with a prompt in it. [Try it with ten sample days](https://traderbox.norm.kz/demo/#session/ask), no account needed |
 | **Works today** | [The demo](https://traderbox.norm.kz/demo/dashboard/) plays a recorded sandbox day on the real screens, no account needed. [The Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) records your own account with a read-only key. [The website](https://traderbox.norm.kz/) does it with nothing to install: a small beta with a limited number of places ([terms](https://traderbox.norm.kz/privacy)) |
 | **Open source** | [MIT license](LICENSE), [decisions](docs/decisions.md) with their reasons, [tests](python/tests) that [run](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml) on every change |
 | **In active development** | New versions have come out several times a week: [changelog](CHANGELOG.md), [releases](https://github.com/bsadiyev/trade-blackbox/releases), [what comes next](docs/roadmap.md) |
@@ -96,6 +97,17 @@ answers.
 break, the last entry, the limit.
 
 ![Day report: the sentence "After a loss you entered again twice", the closed result over time with the peak, the first rule break, the last entry and the daily limit numbered](docs/images/screen-day-report.png)
+
+**5. Your record, your AI.** The report shows what happened on one day. What you repeat from day to day is a longer
+conversation, and you may already have someone for it. On the website, press **Take this day to your AI** in the report:
+you get the day as a file and a prompt. The prompt asks where the day turned, which of your rules held and which gave way,
+and how good the trades were apart from the money. It judges by your own rules and asks for no trade ideas. Keep one chat
+for all your days, and ask it about the week.
+
+![The demo: "Your record. Your AI." with three steps, download the 10-day sample, copy the prompt, upload the file and paste the prompt, and beside it "Why I built this"](docs/images/screen-your-ai.png)
+
+The tool itself sends nothing to an AI: you download the file and choose who reads it. It never has your full account
+number. An AI can be wrong, so compare its numbers with the report.
 
 **You choose how firmly your rules hold.** It is the first question after you connect a key. In *Steady* a change that
 tightens a rule applies at the next start of recording, on the website at once; one that loosens it waits until tomorrow,
@@ -246,6 +258,10 @@ The author trades futures on prop-firm accounts and found that the bad days rare
 version, two C# strategies for Quantower, has run in the author's own sessions since August 2026:
 [docs/quantower.md](docs/quantower.md). The version for the MyFundedPerps API has been out since 2026-12-06 (v0.1.0).
 
+The author struggled with results and discipline, and after a bad day remembered the market and not what they had done. So
+they started to record their trading and to go through it with an AI every day. It showed what kept repeating. That is why
+the record can be taken along.
+
 The goal is a record of what the journal leaves out and a prompt at the moment a habit starts to repeat. When a trader
 can see what repeats and how it ends, a bad run becomes something to work on rather than a reason to quit.
 
@@ -275,7 +291,8 @@ encrypted backups, and a beta with a wide circle of traders.
 2. **Daily review.** The result of trades that broke a rule vs. trades within your rules, history over all days.
 3. **Behavior profile.** Patterns over weeks, personal thresholds, thresholds that follow the account's own risk rules
    from the API, and recommended rules from your own behavior, each accepted by you.
-4. **AI coach** (opt-in). A weekly review on aggregates only, after the trader's consent. Not therapy.
+4. **AI coach** (opt-in). For those who want everything in one place, without copying and pasting: a weekly review on
+   aggregates only, after the trader's consent. Not therapy. Your record as a file for your own AI stays.
 5. **Account lockout**, after an active beta. After a limit the firm closes the account to new trades until the next
    day: a required part of the Strict mode, an option in the others. It needs a key with trading permission and closes
    open trades first. Without it the tool stays read-only.

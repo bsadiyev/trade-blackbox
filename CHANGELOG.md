@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The prompt for a finished day asks for a detailed review (D201)
+- "Copy prompt" on your day report no longer asks for one short answer. It asks where your trading changed and what came
+  right before, what held and what gave way, how good the trades were in R, and the one moment that mattered most. It does
+  not retell the report, and a quiet day gets a short answer.
+- The AI compares its own count with the day total at the end. The prompt of the ten sample days stays short.
+
+### 2026-12-29 — Written down: the tool supplies the data, the trader chooses the AI (D202)
+- `docs/vision.md` has a part "Your record, your AI", and the README shows it, with a picture from the demo.
+- The AI coach stays planned, as an option for those who want everything in one place without copying and pasting.
+
 ### 2026-12-29 — The Guide says how to go through your days with your AI (D200)
 - On the website "Trading day" has a card "Your record. Your AI.": open the report of a finished day, give your AI the file
   and the prompt, keep one chat for all your days and ask it about the week. It also says that an AI can be wrong.

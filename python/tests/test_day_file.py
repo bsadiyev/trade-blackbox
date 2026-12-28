@@ -18,7 +18,7 @@ from test_report_view import BOTH, LOSS, TWO, M, copied, day, report
 
 import blackbox
 from blackbox.dashboard import page, report_html
-from blackbox.day_file import DATA, _cell, day_zip, parts, report_views
+from blackbox.day_file import DATA, _cell, day_zip, parts, report_views, site_text
 from blackbox.rebuild import read_runs
 from blackbox.site.web import DEMO, one_script, screen
 
@@ -289,3 +289,12 @@ def test_a_refused_copy_opens_the_prompt():
 
 def test_the_report_embeds_its_day_where_the_file_looks_for_it():
     assert DATA.search(page({"day": DAY}))
+
+
+def test_the_prompt_of_a_day_names_only_what_the_file_has():
+    """D201: the files it speaks of are there, and it is not the prompt of the ten days."""
+    prompt = site_text("day-prompt.txt")
+    assert set(re.findall(r"\b[a-z]+\.(?:csv|md|txt)\b", prompt)) <= NAMES
+    assert re.findall(r"^(\d)\. ", prompt, flags=re.M) == ["1", "2", "3", "4"]
+    assert "do not retell" in prompt and "No trade ideas" in prompt
+    assert prompt != site_text("ask-prompt.txt")

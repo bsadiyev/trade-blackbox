@@ -290,8 +290,10 @@ you repeat from day to day.
    week, and what changed?" If the chat gets too long, start a new one.
 
 The file is a ZIP with what the report shows: the trades, the alerts, the day totals, your rules of that day with every
-change, and a description of the columns. The prompt is in it too. It asks the AI to judge the day by your own rules and
-not by the money, and asks for no trade ideas.
+change, and a description of the columns. The prompt is in it too. It does not ask for the report again but for what lies
+between its lines: where your trading changed and what came right before, what held and what gave way, how good the trades
+were in R, and the one moment that mattered most. It asks the AI to judge the day by your own rules and not by the money,
+and asks for no trade ideas. A quiet day gets a short answer. You can change the prompt as you like.
 
 An AI can be wrong: compare its numbers with the report. What you upload goes to the AI's service. The file never has your
 full account number: accounts are named as in the report.
