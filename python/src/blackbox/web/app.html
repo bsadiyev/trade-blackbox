@@ -1724,11 +1724,12 @@ $("saveNotify").addEventListener("click", async () => {
 });
 
 toRules();
-loadRules().finally(() => { rulesAsked = true; drawGuide(); });
-setInterval(() => rulesPage.tick(), 30000);
-
-refresh();
-setInterval(refresh, 2000);
+// one request first: a visitor who opens the demo here has no cookie yet, and two at once would start two demos
+refresh().finally(() => {
+  loadRules().finally(() => { rulesAsked = true; drawGuide(); });
+  setInterval(() => rulesPage.tick(), 30000);
+  setInterval(refresh, 2000);
+});
 // the New York clock of the casing, as on the other screens
 const nyClock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   timeZone: "America/New_York"});

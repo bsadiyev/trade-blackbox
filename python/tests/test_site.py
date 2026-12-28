@@ -5,8 +5,12 @@ Everything runs in memory: the mail goes to a list, the clock is a number the te
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 import threading
+import zipfile
+from datetime import date, datetime
 from html import escape
 from pathlib import Path
 
@@ -1020,6 +1024,40 @@ def test_the_start_page_says_what_the_program_says(env):
     assert f"\n## [{__version__}] — {__released__}\n" in log
     assert f'/releases/tag/v{__version__}" target="_blank"' in page
     assert f">Version {__version__}, {__released__}</a>" in page
+
+
+def test_the_two_days_on_the_start_page_are_those_of_the_sample(env):
+    """D199: a visitor who opens the sample finds the same lines and the same question in it."""
+    page = client(env[3]).get("/").text
+    block = page.split('<section class="lp-rec"')[1].split("</section>")[0]
+    with zipfile.ZipFile(web.site_file("trading-days.zip")) as z:
+        prompt = z.read("prompt.txt").decode()
+        alerts, trades = (
+            list(csv.DictReader(io.StringIO(z.read(f"{name}.csv").decode())))
+            for name in ("alerts", "trades")
+        )
+    signals, entries = 0, 0
+    for title, rows in re.findall(r"<h3>(.*?)</h3>\s*<ul>(.*?)</ul>", block, flags=re.S):
+        day = f"{datetime.strptime(title, '%a %d %b %Y'):%Y-%m-%d}"
+        assert f"{date.fromisoformat(day):%a %d %b %Y}" == title  # the right day of the week
+        for kind, at, words in re.findall(
+            r"<li( class=\"is-\w+\")?><time>([\d:]+)</time><svg.*?</svg><span>(.*?)</span></li>",
+            rows.replace('<span class="sr">Rule break: </span>', ""),
+        ):
+            if kind:
+                level = {"break": "violation"}.get(kind[11:-1], kind[11:-1])
+                found = [(a["time_new_york"][:16], a["level"], a["message"]) for a in alerts]
+                assert (f"{day} {at}", level, words) in found
+                signals += 1
+                continue
+            trade = [t for t in trades if t["entry_time_new_york"].startswith(f"{day} {at}")]
+            minutes, seconds = divmod(int(trade[0]["sec_since_last_exit"]), 60)
+            assert words == f"The next entry, {minutes} min {seconds} s after that loss"
+            entries += 1
+    assert (signals, entries) == (4, 1) and block.count("<li") == 5
+    question = re.search(r"</span>“(.*?)”</p>", block)[1]
+    assert question[0].lower() + question[1:] in prompt
+    assert 'href="/demo/#session/ask"' in block
 
 
 def test_the_links_into_the_roadmap_lead_to_a_heading(env):

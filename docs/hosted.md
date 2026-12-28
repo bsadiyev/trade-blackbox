@@ -27,6 +27,7 @@ Not in this version: payments, a mobile app, other firms, the review layers ([ro
   the whole recorded day is open from the first second; it is made once for each set of rules and shared (D157), at most 10
   times a minute for one address. Its Overview begins with ten invented sample days to download and a prompt for the
   visitor's own AI (D197); the website adds that block and the line on the session screen when it serves the demo.
+  A part of the start page leads to them (D199).
 - **Connecting a key.** Before the field for the key, a notice the trader must read and confirm with a tick box:
   - Trade Blackbox is an independent tool. It is in the MyFundedPerps Builders Program, but it is not the firm's
     software, and the firm does not answer for it.
