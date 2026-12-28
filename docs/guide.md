@@ -275,6 +275,11 @@ made a rule looser soon after a loss, or tried to, the sentence says that. A day
 Under it is the result over time with its moments numbered: the peak, the first rule break,
 the last entry, the limit. Below are every trade and every alert, and links to the day before and after.
 
+On the website you can take the day to an AI you already use, such as ChatGPT, Claude or Gemini: **Take this day to your
+AI** gives you a ZIP and a prompt. The file has what the report shows, so open one account first if you want that one
+alone. Keep one chat for all your days, and ask it about the week when the week is over. The full account number is not
+in the file. What you upload goes to the service of that AI.
+
 On the PC the report is one file, `report_<day>.html`, in the data folder. It has no account ids, only the last
 digits of the account number unless you hide them. Look it over before you send it to anyone.
 

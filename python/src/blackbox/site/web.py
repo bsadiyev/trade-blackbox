@@ -38,7 +38,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from .. import __released__, __version__, assets
+from .. import __released__, __version__, assets, day_file
 from ..alerts import modes
 from ..dashboard import ASSETS, session_page
 from ..presses import KINDS
@@ -81,6 +81,7 @@ SITE_ASSETS = {
     "casing.js": "text/javascript; charset=utf-8",
     "nav.js": "text/javascript; charset=utf-8",
     "ask.js": "text/javascript; charset=utf-8",
+    "day.js": "text/javascript; charset=utf-8",
     "trading-days.zip": "application/zip",  # ten invented days (examples/make_trading_days.py)
     "film.webp": "image/webp",  # the start page (D192): the still of the film, and one invented day
     "day-plan.webp": "image/webp",
@@ -310,6 +311,23 @@ def with_feedback(html: str, page: str, day: str = "") -> str:
         f'<a href="{href}" target="_blank" rel="noopener">Send feedback</a></p>'
     )
     return html.replace("<footer>", f"<footer>{line}", 1)
+
+
+# the first part of a report under the sentence of the day, in every version of the page
+FACTS = re.compile(r'^ *<(?:div|section) class="[^"]*" id="accounts"', re.M)
+
+
+def with_day_file(html: str, name: str, rules: list[dict] | None) -> str:
+    """`html` of a trader's own report with "Take this day to your AI" (D198). Added when the report
+    is served, so the reports written before have it too. A day without a trade has none."""
+    files = day_file.parts(day_file.report_views(html), bool(rules))
+    if not files or not FACTS.search(html):
+        return html
+    said = json.dumps(files, separators=(",", ":")).replace("<", "\\u003c")
+    part = page_text("day").replace("__DAY_PROMPT__", escape(day_file.site_text("day-prompt.txt")))
+    part = part.replace("__DAY_FROM__", f"{name}/day.zip").replace("__DAY_FILES__", said)
+    script = f'<script src="{asset_base()}day.js" defer></script>\n</body>'
+    return FACTS.sub(lambda m: part + m[0], html, count=1).replace("</body>", script, 1)
 
 
 FOOT = '<span id="envText"></span></footer>'
@@ -847,8 +865,32 @@ class Site:
             return self._off()
         html = with_nav(html, OWN, "reports")
         html = with_feedback(html, "report", name.removeprefix("report_").removesuffix(".html"))
+        html = with_day_file(html, name, own.report_rules(name))
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(one_script(html))
+        return self._secure(response)
+
+    def own_day_file(self, request: Request) -> Response:
+        """One day of the signed-in trader as a zip, from the report of that day (D198)."""
+        try:
+            own = self._own(request)
+        except AccountError:
+            return self._off()
+        name, asked = request.path_params["name"], request.query_params
+        account = asked.get("account", "")
+        html = own.report(name)
+        if html is None or not re.fullmatch(r"[0-9]{0,4}", account):
+            return self._off()
+        made = day_file.day_zip(
+            day_file.report_views(html),
+            asked.get("env", ""),
+            int(account) if account else None,
+            own.report_rules(name),
+        )
+        if made is None:
+            return self._off()
+        response = Response(made[1], media_type="application/zip")
+        response.headers["Content-Disposition"] = f'attachment; filename="{made[0]}"'
         return self._secure(response)
 
     # ---- API
@@ -1101,6 +1143,7 @@ def create_app(
         Route("/my/api/{name}", site.own_get, methods=["GET"]),
         Route("/my/api/{action:path}", site.own_post, methods=["POST"]),
         Route("/my/reports/{name}", site.own_report, methods=["GET"]),
+        Route("/my/reports/{name}/day.zip", site.own_day_file, methods=["GET"]),
         Route("/my/dashboard/api/{name}", site.own_get, methods=["GET"]),
         Route("/my/dashboard/api/{action}", site.own_post, methods=["POST"]),
         Route("/my/{screen}/", site.own_screen, methods=["GET"]),
