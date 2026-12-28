@@ -59,12 +59,35 @@ what really happened.**
 | 2. Hold | in the cockpit | Remind me of my decision when I forget it | session screen, sounds, the mode (planned) |
 | 3. Record | the black box | What really happened? | the recording |
 | 4. Review the day | after the flight | What did I keep, where did the day turn? | check-out, day report |
-| 5. Know yourself | after many flights | What repeats, and how does it end? | "How you trade" (planned), later the weekly review |
+| 5. Know yourself | after many flights | What repeats, and how does it end? | "How you trade" (planned), later the weekly review; your own AI |
 
 Step 5 leads back to step 1. A trader who does not know their rules yet starts with the recording.
 
 Where it goes: discipline that can be seen and practiced, at any firm and in any terminal. It is proven on one firm's
 data first (MyFundedPerps).
+
+## Your record, your AI
+
+The report shows what happened on a day. What it means for one person is a conversation, and many traders already have
+someone for it: an AI they use every day. What that AI lacks is an honest record. It hears about the day from the
+trader's memory, and memory tells the day differently.
+
+**So Trade Blackbox supplies the data, and the trader chooses who reads it.** Nobody needs one more AI assistant for it.
+
+- **The record can be taken along.** On the website a finished day is a file: the trades, the alerts, the rules of that
+  day and the totals, with a description of every column.
+- **The file has facts, not opinions.** Its numbers are those of the day report, and what is not known is called unknown.
+- **The tool sends nothing to an AI by itself.** The trader downloads the file and decides whether to give it to one, and
+  to which. The full account number is not in it.
+- **The prompt is open.** Anyone can read and change it. It asks to judge the day by the trader's own rules and not by the
+  money, and asks for no trade ideas, no forecasts and no new rules.
+- **An AI can be wrong.** Its numbers are to be compared with the report, and what to change stays with the trader.
+
+The trader's own AI is there already, keeps the days in one chat and stays when the trader leaves this tool. The author
+works this way. Whether it helps others, nobody has measured.
+
+An AI coach inside the tool is planned as an option, for a trader who wants everything in one place without copying and
+pasting. It is off until the trader turns it on, shows beforehand what will be sent, and the file stays for everyone.
 
 ## Three modes
 
@@ -94,6 +117,7 @@ failure.
 6. **Practice, not policing.** No streaks and no levels. A loss has a neutral color, a win makes no sound, and no
    result is promised.
 7. **One word for one thing.**
+8. **The record belongs to the trader.** They can read it, take it along and give it to whom they choose.
 
 ## Words
 

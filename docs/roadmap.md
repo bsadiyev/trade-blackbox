@@ -228,6 +228,9 @@ It carries "How you trade" (step 3 of "Three modes") on from the first days to w
 
 ## AI coach, opt-in — planned
 
+An option for a trader who wants everything in one place, without downloading a file and pasting a prompt. The main way
+stays the record as a file for the AI the trader already uses (D197, D198, D202).
+
 Off by default. Before the first request the trader sees exactly what will be sent (aggregates only:
 no keys, no account, order or fill ids), gives consent, and can withdraw it at any time.
 Provider and model are decided at that stage.

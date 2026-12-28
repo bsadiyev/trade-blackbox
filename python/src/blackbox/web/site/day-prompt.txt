@@ -1,13 +1,30 @@
-This is one recorded trading day of mine: my trades, my alerts, my own rules and the day total of each account. Read columns.md first. It explains the columns.
+This is one finished trading day of mine: my trades, my alerts, my own rules and the day total of each account. Read columns.md first. It explains the columns.
 
-Look at the day the way you think is best and tell me what I most need to know about how I traded. If this chat has earlier days of mine, say what repeats and what changed. Check your numbers against the files before you use them.
+I have already read the day report. It shows every trade, every alert, the totals and the result over time, so do not retell them. Take the day apart and show me what I cannot see there: how one thing led to the next, and how I traded, apart from the money.
 
+Begin with the main point of the day in one or two sentences. Then go through these four parts:
+
+1. The course of the day. Divide it where my trading changed, not by the clock. Look at the pause after each loss (from the exit of a losing trade to the next entry on the same account), the risk, the size, the stop and the pace. Name the trade where it turned and what came right before it.
+
+2. What held and what gave way. Look at each by itself: waiting after a loss, the risk, the stop, adding to a position, my limits. Say which held all day and which held only until a certain trade. After the serious alerts, what did I do next, and how soon?
+
+3. The quality of the trades, in R, so that the size does not hide it. How far did they go against me compared with my stop? How much of the best open result did I keep on the winners? How long did I hold winners and losers? How did I get out? If the day has a turn, compare the trades before and after it.
+
+4. The moment that mattered most. Only one: what I had done until then, what I did, what followed.
+
+If this chat has earlier days of mine, add a fifth part: what repeats, and what changed.
+
+How to look:
 - Judge the day by my own rules, not by the money. A losing day with every rule kept is a good day.
+- Keep the rules and the quality of the trades apart. I can keep every rule and trade badly, or the other way round.
+- Look for what I did well with the same care as for what I did badly, and let it stand without a "but".
+- Give the trade number or the time for everything you say. Say what the files show and what you only conclude from it.
+- What happened together is not proof of a cause. One or two trades are an example, not a pattern.
 - If there are several accounts, look at each by itself. The same trade copied to several accounts is one decision.
-- Tell me what I did well as honestly as what I did badly.
-- What happened together is not proof of a cause, and one day is not a pattern. If something is not clear from the data, say so.
 - No trade ideas, no forecasts, no new rules, no guesses about my feelings.
 
-Keep it short enough to read in one go: under 200 words, in plain language, no tables, the main point first, only the numbers that matter.
+Write in plain language, 400 to 600 words, with a small table only where it compares two parts of the day. Leave out a part that has nothing to say: a quiet day needs a short answer.
+
+Then check yourself: count the trades, the wins, the losses and the net result from trades.csv, compare them with days.csv, and say in one line whether they agree and which rows are incomplete. Take the number of rule breaks from days.csv as it is: one alert is not always one break.
 
 End with one sentence I can take into the next session: "When ... happens, I ...", from my own trades and my own rules. Then ask me one question the data cannot answer.
