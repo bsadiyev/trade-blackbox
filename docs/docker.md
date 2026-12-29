@@ -328,7 +328,7 @@ version does not read the lock's note of that day: on the day of going back a lo
 `setup.sh` is not needed. The website restarts; each worker moves to the new code once its trader has no open position.
 From then on the prices of its day go to `prices_<day>/` (D128); a day begun on the version before is read as one day.
 Optional settings, all described in [server.md](server.md): `BLACKBOX_DISK_WARN_GB` and `BLACKBOX_DISK_STOP_GB` in
-`site.env`, `BLACKBOX_CHECK_LOG` in `keys.env`. An earlier version, after going back, reads the trades and results of
+`site.env`. An earlier version, after going back, reads the trades and results of
 the days recorded with 0.4.14 but not their prices: it counts MAE and MFE from the fills only and flags these trades
 `no_ticks`. Nothing is lost: 0.4.14 reads the same days in full again. Coming from a version before 0.4.10, read the
 paragraph on 0.4.10 too: it names an optional setting.

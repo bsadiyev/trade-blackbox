@@ -24,7 +24,6 @@ import shutil
 import zlib
 from collections.abc import Iterable, Iterator
 from datetime import date
-from itertools import zip_longest
 from pathlib import Path
 from typing import IO
 
@@ -41,7 +40,6 @@ _PART_LINE = re.compile(
     rb'\{"recv_ms":(\d+),"src":"meta","frame":\{"type": "price_file", "part": (\d+)'
 )
 LOST_META = "prices_lost"  # never in a file: a reader puts it where prices cannot be read
-COPY_DIR = "check"
 UNREADABLE = (OSError, EOFError, zlib.error)
 
 
@@ -307,30 +305,6 @@ def day_size(log: Path) -> int:
         with contextlib.suppress(FileNotFoundError):  # compressed just now
             size += path.stat().st_size
     return size
-
-
-# --------------------------------------------------------------------------- the full copy (D128)
-
-
-def copy_path(data_dir: Path, day: date | str) -> Path:
-    return Path(data_dir) / COPY_DIR / f"events_{day}.jsonl"
-
-
-def compare_copy(data_dir: Path, day: str) -> str | None:
-    """Whether the files of a day hold what the full copy of its log holds, line by line. An equal
-    copy is deleted, a different one stays. None when the day has no copy."""
-    copy = copy_path(data_dir, day)
-    if not copy.is_file():
-        return None
-    count = 0
-    with open(copy, "rb") as fh:
-        full = (x for x in fh if x.strip())
-        for mine, theirs in zip_longest(one_file(day_lines(log_file(data_dir, day))), full):
-            count += 1
-            if mine != theirs:
-                return f"day {day}: price files DIFFER from the full log at line {count}; {copy}"
-    copy.unlink()
-    return f"day {day}: price files hold the same {count} lines as the full log"
 
 
 # --------------------------------------------------------------------------- compression

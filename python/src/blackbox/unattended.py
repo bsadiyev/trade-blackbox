@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .days import lasted, new_york_clock, trading_day, trading_day_start_ms
-from .logfiles import CompressError, compare_copy, compress_log
+from .logfiles import CompressError, compress_log
 from .logfiles import compress_day as compress_files
 from .rawlog import RawLog, now_ms
 from .record import UNATTENDED_META
@@ -335,12 +335,6 @@ class Unattended:
                 for _who, chat_id, text in self.telegram.summary_messages(lines, notes):
                     self.notices.add(chat_id, text)
             self.summed.add(day)  # a day that was not compressed comes here again the next night
-            try:  # only with the full copy on (`BLACKBOX_CHECK_LOG`, D128)
-                compared = await self.run_work(compare_copy, self.data_dir, day)
-            except Exception as exc:
-                compared = f"day {day}: full log not compared ({type(exc).__name__}), it stays"
-            if compared:
-                self.status(compared)
             # compressed last: an uncompressed log is what marks a day as not closed
             try:
                 await self.run_work(compress_day, self.data_dir, day)

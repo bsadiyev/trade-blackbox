@@ -9,7 +9,6 @@ Files live in the data directory (default `Documents/TradeBlackbox`, override wi
 | `events_<day>.jsonl.gz` | `compress`, for a finished day, in place of the file above: the same lines | implemented (stage H2, D62) |
 | `prices_<day>/<NN>.jsonl` | ingest (`record`): the prices, a file for each hour of the day | implemented (D128) |
 | `prices_<day>/<NN>.jsonl.gz` | in place of the file above, the same lines: with `record --unattended` as soon as the hour is over, else `compress` | implemented (D128) |
-| `check/events_<day>.jsonl` | `record --unattended` with `BLACKBOX_CHECK_LOG=1`: the whole log as one file, to compare with when the day is closed | implemented (D128) |
 | `fills_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `trades_<day>.csv` | recorder (`rebuild`) | implemented (stage 2) |
 | `report_<day>.html` | `rebuild` (and `record` when it stops) | implemented (v0.2, stage 5) |

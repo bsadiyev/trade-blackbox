@@ -245,12 +245,6 @@ mail, once a day while it lasts; below `BLACKBOX_DISK_STOP_GB` (default 5) new k
 traders join the waiting list. Both are optional lines of `site.env`, 0 turns a limit off, and the website reads them
 when it starts. Do not invite from the waiting list before there is room.
 
-`BLACKBOX_CHECK_LOG=1` in `keys.env` makes every worker keep the whole log of the day also as one file and compare it
-with the price files when the day is closed (D128). The supervisor's log then has one line a day for each trader:
-`price files hold the same N lines as the full log`, or `DIFFER`, and then the copy stays in the trader's folder
-`check/`. Off by default; it costs the disk a day of uncompressed prices for each trader. A day begun without it is
-not compared, so the first line comes after the second midnight in New York.
-
 In `keys.env` too: `BLACKBOX_WORKERS_MAX` (default 20) is how many traders' keys the server takes (20 fit into the 4 GB
 below with room to spare, measured in [hosted.md](hosted.md); look at the memory in use before raising it), and
 `BLACKBOX_WORKER_MEMORY_MB` (default 1024) the memory above which a worker is restarted. The service as a whole is

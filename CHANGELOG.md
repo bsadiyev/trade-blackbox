@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The comparison of the price files is removed (D207)
+- `BLACKBOX_CHECK_LOG` and the second copy of the log in `check/` are gone: the setting did its work in the first days of
+  the hourly price files (D128). The recording itself is the same. A line with this setting in `keys.env` has no effect.
+
 ### 2026-12-29 — The checks of a pull request run in six processes (D206)
 - `scripts/check.sh` runs up to six test processes at a time instead of four, still at most half of the processors: 80 s
   instead of 99 s on a PC with 12 threads. The tests are the same.
