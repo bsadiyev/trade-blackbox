@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.27] — 2026-12-29
+
+### 2026-12-29 — The guides and the pictures for 0.4.27
+- `docs/docker.md`: what the update to 0.4.27 needs. Going back to 0.4.26 needs no step on the server. `docs/runbook.md` says
+  what holds for the Windows program.
+- The pictures of the README, the guide and the start page show the new screens. `docs/testing.md` has the steps for D208.
+
 ### 2026-12-29 — The screens: layout and words (D208)
 - Day report: the sides are 56 px, 24 px up to 1180 px and 16 px on a phone, as on the other pages. The table of the trades
   is no longer cut on a narrow window: closer columns from 1024 px, one block for each trade below that.
