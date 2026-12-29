@@ -330,8 +330,9 @@ def test_one_recipient_that_fails_does_not_hold_the_other(tmp_path):
         sender = asyncio.create_task(notices.run())
         notices.add(CHAT, "a")
         notices.add(SECOND, "b")
-        await wait_for(lambda: bool(box.sent))
-        assert len(notices.pending) == 1
+        # a sent message leaves the list a moment after it is delivered
+        await wait_for(lambda: [n.text for n in notices.pending] == ["a"])
+        assert box.sent == [(SECOND, "b")]
         now[0] = 25 * 3600.0  # given up after a day
         await wait_for(lambda: not notices.pending)
         sender.cancel()

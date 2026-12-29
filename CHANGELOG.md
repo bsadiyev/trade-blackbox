@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — A test of the messages no longer depends on the speed of the machine
+- `test_unattended.py`: the test of two recipients waits until the delivered message has left the list. It failed once in CI
+  on a slow machine. The program is the same.
+
 ### 2026-12-29 — Beta terms: prices for 90 days, accounts without trades (D129)
 - "Privacy and beta terms" says that the recorded prices of a day may be deleted after 90 days, while trades, alerts and
   reports stay, and that the recording of an account without a trade for 30 days may be paused, with an email at least
