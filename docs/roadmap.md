@@ -104,7 +104,7 @@ has passed after parts D and E.
 | C. Screens on the trader's own recording | The app's pages under `/my/` (D75), "Start session" and prices (D76, D77), the day plan on the website (D78, D79) | done (2026-12-15) |
 | Isolation and updates | Each worker under its trader's own user (D81, D83); updates that do not stop recording (D80, D82); security review fixes (D84) | done (2026-12-15) |
 | D. Shared bot | Telegram through one bot, linked from the website; the second recipient | planned, after H5a |
-| E. Data | Download, "Delete everything", encrypted backups off the server, the disk quota, the partner key | planned, after H5a |
+| E. Data | Download, "Delete everything", encrypted backups off the server, the disk quota, the partner key; the terms of D129: prices of a day deleted after 90 days with its tables kept, and the pause of an account without a trade for 30 days, with the email 7 days before | planned, after H5a |
 
 - Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the raw log stays
   the source of truth, per trader.
