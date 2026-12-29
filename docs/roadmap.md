@@ -91,7 +91,7 @@ alerts in the browser and, when linked, in Telegram. Design: [hosted.md](hosted.
 | H2. Server for one | Recording around the clock on a Linux server: compressed logs, trades across midnight, the day closed by itself, install and updates (D62–D64, D71; [server.md](server.md), [docker.md](docker.md)) | done (2026-12-20): five New York midnights and three restarts checked on the server |
 | H3. Website | Registration and sign-in by email, the demo, the app's tabs, HTTPS (D66–D69) | done: [traderbox.norm.kz](https://traderbox.norm.kz/) |
 | H4. Keys for every trader | Parts below | in progress |
-| H5a. Small beta | Up to 20 traders with their own keys (D111): the privacy and beta terms page, feedback and a deletion request on the website, a waiting list when the server is full, account tools on the server (`blackbox users`) | next, after steps 1 to 4 of the modes |
+| H5a. Small beta | Up to 20 traders with their own keys (D111): the privacy and beta terms page, feedback and a deletion request on the website, a waiting list when the server is full, account tools on the server (`blackbox users`). Before it opens: a command that mails every trader, for a change of the terms or the end of the beta | next, after steps 1 to 4 of the modes |
 | H5b. Ready for many users | H4 parts D and E, the terms checked against the law on personal data, the plan for a leak. Opens the beta with a wide circle of traders | planned |
 
 H4 is done when every route is tested with a second user, a restore from backup has been tried and a security review
@@ -104,7 +104,7 @@ has passed after parts D and E.
 | C. Screens on the trader's own recording | The app's pages under `/my/` (D75), "Start session" and prices (D76, D77), the day plan on the website (D78, D79) | done (2026-12-15) |
 | Isolation and updates | Each worker under its trader's own user (D81, D83); updates that do not stop recording (D80, D82); security review fixes (D84) | done (2026-12-15) |
 | D. Shared bot | Telegram through one bot, linked from the website; the second recipient | planned, after H5a |
-| E. Data | Download, "Delete everything", encrypted backups off the server, the disk quota, the partner key | planned, after H5a |
+| E. Data | Download, "Delete everything", encrypted backups off the server, the disk quota, the partner key; the terms of D129: prices of a day deleted after 90 days with its tables kept, and the pause of an account without a trade for 30 days, with the email 7 days before | planned, after H5a |
 
 - Same code as the program: `record`, `rebuild` and the alert engine run per trader on the server; the raw log stays
   the source of truth, per trader.

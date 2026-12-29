@@ -18,7 +18,7 @@
 <div class="tb-stripes"></div>
 <main class="page wide text">
 <h1>Privacy and beta terms</h1>
-<p class="lead">Last changed: 23 December 2026.</p>
+<p class="lead">Last changed: 29 December 2026.</p>
 <p>Trade Blackbox is an independent, open-source tool. It is in the <a href="https://myfundedperpetuals.com/builders" target="_blank" rel="noopener">MyFundedPerps Builders Program</a>, but it is not the software of any prop firm, and no firm answers for it. This website is run by the author of Trade Blackbox. The code it runs is <a href="https://github.com/bsadiyev/trade-blackbox" target="_blank" rel="noopener">public</a>.</p>
 
 <h2>This is a beta</h2>
@@ -26,6 +26,7 @@
 <li>Recording with your own key is a small beta: up to 20 traders at a time. When the server is full, you can join a waiting list.</li>
 <li>Things change often and may break. There are no backups yet: recorded days can be lost.</li>
 <li>There is no promise of results. The tool records your trades and warns you; it does not trade and does not decide for you. It is not financial advice.</li>
+<li>When an account has had no trade for 30 days, its recording may be paused. You get an email at least 7 days before, and you can keep it going.</li>
 <li>Use is free. The beta can end at any time; you will be told by email before it does.</li>
 </ul>
 
@@ -35,6 +36,7 @@
 <li>The browser and system of each signed-in device and when it was last used, so you can see and end your sessions.</li>
 <li>Your API key, encrypted, and its last characters, to show you which key is connected.</li>
 <li>What the firm sends for your account while recording runs: orders, fills, positions, account balance and risk, and the prices of the markets you trade. From these the tool computes your trades, alerts and reports.</li>
+<li>The recorded prices of a day may be deleted after 90 days, to save space. Your trades, alerts and reports stay, with the numbers already computed from those prices.</li>
 <li>What you enter: the rules, your answers about your habits when you set them up, the day plan, the check-out, button presses, and the feedback you send.</li>
 <li>Technical logs of the server, which can hold network addresses. They are used to keep the website running and safe.</li>
 </ul>
@@ -42,9 +44,9 @@
 <h2>What is not done</h2>
 <ul>
 <li>No analytics services, no advertising, no third-party scripts or trackers. The pages load nothing from other sites.</li>
-<li>One cookie keeps you signed in, and one keeps your demo open until you close the browser. Besides them, your browser stores only how you set up the screens.</li>
+<li>One cookie keeps you signed in, and one keeps your demo open until you close the browser. Besides them, your browser stores how you set up the screens, the markets you picked before a session starts, and marks of what it has already shown you.</li>
 <li>Your data is not sold or given to anyone. The firm sees only the read requests your key makes, as with any tool.</li>
-<li>Email goes through a mail service, which sees your address and the text of the message: confirmations, password resets, sign-ins from a new device, wrong codes at the sign-in, messages about your key and about a recording that stopped, and the feedback you send to the author.</li>
+<li>Email goes through a mail service, which sees your address and the text of the message: confirmations, changes of your address, password or second step, sign-ins from a new device, wrong codes at the sign-in, messages about your key and about a recording that stopped, an invitation from the waiting list, and messages about deleting your account. The author gets an email with your address when you create an account, join the waiting list, send feedback (with its text), or ask for deletion or cancel it.</li>
 </ul>
 
 <h2>Who can see your data</h2>
@@ -62,7 +64,7 @@
 
 <h2>Deleting everything</h2>
 <ul>
-<li>"Request deletion" in Settings asks for the deletion of your account, your key and all your recorded data. It is done within 7 days, and you get an email when it is done. Until then you can cancel.</li>
+<li>"Request deletion" in Settings asks for the deletion of your account, your key and all your recorded data. It is done within 7 days, and you get an email when it is done. Until then you can cancel. After the deletion the author also deletes the emails with your address and your feedback from the mailbox.</li>
 <li>You can disconnect your key at once, without waiting for the deletion.</li>
 </ul>
 
