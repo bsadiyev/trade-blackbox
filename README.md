@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/5b8aeb80-c37b-4223-a6ce-9048f9cb4ef1
 | In short | See for yourself |
 |---|---|
 | **Useful in the trading day** | It speaks up when you re-enter right after a loss, hold a position without a stop, or go past your daily limit. In the evening the report shows where the day turned: [an example](https://bsadiyev.github.io/trade-blackbox/demo/report.html) |
-| **Your record, your AI** | You already have an AI assistant. What it lacks is an honest record of your days. On the website every finished day is a file for ChatGPT, Claude, Gemini or any other AI that reads files, with a prompt in it. [Try it with ten sample days](https://traderbox.norm.kz/demo/#session/ask), no account needed |
+| **Your record, your AI** | You already have an AI assistant. What it lacks is an honest record of your days. On the website every finished day is a file for ChatGPT, Claude, Gemini or any other AI that reads files. There is a prompt to start with, or you write your own. [Try it with ten sample days](https://traderbox.norm.kz/demo/#session/ask), no account needed |
 | **Works today** | [The demo](https://traderbox.norm.kz/demo/dashboard/) plays a recorded sandbox day on the real screens, no account needed. [The Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) records your own account with a read-only key. [The website](https://traderbox.norm.kz/) does it with nothing to install: a small beta with a limited number of places ([terms](https://traderbox.norm.kz/privacy)) |
 | **Open source** | [MIT license](LICENSE), [decisions](docs/decisions.md) with their reasons, [tests](python/tests) that [run](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml) on every change |
 | **In active development** | New versions have come out several times a week: [changelog](CHANGELOG.md), [releases](https://github.com/bsadiyev/trade-blackbox/releases), [what comes next](docs/roadmap.md) |
@@ -100,9 +100,10 @@ break, the last entry, the limit.
 
 **5. Your record, your AI.** The report shows what happened on one day. What you repeat from day to day is a longer
 conversation, and you may already have someone for it. On the website, press **Take this day to your AI** in the report:
-you get the day as a file and a prompt. The prompt asks where the day turned, which of your rules held and which gave way,
-and how good the trades were apart from the money. It judges by your own rules and asks for no trade ideas. Keep one chat
-for all your days, and ask it about the week.
+you get the day as a file, and a prompt to copy. The prompt asks where the day turned, which of your rules held and which
+gave way, and how good the trades were apart from the money. It judges by your own rules and asks for no trade ideas. Or
+write your own: the file is only data, and it can be looked at in many ways. Keep one chat for all your days, and ask it
+about the week.
 
 ![The demo: "Your record. Your AI." with three steps, download the 10-day sample, copy the prompt, upload the file and paste the prompt, and beside it "Why I built this"](docs/images/screen-your-ai.png)
 

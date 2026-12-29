@@ -79,7 +79,8 @@ trader's memory, and memory tells the day differently.
 - **The file has facts, not opinions.** Its numbers are those of the day report, and what is not known is called unknown.
 - **The tool sends nothing to an AI by itself.** The trader downloads the file and decides whether to give it to one, and
   to which. The full account number is not in it.
-- **The prompt is open.** Anyone can read and change it. It asks to judge the day by the trader's own rules and not by the
+- **The prompt is open, and only a start.** Anyone can read it, change it or write their own: the same record can be
+  looked at in many ways, so the prompt is not in the file. It asks to judge the day by the trader's own rules and not by the
   money, and asks for no trade ideas, no forecasts and no new rules.
 - **An AI can be wrong.** Its numbers are to be compared with the report, and what to change stays with the trader.
 

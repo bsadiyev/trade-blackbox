@@ -381,7 +381,7 @@ def test_the_demo_says_what_the_record_is_for(web):
     screen. A trader's own pages and the PC have none of it."""
     from html import unescape
 
-    from blackbox.site.web import OWN, SCREENS, screen
+    from blackbox.site.web import OWN, SCREENS, screen, site_file
 
     c = web[0]()
     page = c.get("/demo/").text
@@ -390,10 +390,10 @@ def test_the_demo_says_what_the_record_is_for(web):
     found = c.get(re.search(r'href="(/assets/[^"]+/trading-days\.zip)"', page)[1])
     assert found.status_code == 200 and found.headers["content-type"] == "application/zip"
     with zipfile.ZipFile(io.BytesIO(found.content)) as archive:
-        prompt = archive.read("prompt.txt").decode()
+        assert "prompt.txt" not in archive.namelist()  # data only (D205)
         trades = archive.read("trades.csv").decode().splitlines()[1:]
     shown = re.search(r'<pre class="ask-prompt"[^>]*>(.*?)</pre>', page, flags=re.S)[1]
-    assert unescape(shown) == prompt  # one text on the page and in the archive
+    assert unescape(shown) == site_file("ask-prompt.txt").read_text("utf-8")
     assert f"{len(trades)} trades" in page
     assert f"{round(len(found.content) / 1024)} KB" in page
 

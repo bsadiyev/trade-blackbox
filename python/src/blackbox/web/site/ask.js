@@ -11,7 +11,7 @@
   };
   let back = 0;
   const label = (text) => { clearTimeout(back); copy.textContent = text; };
-  $("askGet").addEventListener("click", () => say("Downloading trading-days.zip. Next: copy the prompt."));
+  $("askGet").addEventListener("click", () => say("Downloading trading-days.zip. Next: copy the prompt, or write your own."));
   show.addEventListener("click", () => open(prompt.hidden));
   copy.addEventListener("click", async () => {
     try {

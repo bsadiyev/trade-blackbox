@@ -286,15 +286,18 @@ The report shows what happened on one day. An AI you already use, such as ChatGP
 you repeat from day to day.
 
 1. Open the report of a finished day. With several accounts, open one first if you want that one alone.
-2. Under **Take this day to your AI** press **Download this day** and **Copy prompt**. Upload the file and paste the prompt.
+2. Under **Take this day to your AI** press **Download this day** and **Copy prompt**. Upload the file and paste the prompt, or
+   write your own.
 3. Keep one chat for all your days and add each new day to it. When the week is over, ask there: "What did I repeat this
    week, and what changed?" If the chat gets too long, start a new one.
 
 The file is a ZIP with what the report shows: the trades, the alerts, the day totals, your rules of that day with every
-change, and a description of the columns. The prompt is in it too. It does not ask for the report again but for what lies
-between its lines: where your trading changed and what came right before, what held and what gave way, how good the trades
-were in R, and the one moment that mattered most. It asks the AI to judge the day by your own rules and not by the money,
-and asks for no trade ideas. A quiet day gets a short answer. You can change the prompt as you like.
+change, and a description of the columns. It is only data, and it can be looked at in many ways.
+
+The prompt is on the report, not in the file. It does not ask for the report again but for what lies between its lines:
+where your trading changed and what came right before, what held and what gave way, how good the trades were, and the one
+moment that mattered most. It asks for the story of the day in plain words with few numbers, judged by your own rules and
+not by the money, and for no trade ideas. Change it as you like, or write your own.
 
 An AI can be wrong: compare its numbers with the report. What you upload goes to the AI's service. The file never has your
 full account number: accounts are named as in the report.

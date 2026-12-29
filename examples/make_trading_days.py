@@ -3,7 +3,7 @@
 The days, the prices and the account are invented. What is counted from them is counted by the
 program: every day becomes a raw log in a temporary folder, `alerts --replay` and `rebuild` read it,
 and their tables go into the archive with the rules (`trading-days/rules.toml`), a description of
-the columns (`trading-days/columns.md`) and the prompt of the page (`web/site/ask-prompt.txt`).
+the columns (`trading-days/columns.md`). The prompt is on the page, not in the archive (D205).
 
 The files of the archive do not say that the days are invented, so that an AI reviews them like any
 others; the page beside the download does.
@@ -361,7 +361,6 @@ def files() -> dict[str, str]:
         "alerts.csv": table(ALERTS, alerts),
         "columns.md": (TEXTS / "columns.md").read_text("utf-8"),
         "days.csv": table(TOTALS, totals),
-        "prompt.txt": (SITE / "ask-prompt.txt").read_text("utf-8"),
         "rules.csv": table(["rule", "settings", "level"], rules),
         "trades.csv": table(TRADES, trades),
     }
