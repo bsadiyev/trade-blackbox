@@ -23,10 +23,10 @@
     --casing: Bahnschrift, "Barlow Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
     --sans: "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
     --mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;
-    /* the left edge of the cards (.wrap) */
-    --space-page: max(clamp(14px, 4vw, 56px), calc((100% - 1440px) / 2 + clamp(14px, 4vw, 56px)));
-    /* the sides of the casing and of the website's menu under it, as in theme.css (D163) */
-    --space-casing: max(56px, calc((100% - 1440px) / 2 + 56px));
+    /* the sides of the page, and of the bars over it, up to the edge of the cards: as in theme.css (D163, D208) */
+    --side: 56px;
+    --space-page: max(var(--side), calc((100% - 1440px) / 2 + var(--side)));
+    --space-casing: var(--space-page);
     color-scheme: dark;
   }
   :root[data-theme="light"] {
@@ -38,10 +38,12 @@
     --pause: #8a5800; --violation: #c62828; --limit: #8e2ba3; --ink: #ffffff;
     color-scheme: light;
   }
+  @media (max-width: 1180px) { :root { --side: 24px; } }
+  @media (max-width: 640px) { :root { --side: 16px; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
-  .wrap { max-width: 1440px; margin: 0 auto;
-          padding: 24px clamp(14px, 4vw, 56px) 40px; display: flex; flex-direction: column; gap: 20px; }
+  .wrap { width: 100%; max-width: 1440px; margin: 0 auto;
+          padding: 24px var(--side) 40px; display: flex; flex-direction: column; gap: 20px; }
   .m { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .dim { color: var(--dim); } .set { color: var(--set); } .bad { color: var(--violation); }
   .cap { font-size: 13px; color: var(--dim); }
@@ -217,6 +219,7 @@
   .tag.more:hover { background: var(--plain); }
   .rest { display: none; } .all .rest { display: inline; }
   @media print { .rest { display: inline; } .tag.more { display: none; } }
+  .tag:has(.lv) { padding-left: 21px; text-indent: -14px; }  /* a second line begins under the text, not under the sign */
   .tag.data { border: 1px dashed var(--dim); color: var(--dim); font: 12px var(--mono); padding: 2px 7px; }
 
   /* lists and legend */
@@ -362,12 +365,38 @@
     .acc small b { color: var(--limit); }
   }
 
-  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font-size: 13px; color: var(--dim);
-           border-top: 1px solid var(--line); padding-top: 16px; }
+  /* one line, as on every page (theme.css: .tb-foot) */
+  body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  .tb-foot { margin-top: auto; padding: 18px var(--space-casing) 28px; font-size: 13px; line-height: 1.5; color: var(--dim); }
+  .tb-foot a { color: inherit; text-underline-offset: 3px; white-space: nowrap; } .tb-foot a:hover { color: var(--text); }
+  .tb-foot a:focus-visible { outline: 2px solid var(--set); outline-offset: 2px; }
+  #envText:not(:empty)::before { content: " · "; }
+  @media (max-width: 640px) { .tb-foot { padding-bottom: 24px; } }
+  @media print { .tb-foot { display: none; } }
 
+  /* the table of trades: narrower columns while they fit, below that a trade is a block */
+  @media (min-width: 1024px) and (max-width: 1179px) {
+    .table th, .table td { padding-inline: 5px; } .table td { font-size: 13px; } .table td:last-child { white-space: normal; }
+  }
+  @media (max-width: 1023px) {
+    /* a trade is a block: a header, then the same place for every figure in every trade */
+    .table thead, .table .wide { display: none; } .table .phone { display: inline; }
+    .table table, .table tbody { display: block; }
+    .table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 32px; padding: 12px 12px 4px; }
+    .table tr.alt { background: var(--alt); } .table tr.alt td { background: none; }
+    .table tr:not(.under) + tr:not(.under), .table tr.under + tr { border-top: 1px solid var(--line); }
+    .table td { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 3px 0; text-align: right; }
+    .table td[data-l]::before { content: attr(data-l); color: var(--dim); font: 13px var(--sans); }
+    .table .c-no { order: -2; font: 600 16px/1.4 var(--sans); }
+    .table .usd { order: -1; justify-content: flex-end; font-size: 16px; line-height: 1.4; }
+    .table tr.under { display: block; padding: 0 12px 10px; } .table tr.under td:first-child { display: none; }
+    .table td.tags { display: block; padding: 0; text-align: left; }
+  }
   @media (max-width: 760px) {
-    :root { --space-casing: var(--space-page); }
-    .casing { padding: 11px 16px; gap: 12px; flex-wrap: wrap; }
+    .casing { gap: 12px; flex-wrap: wrap; }
+    .table tr { column-gap: 16px; }
+    .table .c-line { grid-column: 1 / -1; justify-content: flex-start; gap: 0; }  /* what can be long */
+    .table .c-line::before { margin-right: auto; }
     #theme { margin-left: 0; }
     /* the day scrolls away, the switch stays */
     .daybar { display: contents; }
@@ -388,20 +417,10 @@
     .lim tr { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--row); } .lim tr:first-child { border-top: 0; }
     .lim td:first-child, .lim td.day, .lim td.ph { display: block; padding: 0; border: 0; }
     .lim td.ph { flex-basis: 100%; text-align: left; white-space: normal; font: 13px/1.5 var(--sans); color: var(--dim); }
-    /* a trade is a block: a header, then the same place for every figure in every trade */
-    .table thead, .table .wide { display: none; } .table .phone { display: inline; }
-    .table table, .table tbody { display: block; }
-    .table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; padding: 12px 12px 4px; }
-    .table tr.alt { background: var(--alt); } .table tr.alt td { background: none; }
-    .table tr:not(.under) + tr:not(.under), .table tr.under + tr { border-top: 1px solid var(--line); }
-    .table td { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 3px 0; text-align: right; }
-    .table td[data-l]::before { content: attr(data-l); color: var(--dim); font: 13px var(--sans); }
-    .table .c-no { order: -2; font: 600 16px/1.4 var(--sans); }
-    .table .usd { order: -1; justify-content: flex-end; font-size: 16px; line-height: 1.4; }
-    .table .c-line { grid-column: 1 / -1; justify-content: flex-start; gap: 0; }  /* what can be long */
-    .table .c-line::before { margin-right: auto; }
-    .table tr.under { display: block; padding: 0 12px 10px; } .table tr.under td:first-child { display: none; }
-    .table td.tags { display: block; padding: 0; text-align: left; }
+  }
+  @media (max-width: 640px) {  /* as the other pages (theme.css) */
+    .casing { padding-block: 10px; } .brand { font-size: 18px; }
+    .fig { text-align: left; }  /* under the text, not beside it */
   }
   @media (max-width: 520px) {
     .kpi .v { font-size: 24px; }
@@ -442,8 +461,8 @@
   </section>
   <details class="card" id="alerts"><summary id="alerts-n"></summary><ul class="feed" id="alerts-list"></ul></details>
   <section class="grid3" id="more"></section>
-  <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. Same numbers as trades_&lt;day&gt;.csv</span></footer>
 </main>
+<footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 
 <script id="data" type="application/json">__BLACKBOX_DATA__</script>
 <script>
@@ -593,7 +612,6 @@ function render() {
     alertList(feed);
   }
   $("more").innerHTML = sessionCard(st, trades, all ? sessionAlerts().filter(a => a.word).length : feed?.length, all && view.flags ? flagsAll() : flags(trades)) + legendCard();
-  $("source").textContent = st.mode === "report" ? `Report of events_${view.day}.jsonl` : `Updating from events_${view.day}.jsonl`;
   bars();
   drawn = shape();
   placeList();
@@ -701,7 +719,7 @@ function entriesCard() {
     const every = open ? `<div class="every" style="--a:${ch(t.each, "name")}ch;--u:${ch(t.each, "usd")}ch">${t.each.map(x =>
       `<div><span>${esc(x.name)}</span><b>${esc(x.usd)}</b><span>${esc(x.note)}</span>${x.more ? `<small>${esc(x.more)}</small>` : ""}</div>`).join("")}${t.each.length > 20 ? toggle("Hide the list") : ""}</div>` : "";
     return `<li><div class="w"><b>${esc(t.title.replace(`${view.env} `, ""))}</b><small><span class="m">${clock(t.entry_ms)}</span> – ${ended}</small></div><div class="r">${result}</div>` +
-      (t.tags.length ? `<div class="tags">${t.tags.map(g => tag(g.level, (g.level === "data" ? "" : icon(level(g.level))) + esc(g.text))).join("")}</div>` : "") +
+      (t.tags.length ? `<div class="tags">${t.tags.map(g => tag(g.level, (g.level === "data" ? "" : icon(level(g.level))) + esc(say(g.text)))).join("")}</div>` : "") +
       (t.folded.length ? toggle(open ? "Hide the list" : `Each of ${t.each.length} accounts`) : "") + every + "</li>";
   });
   return `<h2>Trades</h2><p class="note">A copied entry is one line with the result of each account. How far each trade moved against you or your way and the stop times are on the page of an account.</p>
@@ -1379,7 +1397,7 @@ function table(trades) {
     const alt = n % 2 ? "alt" : "", cell = (l, cls, html) => `<td data-l="${l}" class="${cls}">${html}</td>`;
     return `<tr class="${alt}${tags.length ? " has" : ""}"><td class="m c-no"><span class="wide">${t.trade_no}</span><span class="phone">#${t.trade_no} · ${esc(t.symbol)} ${side}</span></td>`
       + cell("Entry", "m", clock(t.entry_ms)) + cell("Exit", "m", t.open ? DASH : clock(t.exit_ms))
-      + `<td class="wide">${esc(t.symbol)}</td><td class="wide">${side}</td>` + cell("Size", "m c-line", sz)
+      + `<td class="wide">${esc(t.symbol)}</td><td class="wide">${side}</td>` + cell("Size", "m c-line", `<span>${sz}</span>`)
       + cell("Went against you (MAE)", "m c-line", `<span>${move(t.mae_r, t.mae_usd)}</span>`) + cell("Went your way (MFE)", "m c-line", `<span>${move(t.mfe_r, t.mfe_usd)}</span>`)
       + cell("Result", "m", `<span>${res}</span>`)
       + (t.open ? `<td class="m usd dim"><span class="wide">${DASH}</span><span class="phone">open</span></td>`

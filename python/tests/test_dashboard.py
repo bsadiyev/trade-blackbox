@@ -153,7 +153,13 @@ def test_the_header_of_every_page_stands_over_the_session_screen_cards():
     assert ".page { max-width: 1440px;" in session and "--space-page: 56px;" in theme
     edge = "max({0}, calc((100% - 1440px) / 2 + {0}))"
     assert f"--space-casing: {edge.format('var(--space-page)')};" in theme
-    assert f"--space-casing: {edge.format('56px')};" in report
+    # the report is one file and has the same three sides at the same widths (D208)
+    assert f"--space-page: {edge.format('var(--side)')};" in report
+    assert "--side: 56px;" in report and "--space-casing: var(--space-page);" in report
+    for most, side in ((1180, 24), (640, 16)):
+        at = f"@media (max-width: {most}px) {{ "
+        assert f"{at}.tb-theme {{ --space-page: {side}px; }} }}" in theme
+        assert f"{at}:root {{ --side: {side}px; }} }}" in report
     for css, name, up in (
         (theme, ".tb-casing", 11),
         (theme, ".tb-strip", 10),

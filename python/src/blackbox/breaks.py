@@ -4,6 +4,7 @@ breaks (D99, D100), so that they never disagree."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -76,6 +77,24 @@ BROKEN_TEXT = {  # what an alert is about, in words
     "firm_limit": "the firm's daily loss limit",
     "resting_order": "an order can still fill",
 }
+
+
+# a burst is of entries or of losses, and its message says which (D208)
+_BURST_LOSS = re.compile(r"^(?:a )?loss of ([\d.]+ R) within ([\d.]+ min)$", re.IGNORECASE)
+
+
+def burst_loss(message: str | None) -> tuple[str, str] | None:
+    """("3.3 R", "10 min") when `tilt_burst` reported a loss, None when it reported entries."""
+    m = _BURST_LOSS.match(message or "")
+    return (m[1], m[2]) if m else None
+
+
+def broken_text(a: dict) -> str:
+    """What an alert is about, in words: the same on every screen."""
+    code = a.get("code") or ""
+    if code == "tilt_burst" and (loss := burst_loss(a.get("message"))):
+        return f"loss of {loss[0]} in {loss[1]}"
+    return BROKEN_TEXT.get(code) or code.replace("_", " ")
 
 
 def is_break(a: dict) -> bool:
@@ -188,8 +207,7 @@ def alert_word(a: dict) -> str:
 
 def alert_label(a: dict) -> str:
     """The word and what the alert is about: "Rule break · fast re-entry after a loss"."""
-    code = a.get("code") or ""
-    return f"{alert_word(a)} · {BROKEN_TEXT.get(code) or code.replace('_', ' ')}"
+    return f"{alert_word(a)} · {broken_text(a)}"
 
 
 def copy_of(a: dict, b: dict) -> bool:
@@ -220,7 +238,7 @@ class _Breaks:
                 b["times"] = max(b["times"], len(alerts))
                 b["last_ms"] = max(b["last_ms"], last)
                 return
-        b = {"code": a.get("code") or "", "time_ms": t, "last_ms": last}
+        b = {"code": a.get("code") or "", "text": broken_text(a), "time_ms": t, "last_ms": last}
         b |= {"touched": {(account, a.get("trade_no"))}, "times": len(alerts)}
         near.append((a, b))
         self.out.append(b)
@@ -258,9 +276,9 @@ def breaks(feed: list[dict] | None) -> list[dict[str, Any]]:
     """The day's rule breaks (D90), by the time of their first alert. One rule in one trade is one
     break however often it fires; outside a trade every alert is one. An alert of level pause,
     violation or limit counts unless it is a state signal. Copies of one entry, the same market and
-    side on several accounts within 5 s, are one break (D169). Each is its `code`, `time_ms` (first
-    alert), `last_ms`, `touched` (the set of (account, trade)) and `times`: how often it fired, on
-    the account where it fired most."""
+    side on several accounts within 5 s, are one break (D169). Each is its `code`, `text` (what was
+    broken, in words), `time_ms` (first alert), `last_ms`, `touched` (the set of (account, trade))
+    and `times`: how often it fired, on the account where it fired most."""
     return _in_order(feed).out
 
 

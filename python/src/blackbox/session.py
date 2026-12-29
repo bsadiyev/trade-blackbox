@@ -39,12 +39,13 @@ from .accounts import AccountNo, account_text
 from .alerts.layout import duration
 from .breaks import (
     ADD_CODES,
-    BROKEN_TEXT,
     COPY_MS,
     PAUSE_CODES,
     alert_label,
     alert_word,
     breaks,
+    broken_text,
+    burst_loss,
     by_rules,
     copy_of,
     gravest,
@@ -124,6 +125,7 @@ ELSEWHERE_TEXT = {"limit": "Limit elsewhere", "pause": "Pause elsewhere"}
 _ELSEWHERE = re.compile(
     r"^Entry on .+? (after a limit|after the session deadline|during a pause) on "
 )
+_BURST = re.compile(r"^(?:a )?loss of ", re.IGNORECASE)
 _OF_BREAKS = re.compile(r" rule breaks?$")  # an entry over the limit on them
 GRAVE = ("limit", "violation", "pause", "info")  # a trade's tags, the gravest first (D121)
 MOVED_FURTHER = "the trade may have moved further against you or your way"
@@ -561,7 +563,7 @@ def position_rows(
         if stopped and len(stopped) == len(g):
             stops = [p["stop_price"] for p in stopped if p["stop_price"] is not None]
             if stops:
-                on_all = f" on all {len(g)}" if len(g) > 1 else ""
+                on_all = "" if len(g) < 2 else " on both" if len(g) == 2 else f" on all {len(g)}"
                 parts.append(f"stop {_span(stops, fmt_price)}{on_all}")
         elif stopped:
             naked = [p["account"] for p in g if not p["has_stop"]]
@@ -643,6 +645,8 @@ def _tile_text(a: dict) -> str:
     """An alert on an account's tile, in two or three words where the rule has them."""
     if a.get("code") == "cross_account":
         short = ELSEWHERE_TEXT.get((a.get("data") or {}).get("state"))
+    elif a.get("code") == "tilt_burst" and (loss := burst_loss(a.get("message"))):
+        short = f"Loss of {loss[0]}"  # the time it took is on the trade
     else:
         short = TILE_TEXT.get(a.get("code"))
     return short or say(a.get("message"))
@@ -650,12 +654,24 @@ def _tile_text(a: dict) -> str:
 
 def _in_common(code: str | None, texts: list[str]) -> str | None:
     """One rule on many accounts that says something else on each, in the words they share."""
+    if code == "tilt_burst" and any(_BURST.match(t) for t in texts):
+        return _losses_in_common(texts)
     if code != "cross_account":
         return common_text(texts, TILE_TEXT.get(code))
     when = {m[1] for t in texts if (m := _ELSEWHERE.match(t))}
     return (
         f"Entry on another account {when.pop() if len(when) == 1 else 'during a pause or a limit'}"
     )
+
+
+def _losses_in_common(texts: list[str]) -> str:
+    """Losses in R on many accounts, from the smallest to the largest; "Too much at once" when on
+    some of them it was the number of entries."""
+    found = [burst_loss(t) for t in texts]
+    if None in found or len({x[1] for x in found if x}) != 1:
+        return "Too much at once"
+    low, *_, high = sorted((x[0] for x in found if x), key=lambda r: float(r[:-2]))
+    return f"Loss of {low[:-2]} to {high} within {found[0][1]}"  # type: ignore[index]
 
 
 def _rule_tags(copies: list[dict], by_trade: dict[tuple, list[dict]]) -> list[dict[str, Any]]:
@@ -773,6 +789,16 @@ def trade_rows(trades: list[dict], feed: list[dict] | None) -> list[dict[str, An
     return rows
 
 
+def unnamed(no: int, alerts: list[dict[str, Any]], trades: list[dict[str, Any]]) -> None:
+    """Takes the name of the only account that is shown off the rows: one name on every line says
+    nothing (D208). The open position and the day's result still have it."""
+    name = accounts_text([no])
+    for row in alerts:
+        row["accounts"] = "" if row["accounts"] == name else row["accounts"]
+    for row in trades:
+        row["title"] = row["title"].removesuffix(f" · {name}")
+
+
 def alert_rows(feed: list[dict] | None) -> list[dict[str, Any]]:
     """The day's alerts, newest first; the same alert on several accounts within 5 s is one line.
     Two alerts on one account are two lines, however close."""
@@ -823,15 +849,20 @@ def closed_text(by: str | None) -> str:
     return "Ended by your limit on rule breaks" if by == "limit" else "You ended the day"
 
 
+def _all_accounts(n: int) -> str:
+    return "both accounts" if n == 2 else f"all {n} accounts"
+
+
 def close_row(
     closed_ms: float, accounts: list[int], open_now: int, by: str | None = None
 ) -> dict[str, Any]:
     """The close of the day in the list of alerts: a fact from the presses, not from a rule."""
     n = len(accounts)
-    where = f"Covers all {n} accounts" if n > 1 else "Covers every account"
+    where = f"Covers {_all_accounts(n)}" if n > 1 else "Covers every account"
     if open_now:
         where += f" · {open_now} position{'s' * (open_now != 1)} open"
-    return {"time_ms": closed_ms, "text": closed_text(by), "accounts": where, "level": "info"}
+    level = "limit" if by == "limit" else "info"  # the trader's own close is no alert
+    return {"time_ms": closed_ms, "text": closed_text(by), "accounts": where, "level": level}
 
 
 # --------------------------------------------------------------------------- the large signal
@@ -967,7 +998,7 @@ def _break_text(a: dict, risk_limit: float | None) -> str:
         return f"Entry {m[1]} on another account"
     if code == "entry_over_limit" and _OF_BREAKS.search(message):  # it ended the day (D99)
         return "Entry after the day ended"
-    text = TILE_TEXT.get(code) or BROKEN_TEXT.get(code) or code.replace("_", " ")
+    text = broken_text(a) if burst_loss(message) else TILE_TEXT.get(code) or broken_text(a)
     return text[:1].upper() + text[1:]
 
 
@@ -984,12 +1015,16 @@ def break_list(view: dict) -> list[dict[str, Any]]:
     for b in breaks(view["alerts"]):
         first = [a for w in b["touched"] if (a := said.get((b["code"], b["time_ms"], w)))]
         text = _break_text(first[0], risk_limit)
-        row = out.setdefault(text, {"text": text, "count": 0, "about": set()})
+        row = out.setdefault(text, {"text": text, "count": 0, "about": set(), "in": set()})
         row["count"] += 1
+        if all(no is not None for _, no in b["touched"]):
+            row["in"].add(frozenset(b["touched"]))
         row["about"] |= {(b["code"], w) for w in b["touched"]}
     rows = []
     for row in out.values():
-        about = row.pop("about")
+        about, trades = row.pop("about"), row.pop("in")
+        # each in a trade of its own: said as trades, because one rule in one trade is one break
+        row["unit"] = "trades" if len(trades) == row["count"] else "times"
         level = gravest(a for (code, _, where), a in said.items() if (code, where) in about)
         rows.append(row | {"level": level})
     return sorted(rows, key=lambda r: (GRAVE.index(r["level"]), -r["count"]))
@@ -1098,9 +1133,18 @@ def signal(
         # adding to the last trade that a limit on trades allows is no rule break (D133)
         free = everywhere or (a.get("data") or {}).get("count") == "trades"
         sub.append(_entries_after(view, a["time_ms"]) or (FOLLOW_UP if free else FOLLOW_UP_ADDS))
-        if everywhere:
+        from .checkout import closing_limit, limit_text
+
+        # another limit was the first; the one on rule breaks ended the day later (D208)
+        ended = None if everywhere else closing_limit(feed, closed_ms, closed_by)
+        if everywhere or ended:
             sub[1] = sub[1].replace("A new entry today is", "A new entry today on any account is")
-            if by_limit:
+            if ended:
+                sub.append(
+                    f"Your limit of {limit_text(ended) or 'rule breaks'} ended the day "
+                    f"at {fmt_time(ended['time_ms'])}."
+                )
+            elif by_limit:
                 sub[0] += " This ended the day."
             if by_limit and positions:
                 one = len(_group_copies(positions)) == 1
@@ -1109,7 +1153,7 @@ def signal(
                     + " Adding is reported as a rule break."
                     * bool((view.get("rules") or {}).get("day_closed"))
                 )
-        if a.get("code") == "session_deadline":
+        if a.get("code") == "session_deadline" and not by_limit:
             sub.append(_next_session(view, a))
         return base | {
             "level": "limit",
@@ -1124,7 +1168,7 @@ def signal(
     if late:
         a = late[0]
         facts = [*_entry_facts(late, view), f"{_closed_by(who)} at {fmt_time(closed_ms)}"]
-        cover = f"The rule covers all {len(accounts)} accounts. " if len(accounts) > 1 else ""
+        cover = f"The rule covers {_all_accounts(len(accounts))}. " if len(accounts) > 1 else ""
         added = a.get("code") == "add_after_close"
         return base | {
             "level": _loudest(late),
@@ -1142,7 +1186,7 @@ def signal(
             if p["start_ms"] <= now and (released is None or now < released):
                 streak = p.get("streak")
                 cover = (
-                    f"The pause covers all {len(accounts)} accounts." if len(accounts) > 1 else ""
+                    f"The pause covers {_all_accounts(len(accounts))}." if len(accounts) > 1 else ""
                 )
                 phrase = "Pause. Step away from the desk."
                 if p.get("kind") == "break":
@@ -1152,7 +1196,7 @@ def signal(
                     label = "Break · on schedule"
                     phrase = "Break. Step away from the desk."
                     if len(accounts) > 1:
-                        cover = f"It covers all {len(accounts)} accounts."
+                        cover = f"It covers {_all_accounts(len(accounts))}."
                 elif p.get("kind") == "risk":
                     first, label = _over_base(p), "Pause · above your usual risk"
                 else:
@@ -2008,6 +2052,9 @@ def session_view(
         close = close_row(closed_ms, nos, len(_group_copies(open_then)), closed_by)
         alerts.insert(0, close)
         alerts.sort(key=lambda a: -a["time_ms"])
+    trades = trade_rows(view["trades"], view["alerts"])
+    if len(view["accounts"]) == 1:  # the name of the only account is not said on every row (D208)
+        unnamed(view["accounts"][0]["no"], alerts, trades)
     urges = [press_time(p, offset) for p in presses or [] if p["kind"] == "urge"]
     attention = sum(1 for t in tiles if t["level"] in ("violation", "pause", "limit"))
     return {
@@ -2017,7 +2064,7 @@ def session_view(
         "accounts": tiles,
         "attention": attention,
         "positions": position_rows(view["positions"], view["trades"], naked_alerted, now),
-        "trades": trade_rows(view["trades"], view["alerts"]),
+        "trades": trades,
         "alerts": alerts,
         "by_account": by_account(view, naked_alerted, presses, offset, today, close),
         "urges": {"count": len(urges), "last_ms": max(urges) if urges else None},

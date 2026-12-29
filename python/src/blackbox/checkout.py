@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from .breaks import BROKEN_TEXT, breaks
+from .breaks import breaks
 from .files import is_file, open_text
 from .session import (
     _day_result,
@@ -76,9 +76,8 @@ def facts(view: dict[str, Any], presses: list[dict] | None, offset: float = 0.0)
     broken = breaks(feed)  # the count of the session screen (D100)
     counts: dict[str, tuple[int, int]] = {}  # rule -> (breaks, how often it fired)
     for b in broken:
-        text = BROKEN_TEXT.get(b["code"], b["code"].replace("_", " "))
-        n, times = counts.get(text, (0, 0))
-        counts[text] = (n + 1, times + b["times"])
+        n, times = counts.get(b["text"], (0, 0))
+        counts[b["text"]] = (n + 1, times + b["times"])
 
     def entries(code: str, *kinds: str) -> list[float]:
         """Entries inside the countdown (the rule's alert) or before "I'm back" (the tag)."""

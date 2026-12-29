@@ -598,6 +598,8 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-row.is-top { align-items: flex-start; }
 .tb-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text);
          display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+/* the sign of a result is no button: no disc behind it, on the line of the title (D208) */
+.tb-ic.is-mark { width: 18px; height: 22px; background: none; }
 .tb-t { font-size: 15px; font-weight: 600; color: var(--text); }
 .tb-s { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .tb-end { margin-left: auto; text-align: right; white-space: nowrap; }
@@ -629,18 +631,21 @@ wa-progress-ring.tb-ring .m { font-size: 40px; font-weight: 600; color: var(--pa
 .tb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: 6px; }
 /* a sign taken from another font ("×", "→") must not make one tag taller than the next */
 .tb-tags wa-badge { min-height: 24px; padding-block: 3px; line-height: 1.25; white-space: normal; }  /* a long one wraps on a phone */
+.tb-tag-t:has(> .tb-shape) { display: block; padding-left: 14px; text-indent: -14px; }  /* a second line begins under the text, not under the sign */
+.tb-tag-t .tb-keep { text-indent: 0; }
 /* a trade: its tags under the row, on a phone over the whole width (D126) */
 .tb-row.is-trade { flex-wrap: wrap; row-gap: 0; }
-.tb-row.is-trade :is(.tb-tags, .tb-doubt) { flex-basis: 100%; padding-left: calc(36px + var(--space-m)); }
+.tb-row.is-trade .tb-every { padding-left: calc(18px + var(--space-m)); }
+.tb-row.is-trade :is(.tb-tags, .tb-doubt) { flex-basis: 100%; padding-left: calc(18px + var(--space-m)); }
 .tb-row.is-trade .tb-tags { margin-top: 8px; }
 .tb-doubt { margin-top: 6px; font-size: 13px; color: var(--text-2); }
 .tb-trade-t, .tb-alert-t { flex: 1; min-width: 0; }
 .tb-trade-t .m { white-space: nowrap; }
 @media (max-width: 640px) {  /* the numbers go under the names, on one line while they fit (D184) */
-  .tb-row.is-trade :is(.tb-tags, .tb-doubt) { padding-left: 0; }
+  .tb-row.is-trade :is(.tb-tags, .tb-doubt, .tb-every) { padding-left: 0; }
   .tb-row > .tb-end.is-line { flex-basis: 100%; margin-left: 0; text-align: left; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
-  .tb-row.is-trade > .tb-end.is-line { box-sizing: border-box; padding-left: calc(36px + var(--space-m)); }
-  .tb-row.is-trade:not(.is-many) > .tb-trade-t { flex-basis: calc(100% - 36px - var(--space-m)); }
+  .tb-row.is-trade > .tb-end.is-line { box-sizing: border-box; padding-left: calc(18px + var(--space-m)); }
+  .tb-row.is-trade:not(.is-many) > .tb-trade-t { flex-basis: calc(100% - 18px - var(--space-m)); }
   .tb-row > .tb-end.is-none { display: none; }
   .tb-alert { flex-wrap: wrap; gap: 4px var(--space-m); }
   .tb-alert > .tb-alert-t { order: 1; flex-basis: 100%; }

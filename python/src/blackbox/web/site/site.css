@@ -189,7 +189,8 @@ a:focus-visible { outline: 2px solid var(--value); outline-offset: 2px; }
 .wide { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: 32px var(--space-page) 40px; box-sizing: border-box;
         display: flex; flex-direction: column; gap: 18px; }
 .wide .tb-card { gap: 14px; }
-.wide h2 { margin: 0; font-size: 19px; }
+@media (max-width: 700px) { .wide .tb-card { padding: 16px; } }  /* as the cards of Plan, Rules and Guide */
+.wide h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; }  /* as the card Sounds and the program's Settings */
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .devices { list-style: none; margin: 0; padding: 0; }
 .devices li { margin: 0; display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--divider); }

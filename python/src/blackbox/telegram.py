@@ -263,7 +263,8 @@ def alert_text(
     alert: Alert, *, second: bool = False, names: dict[int, AccountNo] | None = None, more: str = ""
 ) -> str:
     mark = SEVERITY_MARK.get(alert.severity, "•")
-    head = f"{mark} {alert_label({'code': alert.code, 'severity': alert.severity})}"
+    said = {"code": alert.code, "severity": alert.severity, "message": alert.message}
+    head = f"{mark} {alert_label(said)}"
     where = []
     if alert.symbol:
         where.append(alert.symbol)
