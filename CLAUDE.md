@@ -34,6 +34,8 @@ principles and words every screen and text follows.
   dates are the project's history.
 - The docs the change touches are updated in the same PR. A choice between alternatives, and every new dependency,
   gets a row in `docs/decisions.md`; prefer the standard library. Changed dependencies: run `python scripts/lock.py`.
+- A text that promises something the program does not do yet comes with its line in `docs/roadmap.md` in the same pull
+  request, and the owner is told so before the merge.
 - A change on a screen was looked at in a browser (the `verify` skill).
 - Temporary browser profiles and test folders are deleted right after use, also after an error and also in the scratchpad:
   `tmp_path` in tests, `TemporaryDirectory` or `try/finally` in scripts. The browser and its child processes are closed

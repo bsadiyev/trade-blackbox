@@ -10,6 +10,7 @@ Every entry carries the date the change was made.
 - "Privacy and beta terms" says that the recorded prices of a day may be deleted after 90 days, while trades, alerts and
   reports stay, and that the recording of an account without a trade for 30 days may be paused, with an email at least
   7 days before. Nothing is deleted or paused yet: both are in the roadmap, H4 part E.
+- `CLAUDE.md`: a text that promises something not built yet comes with its line in the roadmap.
 
 ### 2026-12-29 — The comparison of the price files is removed (D207)
 - `BLACKBOX_CHECK_LOG` and the second copy of the log in `check/` are gone: the setting did its work in the first days of
