@@ -116,7 +116,7 @@ def test_scheduled_break_on_the_session_screen():
     assert sig["phrase"] == "Break. Step away from the desk." and sig["pause"]["kind"] == "break"
     assert sig["sub"] == [
         "Your plan: a break 60 min after the session start, countdown 10:00. "
-        "It covers all 2 accounts."
+        "It covers both accounts."
     ]
     assert sig["zone"] == {"threshold": 300.0, "at_ms": T0 + 30 * S}  # stays for the day
     trades = [{"entry_ms": T0 + 700 * S}]  # after the countdown, before "I'm back"

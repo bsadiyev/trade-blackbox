@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .breaks import BROKEN_TEXT, breaks, by_rules
+from .breaks import breaks, by_rules
 from .checkout import closing_limit, facts, limit_text
 from .days import in_words
 from .many import FEW, count_text
@@ -264,8 +264,7 @@ def chronology(
         event(sign["time_ms"], "sign", "pause", "First sign", _sign_text(sign), True, on)
     broken = breaks(feed)
     if broken:
-        code = broken[0]["code"]
-        text = BROKEN_TEXT.get(code, code.replace("_", " "))
+        code, text = broken[0]["code"], broken[0]["text"]
         if sign and (sign["time_ms"], sign.get("code")) == (broken[0]["time_ms"], code):
             text = ""  # the sign itself broke the rule: its own words say it once
         on = {no for no, _ in broken[0]["touched"]}

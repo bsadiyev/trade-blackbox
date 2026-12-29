@@ -755,6 +755,7 @@ def test_every_own_page_ends_with_the_same_line(own):
         "/my/": "/app#feedback",
         "/my/plan/": "/app#feedback",
         "/my/checkout/": "/app#feedback/checkout",
+        "/my/dashboard/": "/app#feedback/session",
     }
     for path, form in forms.items():
         html = a.get(path).text
@@ -853,7 +854,9 @@ def test_three_pages_of_the_trader_link_to_the_feedback(own):
         (folder / f"report_{day}.html").write_text(html, encoding="utf-8")
         r = a.get(f"/my/reports/report_{day}.html")
         assert links_to_feedback(r.text) == [f"/app#feedback/report/{day}"]
-        assert "<style>" in r.text.split("<footer>")[1].split("Send feedback")[0]
+        # the one line of every page, and a line of its own for a report written before it (D208)
+        assert ("Something unclear" in r.text) == (html is old)
+        assert ('</span> · <a href="/privacy"' in r.text) == (html is now)
         assert one_script(r.text) in r.headers["content-security-policy"]
 
 

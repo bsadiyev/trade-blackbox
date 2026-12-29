@@ -28,7 +28,9 @@
   .tb-demo :is(#demoText, .grow) { flex: 1; min-width: 240px; }
   @media (max-width: 640px) { .tb-demo #demoText { flex-basis: calc(100% - 24px); min-width: 0; } }  /* beside its sign */
   .tb-demo .tb-act { display: flex; gap: 8px; flex-wrap: wrap; }
-  footer { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  /* before the first figures: the place of the signal, and no empty cards that fill and jump */
+  .page:not(:has(#signal > *)) #signal { min-height: 150px; box-sizing: border-box; background: var(--surface); box-shadow: none; }
+  .page:not(:has(#signal > *)) .top > div > :not(#signal) { visibility: hidden; }
   @media (max-width: 1180px) {
     .top { grid-template-columns: minmax(0, 1fr); }
     /* one column: the urge button right under the positions, the alerts last */
@@ -107,8 +109,8 @@
       </section>
     </div>
   </div>
-  <footer><span id="source"></span><span>Read-only: it never places, changes or cancels orders. The day report has every trade in full.</span></footer>
 </main>
+<footer class="tb-foot">Read-only: never places, changes or cancels orders<span id="envText"></span></footer>
 
 <script id="data" type="application/json">__BLACKBOX_DATA__</script>
 <script src="__BLACKBOX_ASSETS__webawesome/webawesome.js"></script>
@@ -162,7 +164,7 @@ const LEVEL_NAME = {info: "Quiet note", pause: "Amber alert", violation: "Red al
 const sign = (level, text) => !LEVEL_NAME[level] ? "" : `<svg class="tb-shape is-in" viewBox="0 0 12 12" ${
   text === LEVEL_NAME[level] ? 'aria-hidden="true"' : `role="img" aria-label="${LEVEL_NAME[level]}"`}>${SHAPES[level] || SHAPES.flat}</svg>`;
 function tag(level, text) {
-  const t = sign(level, text) + words(text);
+  const t = `<span class="tb-tag-t">${sign(level, text)}${words(text)}</span>`;
   if (level === "pause") return `<wa-badge variant="warning" appearance="filled-outlined" pill>${t}</wa-badge>`;
   if (level === "violation") return `<wa-badge variant="danger" appearance="filled-outlined" pill>${t}</wa-badge>`;
   if (level === "limit") return `<span class="tb-limit"><wa-badge variant="neutral" appearance="filled-outlined" pill>${t}</wa-badge></span>`;
@@ -367,7 +369,7 @@ function figures(t) {
   // follows, with the colour and the shape of its alert: their numbers add up to "Rule breaks today" (D203)
   const pill = (kind, mark, name, end) => `<span class="tb-kept-c ${kind}">${mark}<span class="x"><span class="n">${esc(name)}</span>${end}</span></span>`;
   const group = (name, pills) => pills ? `<div class="tb-kept-g" role="group" aria-label="${name}"><span class="t">${name}</span><div class="tb-kept-l">${pills}</div></div>` : "";
-  const broken = (t.breaks || t.others || []).map(o => pill(`is-${esc(o.level)}`, sign(o.level), o.text, o.count > 1 ? ` <b>${esc(o.count)} times</b>` : "")).join("");
+  const broken = (t.breaks || t.others || []).map(o => pill(`is-${esc(o.level)}`, sign(o.level), o.text, o.count > 1 ? ` <b>${esc(o.count)} ${esc(o.unit || "times")}</b>` : "")).join("");
   const kept = t.kept.map(k => pill(k.missed ? "is-missed" : "", "", k.label, ` <b>${k.value != null ? esc(k.value)
     : `no entry since ${clockAt(k.since_ms).slice(0, 5)}`}</b>${k.why ? ` <small>(${words(k.why)})</small>` : ""}`)).join("");
   // a worker of an older version writes `others`, the breaks that no missed fact is about
@@ -740,7 +742,7 @@ function alerts() {
   more.setAttribute("aria-expanded", allAlerts);
   $("alertList").innerHTML = `<h2 class="tb-sec">Alerts today${rows.length ? ` · ${rows.length}` : ""}${chip(a)}</h2>` + (rows.length ? (long && !allAlerts ? rows.slice(0, ALERTS_SHORT) : rows).map(a =>
     `<div class="tb-row tb-alert is-${LEVEL_NAME[a.level] ? a.level : "info"}"><span class="tb-time">${clockAt(a.time_ms)}</span><div class="tb-alert-t"><div style="font-size:14px">${words(a.text)}</div>` +
-    `<div class="tb-s">${words(a.accounts)}</div></div>${tag(a.level, a.word || LEVEL_NAME[a.level] || LEVEL_NAME.info)}</div>`).join("")
+    `${a.accounts ? `<div class="tb-s">${words(a.accounts)}</div>` : ""}</div>${tag(a.level, a.word || LEVEL_NAME[a.level] || LEVEL_NAME.info)}</div>`).join("")
     : '<div class="tb-text">No alerts today.</div>');
 }
 $("alertsMore").addEventListener("click", () => { allAlerts = !allAlerts; alerts(); });
@@ -761,7 +763,7 @@ function trades() {
     const rules = t.tags.filter(x => x.level !== "data").map(x => tag(x.level, x.text)).join("");
     const doubts = t.tags.filter(x => x.level === "data").map(x => `<div class="tb-doubt">${words(x.text[0].toUpperCase() + x.text.slice(1))}</div>`).join("");
     const key = `t:${t.key}`, copied = (t.each || []).length > 0, many = isMany(t);
-    return `<div class="tb-row is-top is-trade${copied ? " is-many" : ""}"><span class="tb-ic">${MARKS[t.outcome] || MARKS.open}</span><div class="tb-trade-t">
+    return `<div class="tb-row is-top is-trade${copied ? " is-many" : ""}"><span class="tb-ic is-mark">${MARKS[t.outcome] || MARKS.open}</span><div class="tb-trade-t">
       <div class="tb-t">${dotted(t.title)}</div><div class="tb-s">${dots([`<span class="m">${times}</span>`, t.exit_reason && esc(t.exit_reason)])}</div></div>
       <div class="tb-end${many ? " is-wide" : copied ? "" : t.result || t.result_r ? " is-line" : " is-none"}">${many ? folded(t, key) : copied ? each(t.each) : `<div class="m tb-t">${esc(t.result)}</div>`}${
         t.result_r ? t.result_r.split(" · ").map(x => `<div class="tb-s${x.endsWith("R") ? " m" : ""}">${esc(x)}</div>`).join("") : ""}</div>${
@@ -787,8 +789,9 @@ function endDay() {
   endState = state;
   if (closed != null) {
     const out = view.plan_page
-      ? `<div class="tb-act"><wa-button variant="neutral" appearance="filled" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Reports</div></div>` : "";
-    el.innerHTML = `<div class="tb-t">Day ended at <span class="m">${clockAt(closed)}</span>.</div>${out}`;
+      ? `<div class="tb-act"><wa-button variant="neutral" appearance="accent" pill href="../checkout/">Check-out</wa-button><div class="tb-s">or this evening from Reports</div></div>` : "";
+    el.innerHTML = `<div class="tb-t">Day ended at <span class="m">${clockAt(closed)}</span>.</div>${
+      view.session.closed_by === "limit" ? '<div class="tb-s">Your limit on rule breaks ended it.</div>' : ""}${out}`;
   } else if (asking) {
     el.innerHTML = `<div class="tb-t">End the day now?</div>
       <div class="tb-s">No undo today. New entries stop; an open position can still be managed and closed. Adding to it counts as an entry.</div>${waiting(view.session.ask_orders, " in-card")}
@@ -887,8 +890,8 @@ function render() {
   if (!view || !view.session) return;
   if (!alone()) only = null;  // first of all: one account left, a new day, another key
   casing(); firstCard(); signal(); onlyLine(); today(); accounts(); positions(); alerts(); trades(); urges(); endDay(); demo();
-  $("source").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
-    : view.demo ? `Demo: recorded sandbox day ${view.day}, anonymized` : `Updating from events_${view.day}.jsonl`;
+  if (embedded || view.demo) $("envText").textContent = embedded ? `Demo: the live screen at ${clockAt(view.now_ms)} New York, ${view.day}`
+    : `Recorded sandbox day ${view.day}, anonymized`;
 }
 
 // a demo the site cannot start now (full, or too many from one address), or the trader's own recorder

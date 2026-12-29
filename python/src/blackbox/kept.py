@@ -108,10 +108,11 @@ def kept(
                 else all(t.get("risk_usd_max") is not None for t in g))
         ]  # fmt: skip
         ok = sum(1 for g in due if not on(g, late))
-        # a stop that was there and went missing is reported by `no_stop`: a miss as well (D142);
-        # one moved away was not removed, and its rule reports it (D203)
-        kept_on = ", not removed" if rules.get("no_stop_alert_sec") else ""
-        fact("stop", f"Stop within {duration(within)}{kept_on}", ok, len(due))
+        # a stop that was there and went missing is reported by `no_stop`: a miss as well (D142),
+        # but only once it was off for the time of that rule, and the label says so (D208)
+        off = rules.get("no_stop_alert_sec")
+        back = ", also if removed" if off == within else f", back within {duration(off or 0)}"
+        fact("stop", f"Stop within {duration(within)}{back * bool(off)}", ok, len(due))
 
     # an entry breaks a pause at once, pressed "I'm back" or not; one still running and not broken
     # is not counted yet (D115); one that copies started on several accounts is one (D150)

@@ -464,7 +464,8 @@ every account.
 
 `today.kept` and the `kept` of an account have `key`, `label`, `value` and `missed`; the risk item has `why` when some of its
 misses had no stop. `breaks` beside `kept` has every rule break of the day (D203), one item for each thing that was broken:
-`text` ("Fast re-entry"), `count` and `level`, the gravest of its alerts: `limit`, `violation` or `pause`. The counts add up
+`text` ("Fast re-entry"), `count` and `level`, the gravest of its alerts: `limit`, `violation` or `pause`, and `unit`, what is
+counted: `trades`, or `times` when a break was outside a trade (D208). The counts add up
 to "Rule breaks today". Up to 0.4.25 there was `others`, only the breaks that no missed item was about. The items of
 `plan` have a `label` and a `value`, and every number the trader set is in the value.
 

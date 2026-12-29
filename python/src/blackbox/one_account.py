@@ -21,6 +21,7 @@ from .session import (
     carried_sessions,
     position_rows,
     trade_rows,
+    unnamed,
 )
 
 OWN_KEPT = ("stop", "size")  # kept or missed trade by trade; the rest is of the whole day
@@ -85,7 +86,8 @@ def _part(
         f | {"label": "Rule breaks here"} if f["label"] == BREAKS_TODAY else f
         for f in _day_facts(mine, now, sessions, over=True)
     ]
-    alerts = alert_rows(mine["alerts"])
+    alerts, trades = alert_rows(mine["alerts"]), trade_rows(mine["trades"], mine["alerts"])
+    unnamed(acc["no"], alerts, trades)
     if close is not None:
         alerts.insert(0, close)
         alerts.sort(key=lambda a: -a["time_ms"])
@@ -99,7 +101,7 @@ def _part(
         "kept": [k for k in day if k["key"] in OWN_KEPT],
         "breaks": break_list(mine),
         "positions": position_rows(mine["positions"], mine["trades"], naked_alerted, now),
-        "trades": trade_rows(mine["trades"], mine["alerts"]),
+        "trades": trades,
         "alerts": alerts,
     }
 

@@ -285,9 +285,9 @@ def with_nav(html: str, base: str, current: str) -> str:
     return html[: found.end()] + site_nav(base, current) + html[found.end() :]
 
 
-# "Send feedback" at the bottom of three pages of a signed-in trader (D136). The website adds it
-# when it serves them, like the bar above: the PC and the demo show the same pages and have no
-# account, and the reports written before get the line too. A new tab: the session screen has to
+# "Send feedback" at the bottom of a report written before it had the line of `with_foot` (D208).
+# The website adds it when it serves the page, like the bar above: the PC and the demo have no
+# account (D136). A new tab: the session screen has to
 # stay open to be heard (D134), and the check-out may hold answers that are not saved.
 FEEDBACK_STYLE = (
     "<style>"
@@ -303,8 +303,7 @@ FEEDBACK_STYLE = (
 
 def with_feedback(html: str, page: str, day: str = "") -> str:
     """`html` with the link "Send feedback" at its bottom. `page`: one of FEEDBACK_PAGES; `day`: the
-    day it shows. The session screen gives none: it stays open past midnight, so the form takes the
-    day of the click."""
+    day it shows."""
     href = f"/app#feedback/{page}" + (f"/{day}" if is_day(day) else "")
     line = (
         f'{FEEDBACK_STYLE}<p class="tb-fb">Something unclear or wrong on this page? '
@@ -335,8 +334,9 @@ FOOT = '<span id="envText"></span></footer>'
 
 def with_foot(html: str, env: str | None, about: str = "", *, account: bool = False) -> str:
     """`html` with the rest of the line at its foot (D163): the environment, the version and the two
-    links. `about`: what the message is about, "/checkout/<day>". A new tab, as above, but on the
-    account page, where the form is a section of the page itself."""
+    links. `about`: what the message is about, "/checkout/<day>". The session screen gives no day:
+    it stays open past midnight, so the form takes the day of the click. A new tab, as above, but on
+    the account page, where the form is a section of the page itself."""
     said = (f"{env.capitalize()} · " if env else "") + f"v{__version__}"
     tab = "" if account else ' target="_blank" rel="noopener"'
     form = "#feedback" if account else f"/app#feedback{about}"
@@ -760,7 +760,7 @@ class Site:
         env = own.key_env() if own is not None else None
         html = own_casing(html, env, session.email)
         if name == "dashboard":
-            html = with_feedback(html, "session")
+            html = with_foot(html, env, "/session")
         elif name == "checkout":
             asked = request.query_params.get("day")
             day = own.checkout_shown(asked) if own is not None else ""
@@ -864,7 +864,11 @@ class Site:
         if html is None:
             return self._off()
         html = with_nav(html, OWN, "reports")
-        html = with_feedback(html, "report", name.removeprefix("report_").removesuffix(".html"))
+        day = name.removeprefix("report_").removesuffix(".html")
+        if FOOT in html:  # its environment is on the page, and the key may be of another one by now
+            html = with_foot(html, None, f"/report/{day}" if is_day(day) else "/report")
+        else:
+            html = with_feedback(html, "report", day)
         html = with_day_file(html, name, own.report_rules(name))
         response = Response(html, media_type="text/html; charset=utf-8")
         response.headers["Content-Security-Policy"] = csp(one_script(html))

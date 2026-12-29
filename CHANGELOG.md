@@ -6,6 +6,25 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The screens: layout and words (D208)
+- Day report: the sides are 56 px, 24 px up to 1180 px and 16 px on a phone, as on the other pages. The table of the trades
+  is no longer cut on a narrow window: closer columns from 1024 px, one block for each trade below that.
+- Day report on a phone: the name in the header has the size it has elsewhere, and the time from the first sign to the last
+  entry begins at the left edge.
+- The second line of a long tag begins under its text, and the two sizes of an add stay on one line.
+- The session screen keeps the place of its first card until the figures arrive and shows no empty cards.
+- The session screen and new day reports end with the line of every other page: the version, the privacy page and "Send
+  feedback". A report written before keeps its own line.
+- The first question on a phone has no empty space in the card "Flexible". "Settings" has one style of headings.
+- "Both accounts" in place of "all 2 accounts". With one account its name is no longer on every alert and trade.
+- A large loss in R is named so, "Loss of 3.3 R in 10 min", and not "Burst of entries", in the alert, "Rule breaks", the
+  check-out, the report and Telegram.
+- The limit on rule breaks ended the day after another limit was reached: the large card says it with the time, and does not
+  mention a next session. Its line in the alerts is marked "Limit", not "Quiet note".
+- "Stop within 1 min, also if removed" in place of "not removed", and "2 trades" in place of "2 times" for breaks in trades.
+- After the end of the day "Check-out" is the main button. The plus and minus of a trade have no disc around them, which
+  looked like a button. No count and no alert changes.
+
 ### 2026-12-29 — A test of the messages no longer depends on the speed of the machine
 - `test_unattended.py`: the test of two recipients waits until the delivered message has left the list. It failed once in CI
   on a slow machine. The program is the same.

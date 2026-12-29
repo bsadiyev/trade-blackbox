@@ -12,9 +12,9 @@ from test_one_account import OWN_RULES, parts, written
 from test_rebuild import T0
 
 from blackbox.alerts import replay
-from blackbox.breaks import breaks, is_break
+from blackbox.breaks import alert_label, breaks, is_break
 from blackbox.kept import kept
-from blackbox.session import break_list
+from blackbox.session import _in_common, break_list
 
 GRAVEST = ["limit", "violation", "pause"]
 MIN = 60_000
@@ -88,12 +88,33 @@ def test_a_trade_without_a_stop_is_one_rule_break_and_not_two():
         ("Fast re-entry", 1, "pause"),
         ("Burst of entries", 1, "pause"),
     ]
+    assert {r["unit"] for r in rows} == {"trades"}
     facts = {k["label"]: k for k in kept(view, feed, None, 0.0, 99 * MIN, 60 * MIN, "limit")}
-    assert facts["Stop within 1 min, not removed"]["value"] == "4 of 6"
+    assert facts["Stop within 1 min, also if removed"]["value"] == "4 of 6"
     risk = facts["Risk within $300"]
     assert (risk["value"], risk["why"]) == ("4 of 6", "2 had no stop for 1 min")
     # past the limit nothing says that it was kept, only that the day ended and no entry came
     assert "Limit kept" not in facts and facts["Day ended"]["since_ms"] == 60 * MIN
+
+
+def test_a_break_outside_a_trade_is_not_said_as_a_trade():
+    feed = [alert("same_side_chain", "pause", n, no) for n, no in ((1, 1), (9, None))]
+    assert [(r["count"], r["unit"]) for r in break_list({"alerts": feed})] == [(2, "times")]
+
+
+def test_a_large_loss_is_not_called_a_burst_of_entries():
+    loss = alert("tilt_burst", "pause", 1, 1, "a loss of 3.3 R within 10 min")
+    feed = [loss, alert("tilt_burst", "pause", 30, 5, "4 entries within 10 min")]
+    assert [r["text"] for r in break_list({"alerts": feed})] == [
+        "Loss of 3.3 R in 10 min",
+        "Burst of entries",
+    ]
+    assert [b["text"] for b in breaks(feed)] == ["loss of 3.3 R in 10 min", "burst of entries"]
+    assert alert_label(loss) == "Rule break · loss of 3.3 R in 10 min"
+    # copies on many accounts, each with a loss of its own
+    texts = [f"Loss of {x} R within 10 min" for x in ("3.3", "2.9", "10.1")]
+    assert _in_common("tilt_burst", texts) == "Loss of 2.9 to 10.1 R within 10 min"
+    assert _in_common("tilt_burst", [*texts, "4 entries within 10 min"]) == "Too much at once"
 
 
 def test_a_rule_break_names_its_own_limit_or_threshold():

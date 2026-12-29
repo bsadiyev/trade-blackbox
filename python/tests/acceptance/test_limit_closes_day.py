@@ -13,7 +13,7 @@ from test_rule_break_limit import DAY, MIN, TWO, limit, trade
 
 from blackbox.dashboard import LiveView
 from blackbox.presses import press_path, read_presses, record_press
-from blackbox.session import fmt_time
+from blackbox.session import close_row, fmt_time, signal
 
 REACHED = T0 + 5 * MIN + 10 * S  # the second break of TWO
 OPEN = [  # a position still open when the limit is reached by its first add
@@ -121,6 +121,31 @@ def test_the_screen_says_the_limit_closed_the_day(view):
     rows = [a["text"] for a in s["alerts"]]
     assert "Ended by your limit on rule breaks" in rows and "You ended the day" not in rows
     assert "you ended" not in json.dumps(s).lower() and "nded by you " not in json.dumps(s)
+
+
+def test_an_earlier_limit_does_not_hide_the_one_that_ended_the_day(view):
+    """The session deadline came first, the limit on rule breaks closed the day after it (D208)."""
+    early = {"account": 1, "trade_no": 1, "symbol": None, "code": "session_deadline"}
+    early |= {"severity": "limit", "time_ms": T0 + 3 * MIN, "data": {}}
+    early |= {"message": "3 min since the first fill: session deadline"}
+    rules = view["rules"] | {"session_minutes": 3.0}
+    late = view | {"alerts": [early, *view["alerts"]], "rules": rules, "positions": []}
+    sig = signal(late, [], set(), T0 + 30 * MIN, REACHED, "limit")
+    assert sig["phrase"] == "Day over." and "session deadline" in sig["sub"][0]
+    assert sig["sub"][-1] == f"Your limit of 2 rule breaks ended the day at {fmt_time(REACHED)}."
+    assert not any("next session" in x or "This ended" in x for x in sig["sub"])
+    # closed by nobody yet: the next session is what the trader needs to know
+    sig = signal(late, [], set(), T0 + 4 * MIN)
+    assert "next session" in sig["sub"][-1]
+
+
+def test_the_close_by_the_limit_is_marked_as_a_limit(view):
+    rows = {a["text"]: a["level"] for a in view["session"]["alerts"]}
+    assert rows["Ended by your limit on rule breaks"] == "limit"
+    assert close_row(0.0, [1, 2], 0) == {
+        "time_ms": 0.0, "text": "You ended the day", "accounts": "Covers both accounts",
+        "level": "info",
+    }  # fmt: skip
 
 
 def test_the_checkout_and_the_report_say_it_too(view):
