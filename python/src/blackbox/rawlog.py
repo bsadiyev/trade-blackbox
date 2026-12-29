@@ -28,7 +28,6 @@ from .days import trading_day, trading_day_start_ms
 from .logfiles import (
     PART_META,
     PRICE,
-    copy_path,
     next_part,
     packed_path,
     part_path,
@@ -149,21 +148,14 @@ def _last_place(log: Path) -> int:
 
 
 class RawLog:
-    """Append-only writer. Single writer by design: all callers run in one asyncio thread.
+    """Append-only writer. Single writer by design: all callers run in one asyncio thread."""
 
-    `copy`: the whole log also as one file, `check/events_<day>.jsonl`, to compare the price files
-    with when the day is closed (D128)."""
-
-    def __init__(
-        self, data_dir: Path, clock: Callable[[], int] = now_ms, *, copy: bool = False
-    ) -> None:
+    def __init__(self, data_dir: Path, clock: Callable[[], int] = now_ms) -> None:
         self.data_dir = Path(data_dir)
         self.clock = clock
-        self.copy = copy
         self._day: date | None = None
         self._day_start = 0
         self._file: IO[bytes] | None = None
-        self._copy: IO[bytes] | None = None
         self._prices: IO[bytes] | None = None
         self._part = 0  # no price goes into a file before this one any more
         # Called with every record after its line is written (stage 7: live alerts). It must not
@@ -235,19 +227,13 @@ class RawLog:
 
     def close(self) -> None:
         self._close_prices()
-        for fh in (self._file, self._copy):
-            if fh is not None:
-                fh.close()
-        self._file = self._copy = None
+        if self._file is not None:
+            self._file.close()
+            self._file = None
 
-    def _line(
-        self, src: str, frame_text: str, recv_ms: int, copied: bool = True, parsed: Any = None
-    ) -> None:
+    def _line(self, src: str, frame_text: str, recv_ms: int, parsed: Any = None) -> None:
         assert self._file is not None
-        line = f'{{"recv_ms":{recv_ms},"src":"{src}","frame":{frame_text}}}\n'
-        _put(self._file, line)
-        if copied and self._copy is not None:
-            _put(self._copy, line)
+        _put(self._file, f'{{"recv_ms":{recv_ms},"src":"{src}","frame":{frame_text}}}\n')
         self._tell(src, frame_text, recv_ms, parsed)
 
     def _tell(self, src: str, frame_text: str, recv_ms: int, parsed: Any) -> None:
@@ -262,10 +248,8 @@ class RawLog:
             self._open_prices(max(hour, self._part), recv_ms)
         assert self._prices is not None
         place = os.fstat(self._file.fileno()).st_size
-        head, rest = f'{{"recv_ms":{recv_ms},"src":"market"', f',"frame":{frame_text}}}\n'
-        _put(self._prices, f'{head},"at":{place}{rest}')
-        if self._copy is not None:
-            _put(self._copy, head + rest)
+        line = f'{{"recv_ms":{recv_ms},"src":"market","at":{place},"frame":{frame_text}}}\n'
+        _put(self._prices, line)
         self._tell("market", frame_text, recv_ms, parsed)
 
     def _hour(self, recv_ms: int) -> int:
@@ -280,7 +264,7 @@ class RawLog:
         self._prices = _appending(path)
         # after the file is there: a reader that finds this line and no file knows it is gone
         text = json.dumps({"type": PART_META, "part": self._part})
-        self._line("meta", text, recv_ms, copied=False)
+        self._line("meta", text, recv_ms)
 
     def _close_prices(self) -> None:
         if self._prices is not None:
@@ -312,11 +296,6 @@ class RawLog:
         missing = _last_place(path) - size
         if 0 < missing <= PAD_MAX:
             _put(self._file, "\n" * missing)
-        if self.copy:
-            copy = copy_path(self.data_dir, day)
-            if not size or copy.is_file():  # begun with the day, or not at all
-                copy.parent.mkdir(exist_ok=True)
-                self._copy = _appending(copy)
         if rotate is not None:
             self._line("meta", rotate, recv_ms)
             for frame in self._kept.values():

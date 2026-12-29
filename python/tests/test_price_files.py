@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 from test_anonymize import LINES
-from test_midnight import DAY1, DAY2, NIGHT, S, overnight, write
-from test_rebuild import T0, closed, fill, heartbeat, tick
+from test_midnight import DAY1, S, write
+from test_rebuild import closed, fill, heartbeat, tick
 from test_unattended import Box, Clock, make, running
 
 from blackbox.anonymize import anonymize_file
@@ -22,10 +22,8 @@ from blackbox.dashboard import LogTail
 from blackbox.days import trading_day_start_ms
 from blackbox.logfiles import (
     CompressError,
-    compare_copy,
     compress_day,
     compress_log,
-    copy_path,
     day_lines,
     day_size,
     log_file,
@@ -415,55 +413,6 @@ def test_an_hour_in_use_waits_for_the_next_time(tmp_path, monkeypatch):
     asyncio.run(watch.pack_prices(log))
     log.close()
     assert [p.name for _, p in price_parts(tmp_path / f"events_{DAY}.jsonl")] == ["00.jsonl.gz"]
-
-
-def with_copy(folder: Path) -> tuple[RawLog, Clock]:
-    clock = Clock(T0)
-    log = RawLog(folder, clock, copy=True)
-    log.meta("unattended")
-    log.keep("unattended")
-    for rec in overnight():
-        f = rec["frame"]
-        clock.t = f["events"][0]["time"] if "events" in f else f["time"]
-        log.write_obj(rec["src"], rec["frame"])
-    return log, clock
-
-
-def test_the_full_copy_is_compared_when_the_day_is_closed(tmp_path):
-    log, clock = with_copy(tmp_path)
-    copy = copy_path(tmp_path, DAY1)
-    full = copy.read_bytes()
-    assert full.count(b'"src":"market"') == 2 and b"price_file" not in full
-    clock.t = T0 + NIGHT + HOUR
-    statuses: list[str] = []
-    box = Box()
-    done = lambda: any("compressed" in s for s in statuses)  # noqa: E731
-    asyncio.run(running(make(tmp_path, clock, box, statuses), log, done))
-    log.close()
-    count = full.count(b"\n")
-    assert f"day {DAY1}: price files hold the same {count} lines as the full log" in statuses
-    assert not copy.exists() and copy_path(tmp_path, DAY2).is_file()  # today goes on
-    assert log_file(tmp_path, DAY1).suffix == ".gz"
-    assert b"".join(one_file(day_lines(log_file(tmp_path, DAY1)))) == full
-
-
-def test_a_difference_is_told_and_the_copy_stays(tmp_path):
-    log, _ = with_copy(tmp_path)
-    log.close()
-    path = price_parts(log_file(tmp_path, DAY1))[0][1]
-    path.write_bytes(path.read_bytes().replace(b"99.0", b"98.0"))
-    text = compare_copy(tmp_path, DAY1.isoformat())
-    assert text is not None and "DIFFER from the full log at line 3" in text
-    assert copy_path(tmp_path, DAY1).is_file()
-
-
-def test_no_copy_of_a_day_begun_without_one(tmp_path):
-    write(tmp_path, *overnight()[:4])
-    log = RawLog(tmp_path, lambda: T0, copy=True)
-    log.meta("start")
-    log.close()
-    assert not (tmp_path / "check").exists()
-    assert compare_copy(tmp_path, DAY1.isoformat()) is None
 
 
 def test_a_fixture_is_one_file(tmp_path):

@@ -228,7 +228,6 @@ def _record(
         unattended=watch,
         companion=companion,
         prices=inputs_dir is not None,  # the hosted version: prices by session and position
-        full_copy=unattended and os.environ.get("BLACKBOX_CHECK_LOG") == "1",
     )
     start_ms = int(time.time() * 1000)
     try:
