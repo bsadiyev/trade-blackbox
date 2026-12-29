@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+## [0.4.26] — 2026-12-29
+
+### 2026-12-29 — The guides and the pictures for 0.4.26
+- `docs/docker.md`: what the update to 0.4.26 needs. Going back to 0.4.25 needs no step on the server. `docs/runbook.md` says
+  what holds for the Windows program.
+- The pictures of the README and the guide show the new card "Today".
+
 ### 2026-12-29 — The prompt for a finished day asks for a story with few numbers (D205)
 - The answer to the first detailed prompt was hard to read on a day with several accounts. The new one asks the AI to look at
   everything and to write only what matters: in plain words, at most two numbers in a paragraph, no prices, sizes or tables,

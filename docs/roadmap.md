@@ -5,7 +5,7 @@ Status values: `done`, `in progress`, `next`, `planned`. The details of each sta
 
 ## Now (2026-12-29)
 
-- **Testing.** The author tests the released version (0.4.25) on the sandbox, on the website and in the Windows
+- **Testing.** The author tests the released version (0.4.26) on the sandbox, on the website and in the Windows
   program (stage 10). What the tests find is fixed in short releases.
 - **Next: the three modes**, steps 1 to 4 of "Three modes" below. Steps 1, 2 and 4 are released: a day is judged only by
   the rules that are on (D161, 0.4.20), Flexible and Steady take the place of the settings lock (D179, 0.4.21), and a new
@@ -140,6 +140,7 @@ has passed after parts D and E.
 | 0.4.23 | 2026-12-27 | A new trader starts with one question, how the rules hold, and no rule is on before the answer (D187); the session screen says what each rule break was (D184); a limit order that can still fill when no entry is allowed is named (D186); the day report begins with how the trader traded (D183) and with the dollars (D185); bounds and a mail about wrong codes on the website (D188, D189); a removed key leaves everywhere (D190) |
 | 0.4.24 | 2026-12-28 | The start page of the website shows one trading day on the real screens (D192), with a film of 30 seconds (D194); a stop order that can still open a trade when no entry is allowed is named like a limit order (D191); the plan and the day's result in one typeface (D193) |
 | 0.4.25 | 2026-12-29 | A finished day is a file for the trader's own AI, with a prompt for a detailed review (D198, D201); ten sample days to try it in the demo, without an account (D197); the start page and the Guide say what the record is for (D199, D200); a new order of the Guide, with both modes side by side (D196) |
+| 0.4.26 | 2026-12-29 | The rule breaks on the card "Today" add up to their number (D203); a stop past the entry shows what it brings after fees, and a position without R has a scale in price (D204); the prompt for a finished day asks for a story with few numbers, and its file holds data only (D205) |
 
 ## Three modes: Flexible, Steady, Strict — next
 
