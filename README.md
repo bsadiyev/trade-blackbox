@@ -81,7 +81,7 @@ chime: the flight is over. [Every sound, and the reason for it](docs/sounds.md)
 *Trading to win it back:* after two losses in a row the screen holds a countdown until you press "I'm back". An entry
 before that is recorded as an entry during a pause.
 
-![Session screen: a pause after two losses in a row, a countdown at 3:41 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
+![Session screen: a pause after two losses in a row, a countdown at 3:40 and the line "Pause. Step away from the desk."](docs/images/session-pause.png)
 
 *Not stopping on a bad day:* at the number of rule breaks you chose, the day is over. The program cannot block an order;
 every new entry that day is reported as a rule break.
@@ -123,8 +123,8 @@ The same screens run in the browser at [traderbox.norm.kz](https://traderbox.nor
 [demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
-*The pictures: v0.4.24, taken on 2026-12-28, and "Your record. Your AI." from v0.4.25, taken on 2026-12-29. The day, the
-prices and the account are synthetic: no real account is shown.*
+*The pictures: v0.4.26, taken on 2026-12-29. The day, the prices and the account are synthetic: no real account is
+shown.*
 
 <br clear="right">
 
