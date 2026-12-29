@@ -317,6 +317,8 @@ the backups come with H4 part E, before the beta with a wide circle of traders (
 - Kept: the files of the data schema, the email address, the password hash, the Telegram id when linked, the
   sealed key (with `supervisor`). No analytics services, no third-party
   scripts, no server log of addresses with ids in them.
+- Terms on the page since D129, not built yet: the recorded prices of a day may be deleted after 90 days, while the
+  trades, alerts and reports stay; an account without a trade for 30 days may be paused, with an email 7 days before.
 - **Disconnect the key**: deleted at once, recording stops, the data stays.
 - **Download my data**: a zip of the trader's folder.
 - **Delete everything**: key, folder and user at once; backups roll over within 14 days. The page says so.
