@@ -10,6 +10,9 @@ Every entry carries the date the change was made.
 - "Privacy and beta terms" says that the recorded prices of a day may be deleted after 90 days, while trades, alerts and
   reports stay, and that the recording of an account without a trade for 30 days may be paused, with an email at least
   7 days before. Nothing is deleted or paused yet: both are in the roadmap, H4 part E.
+- The same page names every kind of email, what the author is told by email, and what the browser keeps; after a deletion
+  the author's emails about the account are deleted too. The roadmap has a command that mails every trader, before the
+  small beta opens.
 - `CLAUDE.md`: a text that promises something not built yet comes with its line in the roadmap.
 
 ### 2026-12-29 — The comparison of the price files is removed (D207)

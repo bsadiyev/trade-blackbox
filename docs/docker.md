@@ -163,6 +163,8 @@ joins the waiting list when every place (`BLACKBOX_WORKERS_MAX` in `keys.env`, 2
 trader keeps the place. With `BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account, each
 trader joining the waiting list, each message sent as feedback and each request to delete an account (D113). The
 privacy page promises that such a request is carried out within 7 days; the trader's mail follows from `delete`.
+It promises too that the operator then deletes the mails with the trader's address and feedback from the mailbox: do it by
+hand, right after `delete`.
 The same address gets a mail when less than 10 GB are free on the disk of the recordings; below 5 GB new keys wait too
 (D130, the limits are optional lines of `site.env`, see [server.md](server.md), section 10).
 

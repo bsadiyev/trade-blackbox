@@ -35,6 +35,7 @@ def test_everyone_can_read_the_privacy_page_and_finds_it(env):
         assert r.status_code == 200 and "Privacy and beta terms" in r.text
         assert "within 7 days" in r.text and "within 72 hours" in r.text
         assert "deleted after 90 days" in r.text and "no trade for 30 days" in r.text  # D129
+        assert "an invitation from the waiting list" in r.text and "from the mailbox" in r.text
         assert "__" not in r.text.split("<main")[1]
     for page in ("/", "/create", "/signin", "/reset", "/confirm"):
         assert 'href="/privacy"' in visitor.get(page).text, page
