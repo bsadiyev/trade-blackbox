@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-29 — The checks of a pull request run in six processes (D206)
+- `scripts/check.sh` runs up to six test processes at a time instead of four, still at most half of the processors: 80 s
+  instead of 99 s on a PC with 12 threads. The tests are the same.
+
 ## [0.4.26] — 2026-12-29
 
 ### 2026-12-29 — The guides and the pictures for 0.4.26
