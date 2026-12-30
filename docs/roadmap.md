@@ -89,7 +89,7 @@ alerts in the browser and, when linked, in Telegram. Design: [hosted.md](hosted.
 | H0. Design | Stored keys, threats, sign-in, recording around the clock, deletion, stages (D65) | done (2026-12-13, PR #55) |
 | H1. Request limit | `GET` requests within the firm's hourly limit (D60) | done (2026-12-13, PR #54) |
 | H2. Server for one | Recording around the clock on a Linux server: compressed logs, trades across midnight, the day closed by itself, install and updates (D62–D64, D71; [server.md](server.md), [docker.md](docker.md)) | done (2026-12-20): five New York midnights and three restarts checked on the server |
-| H3. Website | Registration and sign-in by email, the demo, the app's tabs, HTTPS (D66–D69) | done: [traderbox.norm.kz](https://traderbox.norm.kz/) |
+| H3. Website | Registration and sign-in by email, the demo, the app's tabs, HTTPS (D66–D69) | done: [tradeblackbox.app](https://tradeblackbox.app/) |
 | H4. Keys for every trader | Parts below | in progress |
 | H5a. Small beta | Up to 20 traders with their own keys (D111): the privacy and beta terms page, feedback and a deletion request on the website, a waiting list when the server is full, account tools on the server (`blackbox users`). Before it opens: a command that mails every trader, for a change of the terms or the end of the beta | next, after steps 1 to 4 of the modes |
 | H5b. Ready for many users | H4 parts D and E, the terms checked against the law on personal data, the plan for a leak. Opens the beta with a wide circle of traders | planned |

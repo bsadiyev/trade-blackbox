@@ -6,6 +6,10 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2026-12-30 — The website has a new address
+- The website is at [tradeblackbox.app](https://tradeblackbox.app/). The links in the README, the guide and the roadmap lead
+  there.
+
 ## [0.4.27] — 2026-12-29
 
 ### 2026-12-29 — The guides and the pictures for 0.4.27

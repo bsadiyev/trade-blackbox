@@ -26,13 +26,13 @@ buttons below are as they appear on them.
 
 | Way | What you get now | Good for |
 |---|---|---|
-| [Demo](https://traderbox.norm.kz/demo/dashboard/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
-| [Account on the website](https://traderbox.norm.kz/) | The same demo, with your rules kept in your account. With a read-only key also the recording of your own account, around the clock: a small beta with a limited number of places | Trading with it on any computer or phone, nothing to install |
+| [Demo](https://tradeblackbox.app/demo/dashboard/) | A recorded sandbox day on the real screens. No account, no key, nothing saved | A first look, on a PC or a phone |
+| [Account on the website](https://tradeblackbox.app/) | The same demo, with your rules kept in your account. With a read-only key also the recording of your own account, around the clock: a small beta with a limited number of places | Trading with it on any computer or phone, nothing to install |
 | [Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) | Everything: recording your account, live alerts, the day plan, the check-out and the report | Trading with it every day; the key stays on your PC |
 
 ### The demo
 
-1. Open the [session screen of the demo](https://traderbox.norm.kz/demo/dashboard/), or press **Try the demo** on the
+1. Open the [session screen of the demo](https://tradeblackbox.app/demo/dashboard/), or press **Try the demo** on the
    start page.
 2. Watch the recorded day play: trades, alerts and pauses as they happened. You join it at 15:08 New York, right after a
    loss, and the first alert comes about 15 seconds later. **Replay from the start** on that screen shows the day from
@@ -48,7 +48,7 @@ If the website is down, the same screen runs as a [static demo](https://bsadiyev
 
 ### An account on the website
 
-1. On [traderbox.norm.kz](https://traderbox.norm.kz/) press **Create account**: an email address and a password of
+1. On [tradeblackbox.app](https://tradeblackbox.app/) press **Create account**: an email address and a password of
    at least 10 characters.
 2. Open the confirmation link in the email. It works once, for 24 hours.
 3. Enter the same password and press **Confirm and sign in**.
@@ -476,7 +476,7 @@ rule breaks are counted for each on its own, so a practice trade never uses up a
   Program](https://myfundedperpetuals.com/builders), not the firm's official software.
 - The program is for Windows 10 and 11 and is not code-signed yet.
 - On the website, recording your own account is a small beta with a limited number of places: see [Privacy and beta
-  terms](https://traderbox.norm.kz/privacy). "Send feedback" is at the bottom of every page, also of the session screen,
+  terms](https://tradeblackbox.app/privacy). "Send feedback" is at the bottom of every page, also of the session screen,
   the day report and the check-out; from there the message says which page and day it is about. "Request deletion" is
   under Settings → Account & Security and asks for your password. Telegram and a download of your data come with a later
   stage.
