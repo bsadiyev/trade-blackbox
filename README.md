@@ -7,7 +7,7 @@
 shows afterwards what really happened. It only reads your account: you trade in the firm's terminal as usual, and the
 decision stays yours.
 
-### [Try it online](https://traderbox.norm.kz/demo/dashboard/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
+### [Try it online](https://tradeblackbox.app/demo/dashboard/) · [Day report](https://bsadiyev.github.io/trade-blackbox/demo/report.html) · [Download for Windows](https://github.com/bsadiyev/trade-blackbox/releases/latest) · [User guide](docs/guide.md)
 
 ![Session screen: the signal "Size raised 6 min 10 s after entry: 2.5 → 3.5" over the open position with its scale in R, and "Rule breaks today 2 of 3" with both of them named](docs/images/session-violation.png)
 
@@ -21,8 +21,8 @@ https://github.com/user-attachments/assets/5b8aeb80-c37b-4223-a6ce-9048f9cb4ef1
 | In short | See for yourself |
 |---|---|
 | **Useful in the trading day** | It speaks up when you re-enter right after a loss, hold a position without a stop, or go past your daily limit. In the evening the report shows where the day turned: [an example](https://bsadiyev.github.io/trade-blackbox/demo/report.html) |
-| **Your record, your AI** | You already have an AI assistant. What it lacks is an honest record of your days. On the website every finished day is a file for ChatGPT, Claude, Gemini or any other AI that reads files. There is a prompt to start with, or you write your own. [Try it with ten sample days](https://traderbox.norm.kz/demo/#session/ask), no account needed |
-| **Works today** | [The demo](https://traderbox.norm.kz/demo/dashboard/) plays a recorded sandbox day on the real screens, no account needed. [The Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) records your own account with a read-only key. [The website](https://traderbox.norm.kz/) does it with nothing to install: a small beta with a limited number of places ([terms](https://traderbox.norm.kz/privacy)) |
+| **Your record, your AI** | You already have an AI assistant. What it lacks is an honest record of your days. On the website every finished day is a file for ChatGPT, Claude, Gemini or any other AI that reads files. There is a prompt to start with, or you write your own. [Try it with ten sample days](https://tradeblackbox.app/demo/#session/ask), no account needed |
+| **Works today** | [The demo](https://tradeblackbox.app/demo/dashboard/) plays a recorded sandbox day on the real screens, no account needed. [The Windows program](https://github.com/bsadiyev/trade-blackbox/releases/latest) records your own account with a read-only key. [The website](https://tradeblackbox.app/) does it with nothing to install: a small beta with a limited number of places ([terms](https://tradeblackbox.app/privacy)) |
 | **Open source** | [MIT license](LICENSE), [decisions](docs/decisions.md) with their reasons, [tests](python/tests) that [run](https://github.com/bsadiyev/trade-blackbox/actions/workflows/ci.yml) on every change |
 | **In active development** | New versions have come out several times a week: [changelog](CHANGELOG.md), [releases](https://github.com/bsadiyev/trade-blackbox/releases), [what comes next](docs/roadmap.md) |
 
@@ -119,8 +119,8 @@ once. The change from Steady to Flexible waits until tomorrow too. Every change 
 
 <img src="docs/images/session-phone.png" width="300" align="right" alt="The session screen on a phone: the signal, then the open position with its scale in R, then the urge button">
 
-The same screens run in the browser at [traderbox.norm.kz](https://traderbox.norm.kz/), on a phone too. The
-[demo](https://traderbox.norm.kz/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
+The same screens run in the browser at [tradeblackbox.app](https://tradeblackbox.app/), on a phone too. The
+[demo](https://tradeblackbox.app/demo/dashboard/) replays a recorded sandbox day. In the small beta of recording on
 the server, the same pages work on the trader's own recording.
 
 *The pictures: v0.4.27, taken on 2026-12-29. The day, the prices and the account are synthetic: no real account is
@@ -156,8 +156,8 @@ program also encourages tools that serve traders at other firms, and other firms
 
 ## Quick start (website)
 
-1. Look around first: the [demo](https://traderbox.norm.kz/demo/dashboard/) needs no account and saves nothing.
-2. Press **Create account** on [traderbox.norm.kz](https://traderbox.norm.kz/), open the link in the confirmation email
+1. Look around first: the [demo](https://tradeblackbox.app/demo/dashboard/) needs no account and saves nothing.
+2. Press **Create account** on [tradeblackbox.app](https://tradeblackbox.app/), open the link in the confirmation email
    and sign in.
 3. To record your own account, read the notice in **Settings** and connect a **read-only** key, sandbox or live. A
    live key needs the second step at sign-in, under **Account & Security**. When every place is taken, you join a
@@ -326,7 +326,7 @@ Stages and status: [docs/roadmap.md](docs/roadmap.md). What changed in each vers
 - **On the website.** The key is stored encrypted, and the part of the service that shows the pages cannot open it. Every
   trader's recording runs apart from the others. You can revoke the key at the firm at any time, and "Request deletion"
   is in Settings, under Account & Security. Read the notice before you connect a key; what is kept and why is in the
-  [privacy and beta terms](https://traderbox.norm.kz/privacy), the design in [docs/hosted.md](docs/hosted.md).
+  [privacy and beta terms](https://tradeblackbox.app/privacy), the design in [docs/hosted.md](docs/hosted.md).
 - **The files.** The raw log and the CSV files contain your account ids. `.gitignore` excludes them (`*.csv`, `*.jsonl`,
   `.env`); strip the ids before you share a file. The screens and the report show only the last digits of an account
   number, and a setting hides those too.
