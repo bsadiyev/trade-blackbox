@@ -707,7 +707,7 @@ def test_an_address_has_only_so_many_reports_made_a_minute(web, day, monkeypatch
     assert [report(base).status_code for base in (60, 70)] == [200, 200]
     r = report(80)
     assert r.status_code == 429 and 'href="/demo/#reports"' in r.text
-    icon = re.search(r'<link rel="icon"[^>]*>', c.get("/demo/").text)[0]  # the same as elsewhere (D212)
+    icon = re.search(r'<link rel="icon"[^>]*>', c.get("/demo/").text)[0]  # the same (D212)
     assert r.text.count(icon) == 1
     assert "Too many reports with new rules from here. Try again in a minute." in r.text
     assert "default-src 'none'" in r.headers["content-security-policy"]
