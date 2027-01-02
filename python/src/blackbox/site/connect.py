@@ -11,6 +11,7 @@ import base64
 import contextlib
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -21,10 +22,12 @@ from ..files import guard, is_file
 from ..inbox import RULES_FILE
 from .accounts import BLOCKED, AccountError, Accounts, Session
 from .disk import DiskGuard
+from .invitations import invite_only, is_invited, promised, queue
 from .keys import NOTICE_VERSION, KeyFormError, check_key, masked, seal
 from .supervisor import BUSY, FULL, REFUSED, UNREACHABLE, SupervisorClient, SupervisorDown
 
 DOWN = "The recording service does not answer. Try again in a minute."
+BY_INVITATION = "The beta is by invitation."
 WHY = {
     REFUSED: "The firm refused this key. Check that it is active and of the chosen environment.",
     BUSY: "The firm asks to slow down. Try again in a few minutes.",
@@ -39,6 +42,18 @@ def waiting_text(position: int) -> str:
         f"The server is full for now. You are number {position} on the waiting list; we will "
         "email you when a place is ready, then connect your key here."
     )
+
+
+@dataclass(frozen=True)
+class Place:
+    """What a trader's place rested on before the firm checked the key."""
+
+    invited: bool
+    most: int | None  # the places of this server; None when the supervisor tells no limit
+
+
+class NoPlace(Exception):
+    """The place went to somebody else while the firm checked the key."""
 
 
 class KeyService:
@@ -117,43 +132,41 @@ class KeyService:
     def waiting(self, user_id: int) -> dict[str, Any] | None:
         """The trader's place on the waiting list: None when not on it. An invited trader has no
         number: the place is theirs."""
-        row = self.store.one("SELECT * FROM waitlist WHERE user_id = ?", user_id)
+        row = self.store.one("SELECT joined_ms FROM waitlist WHERE user_id = ?", user_id)
+        if is_invited(self.store, user_id):
+            row = row or self.store.one(
+                "SELECT invited_ms AS joined_ms FROM invitations WHERE user_id = ?", user_id
+            )
+            return {
+                "joined_ms": row["joined_ms"] if row else None,
+                "invited": True,
+                "position": None,
+            }
         if row is None:
             return None
-        invited = row["invited_ms"] is not None
         return {
             "joined_ms": row["joined_ms"],
-            "invited": invited,
-            "position": None if invited else self._ahead(user_id, row["joined_ms"]) + 1,
+            "invited": False,
+            "position": self._behind(user_id) + 1,
         }
 
-    def _ahead(self, user_id: int, joined_ms: int | None) -> int:
-        """Traders still waiting for an invitation before this one (all of them when it is not on
-        the list)."""
-        if joined_ms is None:
-            sql, args = "SELECT COUNT(*) AS n FROM waitlist WHERE invited_ms IS NULL", ()
-        else:
-            sql = (
-                "SELECT COUNT(*) AS n FROM waitlist WHERE invited_ms IS NULL AND "
-                "(joined_ms < ? OR (joined_ms = ? AND user_id < ?))"
-            )
-            args = (joined_ms, joined_ms, user_id)
-        return self.store.one(sql, *args)["n"]
+    def _behind(self, user_id: int) -> int:
+        """How many traders wait before this one: all of them when it is not on the list."""
+        line = queue(self.store)
+        return line.index(user_id) if user_id in line else len(line)
 
     def _join(self, s: Session) -> AccountError:
-        """Put the trader on the waiting list (once) and tell the operator; the error to raise."""
+        """Put the trader on the waiting list (once) and tell the operator; the error to raise. An
+        invited one is on no list: the place is kept."""
         with self.store.tx() as db:
+            if is_invited(self.store, s.user_id):
+                return AccountError(WHY[FULL], 409)
             added = db.execute(
                 "INSERT OR IGNORE INTO waitlist (user_id, joined_ms) VALUES (?, ?)",
                 (s.user_id, self.accounts.now()),
             ).rowcount
-            waiting = db.execute(
-                "SELECT COUNT(*) FROM waitlist WHERE invited_ms IS NULL"
-            ).fetchone()[0]
-        place = self.waiting(s.user_id)
-        if place and place["invited"]:
-            return AccountError(WHY[FULL], 409)  # invited, and still no room: the place is kept
-        position = place["position"] if place and place["position"] else 1
+            waiting = len(queue(self.store))
+            position = self._behind(s.user_id) + 1
         if added:
             self.accounts.tell_owner(
                 "the waiting list",
@@ -207,23 +220,33 @@ class KeyService:
             ),
         }
 
-    def _kept_places(self) -> int:
-        """Traders who were invited and have not connected a key yet: their places are kept."""
-        return self.store.one("SELECT COUNT(*) AS n FROM waitlist WHERE invited_ms IS NOT NULL")[
-            "n"
-        ]
-
-    def _only_kept_left(self) -> bool:
-        """Whether every free place belongs to an invited trader."""
-        kept = self._kept_places()
-        if not kept or self.supervisor is None:
-            return False
+    def _places(self) -> tuple[int, int] | None:
+        """(keys, places) as the supervisor counts them; None when it has no limit."""
+        if self.supervisor is None:
+            return None
         try:
             ping = self.supervisor.ask({"op": "ping"})
         except SupervisorDown:
             raise AccountError(DOWN, 503) from None
         keys, most = ping.get("keys"), ping.get("max")
-        return isinstance(keys, int) and isinstance(most, int) and most - keys <= kept
+        return (keys, most) if isinstance(keys, int) and isinstance(most, int) else None
+
+    def _check_place(self, user_id: int, place: Place) -> None:
+        """Called in the transaction that stores the key: what held before the firm's check may
+        have changed meanwhile. `NoPlace` when it did."""
+        if is_invited(self.store, user_id):
+            return
+        if invite_only(self.store):
+            raise AccountError(BY_INVITATION, 403)
+        if place.invited and self._behind(user_id):  # withdrawn: in the line like everyone else
+            raise NoPlace
+        kept = len(promised(self.store))
+        if kept and place.most is not None:
+            others = self.store.one(
+                "SELECT COUNT(*) AS n FROM api_keys WHERE user_id != ?", user_id
+            )["n"]
+            if others + 1 + kept > place.most:
+                raise NoPlace
 
     def connect(self, s: Session, env: str, text: str, notice: Any, read_only: Any) -> dict:
         with self._change(s.user_id):
@@ -234,6 +257,9 @@ class KeyService:
             raise AccountError("Connecting keys is not open on this server yet.", 403)
         if env not in self.allowed:
             raise AccountError(WHY["env"], 403)
+        if invite_only(self.store) and not is_invited(self.store, s.user_id):
+            del text
+            raise AccountError(BY_INVITATION, 403)  # before the key goes anywhere (D211)
         if notice != NOTICE_VERSION:
             raise AccountError("The notice has changed. Reload the page and read it again.", 409)
         if read_only is not True:
@@ -247,11 +273,14 @@ class KeyService:
         except KeyFormError as exc:
             raise AccountError(str(exc)) from None
         self.accounts._limit(f"key:{s.user_id}", 5, 3600)
-        place = self.waiting(s.user_id)
-        ahead = not (place and place["invited"]) and (
-            self._ahead(s.user_id, place["joined_ms"] if place else None) or self._only_kept_left()
-        )
-        if ahead or (self.disk is not None and self.disk.full()):
+        places = self._places()
+        place = Place(is_invited(self.store, s.user_id), places[1] if places else None)
+        later = False
+        if not place.invited:
+            kept = len(promised(self.store))
+            only_kept = bool(kept) and places is not None and places[1] - places[0] <= kept
+            later = self._behind(s.user_id) > 0 or only_kept
+        if later or (self.disk is not None and self.disk.full()):
             del key, text
             raise self._join(s)
         now = self.accounts.now()
@@ -281,10 +310,13 @@ class KeyService:
                 raise self._join(s)
             raise AccountError(WHY.get(reason, "The key could not be connected."), 400)
         try:
-            kept = self._keep(s, env, mask)
+            kept = self._keep(s, env, mask, place)
         except AccountError:
             self._forget(s.user_id)
             raise
+        except NoPlace:
+            self._forget(s.user_id)
+            raise self._join(s) from None
         if not kept:
             raise self._give_back(s, env, mask)
         self.accounts.mail.send(
@@ -296,19 +328,22 @@ class KeyService:
         )
         return self.state(s)
 
-    def _keep(self, s: Session, env: str, mask: str, checked: bool = True) -> bool:
+    def _keep(self, s: Session, env: str, mask: str, place: Place | None) -> bool:
         """Write down the key the supervisor has taken. False, and nothing written, when it is a
         live one and the second step was turned off while the firm checked it: asked in the same
         transaction, as `totp_disable` asks for the key. AccountError when the account was blocked
-        or deleted meanwhile."""
+        or deleted meanwhile, or the beta became one by invitation; NoPlace when the place is gone.
+        `place` None: a key that could not be given back, written down without these questions."""
         with self.store.tx() as db:
             row = db.execute(
                 "SELECT totp_secret, blocked_ms FROM users WHERE id = ?", (s.user_id,)
             ).fetchone()
             if row is None or row["blocked_ms"] is not None:
                 raise AccountError(BLOCKED, 403)
-            if checked and env == "live" and row["totp_secret"] is None:
-                return False
+            if place is not None:
+                self._check_place(s.user_id, place)
+                if env == "live" and row["totp_secret"] is None:
+                    return False
             db.execute("DELETE FROM waitlist WHERE user_id = ?", (s.user_id,))
             db.execute(
                 "INSERT OR REPLACE INTO api_keys (user_id, env, masked, added_ms) VALUES (?,?,?,?)",
@@ -328,7 +363,7 @@ class KeyService:
         off = "The second step was turned off while the key was checked."
         if self._forget(s.user_id):
             return AccountError(f"{off} Turn it on and connect the key again.", 409)
-        self._keep(s, env, mask, checked=False)
+        self._keep(s, env, mask, None)
         return AccountError(f"{off} Disconnect the key, or turn the second step on again.", 409)
 
     def _forget(self, user_id: int) -> bool:

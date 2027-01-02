@@ -6,6 +6,16 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2027-01-02 — The beta can be by invitation (D211)
+- `users.sh invite-only on` lets only invited accounts connect an API key; `off` ends it, and alone it tells the state. It is
+  off by default and needs no restart. Who is connected stays connected.
+- `users.sh invite ID` keeps a place for an account, whether or not it asked for one, and tells it by mail. `uninvite ID`
+  withdraws it. `admit N` invites the first of the waiting list as before.
+- An invitation belongs to the account: it stays when the trader disconnects or changes the key.
+- `users.sh list` shows who is invited, who asked for a place, how many places are promised and whether the setting is on.
+- A mail of an invitation that could not be sent is reported, and `invite ID` sends it again.
+- The place of a trader is asked for once more at the moment the key is stored.
+
 ### 2027-01-02 — A stop on a part of the position, and an ended day with an open risk (D209)
 - Session screen: with a stop on a part of the size the position says "stop 105.00 on 1 of 2" and "risk not bounded", and
   never "locked". "Open risk at stop", the block of the account, the table of many accounts and the day report say the same.

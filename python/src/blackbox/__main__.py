@@ -801,6 +801,12 @@ def _users(args: argparse.Namespace) -> int:
             print(users.block(args.id))
         elif args.action == "unblock":
             print(users.unblock(args.id))
+        elif args.action == "invite-only":
+            print(users.set_invite_only(args.value))
+        elif args.action == "invite":
+            print(users.invite(args.id))
+        elif args.action == "uninvite":
+            print(users.uninvite(args.id))
         elif args.action == "admit":
             print(users.admit(args.count))
         elif args.action == "feedback":
@@ -1090,16 +1096,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     usr = sub.add_parser(
         "users",
-        help="accounts of the website, on the server (D112): list, feedback, admit, block, delete",
+        help="accounts of the website, on the server (D112): list, feedback, invite, admit, block, "
+        "delete",
     )
     usr_sub = usr.add_subparsers(dest="action", required=True)
     usr_sub.add_parser("list", help="every account: state, second step, created, last seen")
     for name, text in (
         ("block", "no sign-in, sessions ended, the key dropped; data stays"),
         ("unblock", "allow sign-in again"),
+        ("invite", "keep a place for this account and tell it by mail (D211)"),
+        ("uninvite", "withdraw the invitation of an account without a key"),
     ):
         one = usr_sub.add_parser(name, help=text)
         one.add_argument("id", type=int, help="the account's number, from `users list`")
+    only = usr_sub.add_parser(
+        "invite-only", help="whether only invited accounts can connect a key; alone: tell the state"
+    )
+    only.add_argument("value", nargs="?", choices=("on", "off"))
     adm = usr_sub.add_parser("admit", help="invite the first N of the waiting list by mail")
     adm.add_argument("count", type=int, nargs="?", default=1, help="how many (default 1)")
     fbk = usr_sub.add_parser("feedback", help="the latest messages traders sent on the website")
