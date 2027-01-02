@@ -182,10 +182,10 @@ def test_the_list_shows_each_state_and_no_key(env):
     users(env).block(uid(env, "c@example.com"))
     post(fresh(env), "register", {"email": "d@example.com", "password": PW})
     table = users(env).table()
-    assert "key sandbox" in table and "waiting #1" in table
+    assert "key sandbox" in table and "asked for a place, #1" in table
     assert "blocked" in table and "unconfirmed" in table
     assert GOOD not in table and GOOD[-6:] not in table
-    assert table.rstrip().endswith("4 accounts, 1 keys, 1 waiting")
+    assert "4 accounts, 1 keys, 0 promised, 1 asked for a place\ninvite-only is off" in table
 
 
 def fresh(e):

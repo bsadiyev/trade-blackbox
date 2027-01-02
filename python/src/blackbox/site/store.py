@@ -126,7 +126,31 @@ STEPS = [
     """
     CREATE TABLE key_changes (user_id INTEGER PRIMARY KEY, since_ms INTEGER NOT NULL);
     """,
+    # a beta by invitation (D211): what the operator sets while the site runs, and the invitations,
+    # which outlive a key. by_operator = 0: an account that had a key. mailed_ms: the mail went out
+    """
+    CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE invitations (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        invited_ms INTEGER NOT NULL,
+        mailed_ms INTEGER,
+        by_operator INTEGER NOT NULL
+    );
+    INSERT INTO invitations SELECT user_id, added_ms, NULL, 0 FROM api_keys;
+    """,
 ]
+
+# Run at every start: what 0.4.27 and older wrote, should the site have gone back to one of them for
+# a while. They know invitations only as `waitlist.invited_ms`, and not that the beta is by
+# invitation.
+CATCH_UP = """
+    INSERT OR REPLACE INTO invitations
+        SELECT user_id, invited_ms, invited_ms, 1 FROM waitlist WHERE invited_ms IS NOT NULL
+        AND user_id NOT IN (SELECT user_id FROM invitations WHERE by_operator = 1);
+    INSERT OR IGNORE INTO invitations
+        SELECT user_id, added_ms, NULL, 0 FROM api_keys
+        WHERE EXISTS (SELECT 1 FROM settings WHERE name = 'invite_only' AND value = 'on');
+"""
 
 
 def digest(token: str) -> str:
@@ -151,6 +175,7 @@ class Store:
             for number, step in enumerate(STEPS[version:], start=version + 1):
                 _script(db, step)
                 db.execute(f"PRAGMA user_version = {number}")
+            _script(db, CATCH_UP)
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

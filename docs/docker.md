@@ -145,17 +145,31 @@ The check also needs the host's `fs.protected_hardlinks = 1` and `fs.protected_s
 distributions (`sysctl fs.protected_hardlinks fs.protected_symlinks` on the host).
 
 **Accounts** (D112). `users.sh` runs `blackbox users` in the website's container: the accounts and their state (key,
-waiting list, blocked, asking for deletion), the feedback of the traders, an invitation for the first of the waiting
-list, a block, a deletion. It never shows a key or a
-trader's trades:
+invited, asking for a place, blocked, asking for deletion), the feedback of the traders, invitations, a block, a
+deletion. It never shows a key or a trader's trades:
 
 ```bash
 /opt/blackbox/src/docker/users.sh list
 /opt/blackbox/src/docker/users.sh feedback                         # the latest 20 messages; feedback 50 for more
+/opt/blackbox/src/docker/users.sh invite-only on                   # only invited accounts connect a key; off; alone: the state
+/opt/blackbox/src/docker/users.sh invite 7                         # keep a place for account 7 and tell it by mail
+/opt/blackbox/src/docker/users.sh uninvite 7                       # withdraw it, as long as no key is connected
 /opt/blackbox/src/docker/users.sh admit 2                          # invite the first two of the waiting list
 /opt/blackbox/src/docker/users.sh block 7                          # no sign-in, key dropped, data stays; unblock 7
 /opt/blackbox/src/docker/users.sh delete 7 trader@example.com      # the account, its key and its folders
 ```
+
+**A beta by invitation** (D211). `invite-only on` lets only invited accounts connect a key; anybody else reads "The beta
+is by invitation." and the key is not sent on. It is off by default, kept in the website's database, and works at once:
+no restart and no root. Who is connected when it is turned on stays connected and counts as invited.
+
+- An invitation belongs to the account. It stays when the trader disconnects or changes the key, and its place is kept until
+  `uninvite` or `block`.
+- `invite` needs no request from the trader. It refuses an unknown or blocked account, one that has not confirmed its
+  address, and any account when every place is taken or promised. Repeated, it sends no second mail. When the mail could not
+  be sent, the invitation stands, the command says so, and the same command sends the mail again.
+- `uninvite` sends no mail and takes the account off the waiting list too; the trader may ask again.
+- `list` ends with the places that are taken and promised, and whether the setting is on.
 
 `delete` needs the account's own address, so a wrong number deletes nothing. The website only drops the key; the
 trader's folders are erased by the supervisor's control socket, which only `docker compose exec` reaches. A trader

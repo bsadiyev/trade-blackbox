@@ -44,7 +44,6 @@ def test_every_page_carries_the_icon_as_favicon():
     """Every page is found by looking, not by a list: a new one cannot be missed (D212)."""
     link = _load("icon").favicon_link()
     root = PACKAGING.parents[1]
-    without = {"docs/index.html"}  # the first page of GitHub Pages has no icon
     seen = set()
     for folder in (WEB, root / "docs", root / "examples"):
         for path in folder.rglob("*.html"):
@@ -52,13 +51,13 @@ def test_every_page_carries_the_icon_as_favicon():
             page = path.relative_to(root).as_posix()
             icons = re.findall(r"<link\b[^>]*\brel=[\"']?[^\"'>]*icon[^>]*>", text)
             part = not text.lstrip().lower().startswith("<!doctype")  # of a page
-            if part or page in without:
+            if part:
                 assert not icons, f"{page}: has an icon now, compare it too"
                 continue
             assert icons == [link], f"{page}: run python packaging/icon.py and update the link"
             seen.add(page)
     web = "python/src/blackbox/web"
-    assert {f"{web}/app.html", f"{web}/site/start.html", "docs/demo/index.html"} <= seen
+    assert {f"{web}/app.html", f"{web}/site/start.html", "docs/index.html"} <= seen
     assert any(page.startswith("examples/sample/report_") for page in seen)
 
 

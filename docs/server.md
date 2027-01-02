@@ -221,7 +221,7 @@ A live key also needs the second step at sign-in on the trader's account. Emptyi
 of both kinds at once; keys already stored go on recording until the traders disconnect them.
 
 **Accounts** (D112). `blackbox users` runs as the website's user with its settings: the accounts and their state, the
-feedback of the traders, an invitation for the first of the waiting list, a block, a deletion. It never shows a key or a trader's trades. `delete`
+feedback of the traders, invitations, a block, a deletion. It never shows a key or a trader's trades. `delete`
 needs the account's own address, so a wrong number deletes nothing; it drops the key and the account, and the
 trader's folders are then removed by hand:
 
@@ -231,9 +231,12 @@ sudo systemd-run --wait --pipe --quiet -p User=blackbox -p Group=blackbox \
   -p Environment=BLACKBOX_SITE_HOME=/var/lib/blackbox/site -p Environment=FP_DATA_DIR=/var/lib/blackbox \
   -p Environment=BLACKBOX_SUPERVISOR=/run/blackbox-keys/supervisor.sock \
   /opt/blackbox/venv/bin/blackbox users list
-# in place of `list`: feedback | admit 2 | block 7 | unblock 7 | delete 7 trader@example.com
+# in place of `list`: feedback | invite-only on | invite 7 | uninvite 7 | admit 2 | block 7 | unblock 7 | delete 7 trader@example.com
 sudo rm -rf /var/lib/blackbox/traders/7 /var/lib/blackbox/inputs/7   # after a delete
 ```
+
+With `invite-only on` only invited accounts connect a key (D211); it is off by default and needs no restart.
+[docker.md](docker.md), "A beta by invitation", says what each of these commands does.
 
 A trader joins the waiting list when every place is taken, and an invited trader keeps the place. With
 `BLACKBOX_OWNER_EMAIL` in `site.env` the operator is told by mail of each new account, each trader joining

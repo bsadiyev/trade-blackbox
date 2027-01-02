@@ -396,12 +396,19 @@ def casing_script() -> str:
     return f'<script src="{asset_base()}casing.js" defer></script>'
 
 
+@cache
+def icon_link() -> str:
+    """The icon line of the site's pages (D212), for a page that is written here."""
+    return re.search(r'<link rel="icon"[^>]*>', page_text("signin"))[0]
+
+
 # in place of a report that is not made now
 SAID = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Blackbox</title>
+{icon}
 <p>{message}</p>
 <p><a href="/demo/#reports">Back to the demo</a></p>
 """
@@ -722,7 +729,7 @@ class Site:
                 request.path_params["name"], demos.clock(), lambda: demos.count_report(ip)
             )
         except DemoError as exc:  # opened as a page: words and a way back, not JSON
-            page = SAID.format(message=escape(exc.message))
+            page = SAID.format(icon=icon_link(), message=escape(exc.message))
             response = self._secure(Response(page, exc.status, media_type="text/html"))
             response.headers["Content-Security-Policy"] = csp()
             if exc.retry_after:

@@ -3,7 +3,9 @@
 # group docker, without sudo:
 #   /opt/blackbox/src/docker/users.sh list
 #   /opt/blackbox/src/docker/users.sh feedback         (the latest messages of the traders)
-#   /opt/blackbox/src/docker/users.sh admit 2
+#   /opt/blackbox/src/docker/users.sh invite-only on   (off; alone: the state)
+#   /opt/blackbox/src/docker/users.sh invite 7         (uninvite 7)
+#   /opt/blackbox/src/docker/users.sh admit 2          (the first two of the waiting list)
 #   /opt/blackbox/src/docker/users.sh block 7          (unblock 7)
 #   /opt/blackbox/src/docker/users.sh delete 7 trader@example.com
 # delete removes the account and its key, then asks the supervisor's control socket to erase the trader's folders:
@@ -11,7 +13,7 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-[[ $# -ge 1 ]] || { echo "usage: users.sh list | feedback [N] | admit [N] | block ID | unblock ID | delete ID EMAIL" >&2; exit 2; }
+[[ $# -ge 1 ]] || { echo "usage: users.sh list | feedback [N] | invite-only [on|off] | invite ID | uninvite ID | admit [N] | block ID | unblock ID | delete ID EMAIL" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "this user cannot run Docker: add it to the group docker, or use sudo" >&2; exit 1; }
 compose() { (cd "$SRC/docker" && docker compose "$@"); }
 

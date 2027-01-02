@@ -163,25 +163,29 @@ class MailQueue:
             self._queue = queue.Queue(maxsize=1000)
             threading.Thread(target=self._run, name="mail", daemon=True).start()
 
-    def send(self, to: str, subject: str, body: str) -> None:
+    def send(self, to: str, subject: str, body: str) -> bool:
+        """False when the message is known not to go out; without the thread that is certain."""
         if self._queue is None:
-            self._deliver(to, subject, body)
-            return
+            return self._deliver(to, subject, body)
         try:
             self._queue.put_nowait((to, subject, body))
         except queue.Full:
             self.status("mail: queue full, a message was dropped")
+            return False
+        return True
 
     def _run(self) -> None:
         assert self._queue is not None
         while True:
             self._deliver(*self._queue.get())
 
-    def _deliver(self, to: str, subject: str, body: str) -> None:
+    def _deliver(self, to: str, subject: str, body: str) -> bool:
         try:
             self.mailer.send(to, subject, body)
         except Exception as exc:  # never the message: it holds a link
             self.status(f"mail: not sent ({type(exc).__name__})")
+            return False
+        return True
 
 
 class Accounts:

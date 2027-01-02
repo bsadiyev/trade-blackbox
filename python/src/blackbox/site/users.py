@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .accounts import Accounts
+from .invitations import invite_only, is_invited, promised, queue
 from .supervisor import SupervisorClient, SupervisorDown
 
 
@@ -70,7 +71,7 @@ class Users:
                 "UPDATE users SET blocked_ms = COALESCE(blocked_ms, ?) WHERE id = ?",
                 (self.accounts.now(), user_id),
             )
-            for table in ("sessions", "tickets", "waitlist", "links"):
+            for table in ("sessions", "tickets", "waitlist", "invitations", "links"):
                 db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         if self.supervisor is not None and asks:
             try:
@@ -92,27 +93,21 @@ class Users:
     def rows(self) -> list[dict[str, Any]]:
         users = self.store.all(
             "SELECT u.id, u.email, u.created_ms, u.confirmed_ms, u.blocked_ms, u.deletion_ms, "
-            "u.totp_secret IS NOT NULL AS second, k.env, k.added_ms, w.joined_ms, w.invited_ms, "
+            "u.totp_secret IS NOT NULL AS second, k.env, "
             "(SELECT MAX(seen_ms) FROM sessions s WHERE s.user_id = u.id) AS seen_ms "
-            "FROM users u LEFT JOIN api_keys k ON k.user_id = u.id "
-            "LEFT JOIN waitlist w ON w.user_id = u.id ORDER BY u.id"
+            "FROM users u LEFT JOIN api_keys k ON k.user_id = u.id ORDER BY u.id"
         )
-        queue = [
-            r["user_id"]
-            for r in self.store.all(
-                "SELECT user_id FROM waitlist WHERE invited_ms IS NULL ORDER BY joined_ms, user_id"
-            )
-        ]
+        invited, asked = set(promised(self.store)), queue(self.store)
         out = []
         for u in users:
             if u["blocked_ms"]:
                 state = "blocked"
             elif u["env"]:
                 state = f"key {u['env']}"
-            elif u["invited_ms"]:
+            elif u["id"] in invited:
                 state = "invited"
-            elif u["joined_ms"]:
-                state = f"waiting #{queue.index(u['id']) + 1}"
+            elif u["id"] in asked:
+                state = f"asked for a place, #{asked.index(u['id']) + 1}"
             elif u["confirmed_ms"]:
                 state = "no key"
             else:
@@ -134,7 +129,6 @@ class Users:
     def summary(self) -> str:
         rows = self.rows()
         keys = sum(1 for r in rows if r["state"].startswith("key"))
-        waiting = sum(1 for r in rows if r["state"].startswith("waiting"))
         places = ""
         if self.supervisor is not None and self.keys_on:
             try:
@@ -143,7 +137,15 @@ class Users:
                     places = f" of {ping['max']} places, {ping.get('recording', 0)} recording"
             except SupervisorDown:
                 places = " (the supervisor does not answer)"
-        return f"{len(rows)} accounts, {keys} keys{places}, {waiting} waiting"
+        return (
+            f"{len(rows)} accounts, {keys} keys{places}, {len(promised(self.store))} promised, "
+            f"{len(queue(self.store))} asked for a place"
+        )
+
+    def mode(self) -> str:
+        if invite_only(self.store):
+            return "invite-only is on: only an invited account can connect a key"
+        return "invite-only is off: a free place goes to the waiting list, then to whoever connects"
 
     def table(self) -> str:
         rows = self.rows()
@@ -164,7 +166,7 @@ class Users:
             "  ".join(c.ljust(w) for c, w in zip(line, widths, strict=True)).rstrip()
             for line in [head, *body]
         ]
-        return "\n".join([*lines, "", self.summary()])
+        return "\n".join([*lines, "", self.summary(), self.mode()])
 
     def feedback(self, count: int) -> str:
         """The latest `count` messages of the traders, the newest last."""
@@ -197,34 +199,147 @@ class Users:
             return f"account {user_id} is not blocked"
         with self.store.tx() as db:
             db.execute("UPDATE users SET blocked_ms = NULL WHERE id = ?", (user_id,))
+        if invite_only(self.store):
+            return f"account {user_id} unblocked; to connect a key it needs: invite {user_id}"
         return f"account {user_id} unblocked; the trader connects the key again"
+
+    def set_invite_only(self, value: str | None) -> str:
+        """Turn the beta by invitation "on" or "off" (D211); None only tells. The website reads it
+        at every key, so nothing starts again. Who is connected stays, and counts as invited."""
+        if value is not None:
+            with self.store.tx() as db:
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('invite_only', ?)", (value,))
+                if value == "on":
+                    db.execute(
+                        "INSERT OR IGNORE INTO invitations "
+                        "SELECT user_id, added_ms, NULL, 0 FROM api_keys"
+                    )
+        return f"{self.mode()}\n{self.summary()}{self._too_many()}"
+
+    def _places(self) -> tuple[int, int] | None:
+        """(keys, places) as the supervisor counts them; None when it tells no limit."""
+        if self.supervisor is None:
+            return None
+        ping = self.supervisor.ask({"op": "ping"})
+        return (ping.get("keys", 0), ping["max"]) if "max" in ping else None
+
+    def _taken(self, places: tuple[int, int]) -> int:
+        """Keys by the supervisor's count or by `app.db`, whichever has more: a key may have been
+        connected since the supervisor was asked."""
+        return max(places[0], self.store.one("SELECT COUNT(*) AS n FROM api_keys")["n"])
+
+    def _too_many(self) -> str:
+        """A line for the operator when more places are promised than there are."""
+        try:
+            places = self._places() if self.keys_on else None
+        except SupervisorDown:
+            return ""
+        if places is None or self._taken(places) + len(promised(self.store)) <= places[1]:
+            return ""
+        return "\nmore places are promised than are free: some invited traders will have to wait"
+
+    def _promise(self, db: Any, user_id: int) -> None:
+        """The invitation, and the same in the form that 0.4.27 and older read."""
+        now = self.accounts.now()
+        db.execute(
+            "INSERT OR REPLACE INTO invitations VALUES (?, ?, "
+            "(SELECT mailed_ms FROM invitations WHERE user_id = ?), 1)",
+            (user_id, now, user_id),
+        )
+        if db.execute("SELECT 1 FROM api_keys WHERE user_id = ?", (user_id,)).fetchone() is None:
+            db.execute(
+                "INSERT OR IGNORE INTO waitlist (user_id, joined_ms) VALUES (?, ?)", (user_id, now)
+            )
+            db.execute("UPDATE waitlist SET invited_ms = ? WHERE user_id = ?", (now, user_id))
+
+    def _tell_invited(self, user_id: int, email: str) -> bool:
+        """The mail of an invitation. One that did not go out is not noted as sent, so that
+        `invite` sends it again."""
+        sent = self.accounts.mail.send(
+            email,
+            "A place is ready for you on Trade Blackbox",
+            "A place for recording with your own key is ready. Sign in and connect your key "
+            f"in Settings: {self.accounts.site_url}/app#connection\n\n"
+            "The place is kept for you; if you no longer want it, just ignore this message.",
+        )
+        if sent:
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE invitations SET mailed_ms = ? WHERE user_id = ?",
+                    (self.accounts.now(), user_id),
+                )
+        return sent
+
+    def invite(self, user_id: int) -> str:
+        """Keep a place for this account, whether or not it asked for one, and tell it by mail."""
+        self._user(user_id)
+        if not self.keys_on:
+            raise UsersError("this server takes no keys (BLACKBOX_KEYS is empty): nobody invited")
+        down, places = False, None
+        try:
+            places = self._places()
+        except SupervisorDown:
+            down = True
+        with self.store.tx() as db:
+            u = self._user(user_id)
+            if u["blocked_ms"]:
+                raise UsersError(f"account {user_id} is blocked: unblock it first")
+            if not u["confirmed_ms"]:
+                raise UsersError(f"account {user_id} has not confirmed its address yet")
+            before = self.store.one("SELECT * FROM invitations WHERE user_id = ?", user_id)
+            keyed = self.store.one("SELECT 1 FROM api_keys WHERE user_id = ?", user_id) is not None
+            if not keyed and not is_invited(self.store, user_id):
+                if down:
+                    raise UsersError("the supervisor does not answer: nothing was changed")
+                kept = len(promised(self.store))
+                if places is not None and self._taken(places) + kept >= places[1]:
+                    raise UsersError(
+                        f"every place is taken or promised ({places[1]} places, "
+                        f"{self._taken(places)} keys, {kept} promised): nothing was changed"
+                    )
+            if before is None or not before["by_operator"]:
+                self._promise(db, user_id)
+        if keyed:
+            return f"account {user_id} has a key connected and keeps its place; no mail was sent"
+        if before is not None and before["mailed_ms"]:
+            return f"account {user_id} is invited already; no second mail was sent"
+        if not self._tell_invited(user_id, u["email"]):
+            return (
+                f"account {user_id} is invited, but the mail could not be sent: run the command "
+                f"again, or write to {u['email']} yourself"
+            )
+        return f"account {user_id} is invited; the mail went to {u['email']}"
+
+    def uninvite(self, user_id: int) -> str:
+        """Withdraw an invitation; the account leaves the waiting list too, and may ask again."""
+        self._user(user_id)
+        with self.store.tx() as db:
+            if self.store.one("SELECT 1 FROM api_keys WHERE user_id = ?", user_id) is not None:
+                raise UsersError(
+                    f"account {user_id} has a key connected: nothing was changed. "
+                    f"`block {user_id}` stops the recording and drops the key"
+                )
+            if self.store.one("SELECT 1 FROM invitations WHERE user_id = ?", user_id) is None:
+                raise UsersError(f"account {user_id} is not invited")
+            for table in ("invitations", "waitlist"):
+                db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        return f"the invitation of account {user_id} is withdrawn; no mail was sent"
 
     def admit(self, count: int) -> str:
         """Invite the first `count` traders of the waiting list by mail."""
         if count < 1:
             raise UsersError("admit at least one")
-        rows = self.store.all(
-            "SELECT w.user_id, u.email FROM waitlist w JOIN users u ON u.id = w.user_id "
-            "WHERE w.invited_ms IS NULL ORDER BY w.joined_ms, w.user_id LIMIT ?",
-            count,
-        )
-        if not rows:
-            return "nobody is waiting"
-        now = self.accounts.now()
         with self.store.tx() as db:
-            for r in rows:
-                db.execute(
-                    "UPDATE waitlist SET invited_ms = ? WHERE user_id = ?", (now, r["user_id"])
-                )
-        for r in rows:
-            self.accounts.mail.send(
-                r["email"],
-                "A place is ready for you on Trade Blackbox",
-                "A place for recording with your own key is ready. Sign in and connect your key "
-                f"in Settings: {self.accounts.site_url}/app#connection\n\n"
-                "The place is kept for you; if you no longer want it, just ignore this message.",
-            )
-        return f"invited {len(rows)}: " + ", ".join(str(r["user_id"]) for r in rows)
+            ids = queue(self.store)[:count]
+            for user_id in ids:
+                self._promise(db, user_id)
+        if not ids:
+            return "nobody is waiting"
+        failed = [i for i in ids if not self._tell_invited(i, self._user(i)["email"])]
+        said = f"invited {len(ids)}: " + ", ".join(map(str, ids))
+        for user_id in failed:
+            said += f"\nthe mail to account {user_id} could not be sent: run `invite {user_id}`"
+        return said + self._too_many()
 
     def remove(self, user_id: int, email: str) -> str:
         """The account and everything of it in `app.db`, after the key is dropped. `email` must be

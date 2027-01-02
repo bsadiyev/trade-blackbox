@@ -326,8 +326,10 @@ def test_a_key_nobody_knows_of_is_taken_back(env):
     ida, real = uid(env, "a@example.com"), env["direct"].ask
 
     def ask(request):  # the supervisor takes the key and is gone before its answer
-        if request["op"] == "put":
-            real(request)
+        if request["op"] in ("put", "ping"):
+            answer = real(request)
+            if request["op"] == "ping":
+                return answer
         raise SupervisorDown
 
     env["direct"].ask = ask
@@ -445,8 +447,7 @@ def test_the_last_places_are_kept_for_the_invited(env):
         return {**answer, "max": 1} if request.get("op") == "ping" else answer
 
     env["supervisor"].handle = handle
-    with env["accounts"].store.tx() as db:
-        db.execute("INSERT INTO waitlist VALUES (?, 1, 2)", (uid(env, "a@example.com"),))
+    users(env).invite(uid(env, "a@example.com"))
     r = connect(b)
     assert r.status_code == 409 and "waiting list" in r.json()["error"]
     assert connect(a).status_code == 200
