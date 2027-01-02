@@ -8,14 +8,16 @@ import json
 import pytest
 from test_after_session import DAY
 from test_live_alerts import arrived
-from test_midnight import NIGHT
+from test_midnight import DAY2, NIGHT, write
 from test_rebuild import T0, fill, heartbeat, stop_order
 from test_session import position, view_of
-from test_sessions import CARRIED, M, screen
+from test_sessions import CARRIED, M, beats, screen, timeline, trades
 
 from blackbox.accounts import AccountNo
 from blackbox.alerts import parse, replay, write_alerts
+from blackbox.alerts.live import LiveAlerts
 from blackbox.dashboard import LiveView
+from blackbox.logfiles import log_file
 from blackbox.resting import Resting
 from blackbox.session import _with_orders, account_tiles, position_rows, signal
 from blackbox.view import day_view
@@ -408,3 +410,55 @@ def test_of_two_accounts_the_one_whose_stop_was_removed_is_named(tmp_path):
     view, codes = recorded(tmp_path / "b", [entry(), *removed(account="acc_2")], 200 * S)
     assert large(view) == ("violation", "No stop. Set it now.") and codes == ["stop_late"]
     assert "Account 1" in view["session"]["signal"]["sub"][0]
+
+
+# ----------------------------------------------- before a new session, a broken trade elsewhere
+
+
+def resting_and_open(folder, minute: float, *, add: bool, close: float | None = None, **rules):
+    """Real alerts: account 1 may start a new session from minute 320 on, account 2 holds a trade
+    opened at 322 with a full stop, and added to it at 323 with `add`."""
+    size = 2.0 if add else 1.0
+    other = [
+        fill(1, NIGHT + 322 * M, "b1", "buy", 1.0, 100.0, "long", 1.0),
+        stop_order(2, NIGHT + 322 * M, "bs", "sell", size, 95.0),
+    ]
+    if add:
+        other.append(fill(3, NIGHT + 323 * M, "b2", "buy", 1.0, 100.0, "long", 2.0))
+    if close is not None:
+        other.append(fill(4, NIGHT + close * M, "b3", "sell", size, 101.0, "flat", 0.0, pnl=size))
+    now = T0 + NIGHT + minute * M
+    rows = timeline(trades(*CARRIED), [of("acc_2", r) for r in other], beats(minute))
+    folder.mkdir(exist_ok=True)
+    write(folder, *(r for r in rows if when(r) <= now))
+    settings = parse({"rules": {"no_stop": {"enabled": False}} | rules})
+    live = LiveAlerts(settings, folder, status=print, clock=lambda: now)
+    live.catch_up(log_file(folder, DAY2), DAY2.isoformat())
+    live.close()
+    return LiveView(folder, clock=lambda: now).current()
+
+
+def test_ready_for_a_new_session_does_not_hide_a_trade_that_broke_a_rule(tmp_path):
+    def states(view):
+        return {t["no"]: (t["level"], t["state"]) for t in view["session"]["accounts"]}
+
+    view = resting_and_open(tmp_path / "broken", 325, add=True)
+    assert large(view) == ("pause", "This trade broke your rules.")
+    sub = view["session"]["signal"]["sub"]
+    assert sub[-2] == "This stays until the trade is closed."
+    assert sub[-1].startswith("A new session can start. Your next entry starts it")
+    assert states(view) == {1: ("flat", "Flat"), 2: ("pause", "Rule break")}
+    # closed, or no rule broken: the new session is what the screen has to say
+    for name, kw in (("closed", {"add": True, "close": 324}), ("clean", {"add": False})):
+        view = resting_and_open(tmp_path / name, 325, **kw)
+        assert large(view) == ("ok", "Ready for a new session")
+        assert "Rule break" not in {state for _, state in states(view).values()}
+
+
+def test_before_a_new_session_a_broken_trade_and_an_unguarded_position_are_both_said(tmp_path):
+    view = resting_and_open(tmp_path / "a", 325, add=True)
+    bare = position(1, symbol="Y", trade_no=9, has_stop=False, uncovered_now_sec=90.0)
+    v = view | {"positions": [*view["positions"], bare], "rules": view["rules"] | WITHIN}
+    sig = signal(v, [], set(), view["now_ms"])
+    assert sig["phrase"] == "This trade broke your rules."
+    assert "Also: no stop on 1 position." in sig["sub"]

@@ -18,6 +18,9 @@ Every entry carries the date the change was made.
 - "Day ended" and "Ready for a new session" are no longer green over a position that has no stop and no alert to come, one
   with a stop on a part of it, or one that is not followed: "Day ended · no stop on 1 position", in amber.
 - A position with a full stop looks as before. No rule, count or alert changes.
+- With several accounts: "Ready for a new session" no longer takes the place of "This trade broke your rules." while such a
+  trade is open on another account. The block of that account says "Rule break", and the new session is the last line
+  (D210).
 
 ### 2026-12-30 — The website has a new address
 - The website is at [tradeblackbox.app](https://tradeblackbox.app/). The links in the README, the guide and the roadmap lead
