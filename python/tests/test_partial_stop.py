@@ -3,6 +3,8 @@ is never calmer than the record."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from test_after_session import DAY
 from test_live_alerts import arrived
@@ -12,7 +14,7 @@ from test_session import position, view_of
 from test_sessions import CARRIED, M, screen
 
 from blackbox.accounts import AccountNo
-from blackbox.alerts import parse, replay
+from blackbox.alerts import parse, replay, write_alerts
 from blackbox.dashboard import LiveView
 from blackbox.resting import Resting
 from blackbox.session import _with_orders, account_tiles, position_rows, signal
@@ -303,3 +305,106 @@ def test_ready_for_a_new_session_is_not_said_over_an_unguarded_position(tmp_path
     assert now(unfollowed=[{"account": 2, "symbol": "X"}]) == (
         "pause", "A position from an earlier day is not followed.",
     )  # fmt: skip
+
+
+# ------------------------------------------------------------------- the stop removed, real alerts
+
+
+def recorded(folder, records, at: float, within: int | None = 60, no_stop: int | None = None):
+    """The live screen `at` ms after the entry, with the alerts the rules really gave."""
+    rules = {"no_stop": {"alert_sec": no_stop} if no_stop else {"enabled": False}}
+    if within:
+        rules["within"] = {"template": "stop_within", "seconds": within}
+    beats = [heartbeat(t) for t in range(0, int(at) + 1, 5 * S)]
+    rows = [arrived(r, 0) for r in [*records, *beats] if when(r) <= T0 + at]
+    rows.sort(key=lambda r: r["recv_ms"])
+    rows.insert(0, {"src": "meta", "recv_ms": T0, "frame": {"type": "start"}})
+    folder.mkdir(exist_ok=True)
+    text = "".join(json.dumps(r) + "\n" for r in rows)
+    (folder / f"events_{DAY}.jsonl").write_text(text, encoding="utf-8")
+    settings = parse({"rules": rules})
+    alerts = replay(rows, settings)
+    write_alerts(folder / f"alerts_{DAY}.jsonl", settings, alerts)
+    view = LiveView(folder, clock=lambda: T0 + at).current()
+    return view, [a.code for a in alerts]
+
+
+def when(rec: dict) -> float:
+    return rec["frame"]["time"]
+
+
+def removed(at: float = 100 * S, account: str = "acc_1") -> list[dict]:
+    """A long with a full stop that is canceled."""
+    cancel = stop(95.0, 2.0, at=at, account=account, event="canceled", status="canceled")
+    return [entry(account=account), stop(95.0, 2.0, account=account), cancel]
+
+
+NO_STOP = ("pause", "No stop on 1 position.")
+
+
+def test_a_removed_stop_is_said_when_only_the_time_after_the_entry_has_a_rule(tmp_path):
+    view, codes = recorded(tmp_path / "a", removed(), 155 * S)
+    assert large(view) == ("ok", "In order") and codes == []
+    view, codes = recorded(tmp_path / "b", removed(), 160 * S)
+    assert large(view) == NO_STOP and codes == []  # no alert, so no sound and no message
+    assert view["session"]["signal"]["sub"] == [
+        "X long · Account 1",
+        "The risk is not bounded. Not a rule break.",
+    ]
+    assert "timer_sec" not in view["session"]["signal"]
+    assert view["session"]["today"]["breaks"] == [] and view["session"]["alerts"] == []
+    [tile] = view["session"]["accounts"]
+    assert (tile["level"], tile["state"], tile["lines"][1]) == ("pause", "No stop", "")
+
+
+def test_a_stop_put_back_or_replaced_starts_the_time_again(tmp_path):
+    back = stop_order(5, 130 * S, "s2", "sell", 2.0, 96.0)
+    view, _ = recorded(tmp_path / "back", [*removed(), back], 400 * S)
+    assert large(view) == ("ok", "In order") and risk_of_day(view) == "$8.00"
+    # moved by cancel and replace, and the new one removed later: the time counts from there
+    moved = stop_order(5, 101 * S, "s2", "sell", 2.0, 96.0)
+    gone = stop_order(6, 300 * S, "s2", "sell", 2.0, 96.0, event="canceled", status="canceled")
+    view, _ = recorded(tmp_path / "moved", [*removed(), moved, gone], 355 * S)
+    assert large(view) == ("ok", "In order")
+    view, _ = recorded(tmp_path / "gone", [*removed(), moved, gone], 360 * S)
+    assert large(view) == NO_STOP
+
+
+@pytest.mark.parametrize("within", [None, 60])
+def test_with_the_rule_for_a_missing_stop_its_alert_speaks(tmp_path, within):
+    view, codes = recorded(tmp_path / "early", removed(), 175 * S, within, no_stop=90)
+    assert large(view) == ("ok", "In order") and codes == []
+    view, codes = recorded(tmp_path / "late", removed(), 195 * S, within, no_stop=90)
+    assert large(view) == ("violation", "No stop. Set it now.") and codes == ["no_stop"]
+
+
+def test_with_both_rules_off_a_removed_stop_gives_no_signal(tmp_path):
+    view, codes = recorded(tmp_path, removed(), 400 * S, within=None)
+    assert large(view)[0] in ("ok", "rec") and codes == []
+    assert "no stop" in view["session"]["positions"][0]["line"]
+    assert view["session"]["accounts"][0]["lines"][1] == "no stop"
+
+
+def test_a_position_that_never_had_a_stop_keeps_its_alert(tmp_path):
+    for at in (55, 60, 65, 300):
+        view, codes = recorded(tmp_path / str(at), [entry()], at * S)
+        assert codes == ["stop_late"] * (at >= 60)
+        red = ("violation", "No stop. Set it now.")
+        assert large(view) == (red if at >= 60 else ("ok", "In order"))
+    # the moment before the alert is read has no signal of its own
+    bare = position(1, has_stop=False, uncovered_now_sec=62.0)
+    rules = {"stop_within_sec": 60, "no_stop_alert_sec": None}
+    assert signal(view_of([bare]) | {"rules": rules}, [], set(), T0)["level"] == "ok"
+
+
+def test_of_two_accounts_the_one_whose_stop_was_removed_is_named(tmp_path):
+    full = [entry(account="acc_1"), stop(95.0, 2.0, account="acc_1")]
+    view, codes = recorded(tmp_path / "a", [*full, *removed(account="acc_2")], 200 * S)
+    assert large(view) == NO_STOP and codes == []
+    assert view["session"]["signal"]["sub"][0] == "X long · Account 2"
+    states = {t["no"]: (t["level"], t["state"]) for t in view["session"]["accounts"]}
+    assert states == {1: ("ok", "Trading"), 2: ("pause", "No stop")}
+    # the other one never had a stop: its alert is the signal, and the only one
+    view, codes = recorded(tmp_path / "b", [entry(), *removed(account="acc_2")], 200 * S)
+    assert large(view) == ("violation", "No stop. Set it now.") and codes == ["stop_late"]
+    assert "Account 1" in view["session"]["signal"]["sub"][0]

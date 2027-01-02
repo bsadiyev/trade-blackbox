@@ -330,6 +330,7 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         if mark is not None and t.entry_known
         else None,
         "has_stop": bool(stops),
+        "had_stop": t.first_stop is not None,
         "stop_price": stop_price,
         "risk_usd": risk,
         "stop_net_usd": _net_at_stop(t, covered, risk, stop_price),

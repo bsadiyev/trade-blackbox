@@ -23,8 +23,9 @@ The large signal shows the most pressing state across all accounts, in this orde
    session can start, then "Ready for a new session." It does not hold the day, as a limit does;
 7. an open trade that broke a rule (D94), until it is closed: "In order" would deny it;
 8. an open position no alert will speak of: one that is not followed (D177), one held over midnight
-   without a stop, and one whose stop has covered only a part of it for longer than the time of the
-   trader's rule for a missing stop (D209). After the close and before a new session too;
+   without a stop, one whose stop was removed while only the rule for the time after the entry is
+   on, and one whose stop covers only a part of it, both for longer than the time of the trader's
+   rule (D209). After the close and before a new session too;
 9. calm: "In order", or "Day ended" from the trader's close on; "Recording your day" while no
    rule could be broken (D161): then nothing is in order or out of it; "Your day so far" while
    today is not recorded (D170): nobody checks the rules then.
@@ -82,6 +83,7 @@ from .watch import UNSET, ever, inside
 Orders = Collection[tuple[AccountNo, Resting]]  # an order that waits, with its account
 
 HOLD_MS = 60_000  # an alert with no lasting condition holds the large signal this long
+ALERT_LAG_SEC = 5  # an alert that is due is in the feed by then
 PRESS_EARLY_MS = 2_000  # a "back" press this close before the countdown's end still counts
 STOP_CODES = ("no_stop", "stop_late")
 CLOSE_CODES = ("entry_after_close", "add_after_close")  # reported after the trader's close
@@ -1398,7 +1400,7 @@ def signal(
             "day_closed": True,
             "label": "Process mode · day ended",
             "phrase": phrase,
-            "partly": _partly_on(worries),
+            **_blocks_of(worries),
             "at_ms": None if positions or breaks or worries else closed_ms,
             "sub": lines,
             "facts": facts,
@@ -1453,9 +1455,10 @@ def _stops_said(positions: list[dict]) -> str:
 def _unguarded(view: dict, resting: bool) -> list[dict[str, Any]]:
     """What is open and no alert will speak of, the most pressing first: a position that is not
     followed (D177), one without a stop, one with a stop on a part of it (D209). None of them is a
-    rule break. `resting`: the day is closed or the session is over, and the screen would say that
-    nothing more is to be done: then any position counts that was without a stop for longer than the
-    trader's rule allows, not only one held over midnight."""
+    rule break. A position without a stop counts when it was held over midnight, or when only the
+    rule for the time after the entry is on and its time has passed. `resting`: the day is closed
+    or the session is over, and the screen would say that nothing more is to be done: then any
+    position counts that was without a stop for longer than the trader's rule allows."""
     positions, rules, out = view["positions"], view.get("rules") or {}, []
     if lost := view.get("unfollowed"):
         one = len(lost) == 1
@@ -1481,9 +1484,16 @@ def _unguarded(view: dict, resting: bool) -> list[dict[str, Any]]:
     def late(p: dict) -> bool:
         return (p.get("uncovered_now_sec") or 0.0) >= within
 
-    bare = [
-        p for p in positions if not p["has_stop"] and (p.get("unwatched") or (resting and late(p)))
-    ]
+    reported = bool(rules.get("no_stop_alert_sec"))  # a stop that goes missing has its alert
+
+    def silent(p: dict) -> bool:
+        """Late, and no alert will say so. `stop_within` reports a position that never had a stop:
+        its alert has a moment to arrive, so that this signal does not come just before it."""
+        if resting or p.get("had_stop"):
+            return late(p) and (resting or not reported)
+        return not reported and (p.get("uncovered_now_sec") or 0.0) >= within + ALERT_LAG_SEC
+
+    bare = [p for p in positions if not p["has_stop"] and (p.get("unwatched") or silent(p))]
     if bare:
         p, n = bare[0], len(_group_copies(bare))
         one, held = n == 1, all(p.get("unwatched") for p in bare)
@@ -1499,9 +1509,14 @@ def _unguarded(view: dict, resting: bool) -> list[dict[str, Any]]:
                 "short": f"no stop on {n} position{'s' * (not one)}",
                 "sub": [
                     " · ".join([f"{p['symbol']} {p['side']}"] * one + [where]),
-                    f"{'It was' if one else 'They were'} opened on an earlier day and no rule "
-                    f"watches {'it' if one else 'them'}: no alert will come.",
-                ][: 2 if held else 1],
+                    *[
+                        f"{'It was' if one else 'They were'} opened on an earlier day and no rule "
+                        f"watches {'it' if one else 'them'}: no alert will come."
+                    ]
+                    * held,
+                    *["The risk is not bounded. Not a rule break."] * (not held and not reported),
+                ],
+                "bare": sorted({p["account"] for p in bare}),
             }
         )
     if partly := [p for p in positions if _partly(p) and late(p)]:
@@ -1535,13 +1550,13 @@ def _worry(worries: list[dict[str, Any]]) -> dict[str, Any]:
         "label": first["label"],
         "phrase": first["phrase"],
         "sub": [*first["sub"], *(f"Also: {w['short']}." for w in rest)],
-        "partly": _partly_on(worries),
+        **_blocks_of(worries),
     }
 
 
-def _partly_on(worries: list[dict[str, Any]]) -> list[int]:
-    """The accounts whose block says so as well."""
-    return [no for w in worries for no in w.get("partly", ())]
+def _blocks_of(worries: list[dict[str, Any]]) -> dict[str, list[int]]:
+    """The accounts whose block says so as well: with no stop, and with one on a part."""
+    return {key: [no for w in worries for no in w.get(key, ())] for key in ("bare", "partly")}
 
 
 def _day_facts(
@@ -1793,7 +1808,9 @@ def _broken_open(
             lines.append(f"{p['symbol']} {p['side']}: {' · '.join(said.values())}.")
             continue
         lines.append(" · ".join(said.values()) + ".")
-        if _partly(p):
+        if not p["has_stop"]:
+            lines.append("It has no stop: the risk is not bounded.")
+        elif _partly(p):
             lines.append(f"The stop is on {_cover(p)}: the risk is not bounded.")
         elif p["risk_usd"] is not None and p["risk_usd"] > 0 and p["has_stop"]:
             each = " on each account" if len(g) > 1 else ""
@@ -2097,6 +2114,8 @@ def account_tiles(
             level, state = a["severity"], _tile_text(a)
         elif no in sig.get("broken", ()):
             level, state = "pause", "Rule break"
+        elif no in sig.get("bare", ()):
+            level, state = "pause", "No stop"
         elif no in sig.get("partly", ()):
             level, state = "pause", "Stop on a part"
         elif no in on_marked:
@@ -2109,7 +2128,7 @@ def account_tiles(
                 "level": level,
                 "state": state,
                 "since_sec": since,
-                "lines": ["position open", ""] if lost else _tile_lines(mine, bool(naked)),
+                "lines": ["position open", ""] if lost else _tile_lines(mine, state == "No stop"),
             }
         )
     weight = {"violation": 0, "limit": 1, "pause": 2}
@@ -2120,7 +2139,7 @@ def account_tiles(
     day = {a["no"]: a["summary"] for a in view["accounts"]}
     for t in tiles:
         mine = [p for p in view["positions"] if p["account"] == t["no"]]
-        t["row"] = _table_row(day[t["no"]], mine, t["level"] in weight, t["since_sec"] is not None)
+        t["row"] = _table_row(day[t["no"]], mine, t["level"] in weight, t["state"] == "No stop")
         if t["lines"][0] == "position open":
             t["row"]["risk"] = "open"  # not followed: its risk is not known
     tiles.sort(

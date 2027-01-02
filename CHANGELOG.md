@@ -12,6 +12,9 @@ Every entry carries the date the change was made.
 - Once the rest has been without a stop for the time of your rule "Position without a stop" (or "Stop after the entry"), the
   large signal is amber: "The stop is on 1 of 2 only." It has no sound and no message, and is no rule break. With both rules
   off there is no signal, and the position still says it.
+- The same signal, "No stop on 1 position.", comes when the stop was removed and only "Stop after the entry" is on: that rule
+  speaks of the time after the entry only. With "Position without a stop" on, its alert reports it as before.
+- The block of an account without a stop is amber whenever the large signal is amber for it.
 - "Day ended" and "Ready for a new session" are no longer green over a position that has no stop and no alert to come, one
   with a stop on a part of it, or one that is not followed: "Day ended · no stop on 1 position", in amber.
 - A position with a full stop looks as before. No rule, count or alert changes.

@@ -231,6 +231,8 @@ firm's terminal.
   stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
   With a stop on a part of the size it says "stop 105.00 on 1 of 2" and "risk not bounded". When the rest stays without
   a stop for the time of your stop rule, the signal on top turns amber. That makes no sound and is no rule break.
+  It does the same when you remove the stop and only **Stop after the entry** is on, which looks at the time after the
+  entry. With **Position without a stop** on you get its alert instead.
 - **Today:** the day's result, what was kept, the rule breaks and the plan. **Kept** says how often you kept a rule,
   "4 of 6". **Rule breaks** names every rule break with the color and the shape of its alert, the gravest first, and
   the numbers add up to **Rule breaks today**. In the plan the numbers you set are blue, and a link opens all the
