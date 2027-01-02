@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import pkgutil
+import re
 import struct
 from pathlib import Path
 
@@ -39,23 +40,26 @@ def test_icon_svg_is_what_the_generator_draws():
     assert (PACKAGING / "icon.svg").read_text(encoding="utf-8") == icon.render_svg()
 
 
-def test_pages_carry_the_icon_as_favicon():
+def test_every_page_carries_the_icon_as_favicon():
+    """Every page is found by looking, not by a list: a new one cannot be missed (D212)."""
     link = _load("icon").favicon_link()
-    site = [
-        f"site/{p}"
-        for p in (
-            "start.html",
-            "create.html",
-            "signin.html",
-            "reset.html",
-            "confirm.html",
-            "app.html",
-            "privacy.html",
-        )
-    ]
-    for page in ("app.html", "dashboard.html", "session.html", *site):
-        text = (WEB / page).read_text(encoding="utf-8")
-        assert text.count(link) == 1, f"{page}: run python packaging/icon.py and update the link"
+    root = PACKAGING.parents[1]
+    without = {"docs/index.html"}  # the first page of GitHub Pages has no icon
+    seen = set()
+    for folder in (WEB, root / "docs", root / "examples"):
+        for path in folder.rglob("*.html"):
+            text = path.read_text(encoding="utf-8")
+            page = path.relative_to(root).as_posix()
+            icons = re.findall(r"<link\b[^>]*\brel=[\"']?[^\"'>]*icon[^>]*>", text)
+            part = not text.lstrip().lower().startswith("<!doctype")  # of a page
+            if part or page in without:
+                assert not icons, f"{page}: has an icon now, compare it too"
+                continue
+            assert icons == [link], f"{page}: run python packaging/icon.py and update the link"
+            seen.add(page)
+    web = "python/src/blackbox/web"
+    assert {f"{web}/app.html", f"{web}/site/start.html", "docs/demo/index.html"} <= seen
+    assert any(page.startswith("examples/sample/report_") for page in seen)
 
 
 def test_the_film_of_the_website_is_not_in_the_windows_program():
@@ -68,8 +72,8 @@ def test_ico_holds_every_size_as_png_and_matches_the_drawing():
     entries = _ico_entries((PACKAGING / "blackbox.ico").read_bytes())
     assert tuple(size for size, _ in entries) == icon.ICO_SIZES
     assert all(png.startswith(b"\x89PNG\r\n\x1a\n") for _, png in entries)
-    small = dict(entries)[16]
-    assert small == icon.png(16, icon.render_rgba(16, 8))  # regenerate: python packaging/icon.py
+    # regenerate: python packaging/icon.py
+    assert (PACKAGING / "blackbox.ico").read_bytes() == icon.render_ico()
 
 
 def test_self_test_lists_every_module_of_the_package():

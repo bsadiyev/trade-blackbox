@@ -6,6 +6,12 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2027-01-02 — A new icon (D212)
+- The icon is an orange flight recorder box with white slanted stripes and a dark slot. The one before was half black, and
+  its rivets and bar looked like a face.
+- It is the same drawing in the browser tab of every page that has an icon, on the website, in the Windows program and in the
+  demo, and on `TradeBlackbox.exe`. A day report written before keeps its own icon.
+
 ### 2027-01-02 — A stop on a part of the position, and an ended day with an open risk (D209)
 - Session screen: with a stop on a part of the size the position says "stop 105.00 on 1 of 2" and "risk not bounded", and
   never "locked". "Open risk at stop", the block of the account, the table of many accounts and the day report say the same.

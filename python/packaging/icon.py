@@ -1,4 +1,4 @@
-"""The program icon: a dark plate under the orange casing, two rivets and a rivet bar.
+"""The program icon: an orange flight recorder box, white slanted stripes, a dark slot (D212).
 
 One list of shapes on a 64 x 64 grid draws both outputs, so they cannot drift apart:
 - `icon.svg`, the source and the favicon of the local pages (embedded as a data URI);
@@ -13,6 +13,7 @@ from __future__ import annotations
 import struct
 import sys
 import zlib
+from itertools import groupby
 from pathlib import Path
 from urllib.parse import quote
 
@@ -21,43 +22,45 @@ SVG_FILE = HERE / "icon.svg"
 ICO_FILE = HERE / "blackbox.ico"
 ICO_SIZES = (16, 24, 32, 48, 64, 256)
 
-ORANGE = "#ff5f15"  # orange: the casing and the stripes, brand only
-CASING_INK = "#111111"  # casing-ink: the dark half of the stripes
-PANEL = "#18191c"  # panel: the plate
-LINE = "#2b2e33"  # line: the plate border
-DIM = "#8b9099"  # dim: rivets and the bar, light enough to read at 16 px
+ORANGE = "#ff5f15"  # orange: the box, brand only
+WHITE = "#f2f4f6"  # the stripes
+CASING_INK = "#111111"  # casing-ink: the slot
 
-BAND = (5.0, 23.0, 59.0, 30.0)  # the hazard stripes under the casing
+BOX = (3.0, 3.0, 61.0, 61.0)
+BOX_RADIUS = 7.0
+BOX_SHAPE = ("rrect", *BOX, BOX_RADIUS, ORANGE)
+# The stripes: top and bottom, the left end of the first one's foot, the step between two, the width
+# of one and how far it leans to the right.
+STRIPE_TOP, STRIPE_BOTTOM = 40.0, 53.0
+STRIPE_START, STRIPE_STEP, STRIPE_WIDTH, STRIPE_LEAN = -7.0, 18.0, 9.0, 11.0
 
 
-def _stripes() -> list[tuple[float, float]]:
-    """Orange parallelograms at 45 degrees across the band, 8 units apart."""
-    x0, y0, x1, y1 = BAND
-    h = y1 - y0
+def _stripes() -> list[list[tuple[float, float]]]:
+    """White parallelograms across the box; the first and the last one are cut by its sides."""
     out = []
-    a = x0 - 8 - h
-    while a < x1:
-        out.append([(a, y1), (a + h, y0), (a + h + 4, y0), (a + 4, y1)])
-        a += 8
+    x = STRIPE_START
+    while x < BOX[2]:
+        top = x + STRIPE_LEAN
+        out.append(
+            [
+                (x, STRIPE_BOTTOM),
+                (top, STRIPE_TOP),
+                (top + STRIPE_WIDTH, STRIPE_TOP),
+                (x + STRIPE_WIDTH, STRIPE_BOTTOM),
+            ]
+        )
+        x += STRIPE_STEP
     return out
 
 
 def shapes() -> list[tuple]:
-    """Painter's order. ("rrect", x0, y0, x1, y1, r, colour), ("circle", cx, cy, r, colour),
-    ("poly", points, colour, clip rect)."""
-    out: list[tuple] = [
-        ("rrect", 3.0, 3.0, 61.0, 61.0, 6.0, LINE),
-        ("rrect", 5.0, 5.0, 59.0, 59.0, 4.0, PANEL),
-        ("rrect", 5.0, 5.0, 59.0, 27.0, 4.0, ORANGE),
-        ("rrect", *BAND, 0.0, CASING_INK),
+    """Painter's order. ("rrect", x0, y0, x1, y1, r, colour) or ("poly", points, colour), which
+    is cut by the box."""
+    return [
+        BOX_SHAPE,
+        *(("poly", p, WHITE) for p in _stripes()),
+        ("rrect", 19.0, 19.0, 45.0, 24.0, 2.5, CASING_INK),
     ]
-    out += [("poly", p, ORANGE, BAND) for p in _stripes()]
-    out += [
-        ("circle", 13.0, 40.0, 3.0, DIM),
-        ("circle", 51.0, 40.0, 3.0, DIM),
-        ("rrect", 13.0, 47.0, 51.0, 51.0, 1.0, DIM),
-    ]
-    return out
 
 
 # --------------------------------------------------------------------------- SVG
@@ -67,30 +70,28 @@ def _n(v: float) -> str:
     return f"{v:g}"
 
 
-def render_svg() -> str:
-    parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">']
-    x0, y0, x1, y1 = BAND
-    parts.append(
-        f'<clipPath id="b"><rect x="{_n(x0)}" y="{_n(y0)}" '
-        f'width="{_n(x1 - x0)}" height="{_n(y1 - y0)}"/></clipPath>'
+def _rect(x0: float, y0: float, x1: float, y1: float, r: float, attrs: str = "") -> str:
+    return (
+        f'<rect x="{_n(x0)}" y="{_n(y0)}" width="{_n(x1 - x0)}" height="{_n(y1 - y0)}" '
+        f'rx="{_n(r)}"{attrs}/>'
     )
-    stripes = []
-    for s in shapes():
-        if s[0] == "rrect":
-            _, a, b, c, d, r, col = s
-            rx = f' rx="{_n(r)}"' if r else ""
-            parts.append(
-                f'<rect x="{_n(a)}" y="{_n(b)}" width="{_n(c - a)}" height="{_n(d - b)}"'
-                f'{rx} fill="{col}"/>'
-            )
-        elif s[0] == "circle":
-            _, cx, cy, r, col = s
-            parts.append(f'<circle cx="{_n(cx)}" cy="{_n(cy)}" r="{_n(r)}" fill="{col}"/>')
+
+
+def render_svg() -> str:
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">',
+        f'<clipPath id="b">{_rect(*BOX, BOX_RADIUS)}</clipPath>',
+    ]
+    for kind, group in groupby(shapes(), key=lambda s: s[0]):
+        if kind == "rrect":
+            parts += [_rect(*s[1:6], f' fill="{s[6]}"') for s in group]
         else:
-            stripes.append(" ".join(f"{_n(x)},{_n(y)}" for x, y in s[1]))
-            if len(stripes) == len(_stripes()):
-                polys = "".join(f'<polygon points="{p}"/>' for p in stripes)
-                parts.append(f'<g clip-path="url(#b)" fill="{s[2]}">{polys}</g>')
+            stripes = list(group)
+            polys = "".join(
+                '<polygon points="' + " ".join(f"{_n(x)},{_n(y)}" for x, y in s[1]) + '"/>'
+                for s in stripes
+            )
+            parts.append(f'<g clip-path="url(#b)" fill="{stripes[0][2]}">{polys}</g>')
     parts.append("</svg>")
     return "".join(parts) + "\n"
 
@@ -118,11 +119,8 @@ def _inside(s: tuple, x: float, y: float) -> bool:
         cx = min(max(x, a + r), c - r)
         cy = min(max(y, b + r), d - r)
         return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
-    if s[0] == "circle":
-        _, cx, cy, r, _col = s
-        return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
-    _, pts, _col, (a, b, c, d) = s
-    if not (a <= x <= c and b <= y <= d):
+    _, pts, _col = s
+    if not (STRIPE_TOP <= y <= STRIPE_BOTTOM and _inside(BOX_SHAPE, x, y)):
         return False
     sign = 0
     for i, (px, py) in enumerate(pts):
@@ -136,19 +134,26 @@ def _inside(s: tuple, x: float, y: float) -> bool:
 
 
 def render_rgba(size: int, samples: int = 4) -> bytes:
-    """RGBA pixels, each the average of samples x samples points (alpha from the outer plate)."""
+    """RGBA pixels, each averaged over samples x samples points (alpha at the edge of the box)."""
     order = shapes()[::-1]
-    cols = [(*_rgb(s[-2] if s[0] == "poly" else s[-1]), 255) for s in order]
+    cols = [(*_rgb(s[-1]), 255) for s in order]
+    spans = [(s[2], s[4]) if s[0] == "rrect" else (STRIPE_TOP, STRIPE_BOTTOM) for s in order]
     scale = 64.0 / size
     out = bytearray()
     for py in range(size):
+        # only the shapes that this row of pixels reaches
+        row = [
+            (s, c)
+            for s, c, (top, bottom) in zip(order, cols, spans, strict=True)
+            if top <= (py + 1) * scale and bottom >= py * scale
+        ]
         for px in range(size):
             acc = [0, 0, 0, 0]
             for sy in range(samples):
                 y = (py + (sy + 0.5) / samples) * scale
                 for sx in range(samples):
                     x = (px + (sx + 0.5) / samples) * scale
-                    for s, c in zip(order, cols, strict=True):
+                    for s, c in row:
                         if _inside(s, x, y):
                             for i in range(4):
                                 acc[i] += c[i]
