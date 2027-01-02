@@ -6,6 +6,19 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2027-01-02 — A stop on a part of the position, and an ended day with an open risk (D209)
+- Session screen: with a stop on a part of the size the position says "stop 105.00 on 1 of 2" and "risk not bounded", and
+  never "locked". "Open risk at stop", the block of the account, the table of many accounts and the day report say the same.
+- Once the rest has been without a stop for the time of your rule "Position without a stop" (or "Stop after the entry"), the
+  large signal is amber: "The stop is on 1 of 2 only." It has no sound and no message, and is no rule break. With both rules
+  off there is no signal, and the position still says it.
+- The same signal, "No stop on 1 position.", comes when the stop was removed and only "Stop after the entry" is on: that rule
+  speaks of the time after the entry only. With "Position without a stop" on, its alert reports it as before.
+- The block of an account without a stop is amber whenever the large signal is amber for it.
+- "Day ended" and "Ready for a new session" are no longer green over a position that has no stop and no alert to come, one
+  with a stop on a part of it, or one that is not followed: "Day ended · no stop on 1 position", in amber.
+- A position with a full stop looks as before. No rule, count or alert changes.
+
 ### 2026-12-30 — The website has a new address
 - The website is at [tradeblackbox.app](https://tradeblackbox.app/). The links in the README, the guide and the roadmap lead
   there.

@@ -252,6 +252,8 @@ class Trade:
     size_at_max_risk: float | None = None
     max_uncovered: float = 0.0
     stop_short: float = 0.0  # the size its stops left uncovered, when it last had any
+    # since when some of its size has had no stop, all of it or a part; None: a stop covers it all
+    uncovered_since: float | None = None
     no_stop_ms: float = 0.0
     last_t: float | None = None
     last_has_stop: bool = False
@@ -327,6 +329,10 @@ class Trade:
         self.max_uncovered = max(self.max_uncovered, self.size - covered)
         if stops:
             self.stop_short = self.size - covered
+        if self.size - covered <= EPS:
+            self.uncovered_since = None
+        elif self.uncovered_since is None:
+            self.uncovered_since = t
         self.last_has_stop = bool(stops)
         self.last_t = t if self.last_t is None else max(self.last_t, t)
 

@@ -151,7 +151,7 @@ def test_screen_of_a_closed_day(tmp_path):
 def test_screen_of_a_closed_day_with_a_position_open(tmp_path):
     write_day(
         tmp_path,
-        [fill(1, 0, "e", "buy", 1.0, 100.0, "long", 1.0), heartbeat(61 * S)],
+        [fill(1, 0, "e", "buy", 1.0, 100.0, "long", 1.0), heartbeat(20 * S)],
         close_ms=T0 + 10 * S,  # before the no-stop alert, which would come first
     )
     s = screen(tmp_path, T0 + 20 * S)["session"]

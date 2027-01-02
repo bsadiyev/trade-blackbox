@@ -152,8 +152,20 @@ def test_the_close_of_the_day_is_on_every_account(tmp_path):
 def test_what_is_open_on_an_account_is_told_in_numbers(tmp_path):
     first = [*long_trade(0, "a", 5 * S), *held("b", "acc_2", 10 * S, size=2.0)]
     view = day(tmp_path, first, 30 * S, {})
-    assert parts(view)[1]["open"] == {"count": 0, "no_stop": 0, "alerted": 0, "risk": None}
-    assert parts(view)[2]["open"] == {"count": 1, "no_stop": 0, "alerted": 0, "risk": "$2.00"}
+    assert parts(view)[1]["open"] == {
+        "count": 0,
+        "no_stop": 0,
+        "partly": 0,
+        "alerted": 0,
+        "risk": None,
+    }
+    assert parts(view)[2]["open"] == {
+        "count": 1,
+        "no_stop": 0,
+        "partly": 0,
+        "alerted": 0,
+        "risk": "$2.00",
+    }
 
 
 def test_a_missing_stop_is_said_at_once_and_red_once_it_was_reported(tmp_path):
@@ -161,7 +173,7 @@ def test_a_missing_stop_is_said_at_once_and_red_once_it_was_reported(tmp_path):
     for at, alerted in ((30, 0), (90, 1)):  # `no_stop` reports after 60 s
         (tmp_path / str(at)).mkdir()
         view = day(tmp_path / str(at), records, at * S, {})
-        found = {"count": 1, "no_stop": 1, "alerted": alerted, "risk": None}
+        found = {"count": 1, "no_stop": 1, "partly": 0, "alerted": alerted, "risk": None}
         assert parts(view)[2]["open"] == found
 
 

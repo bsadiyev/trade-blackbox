@@ -1215,14 +1215,14 @@ function kpis(s, all, positions, feed, byTrade, rules, acc) {
     out.push(most ? kpi("Max risk at stop", usd(most.risk_usd_max), `trade ${most.trade_no}${most.risk_grew ? ` · ${grew(most.risk_grew)}` : ""}${w?.unset ? " · usual risk not set" : ""}`)
       : kpi("Max risk at stop", DASH, all.length ? "no trade had a stop" : "no trades"));
   } else {
-    const naked = positions.filter(p => !p.has_stop);
+    const naked = positions.filter(p => !p.has_stop), part = positions.filter(partly);
     const usdRisk = positions.reduce((a, p) => a + (p.risk_usd || 0), 0);
     const more = positions.map(p => (all.find(t => t.trade_no === p.trade_no) || {}).risk_grew).filter(Boolean);
     const inR = !more.length && positions.every(p => p.has_stop && p.initial_risk_usd)
       ? positions.reduce((a, p) => a + p.risk_usd / p.initial_risk_usd, 0) : null;
-    const v = naked.length ? '<span class="bad">not bounded</span>' : inR != null ? rr(inR, false) : usd(usdRisk);
-    const sub = (naked.length || inR == null ? "" : `<span class="m">${usd(usdRisk)}</span> · `) +
-      (naked.length ? `${plural(naked.length, "position")} without a stop` : plural(positions.length, "position")) + (more.length ? ` · ${grew(Math.max(...more))}` : "") + " · open at the end";
+    const v = naked.length || part.length ? '<span class="bad">not bounded</span>' : inR != null ? rr(inR, false) : usd(usdRisk);
+    const sub = (naked.length || part.length || inR == null ? "" : `<span class="m">${usd(usdRisk)}</span> · `) +
+      (naked.length ? `${plural(naked.length, "position")} without a stop` : part.length ? `stop on a part of ${plural(part.length, "position")}` : plural(positions.length, "position")) + (more.length ? ` · ${grew(Math.max(...more))}` : "") + " · open at the end";
     out.push(kpi("Open risk at stop", v, sub));
   }
   // time without stop
@@ -1276,6 +1276,8 @@ function kpis(s, all, positions, feed, byTrade, rules, acc) {
 }
 
 const AGAINST = "Went against you <small>(MAE)</small>", YOUR_WAY = "Went your way <small>(MFE)</small>";
+// a stop on a part of the size only: what the rest can lose has no limit (D209)
+const partly = p => p.has_stop && p.uncovered_size > 1e-9;
 // position tape: stop, entry, how far it went against you and your way, and now on one scale (R when the entry had a stop, else USD)
 function tape(p, t) {
   const R = t && t.risk_grew ? null : p.initial_risk_usd;  // dollars when the risk grew (D103)
@@ -1318,8 +1320,8 @@ function position(p, t) {
   const span = view.now_ms != null ? (view.now_ms - p.entry_ms) / 1000 : null;
   const rows = [
     ["Entry", `<span class="m">${price(p.avg_entry)}</span>`],
-    ["Stop", p.has_stop ? `<span class="m set">${price(p.stop_price)}</span>` : '<span class="bad">none</span>'],
-    ["Risk at stop", !p.has_stop ? '<span class="bad">not bounded</span>'
+    ["Stop", p.has_stop ? `<span class="m set">${price(p.stop_price)}</span>${partly(p) ? ` on <span class="m">${size(p.size - p.uncovered_size)}</span> of <span class="m">${size(p.size)}</span>` : ""}` : '<span class="bad">none</span>'],
+    ["Risk at stop", !p.has_stop || partly(p) ? '<span class="bad">not bounded</span>'
       : `<span class="m">${R ? `${rr(p.risk_usd / R, false)} · ` : ""}${usd(p.risk_usd)}</span>`],
     ["Now", p.unrealized_usd == null ? DASH
       : `<span class="m">${R ? `${rr(p.unrealized_usd / R)} · ` : ""}${usd(p.unrealized_usd, true)}</span>${p.initial_risk_usd ? "" : " · no R"}`],
