@@ -6,6 +6,13 @@ Every entry carries the date the change was made.
 
 ## [Unreleased]
 
+### 2027-01-02 — A new icon (D212)
+- The icon is an orange flight recorder box with white slanted stripes and a dark slot. The one before was half black, and
+  its rivets and bar looked like a face.
+- It is the same drawing in the browser tab of every page, on the website, in the Windows program and in the
+  demo, and on `TradeBlackbox.exe`. A day report written before keeps its own icon.
+- The first page of GitHub Pages and the page that says a demo report cannot be made now have the icon too.
+
 ### 2027-01-02 — The beta can be by invitation (D211)
 - `users.sh invite-only on` lets only invited accounts connect an API key; `off` ends it, and alone it tells the state. It is
   off by default and needs no restart. Who is connected stays connected.
