@@ -21,7 +21,8 @@ The large signal shows the most pressing state across all accounts, in this orde
    held for `HOLD_MS` after it fired;
 6. the deadline of a session that began the day before (D93): "Session over." with the time a new
    session can start, then "Ready for a new session." It does not hold the day, as a limit does;
-7. an open trade that broke a rule (D94), until it is closed: "In order" would deny it;
+7. an open trade that broke a rule (D94), until it is closed: "In order" would deny it, and so
+   would "Ready for a new session" when the trade is on another account;
 8. an open position no alert will speak of: one that is not followed (D177), one held over midnight
    without a stop, one whose stop was removed while only the rule for the time after the entry is
    on, and one whose stop covers only a part of it, both for longer than the time of the trader's
@@ -1315,14 +1316,16 @@ def signal(
                 f"{view['rules']['session_minutes']:g} min deadline."
             ],
         }
-        if worries := _unguarded(view, resting=True):
-            calm = _worry(worries)
+        broken_now = _broken_open(view, feed, closed_ms, who, resting=True)
+        worries = _unguarded(view, resting=True)
+        if broken_now is not None or worries:  # an open trade comes first, on any account
+            calm = broken_now or _worry(worries)
             calm["sub"] += [f"A new session can start. {ready['sub'][0]}"]
         else:
             calm = _not_recording(ready["sub"]) if unwatched else ready
         return base | calm | {"facts": _day_facts(view, now, sessions)}
 
-    broken_now = _broken_open(view, feed, closed_ms, who)
+    broken_now = _broken_open(view, feed, closed_ms, who, resting=closed_ms is not None)
     if broken_now is not None:
         return base | broken_now
 
@@ -1782,10 +1785,11 @@ def _over_base(p: dict) -> str:
 
 
 def _broken_open(
-    view: dict, feed: list[dict], closed_ms: float | None, who: str = "you"
+    view: dict, feed: list[dict], closed_ms: float | None, who: str, resting: bool
 ) -> dict[str, Any] | None:
     """The state of open trades that broke a rule: what was broken, the size and the risk now. It
-    stays until they are closed, also when the size was cut back: the rule was broken."""
+    stays until they are closed, also when the size was cut back: the rule was broken. `resting`:
+    see `_unguarded`, for the other positions."""
     keys = {x for touched in rule_breaks(feed) for x in touched}
     groups = [
         g for g in _group_copies(view["positions"])
@@ -1821,7 +1825,7 @@ def _broken_open(
     one = len(groups) == 1
     told = [p for g in groups for p in g] if one else []  # its stop is in the line above
     others = [p for p in view["positions"] if p not in told]
-    unguarded = _unguarded(view | {"positions": others}, resting=closed_ms is not None)
+    unguarded = _unguarded(view | {"positions": others}, resting=resting)
     lines += [f"Also: {w['short']}." for w in unguarded]
     if closed_ms is not None:
         said = _closed_by(who)
