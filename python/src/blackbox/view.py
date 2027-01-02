@@ -334,6 +334,10 @@ def _position(b: _Builder, key, t, now: float | None, account_no: int) -> dict[s
         "risk_usd": risk,
         "stop_net_usd": _net_at_stop(t, covered, risk, stop_price),
         "uncovered_size": max(0.0, t.size - covered) if stops else t.size,
+        # how long some of the size, or all of it, has been without a stop in one stretch
+        "uncovered_now_sec": max(0.0, now - t.uncovered_since) / 1000
+        if now is not None and t.uncovered_since is not None
+        else None,
         "no_stop_sec": no_stop / 1000,
         "no_stop_now_sec": since_stop if not stops else None,
         "entry_known": t.entry_order_id is not None,

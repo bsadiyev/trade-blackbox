@@ -229,6 +229,8 @@ firm's terminal.
 - **Urge to enter:** one press, logged with the time. Nothing else happens.
 - **Open positions:** each open position in R, the distance from the entry in units of the distance to the first
   stop. 1 R is the risk of a trade at its first stop. **?** explains the scale.
+  With a stop on a part of the size it says "stop 105.00 on 1 of 2" and "risk not bounded". When the rest stays without
+  a stop for the time of your stop rule, the signal on top turns amber. That makes no sound and is no rule break.
 - **Today:** the day's result, what was kept, the rule breaks and the plan. **Kept** says how often you kept a rule,
   "4 of 6". **Rule breaks** names every rule break with the color and the shape of its alert, the gravest first, and
   the numbers add up to **Rule breaks today**. In the plan the numbers you set are blue, and a link opens all the
@@ -255,6 +257,8 @@ midnight, the screen says **Session over** until 4 hours after your last trade c
    an open position stays yours to manage, and a new entry is reported as a rule break. That holds with every other rule
    off too: in **Rules** this one has no switch and is always red. An add to a position you still hold after midnight is
    reported as well.
+   The ended day stays amber while an open position has no stop, or one on a part of it, for longer than your stop rule
+   allows.
 2. Look for entry orders that still wait: they can fill after that. The question before the second press names them.
    Cancel them in the terminal; more under [an entry order that waits](#an-entry-order-that-waits).
 3. Open the **Check-out**, from the ended day or beside the day's report: the facts from the recording and two optional

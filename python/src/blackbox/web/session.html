@@ -502,7 +502,7 @@ function onlyLine() {
   put($("onlyText"), `Only <b>${esc(a.name)}</b>${a.positions.length ? "" : ", no open position"}`);
   // what is open on the accounts that are not shown: one of them is a press away, more are counted
   const rest = view.session.by_account.accounts.filter(x => x.no !== only && x.open.count);
-  const bare = rest.filter(x => x.open.no_stop).length, x = rest.length === 1 ? rest[0] : null;
+  const bare = rest.filter(x => x.open.no_stop).length, partly = rest.filter(x => x.open.partly && !x.open.no_stop).length, x = rest.length === 1 ? rest[0] : null;
   const btn = $("onlyOther"), text = $("onlyOthers");
   btn.hidden = !x; text.hidden = rest.length < 2;
   // red as everywhere: once the rule is broken, not while the stop may still be on its way
@@ -510,10 +510,10 @@ function onlyLine() {
   if (x) {
     const o = x.open;
     const risk = o.no_stop ? (o.no_stop < o.count ? ` · ${o.no_stop} without a stop` : " · no stop")
-      : o.risk ? ` · <span class="m">${esc(o.risk)}</span> at stop` : "";
+      : o.partly ? " · risk not bounded" : o.risk ? ` · <span class="m">${esc(o.risk)}</span> at stop` : "";
     btn.dataset.go = x.no;
     put(btn, `<span>${esc(x.name)} has ${o.count === 1 ? "an open position" : `${o.count} open positions`}${risk}</span><span aria-hidden="true">→</span>`);
-  } else if (rest.length) put(text, `${rest.length} other accounts have open positions${bare ? ` · ${bare} without a stop` : ""}`);
+  } else if (rest.length) put(text, `${rest.length} other accounts have open positions${bare ? ` · ${bare} without a stop` : ""}${partly ? ` · ${partly} with a stop on a part` : ""}`);
 }
 
 // ---- accounts, positions, alerts, trades

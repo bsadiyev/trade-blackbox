@@ -13,8 +13,10 @@ from typing import Any
 from .kept import kept
 from .session import (
     BREAKS_TODAY,
+    _bounded,
     _day_facts,
     _day_result,
+    _partly,
     _stop_sum,
     alert_rows,
     break_list,
@@ -110,11 +112,12 @@ def _open(positions: list[dict], naked_alerted: set) -> dict[str, Any]:
     """What is open on an account while another one is shown. `alerted`: the positions whose missing
     stop was reported already; the screen is red only for those."""
     bare = [p for p in positions if not p["has_stop"]]
-    risks = [p["risk_usd"] for p in positions if p["has_stop"] and p["risk_usd"] is not None]
+    risks = [p["risk_usd"] for p in positions if _bounded(p) and p["risk_usd"] is not None]
     known = bool(positions) and len(risks) == len(positions)
     return {
         "count": len(positions),
         "no_stop": len(bare),
+        "partly": sum(1 for p in positions if _partly(p)),  # a stop on a part of the size (D209)
         "alerted": sum(
             1 for p in bare
             if (p["account"], p["trade_no"]) in naked_alerted and p["no_stop_now_sec"] is not None
