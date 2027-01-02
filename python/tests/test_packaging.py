@@ -6,6 +6,7 @@ import importlib.util
 import pkgutil
 import re
 import struct
+import zlib
 from pathlib import Path
 
 import blackbox
@@ -33,6 +34,13 @@ def _ico_entries(data: bytes) -> list[tuple[int, bytes]]:
         assert bits == 32
         out.append((w or 256, data[offset : offset + size]))
     return out
+
+
+def _png_parts(data: bytes) -> tuple[bytes, bytes]:
+    """The header and the unpacked pixels of a PNG as `icon.png` writes it: one IDAT chunk."""
+    length = struct.unpack_from(">I", data, 33)[0]
+    assert data[37:41] == b"IDAT"
+    return data[:33], zlib.decompress(data[41 : 41 + length])
 
 
 def test_icon_svg_is_what_the_generator_draws():
@@ -71,8 +79,11 @@ def test_ico_holds_every_size_as_png_and_matches_the_drawing():
     entries = _ico_entries((PACKAGING / "blackbox.ico").read_bytes())
     assert tuple(size for size, _ in entries) == icon.ICO_SIZES
     assert all(png.startswith(b"\x89PNG\r\n\x1a\n") for _, png in entries)
-    # regenerate: python packaging/icon.py
-    assert (PACKAGING / "blackbox.ico").read_bytes() == icon.render_ico()
+    # The pixels, not the files: another build of zlib packs the same picture into other bytes.
+    drawn = _ico_entries(icon.render_ico())
+    for (size, kept), (_, fresh) in zip(entries, drawn, strict=True):
+        same = _png_parts(kept) == _png_parts(fresh)
+        assert same, f"{size} px: run python packaging/icon.py"
 
 
 def test_self_test_lists_every_module_of_the_package():
